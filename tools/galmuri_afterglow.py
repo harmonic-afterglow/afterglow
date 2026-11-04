@@ -3,6 +3,7 @@
 
     python3 tools/galmuri_afterglow.py              build the fonts
     python3 tools/galmuri_afterglow.py --draft-bold  draft bold letters not yet drawn
+    python3 tools/galmuri_afterglow.py --draft-688   draft the 688's squeezed letters
 
 Galmuri (Lee Minseo, SIL Open Font License 1.1) draws every size the One uses, but its
 smallest, Galmuri7 - the One's clock and page counters - has no Cyrillic or Greek, and
@@ -16,6 +17,12 @@ This writes, beside the One's Galmuri:
   lacks - its strokes a pixel wider, never across a gap a pixel wide, so a counter stays
   open - to be looked at and corrected there; a build reads the file and nothing else, so
   what the remote shows is what the file holds.
+- `harmony-688/.../GalmuriAfterglow7-688.bdf.gz`: Galmuri Afterglow 7 for the Harmony 688,
+  whose text rows are eight pixels - six above the baseline's row, one below - where an
+  accent or a hook stands outside them. The letters of `tools/galmuri/galmuri7-688.txt`
+  replace those: `--draft-688` squeezes each one in - the gap under its accent closed, then
+  its letter a row shorter, a hook moved up - to be looked at and corrected there, and the
+  build refuses a letter still outside the rows.
 
 A modified version of the font, it keeps the OFL and Galmuri's copyright, under a name of
 its own.
@@ -68,6 +75,11 @@ REGULARS = ((7, FOLDER, ROOT / "tools" / "galmuri" / "galmuri7-additions.txt"),
 MARKS = {"acute": ("é", "e", "É", "E"), "grave": ("è", "e", "È", "E"),
          "diaeresis": ("ë", "e", "Ë", "E"), "breve": ("ă", "a", "Ă", "A")}
 CAP_TOP, X_TOP = 6, 4          # Galmuri7's capital and lowercase tops, rows above the baseline
+# The Harmony 688 draws a font eight pixels tall, one byte a column: Galmuri 7's capital
+# height above the baseline and one row below it, and nothing outside.
+FOLDER_688 = ROOT / "src" / "afterglow" / "scaffolds" / "harmony-688" / "fonts" / "galmuri"
+SQUEEZED_688 = ROOT / "tools" / "galmuri" / "galmuri7-688.txt"
+TOP_688, BOTTOM_688 = CAP_TOP, -1
 
 
 class Glyph:
@@ -285,6 +297,90 @@ def draft(size: int) -> None:
     print(f"drafted {len(drafts)} bold letters into {path.relative_to(ROOT)}")
 
 
+def outside_688(glyph: Glyph) -> bool:
+    return any(not BOTTOM_688 <= y <= TOP_688 for _, y in glyph.pixels)
+
+
+def squeezed(glyph: Glyph) -> Glyph:
+    """A draft of ``glyph`` inside the 688's rows. Above: the empty row under the accent
+    closed, then the letter a row shorter - its second row from the top dropped, as
+    Galmuri7 shortens a capital for its accent - until it fits. Below: an empty row over
+    the hook closed, then the hook's two lowest rows drawn as one."""
+    ink = set(glyph.pixels)
+    rows = {y for _, y in ink}
+    # a letter standing clear of the baseline, as a superscript does, moves down first
+    if rows and min(rows) > 0 and max(rows) > TOP_688:
+        down = min(max(rows) - TOP_688, min(rows))
+        ink = {(x, y - down) for x, y in ink}
+        rows = {y for _, y in ink}
+    # the accent is what stands above the highest empty row over the baseline
+    gaps = [y for y in range(1, max(rows, default=0)) if y not in rows]
+    body_top = max(gaps) - 1 if gaps else max(rows, default=0) - 1
+    while max((y for _, y in ink), default=0) > TOP_688:
+        rows = {y for _, y in ink}
+        empty = [y for y in range(1, max(rows)) if y not in rows]
+        if empty:
+            gap = max(empty)
+            ink = {(x, y - 1 if y > gap else y) for x, y in ink}
+            continue
+        drop = body_top - 1
+        ink = {(x, y - 1 if y > drop else y) for x, y in ink if y != drop}
+        body_top -= 1
+    while min((y for _, y in ink), default=0) < BOTTOM_688:
+        rows = {y for _, y in ink}
+        empty = [y for y in range(min(rows) + 1, 0) if y not in rows]
+        if empty:
+            gap = min(empty)
+            ink = {(x, y + 1 if y < gap else y) for x, y in ink}
+            continue
+        low = min(rows)
+        ink = {(x, y + 1 if y == low else y) for x, y in ink}
+    return Glyph(ink, glyph.advance)
+
+
+def letters_688(font) -> list[str]:
+    """The letters a translation may use, which the 688's face must hold in its rows."""
+    return [chr(code) for start, end in BOLD_RANGES for code in range(start, end)
+            if font.glyph(chr(code)) is not None]
+
+
+def draft_688() -> None:
+    """Add a squeezed draft of every letter outside the 688's rows, not yet drawn, to
+    galmuri7-688.txt, to be looked at and corrected there. ``--draft-688`` with no file
+    yet drafts them all."""
+    font = bdf.Bitmap.read(FOLDER / "GalmuriAfterglow7.bdf.gz")
+    drawn_already = additions(font, SQUEEZED_688)
+    drafts = [art(char, squeezed(Glyph.of(font, char))) for char in letters_688(font)
+              if char not in drawn_already and outside_688(Glyph.of(font, char))]
+    heading = "" if SQUEEZED_688.is_file() else (
+        "# Galmuri Afterglow 7 for the Harmony 688, which draws eight rows: six above the\n"
+        "# baseline (6 is a capital's top), the baseline, and one below it (-1). Each letter\n"
+        "# here stood outside them in Galmuri Afterglow 7 and replaces it there: drafted by\n"
+        "# tools/galmuri_afterglow.py --draft-688 - the gap under an accent closed, then the\n"
+        "# letter a row shorter, a hook moved up - and then looked at, and corrected where it\n"
+        "# lost its shape. The build reads only this file, and refuses a letter still\n"
+        "# outside the rows. The format is galmuri7-additions.txt's.\n")
+    with SQUEEZED_688.open("a", encoding="utf-8") as out:
+        out.write(heading + "\n" + "\n".join(drafts))
+    print(f"drafted {len(drafts)} squeezed letters into {SQUEEZED_688.relative_to(ROOT)}")
+
+
+def build_688() -> None:
+    source = FOLDER / "GalmuriAfterglow7.bdf.gz"
+    font = bdf.Bitmap.read(source)
+    glyphs = every_glyph(font)
+    glyphs.update(additions(font, SQUEEZED_688))
+    outside = "".join(char for char in letters_688(font) if outside_688(glyphs[char]))
+    if outside:
+        raise SystemExit(f"the 688's face has letters outside its rows: {outside} - "
+                         "run --draft-688 and look at them in "
+                         f"{SQUEEZED_688.relative_to(ROOT)}")
+    FOLDER_688.mkdir(parents=True, exist_ok=True)
+    (FOLDER_688 / "OFL.txt").write_bytes((FOLDER / "OFL.txt").read_bytes())
+    write(source, FOLDER_688 / "GalmuriAfterglow7-688.bdf.gz", glyphs,
+          "Galmuri Afterglow7 688", "Regular")
+
+
 def build_bold(size: int) -> None:
     bold = BOLDS[size]
     regular = bdf.Bitmap.read(bold["folder"] / bold["regular"])
@@ -303,6 +399,9 @@ def main() -> int:
         for size in BOLDS:
             draft(size)
         return 0
+    if "--draft-688" in sys.argv:
+        draft_688()
+        return 0
 
     for size, folder, path in REGULARS:
         source = folder / f"Galmuri{size}.bdf.gz"
@@ -320,6 +419,8 @@ def main() -> int:
     write(folder / BOLDS[11]["official"], folder / "GalmuriAfterglowKeypad.bdf.gz",
           additions(official, KEYPAD), "Galmuri Afterglow Keypad", "Bold",
           {"CAP_HEIGHT": 22, "FONT_ASCENT": 24, "FONT_DESCENT": 2, "PIXEL_SIZE": 30})
+    # after Galmuri Afterglow 7, which it is made from
+    build_688()
     return 0
 
 
