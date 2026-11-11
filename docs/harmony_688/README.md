@@ -6,7 +6,9 @@ The configuration is a program for the remote's own interpreter together with it
 screens, fonts, IR signals, state variables, and the routines and event tables that tie them
 together. Everything here was read from the 688's firmware 3.0, dumped with Concordance, and
 checked against three real configurations: two 688s and a 670. Function names are firmware
-addresses (`0x01xxxx`). No configuration Afterglow writes has been flashed to one yet.
+addresses (`0x01xxxx`). A configuration with every structure moved to another place and every
+pointer filled in again has been flashed to a 688 and runs as the original did; none Afterglow
+generated from a project has been yet.
 
 ## Documents
 
