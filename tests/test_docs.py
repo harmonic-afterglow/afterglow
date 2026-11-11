@@ -38,6 +38,9 @@ EXPECTED = (
     "harmony_800/hardware.md",
     "harmony_800/drawing.md",
     "harmony_650_700/gspm.md",
+    "harmony_688/README.md",
+    "harmony_688/configuration.md",
+    "harmony_688/program.md",
 )
 
 

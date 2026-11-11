@@ -97,6 +97,11 @@ CONFIGS_1100 = sorted(f"configs/1100/{path.name}"
                       for path in (ROOT / "configs" / "1100").glob("*.ezhex"))
 
 
+# Harmony 688 and 670 configurations (architecture 7, `BMBM`), kept apart for the same reason.
+CONFIGS_688 = sorted(f"configs/688/{path.name}"
+                     for path in (ROOT / "configs" / "688").glob("*.ezhex"))
+
+
 @pytest.fixture(scope="session")
 def configs_1100():
     found = [ROOT / name for name in CONFIGS_1100 if (ROOT / name).is_file()]

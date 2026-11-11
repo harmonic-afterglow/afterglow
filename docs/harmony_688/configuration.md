@@ -1,0 +1,130 @@
+# The `BMBM` configuration: its structures and pointers
+
+A configuration is cut into blocks, each one structure, end to end with nothing between
+them: every byte belongs to exactly one block, and the blocks refer to one another only
+through pointer fields. A pointer is the target's flash address, `0x020000` + its offset,
+three bytes little-endian; zero is no pointer. Laid out in any other order with every
+pointer filled in again, a configuration is the same configuration - the header and `JHJH`
+first, `GHGH` last, which the firmware looks for there.
+
+An instruction is three bytes: a `u16` operand and an opcode ([program.md](program.md)).
+
+## Boot check
+
+At start-up (`0x0102D6`) the firmware trusts the configuration only with `BMBM` at offset 0,
+`JHJH` at `0x58`, and `GHGH` where header entry 0 points. It then runs the boot instruction.
+
+## The header
+
+`BMBM`, then twenty entries of a flag byte (always 0) and a pointer, from offset 4. The
+firmware numbers its tables from entry 1: its table *k* is entry *k* + 1, read at 4*k* + 8.
+Offsets `0x54`-`0x57` are zero, and `JHJH` follows at `0x58`.
+
+| Entry | Firmware table | Points at |
+| --- | --- | --- |
+| 0 | - | `GHGH`, the last four bytes |
+| 1 | 0 | The state variables' name tree |
+| 3 | 2 | The state journal |
+| 4 | 3 | The build timestamp |
+| 5 | 4 | The screen table |
+| 6 | 5 | The font table |
+| 7 | 6 | The IR bank table |
+| 9 | 8 | The state variable table |
+| 11 | 10 | Switch tables: a count, 0 in every configuration seen |
+| 12 | 11 | The routine table |
+| 13 | 12 | Digit tables |
+| 14 | 13 | The mode table |
+| 15 | 14 | The boot instruction |
+| 16 | 15 | Indexed-action tables: a count, 0 in every configuration seen |
+| 2, 8, 10, 17-19 | | Zero |
+
+A table of pointers is a count and then the pointers. The count is a `u8`, but for the
+routine table (`u16`), the state variable table (`u16`, then three more `u16`s: the byte
+variables, the word variables, and `0x40`) and the screen table (`u24` start screen, then a
+`u24` count).
+
+## Strings
+
+After `JHJH`: NUL-terminated strings, the labels screen items point at. A label may point
+into another one's last byte - an empty label. Strings no label reaches are kept as they are.
+
+## Screens (entry 5)
+
+Read by `0x011746`, drawn by `0x010C36`.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | `u16` | Items |
+| 2 | 1 | Type: 9 a question, 6 a device page, 3 a picture page; 1, 2, 4, 8, 10 also drawn |
+| 3 | 1 | Item size |
+| 4 | 1 | Flags |
+| 5 | 1 | Fonts: high nibble the top lines', low nibble the bottom lines' |
+| 6 | 1 | Preserved verbatim |
+| 7 | 1 | Top lines |
+| 8 | 1 | Bottom lines |
+| 9 | 3 | Pointer: the screen's key table, an event list |
+| 12 | 3 | Instruction run when the screen is shown |
+| 15 | 3 | Zero in every configuration seen |
+| 18 | | Items |
+
+An item is an instruction, then one pointer for each of flag bits 1-5 that is set, in that
+order, so the item size is 3 × (1 + those bits). Bit 1 points at its label (a string),
+bit 3 at its bitmap, bit 5 at its own key table (an event list); bits 2 and 4 are set in no
+configuration seen. Flag bits 0, 6 and 7 are drawing attributes. The first
+top-lines + bottom-lines items are the screen's text lines; the rest can be selected.
+
+### Bitmaps
+
+A bitmap is drawn column byte by column byte, eight rows a byte, the least significant bit
+the top, on the 84 × 48 display's six rows of eight (`0x011AD2`):
+
+| Code | Meaning |
+| --- | --- |
+| `00` | The end |
+| `01`-`3F` | That many bytes follow, drawn as they are |
+| `40` | The next row |
+| `41`-`7F` | The next byte, drawn (code − `0x40`) times |
+| `80`-`BF` | (code − `0x80`) blank columns |
+| `C0`-`FF` | (code − `0xC0`) black columns |
+
+## Fonts (entry 6)
+
+A font is `FD`, its height (8), and 254 pointers, one for each character code; zero for a
+code it does not draw. A glyph is its width and then that many column bytes, the least
+significant bit the top row. The firmware draws a string a byte a character, glyphs one
+column apart (`0x016C08`).
+
+## IR signals (entry 7)
+
+The IR table points at banks; a bank is a count and pointers to signals. A signal is 23
+bytes: a flag (0: the first frame set is empty), the carrier period and on time (`u16`
+each), then two sets of three pointers to frame sets, the second a copy of the first in
+every configuration seen. The carrier is set up at `0x016F2C`.
+
+A frame set is 16-bit words: each frame `01 00`, its gap, then mark and space timings - bit
+15 set for a mark - and the set ends at the first `00 00`. Signals are stored as recorded,
+every repeat written out.
+
+## State variables (entries 1 and 9)
+
+Entry 1 is the names: `ED FE`, a `u16` size, `00`, then records `A7`, a length, `00`, the
+parent and the id (`u16` each) and the name, the whole ending `EF BE` at the offset the size
+gives. A variable's name is `Device::Name_N`, N the number of values it has.
+
+Entry 9's variables are records of an initial value and a range (`u16` each), a `u24`
+count, then that many handlers ([program.md](program.md)): 8 bytes each, 11 for kind 3.
+
+## Routines (entry 12), digit tables (entry 13), modes (entry 14)
+
+A routine is a count and that many instructions. A digit table is 44 bytes: a flag, a
+`u24`, a byte, three instructions, and an instruction for each digit 0-9 (`0x0166C8`). A
+mode, like a key table, is an event list: a count and that many (event, instruction) pairs.
+
+## The rest
+
+- Entry 3, the state journal: a `u16` record count and the first and end flash address
+  (`u24` each) of the eight-byte records above the configuration. They are not pointers
+  into it.
+- Entry 4: `DE AD`, the build time as the clock's six bytes, `BE EF`, and a `u24` the
+  firmware reads at reset (`0x015EAC`), zero in every configuration seen.
+- Entry 15: one instruction, the boot routine's call.

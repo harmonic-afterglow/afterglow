@@ -10,6 +10,7 @@ Reference documentation for supported remote architectures and configuration for
 | [harmony_one/](harmony_one/README.md) | Harmony One (`harmony-one`) | arch-12 `GSPM` indexed image and native integrity |
 | [harmony_650_700/](harmony_650_700/gspm.md) | Harmony 650 and 700 (`harmony-650`, `harmony-700`) | arch-14 `GSPM`: where it differs from the One's |
 | [harmony_800/](harmony_800/README.md) | Harmony 800 (`harmony-800`) | `GSGD` image read from the 800's firmware |
+| [harmony_688/](harmony_688/README.md) | Harmony 688 and 670 (architecture 7) | `BMBM` configuration: a program for the remote's interpreter |
 
 ### Harmony 900 (`harmony_pk`) Format Documents
 
@@ -47,3 +48,9 @@ Reference documentation for supported remote architectures and configuration for
 - [lists-and-instructions.md](harmony_800/lists-and-instructions.md) — Lists and their tags, the events the firmware posts, and the instructions it runs
 - [hardware.md](harmony_800/hardware.md) — The lights, the keys and the battery levels
 - [drawing.md](harmony_800/drawing.md) — Screens, the drawing VM, and touch
+
+### Harmony 688 and 670 (architecture 7) Format Documents
+
+- [README.md](harmony_688/README.md) — What the `BMBM` configuration is, where it lives in flash, and the clock
+- [configuration.md](harmony_688/configuration.md) — The header, every structure and every pointer in the configuration
+- [program.md](harmony_688/program.md) — The instructions, routines, state variables, modes and how keys reach them
