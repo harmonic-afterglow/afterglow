@@ -54,3 +54,5 @@ Reference documentation for supported remote architectures and configuration for
 - [README.md](harmony_688/README.md) — What the `BMBM` configuration is, where it lives in flash, and the clock
 - [configuration.md](harmony_688/configuration.md) — The header, every structure and every pointer in the configuration
 - [program.md](harmony_688/program.md) — The instructions, routines, state variables, modes and how keys reach them
+- [screens.md](harmony_688/screens.md) — How the firmware lays out and draws a screen's lines, items and pictures
+- [platform.md](harmony_688/platform.md) — The layer every configuration holds: clock, global keys, Off mode, Activities list, layout order

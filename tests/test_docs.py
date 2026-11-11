@@ -41,6 +41,8 @@ EXPECTED = (
     "harmony_688/README.md",
     "harmony_688/configuration.md",
     "harmony_688/program.md",
+    "harmony_688/platform.md",
+    "harmony_688/screens.md",
 )
 
 

@@ -59,7 +59,7 @@ Read by `0x011746`, drawn by `0x010C36`.
 | 3 | 1 | Item size |
 | 4 | 1 | Flags |
 | 5 | 1 | Fonts: high nibble the top lines', low nibble the bottom lines' |
-| 6 | 1 | Preserved verbatim |
+| 6 | 1 | Low nibble: the items' font ([screens.md](screens.md)) |
 | 7 | 1 | Top lines |
 | 8 | 1 | Bottom lines |
 | 9 | 3 | Pointer: the screen's key table, an event list |

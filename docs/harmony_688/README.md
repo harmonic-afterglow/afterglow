@@ -16,6 +16,8 @@ generated from a project has been yet.
 | --- | --- |
 | [configuration.md](configuration.md) | The header, every structure and every pointer in the configuration |
 | [program.md](program.md) | The instructions, routines, state variables, modes and how keys reach them |
+| [screens.md](screens.md) | How the firmware lays out and draws a screen |
+| [platform.md](platform.md) | The layer every configuration holds, and the order Logitech laid blocks out in |
 
 ## Where it lives
 

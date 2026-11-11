@@ -1,8 +1,8 @@
 # Fonts
 
 The Harmony 688 draws its own text from fonts carried in the config. Each glyph is one
-byte per column, so a font is at most eight pixels tall. There is no Harmony 688 build
-yet; this folder holds the face that build will draw from.
+byte per column, so a font is at most eight pixels tall. This folder holds the face a
+build draws them from.
 
 ## Galmuri Afterglow 7 688
 
