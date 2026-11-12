@@ -1,0 +1,87 @@
+"""Portable IR lowered into the Harmony 688's signals: the carrier and three frame sets.
+
+A command is rendered from its portable meaning by the shared protocol engine, as for
+every other remote, and only then written in the 688's words, laid out the way Logitech's
+software laid its signals out: the press after 50 ms of silence, the hold from the gap
+that ends the press, the release empty.
+
+Format reference: docs/harmony_688/configuration.md
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ... import ir_protocol, ir_signal
+
+MARK = 0x8000
+LONGEST = 0x7FFF             # microseconds one word can hold
+LEAD_US = 50_000             # the silence before every press in Logitech's configurations
+HAS_HOLD = 0x02              # flag bit 1: the second frame set repeats while the key is held
+
+
+@dataclass(frozen=True)
+class Signal:
+    period: int              # the carrier period, in 10 ns
+    press: bytes
+    hold: bytes | None
+
+    @property
+    def flag(self) -> int:
+        return HAS_HOLD if self.hold else 0
+
+    def head(self) -> bytes:
+        """The flag, the carrier period and the on time; the pointers follow."""
+        return (bytes((self.flag,)) + self.period.to_bytes(2, "little")
+                + (self.period // 2).to_bytes(2, "little"))
+
+
+def words(pulses: list[int]) -> bytes:
+    """Marks positive, spaces negative, in microseconds, ending in `00 00`; a stretch
+    longer than one word holds is several, the longest first."""
+    out = bytearray()
+    for pulse in pulses:
+        left = abs(pulse)
+        while left > 0:
+            part = min(left, LONGEST)
+            out += ((MARK if pulse > 0 else 0) | (0x8000 - part)).to_bytes(2, "little")
+            left -= part
+    return bytes(out) + b"\0\0"
+
+
+def _trailing_space(pulses: list[int]) -> tuple[list[int], int]:
+    if pulses and pulses[-1] < 0:
+        return pulses[:-1], -pulses[-1]
+    return pulses, 0
+
+
+def lower(signal: dict, library=None) -> Signal:
+    ir_signal.validate(signal)
+    if signal["kind"] == "waveform":
+        carrier = signal.get("carrier_hz")
+        press, hold = list(signal["pulses_us"]), None
+    elif signal["kind"] == "protocol":
+        definition = ir_protocol.protocol(signal["protocol"], library)
+        if definition.get("state"):
+            raise ValueError(f"protocol {signal['protocol']!r} keeps sender state, which "
+                             "a Harmony 688 signal cannot follow")
+        if definition["modulation"]["kind"] != "carrier":
+            raise ValueError(f"protocol {signal['protocol']!r} is unmodulated")
+        carrier = definition["modulation"]["carrier_hz"]
+        first, state = ir_protocol.render_transmission(signal, phase="press", library=library)
+        again, _state = ir_protocol.render_transmission(signal, phase="hold", state=state,
+                                                        library=library)
+        if first is None:
+            raise ValueError(f"protocol {signal['protocol']!r} has an empty press")
+        press = list(first["pulses_us"])
+        hold = list(again["pulses_us"]) if again is not None else None
+    else:
+        raise ValueError("an opaque command has no portable IR meaning to lower")
+    if not carrier:
+        raise ValueError("a Harmony 688 signal needs a carrier")
+
+    press, gap = _trailing_space(press)
+    if hold is not None:
+        hold, hold_gap = _trailing_space(hold)
+        hold = [-(gap or hold_gap)] + hold
+    return Signal(round(1e8 / carrier), words([-LEAD_US] + press),
+                  words(hold) if hold else None)

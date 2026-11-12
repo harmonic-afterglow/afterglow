@@ -100,3 +100,80 @@ def test_the_activities_list_is_drawn_centred_its_title_and_hint_on_the_first_tw
         inked = [x for x, column in enumerate(page) if column]
         assert abs(inked[0] - (drawing.WIDTH - 1 - inked[-1])) <= 1
     assert not any(any(page) for page in pages[2:])
+
+
+# A television of the kind a project holds: Samsung32 commands, some bound to keys.
+def television():
+    from afterglow import ir_signal
+    names = {"VolumeUp": "VolumeUp", "Mute": "VolumeMute", "PowerOn": None, "PowerOff": None,
+             "InputHdmi1": None, "InputTv": None, "Sleep": None,
+             **{str(n): f"Number{n}" for n in range(10)}}
+    return {
+        "schema": "afterglow-project-device/1", "id": "1", "label": "Television",
+        "commands": [[name, name, "00", "", key] for name, key in names.items()],
+        "signals": {name: ir_signal.protocol_signal("samsung32",
+                                                    {"address": 7, "command": n}, name=name)
+                    for n, name in enumerate(names)},
+        "power_on_cmd": "PowerOn", "power_off_cmd": "PowerOff", "power_delay": 5000,
+        "press_interkey": 250, "inputs": [["Hdmi 1", "InputHdmi1"], ["Tv", "InputTv"]],
+    }
+
+
+@pytest.fixture(scope="module")
+def with_tv():
+    return bmbm.read(generate.platform(BUILT, [television()]))
+
+
+def routine(layout, number):
+    at = layout.target(layout.target(5 + 4 * bmbm.ROUTINES) + 2 + 3 * number)
+    return [(layout.u8(at + 3 + 3 * i), layout.u16(at + 1 + 3 * i)) for i in range(layout.u8(at))]
+
+
+def key_table(layout, screen):
+    at = layout.target(layout.target(layout.target(5 + 4 * bmbm.SCREENS) + 6 + 3 * screen) + 9)
+    return {layout.u8(at + 1 + 4 * i): (layout.u8(at + 4 + 4 * i), layout.u16(at + 2 + 4 * i))
+            for i in range(layout.u8(at))}
+
+
+def test_a_device_page_sends_each_bound_command_from_its_key(with_tv):
+    from afterglow.backends.harmony_688 import keys
+    # the screens: three help questions, the Help one, the key map, the page
+    page = key_table(with_tv, 5)
+    volume_up = next(code for code, _b, name in keys.DEVICE_KEYS if name == "VolumeUp")
+    opcode, number = page[volume_up]
+    assert opcode == generate.CALL
+    assert routine(with_tv, number)[0][0] == generate.IR_PRESS
+    assert [code for code, *_rest in keys.DEVICE_KEYS if code in page] == \
+        [code for code in page if code != keys.MAP]
+
+
+def test_a_signal_is_the_press_after_50_ms_and_repeats_from_the_gap_that_ends_it(with_tv):
+    from afterglow.backends.harmony_688 import infrared
+    signal = infrared.lower(television()["signals"]["VolumeUp"])
+    pulses = [((w & 0x8000) and 1 or -1) * (0x8000 - (w & 0x7FFF))
+              for w in (int.from_bytes(signal.press[i:i + 2], "little")
+                        for i in range(0, len(signal.press) - 2, 2))]
+    assert pulses[:2] == [-32767, -17233] and pulses[2] > 0 and pulses[-1] > 0
+    assert signal.flag == infrared.HAS_HOLD and signal.period == 2632
+    assert signal.hold[:2] == (0x8000 - 32767).to_bytes(2, "little")
+
+
+def test_turning_the_device_on_waits_its_power_delay_in_tenths_of_a_second(with_tv):
+    table = with_tv.target(5 + 4 * bmbm.VARIABLES)
+    power = with_tv.target(table + 8 + 3 * 6)
+    assert with_tv.u16(power) == 1                          # it starts off
+    on_routine = with_tv.u16(power + 7 + 5)                 # first handler: 1 -> 0
+    assert routine(with_tv, on_routine)[-1] == (generate.IR_END, 50)
+
+
+def test_the_device_pages_and_questions_draw_without_an_unknown_layout(with_tv):
+    for number in range(with_tv.u24(with_tv.target(5 + 4 * bmbm.SCREENS) + 3)):
+        assert len(preview.render(with_tv, number, selected=0)) == 6
+
+
+def test_a_question_breaks_a_word_at_a_time_continuing_with_a_space():
+    from afterglow import bdf
+    face = bdf.Bitmap.read(paths.scaffolds(generate.SCAFFOLD) / generate.FACE)
+    lines = generate.wrapped(face, ["Is the", "Television", "off?"], bold=True)
+    assert lines[0].startswith("Is the") and all(line.startswith(" ") for line in lines[1:])
+    assert " ".join(line.strip() for line in lines) == "Is the Television off?"

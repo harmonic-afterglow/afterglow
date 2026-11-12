@@ -14,7 +14,7 @@ A16.
 | `7F` | n | Call routine n |
 | `7E` | n | Show screen n; the screen shown before is left first |
 | `7D` | n | Queue IR signal n |
-| `7C` | n | Queue the IR end with parameter n; alone, a pause. Its unit is not known |
+| `7C` | n | Queue the IR end, then n tenths of a second before the next: Logitech wrote a device's gap between keys and its power-on delay here (a Sharp TV's 500 ms and 1500 ms as 5 and 15); alone, a pause |
 | `7A`, `79` | n | A16 := n, A16 += n |
 | `78`, `77` | n | A16 := A16 × n, A16 := A16 ÷ n |
 | `7B`, `74`-`76` | | Preserved; not identified |

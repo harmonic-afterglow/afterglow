@@ -84,3 +84,46 @@ Every page ends with `40`, the last one too, so a bitmap ends `40 00`. Logitech 
 drawing as it was composed, not the pixels: a string of text is one literal run, blank
 columns inside it included. The same pixels can be encoded other ways, and the remote
 draws any of them the same.
+
+## A device
+
+A device brings, in Logitech's configurations and in a generated one:
+
+- **Signals**, a bank of them: first those its keys send, in the key order below, then
+  those on its page, in the page's order. Each is sent by a routine of its own: the
+  signal, then `7C` with the device's gap between keys.
+- **Power and inputs**: a variable `<Device>::Power_2`, 1 (off) to start with, whose
+  handlers send its power-on command, then wait its power-on delay, going from 1 to 0,
+  and its power-off command going from 0 to 1; and `<Device>::Input_N`, sending the input
+  command for each value. Entering Off sets each power variable to 1.
+- **Help**, from the Off mode's Help key (`BD`): "Is the <device> off?". No sends the
+  power-off command, sets the power variable to 1 without its handlers, and asks again
+  ("Now is the <device> off?", "Is the <device> off?") until "Did that Fix the Problem?".
+  A question's words break a word at a time, each line after the first starting with a
+  space, the device's name kept whole.
+- **A device page**, type 6: the device's name, then each command no key sends. Its key
+  table sends the bound commands, in this order, then `FD` shows the key map.
+- **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
+  "IR: " and the command, "-Exit" - in the order of the second table.
+- **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off
+  mode; Devices again goes back to Off.
+- **A digit table**: fourteen zero bytes, then a call of the command each of 0-9 sends.
+
+### The 688's keys
+
+Read from the key-map pictures of two 688 configurations, which name each key and the
+command it sends, and Logitech's database of Sharp codes, which names the command each of
+those keys sent.
+
+| Code | Key | Code | Key |
+| --- | --- | --- | --- |
+| `83` `96` `B9` `BC` | Up, Down, Left, Right | `BA` `90` | Volume Up, Down |
+| `8F` | OK | `84` | Mute |
+| `AE` | Exit | `86` `8C` | Channel Up, Down |
+| `92` | Info | `9F` | Prev |
+| `B4` | Menu | `A9` `A2` `A1` `B0` | 0, 1, 2, 3 |
+| `98` | Guide | `A8` `A7` `9E` `A0` `9A` `A4` | 4 - 9 |
+
+A key table is in that order. The key map's pictures are in another: Mute, 0-9, Up, Down,
+Left, Right, OK, Exit, Info, Menu, Guide, Volume Up, Volume Down, Channel Up, Channel Down,
+Prev.

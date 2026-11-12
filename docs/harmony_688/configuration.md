@@ -97,13 +97,26 @@ column apart (`0x016C08`).
 ## IR signals (entry 7)
 
 The IR table points at banks; a bank is a count and pointers to signals. A signal is 23
-bytes: a flag (0: the first frame set is empty), the carrier period and on time (`u16`
-each), then two sets of three pointers to frame sets, the second a copy of the first in
-every configuration seen. The carrier is set up at `0x016F2C`.
+bytes: a flag, the carrier period and on time (`u16` each), then two sets of three pointers
+to frame sets - the press, the hold and the release - the second set a copy of the first in
+every configuration seen. The release is empty (`00 00`) in every configuration seen.
 
-A frame set is 16-bit words: each frame `01 00`, its gap, then mark and space timings - bit
-15 set for a mark - and the set ends at the first `00 00`. Signals are stored as recorded,
-every repeat written out.
+| Flag bit | Meaning (`0x016F2C`) |
+| --- | --- |
+| 0 | Pulse mode: a space word is a count, not a time |
+| 1 | The hold set repeats while the key is held |
+| 3 | No carrier |
+| 4 | Changes how a held key repeats; set on Logitech's later NEC signals, not understood | The carrier is set up at `0x016F2C`.
+
+A frame set is 16-bit words, each a stretch of time, ending at the first `00 00`. Bit 15
+set is a mark (the carrier on), clear a space; the low fifteen bits *v* give the length,
+0x8000 − *v* microseconds. Timer 0 counts the 1 MHz instruction clock up from the word
+to overflow (`0x014DA2`), so `01 00` is the longest space, 32.767 ms, and a longer gap is
+several spaces in a row: Logitech's frames each begin with `01 00` and the rest of the
+gap. Signals are stored as recorded, every repeat written out.
+
+The carrier period and on time are in units of 10 ns; the firmware divides them by 100
+for the PWM's period and duty in microseconds (PR2 = period − 1, timer 2 unscaled).
 
 ## State variables (entries 1 and 9)
 
