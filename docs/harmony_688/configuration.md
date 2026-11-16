@@ -106,14 +106,18 @@ every configuration seen. The release is empty (`00 00`) in every configuration 
 | 0 | Pulse mode: a space word is a count, not a time |
 | 1 | The hold set repeats while the key is held |
 | 3 | No carrier |
-| 4 | Changes how a held key repeats; set on Logitech's later NEC signals, not understood | The carrier is set up at `0x016F2C`.
+| 4 | Set on every signal of Logitech's 688 configuration of 2016. Without it, the IR engine stops a signal with a hold set when it repeats (`0x014908`), and a key let go during the press cuts it short; on a 688, a quick tap then sends no whole frame | The carrier is set up at `0x016F2C`.
 
 A frame set is 16-bit words, each a stretch of time, ending at the first `00 00`. Bit 15
 set is a mark (the carrier on), clear a space; the low fifteen bits *v* give the length,
 0x8000 − *v* microseconds. Timer 0 counts the 1 MHz instruction clock up from the word
 to overflow (`0x014DA2`), so `01 00` is the longest space, 32.767 ms, and a longer gap is
 several spaces in a row: Logitech's frames each begin with `01 00` and the rest of the
-gap. Signals are stored as recorded, every repeat written out.
+gap. That is how its configurations up to 2012 wrote a silence. Its 688
+configuration of 2016, every signal with flag bit 4, writes each silence as 641 µs words
+instead: the press begins with 77 of them (49.4 ms), the hold with 149 (95.5 ms), and a
+signal without a hold with 781 (0.5 s, the device's gap between keys, which its routines
+then no longer wait). Signals are stored as recorded, every repeat written out.
 
 The carrier period and on time are in units of 10 ns; the firmware divides them by 100
 for the PWM's period and duty in microseconds (PR2 = period − 1, timer 2 unscaled).

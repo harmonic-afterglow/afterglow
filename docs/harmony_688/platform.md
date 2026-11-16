@@ -91,7 +91,10 @@ A device brings, in Logitech's configurations and in a generated one:
 
 - **Signals**, a bank of them: first those its keys send, in the key order below, then
   those on its page, in the page's order. Each is sent by a routine of its own: the
-  signal, then `7C` with the device's gap between keys.
+  signal, then `7C` with a tenth of a second. Logitech's 2012 configuration waited the
+  device's gap between keys there (half a second for a Sharp TV) and its 2016 one a tenth;
+  the remote drops a key pressed while the wait runs, so with the longer gap four or five
+  presses a second are mostly lost.
 - **Power and inputs**: a variable `<Device>::Power_2`, 1 (off) to start with, whose
   handlers send its power-on command, then wait its power-on delay, going from 1 to 0,
   and its power-off command going from 0 to 1; and `<Device>::Input_N`, sending the input

@@ -44,6 +44,10 @@ JOURNAL = bytes.fromhex("003c00001e00e01f")  # 15360 records, flash 0x1E0000-0x1
 PICTURE, LIST, PAGE, QUESTION = 3, 4, 6, 9
 SCREEN_ITEMS = bmbm.SCREEN_HEAD
 IR_PRESS, IR_END, QUIET = 0x7D, 0x7C, 0x07
+# A key's command waits a tenth of a second before the next, as in Logitech's 688
+# configuration of 2016: a device's longer gap between keys, which Logitech's older ones
+# waited after every key, drops presses made faster than it.
+KEY_GAP = 1
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
 
 
@@ -155,10 +159,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     clock_names = [*CLOCK, f"Year_{year + 2}"]
 
     # every screen and routine numbered before anything refers to one
+    # Help and Off reach the devices with power commands, in the project's order
+    powered = [n for n, device in enumerate(plan) if device["powered"]]
+    following = dict(zip(powered, powered[1:]))
     screens: list[str] = []
-    for n, _device in enumerate(plan):
+    for n in powered:
         screens += [f"now off {n}", f"is off {n}", f"fixed {n}"]
-    screens += [f"asked {n}" for n in range(len(plan))]
+    screens += [f"asked {n}" for n in powered]
     for n, _device in enumerate(plan):
         screens += [f"key map {n}", f"page {n}"]
     if plan:
@@ -167,14 +174,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     screen = {name: number for number, name in enumerate(screens)}
 
     routines = ["show off"]
-    for n, _device in enumerate(plan):
+    for n in powered:
         routines += [f"no, now {n}", f"no, is {n}"]
     for n, device in enumerate(plan):
         routines += [f"send {n} {command}" for command in device["commands"]]
-        routines += [f"power on {n}"]
+        if n in powered:
+            routines += [f"power on {n}"]
     routines += ["off enter", "boot"]
-    routines += [f"quietly off {n}" for n in range(len(plan))]
-    routines += [f"set off {n}" for n in range(len(plan))]
+    routines += [f"quietly off {n}" for n in powered]
+    routines += [f"set off {n}" for n in powered]
     routine = {name: number for number, name in enumerate(routines)}
 
     # the clock: each of minutes to months rolling over to 0 adds one to the next
@@ -183,10 +191,11 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                  for n, (name, value) in enumerate(zip(clock_names, clock))]
     power_variable = {}
     for n, device in enumerate(plan):
-        power_variable[n] = len(variables)
-        handlers = _handler(1, 0, op(CALL, routine[f"power on {n}"])) \
-            + _handler(0, 1, op(CALL, routine[f"send {n} {device['off']}"]))
-        variables.append((f"{device['name']}::Power_2", 1, 2, handlers))
+        if n in powered:
+            power_variable[n] = len(variables)
+            handlers = _handler(1, 0, op(CALL, routine[f"power on {n}"])) \
+                + _handler(0, 1, op(CALL, routine[f"send {n} {device['off']}"]))
+            variables.append((f"{device['name']}::Power_2", 1, 2, handlers))
         if device["inputs"]:
             handlers = b"".join(_handler(0xFFFE, k, op(CALL, routine[f"send {n} {command}"]))
                                 for k, (_name, command) in enumerate(device["inputs"]))
@@ -214,9 +223,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
 
     bodies: dict[str, tuple] = {}         # screen -> (header, items, keys, pictures)
     help_key = [(keys.HELP, op(CALL, routine["show off"]))]
-    for n, device in enumerate(plan):
-        last = n == len(plan) - 1
-        after = op(CALL, routine["show off"]) if last else op(SHOW, screen[f"asked {n + 1}"])
+    for n in powered:
+        device = plan[n]
+        after = op(SHOW, screen[f"asked {following[n]}"]) if n in following \
+            else op(CALL, routine["show off"])
         questions = {
             f"now off {n}": (["Now is the", device["name"], "off?"],
                              op(SHOW, screen[f"fixed {n}"]), op(CALL, routine[f"no, now {n}"])),
@@ -227,10 +237,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         }
         for name, (words, yes, no) in questions.items():
             bodies[name] = _question(face, words, yes, no, help_key, text)
-    for n, device in enumerate(plan):
-        last = n == len(plan) - 1
-        yes = op(CALL, routine["show off"]) if last else op(SHOW, screen[f"asked {n + 1}"])
-        bodies[f"asked {n}"] = _question(face, ["Is the", device["name"], "off?"], yes,
+    for n in powered:
+        yes = op(SHOW, screen[f"asked {following[n]}"]) if n in following \
+            else op(CALL, routine["show off"])
+        bodies[f"asked {n}"] = _question(face, ["Is the", plan[n]["name"], "off?"], yes,
                                          op(CALL, routine[f"no, is {n}"]), help_key, text)
     for n, device in enumerate(plan):
         page = screen[f"page {n}"]
@@ -322,9 +332,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                     (ACTIVITIES_KEY, op(SHOW, screen["activities"]))]
     off_mode = [(ENTER, op(CALL, routine["off enter"])),
                 (RESELECT, op(CALL, routine["show off"]))]
+    if powered:
+        off_mode.append((keys.HELP, op(SHOW, screen[f"asked {powered[0]}"])))
     if plan:
-        off_mode += [(keys.HELP, op(SHOW, screen["asked 0"])),
-                     (keys.DEVICES, op(SHOW, screen["devices"]))]
+        off_mode.append((keys.DEVICES, op(SHOW, screen["devices"])))
     modes = [events(global_keys), events([]), events([]), events(off_mode)]
     for number, mode in enumerate(modes):
         a.place(f"mode {number}", mode)
@@ -339,24 +350,28 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     code: dict[str, list[bytes]] = {
         "show off": [op(SHOW, screen["off"])],
         "off enter": [op(CALL, routine["show off"])]
-        + [op(CALL, routine[f"set off {n}"]) for n in range(len(plan))],
+        + [op(CALL, routine[f"set off {n}"]) for n in powered],
         "boot": [*(op(SET_SETTING, (0xF0 | s) << 8 | v) for s, v in enumerate(SETTINGS)),
                  sub(PUSH, 0), sub(PUSH, CURRENT_MODE), sub(PUSH, CURRENT_SCREEN),
                  sub(MODE, OFF_MODE),
                  op(SET_SETTING, (0xF0 | LAST_SETTING[0]) << 8 | LAST_SETTING[1])],
     }
-    signal_number = 0
+    # a device's signals are its own bank: an IR instruction names the bank, then the
+    # signal in it, or the tenths of a second to wait after it
     for n, device in enumerate(plan):
+        if len(device["commands"]) > 0xFF:
+            raise ValueError(f"{device['name']!r} has more commands than a bank holds")
+        for i, command in enumerate(device["commands"]):
+            code[f"send {n} {command}"] = [op(IR_PRESS, n << 8 | i),
+                                           op(IR_END, n << 8 | KEY_GAP)]
+        if n not in powered:
+            continue
         off = op(CALL, routine[f"send {n} {device['off']}"])
         quiet = op(CALL, routine[f"quietly off {n}"])
         code[f"no, now {n}"] = [off, quiet, op(SHOW, screen[f"is off {n}"])]
         code[f"no, is {n}"] = [off, quiet, op(SHOW, screen[f"now off {n}"])]
-        for command in device["commands"]:
-            code[f"send {n} {command}"] = [op(IR_PRESS, signal_number),
-                                           op(IR_END, device["interkey"])]
-            signal_number += 1
         code[f"power on {n}"] = [op(CALL, routine[f"send {n} {device['on']}"]),
-                                 op(IR_END, device["power delay"])]
+                                 op(IR_END, n << 8 | device["power delay"])]
         variable = 0x80 + power_variable[n]
         code[f"quietly off {n}"] = [op(QUIET, 0xFFFF), op(variable, 1)]
         code[f"set off {n}"] = [op(variable, 1)]
@@ -427,9 +442,10 @@ def _device_plan(device: dict, library=None) -> dict:
     labels = dict((name, shown) for name, shown in device.get("screen_buttons") or [])
     bound_to = {}
     for entry in device.get("commands") or []:
-        name, key = entry[0], entry[4] if len(entry) > 4 else None
-        if key and name in signals and key not in bound_to:
-            bound_to[key] = name
+        name, bound = entry[0], entry[4] if len(entry) > 4 else None
+        for key in [bound] if isinstance(bound, str) else bound or []:
+            if name in signals and key not in bound_to:
+                bound_to[key] = name
     on_keys = [(key_name, bound_to[key_name]) for _code, _b, key_name in keys.DEVICE_KEYS
                if key_name in bound_to]
     taken = {command for _key, command in on_keys}
@@ -437,10 +453,12 @@ def _device_plan(device: dict, library=None) -> dict:
             if name in signals and name not in taken]
     on = device.get("power_on_cmd") or device.get("power_cmd")
     off = device.get("power_off_cmd") or device.get("power_cmd")
-    if not on or not off or on not in signals or off not in signals:
+    always_on = bool(device.get("always_on"))
+    if not always_on and (not on or not off or on not in signals or off not in signals):
         raise ValueError(f"{device.get('label')!r} has no power command a Harmony 688 can "
                          "send; a device without one is not built yet")
-    commands = [command for _key, command in on_keys] + [name for name, _l in page]
+    commands = list(dict.fromkeys([command for _key, command in on_keys]
+                                  + [name for name, _l in page]))
     inputs = [(name, command) for name, command in device.get("inputs") or []
               if command in signals]
     digits = [bound_to.get(name) for name in keys.DIGITS]
@@ -451,10 +469,11 @@ def _device_plan(device: dict, library=None) -> dict:
         "commands": commands,
         "signals": [infrared.lower(signals[name], library) for name in commands],
         "on": on, "off": off,
+        "powered": not always_on,       # an always-on device is left out of power and Help
         "inputs": inputs,
         "digits": digits if all(digits) else [],
-        "interkey": max(1, round((device.get("press_interkey") or 100) / 100)),
-        "power delay": max(1, round((device.get("power_delay") or 0) / 100)),
+        "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
+        "power delay": min(0xFF, max(1, round((device.get("power_delay") or 0) / 100))),
     }
 
 

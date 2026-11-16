@@ -13,8 +13,8 @@ A16.
 | `80`-`FF` | value | State variable (opcode − `0x80`) := value, and its handlers run |
 | `7F` | n | Call routine n |
 | `7E` | n | Show screen n; the screen shown before is left first |
-| `7D` | n | Queue IR signal n |
-| `7C` | n | Queue the IR end, then n tenths of a second before the next: Logitech wrote a device's gap between keys and its power-on delay here (a Sharp TV's 500 ms and 1500 ms as 5 and 15); alone, a pause |
+| `7D` | b, n | Queue IR signal n of bank b (the operand's high byte) |
+| `7C` | b, t | Queue the IR end, then t tenths of a second before the next, for bank b: Logitech wrote a device's gap between keys and its power-on delay here (a Sharp TV's 500 ms and 1500 ms as 5 and 15, a 670's 5 s for bank 9 as `0x0932`); alone, a pause |
 | `7A`, `79` | n | A16 := n, A16 += n |
 | `78`, `77` | n | A16 := A16 × n, A16 := A16 ÷ n |
 | `7B`, `74`-`76` | | Preserved; not identified |

@@ -17,6 +17,9 @@ MARK = 0x8000
 LONGEST = 0x7FFF             # microseconds one word can hold
 LEAD_US = 50_000             # the silence before every press in Logitech's configurations
 HAS_HOLD = 0x02              # flag bit 1: the second frame set repeats while the key is held
+# Flag bit 4, set on every signal of Logitech's 688 configuration of 2016: without it a
+# key let go during the press cuts the signal short, and a quick tap sends nothing whole.
+WHOLE_PRESS = 0x10
 
 
 @dataclass(frozen=True)
@@ -27,7 +30,7 @@ class Signal:
 
     @property
     def flag(self) -> int:
-        return HAS_HOLD if self.hold else 0
+        return WHOLE_PRESS | (HAS_HOLD if self.hold else 0)
 
     def head(self) -> bytes:
         """The flag, the carrier period and the on time; the pointers follow."""
@@ -81,7 +84,11 @@ def lower(signal: dict, library=None) -> Signal:
 
     press, gap = _trailing_space(press)
     if hold is not None:
+        # the hold set is played again and again: its first frame follows the press's gap,
+        # and the rest of a longer gap of its own ends it, so repeats keep their period
         hold, hold_gap = _trailing_space(hold)
         hold = [-(gap or hold_gap)] + hold
+        if gap and hold_gap > gap:
+            hold.append(-(hold_gap - gap))
     return Signal(round(1e8 / carrier), words([-LEAD_US] + press),
                   words(hold) if hold else None)
