@@ -4,8 +4,8 @@ Every build starts from the platform layer Logitech's software wrote into every
 configuration it made for this remote: the clock, the global keys, the Off mode and its
 two pictures, and the Activities list. A project's devices go on top of it as Logitech's
 software put them there: their signals, power and inputs, help, page, key map and list.
-With no devices this is what Logitech's own 670 configuration of 2025, made with no
-activities, also holds; activities are not built yet.
+Its activities, each a mode, go on top of those. With no devices this is what
+Logitech's own 670 configuration of 2025, made with no activities, also holds.
 
 Laid out in the order Logitech laid its configurations out, and read back by bmbm.py
 before it is returned, so a structure built wrong is refused here rather than on a remote.
@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ... import bdf, ir_protocol, paths
+from . import activities as activity_plans
 from . import bmbm, drawing, infrared, keys
 
 SCAFFOLD = "harmony-688"
@@ -32,11 +33,16 @@ ENTER, RESELECT = 1, 5
 
 # keys
 OFF_KEY, ACTIVITIES_KEY, MORE_KEY = 0xBE, 0x8E, 0x99
+FIRST_ACTIVITY_KEY = 0x87    # starts the first activity in every configuration with one
+HELP_EVENT = 125             # an activity's Help, an event its mode answers
+EXIT = 2
 LIGHT_KEY, LIGHT_ON_KEY = 0x95, 0xD5
 NAVIGATION = {0xB7: 0xFFD0, 0xAB: 0xFFD1, 0xB1: 0xFFD2, 0x8D: 0xFFD4, 0x93: 0xFFD5,
               0x94: 0xFFD6}
 
 OFF_MODE = 3                 # modes 1 and 2 are empty in every configuration seen
+FIRST_ACTIVITY_MODE = 4      # then a mode for each activity
+OTHER = 0xFFFD               # a handler's "from": any value but the new one
 SETTINGS = (15, 15, 2, 2)    # settings 0-3, then 4 := 100, as the boot routine of 2016 on
 LAST_SETTING = (4, 100)
 CLOCK = ("Second_60", "Minute_60", "Hour_24", "Day_31", "Month_12")
@@ -148,12 +154,19 @@ def _picture(face: bdf.Bitmap, lines: list[tuple[int, int, str, bool]]) -> bytes
 
 
 def platform(built: datetime, devices: list[dict] = (), library=None,
-             scaffold: Path | None = None) -> bytes:
-    """The configuration built at `built` for the project's `devices`, with no
-    activities; with no devices, the platform layer alone."""
+             scaffold: Path | None = None, activities: list[dict] = (),
+             skipped: list[str] | None = None) -> bytes:
+    """The configuration built at `built` for the project's `devices` and `activities`;
+    with neither, the platform layer alone. What an activity asks for that the 688
+    cannot do is added to `skipped`."""
     directory = Path(paths.scaffolds(SCAFFOLD) if scaffold is None else scaffold)
     face = bdf.Bitmap.read(directory / FACE)
     plan = [_device_plan(device, library) for device in devices]
+    planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
+                                  plan)
+    acts = planned["activities"]
+    if skipped is not None:
+        skipped += planned["skipped"]
     year = built.year - 2000
     clock = (built.second, built.minute, built.hour, built.day - 1, built.month - 1, year)
     clock_names = [*CLOCK, f"Year_{year + 2}"]
@@ -170,7 +183,18 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         screens += [f"key map {n}", f"page {n}"]
     if plan:
         screens.append("devices")
-    screens += ["off", "more", "activities"]
+    screens += ["off", "more"]
+    # an activity's Help asks whether each device it needs is on, then set to its input
+    checks = {a: [("on", n, None) for n in act["on"]]
+              + [("input", n, value) for n, value in act["inputs"]]
+              for a, act in enumerate(acts)}
+    for a, act in enumerate(acts):
+        screens += [f"activity key map {a}", f"activity {a}"]
+        for c, _check in enumerate(checks[a]):
+            screens += [f"now {a} {c}", f"is {a} {c}", f"fixed {a} {c}"]
+        screens += [f"asked {a} {c}" for c in range(len(checks[a]))]
+        screens.append(f"activity devices {a}")
+    screens.append("activities")
     screen = {name: number for number, name in enumerate(screens)}
 
     routines = ["show off"]
@@ -180,37 +204,63 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         routines += [f"send {n} {command}" for command in device["commands"]]
         if n in powered:
             routines += [f"power on {n}"]
+    # a command sent in a sequence waits the device's gap between keys, not a key's
+    in_sequence = {(n, plan[n]["off"]) for n in powered}
+    in_sequence |= {(n, command) for n, device in enumerate(plan)
+                    for _name, command in device["inputs"]}
+    macros = {}
+    for a, act in enumerate(acts):
+        for name, steps in [*act["keys"].items(), *((f"page {i}", steps) for i, (_l, steps)
+                                                     in enumerate(act["page"]))]:
+            if len(steps) > 1 or steps[0][0] != "send":
+                macros[f"macro {a} {name}"] = steps
+        for steps in [act["enter"], *macros.values()]:
+            in_sequence |= {(step[1], step[2]) for step in steps if step[0] == "send"}
+    routines += [f"sequence {n} {command}" for n, device in enumerate(plan)
+                 for command in device["commands"] if (n, command) in in_sequence]
     routines += ["off enter", "boot"]
+    for a, act in enumerate(acts):
+        routines += [f"show activity {a}", f"start {a}", *(m for m in macros
+                                                           if m.startswith(f"macro {a} "))]
+        for c, _check in enumerate(checks[a]):
+            routines += [f"no, now {a} {c}", f"no, is {a} {c}"]
     routines += [f"quietly off {n}" for n in powered]
+    routines += [f"quietly on {n}" for n in powered]
+    inputs_set = sorted({(n, value) for act in acts for n, value in act["inputs"]})
+    routines += [f"quietly input {n} {value}" for n, value in inputs_set]
     routines += [f"set off {n}" for n in powered]
+    routines += [f"set on {n}" for n in powered]
+    routines += [f"set input {n} {value}" for n, value in inputs_set]
     routine = {name: number for number, name in enumerate(routines)}
 
     # the clock: each of minutes to months rolling over to 0 adds one to the next
     variables = [("Clock::" + name, value, int(name.rsplit("_", 1)[1]),
                   _handler(0xFFFE, 0, sub(0xF2, n + 1)) if 1 <= n <= 4 else b"")
                  for n, (name, value) in enumerate(zip(clock_names, clock))]
-    power_variable = {}
+    power_variable, input_variable = {}, {}
     for n, device in enumerate(plan):
         if n in powered:
             power_variable[n] = len(variables)
             handlers = _handler(1, 0, op(CALL, routine[f"power on {n}"])) \
-                + _handler(0, 1, op(CALL, routine[f"send {n} {device['off']}"]))
+                + _handler(0, 1, op(CALL, routine[f"sequence {n} {device['off']}"]))
             variables.append((f"{device['name']}::Power_2", 1, 2, handlers))
         if device["inputs"]:
-            handlers = b"".join(_handler(0xFFFE, k, op(CALL, routine[f"send {n} {command}"]))
+            # sent only when the input changes, as from 2016
+            input_variable[n] = len(variables)
+            handlers = b"".join(_handler(OTHER, k, op(CALL, routine[f"sequence {n} {command}"]))
                                 for k, (_name, command) in enumerate(device["inputs"]))
             variables.append((f"{device['name']}::Input_{len(device['inputs'])}", 0,
                               len(device["inputs"]), handlers))
 
-    a = Assembly()
+    asm = Assembly()
     entries = {bmbm.END_MARKER: "end", bmbm.NAME_TREE: "names", bmbm.JOURNAL: "journal",
                bmbm.TIMESTAMP: "timestamp", bmbm.SCREENS: "screens", bmbm.FONTS: "fonts",
                bmbm.IR: "ir banks", bmbm.VARIABLES: "variables", bmbm.SWITCHES: "switches",
                bmbm.ROUTINES: "routines", bmbm.DIGITS: "digit tables", bmbm.MODES: "modes",
                bmbm.BOOT: "boot", bmbm.INDEXED: "indexed"}
-    a.place("header", bmbm.MAGIC + bytes(bmbm.STRINGS_AT - 4),
+    asm.place("header", bmbm.MAGIC + bytes(bmbm.STRINGS_AT - 4),
             {5 + 4 * entry: target for entry, target in entries.items()})
-    a.place("marker", bmbm.STRINGS)
+    asm.place("marker", bmbm.STRINGS)
 
     # the labels, all of them first, each once
     labels: dict[str, str] = {}
@@ -218,7 +268,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     def text(value: str) -> str:
         if value not in labels:
             labels[value] = f"label {len(labels)}"
-            a.place(labels[value], label(value))
+            asm.place(labels[value], label(value))
         return labels[value]
 
     bodies: dict[str, tuple] = {}         # screen -> (header, items, keys, pictures)
@@ -277,20 +327,79 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                      off_pages[:1])
     bodies["more"] = (picture_head, [(op(0), None)], [(MORE_KEY, op(SHOW, screen["off"]))],
                       off_pages[1:])
-    bodies["activities"] = (bytes((2, 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 1)),
+    for a, act in enumerate(acts):
+        show = op(CALL, routine[f"show activity {a}"])
+
+        def press(name, steps):
+            if f"macro {a} {name}" in routine:
+                return op(CALL, routine[f"macro {a} {name}"])
+            _kind, n, command = steps[0]
+            return op(CALL, routine[f"send {n} {command}"])
+
+        pictures = []
+        for key_name in keys.ACTIVITY_PICTURES:
+            if key_name in act["keys"]:
+                steps = act["keys"][key_name]
+                button = next(b for _c, b, k in keys.DEVICE_KEYS if k == key_name)
+                action = f"IR: {steps[0][2]}" if len(steps) == 1 and steps[0][0] == "send" \
+                    else "Sequence"
+                pictures.append(_picture(face, [(0, 0, "Button:", True), (1, 5, button, False),
+                                                (2, 0, "Action:", True), (3, 5, action, False),
+                                                (5, 0, "-Exit", True)]))
+        bodies[f"activity key map {a}"] = (
+            bytes((len(pictures), 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0)),
+            [(op(SHOW, screen[f"activity {a}"]), None) for _p in pictures], [], pictures)
+        page_keys = [(code, press(key_name, act["keys"][key_name]))
+                     for code, _b, key_name in keys.DEVICE_KEYS if key_name in act["keys"]]
+        page_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
+        items = [(op(0), text(act["name"]))]
+        items += [(press(f"page {i}", steps), text(name))
+                  for i, (name, steps) in enumerate(act["page"])]
+        bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
+                                   items, page_keys, [])
+        help_key = [(keys.HELP, show)]
+        last = len(checks[a]) - 1
+        for c, (kind, n, value) in enumerate(checks[a]):
+            name = plan[n]["name"]
+            if kind == "on":
+                now, asked = ["Now is the", name, "on?"], ["Is the", name, "on?"]
+            else:
+                state = plan[n]["inputs"][value][0]
+                now = ["Now is the", name, "set to", f"{state}?"]
+                asked = ["Is the", name, "set to", f"{state}?"]
+            after = op(SHOW, screen[f"asked {a} {c + 1}"]) if c < last else show
+            bodies[f"now {a} {c}"] = _question(face, now, op(SHOW, screen[f"fixed {a} {c}"]),
+                                               op(CALL, routine[f"no, now {a} {c}"]),
+                                               help_key, text)
+            bodies[f"is {a} {c}"] = _question(face, asked, op(SHOW, screen[f"fixed {a} {c}"]),
+                                              op(CALL, routine[f"no, is {a} {c}"]),
+                                              help_key, text)
+            bodies[f"fixed {a} {c}"] = _question(face, ["Did that Fix the", "Problem?"], show,
+                                                 after, help_key, text)
+            bodies[f"asked {a} {c}"] = _question(face, asked, after,
+                                                 op(CALL, routine[f"no, is {a} {c}"]),
+                                                 help_key, text)
+        bodies[f"activity devices {a}"] = (
+            bytes((len(plan), 0, LIST, 6, LIST_FLAGS, 0x01, 0, 0, 0)),
+            [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
+             for n, device in enumerate(plan)],
+            [(keys.DEVICES, show)], [])
+    bodies["activities"] = (bytes((2 + len(acts), 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 1)),
                             [(op(0), text("Choose Activity:")),
-                             (op(0), text('("Next" for more)'))],
+                             (op(0), text('("Next" for more)'))]
+                            + [(sub(MODE, FIRST_ACTIVITY_MODE + a), text(act["name"]))
+                               for a, act in enumerate(acts)],
                             [(ACTIVITIES_KEY, op(0x07, 0xFFFE))], [])
 
     # the screens, each after its key table and what its items point at
     for number, name in enumerate(screens):
         head, items, screen_keys, pictures = bodies[name]
-        a.place(f"keys {number}", events(screen_keys))
+        asm.place(f"keys {number}", events(screen_keys))
         pointers = {9: f"keys {number}"}
-        a.place(f"unused label {number}", b"\0")        # an empty label no item points at
+        asm.place(f"unused label {number}", b"\0")        # an empty label no item points at
         if pictures:
             for i, picture in enumerate(pictures):
-                a.place(f"bitmap {number} {i}", picture)
+                asm.place(f"bitmap {number} {i}", picture)
             body = b"".join(instruction + bytes(3) for instruction, _label in items)
             pointers.update({SCREEN_ITEMS + 6 * i + 3: f"bitmap {number} {i}"
                              for i in range(len(items))})
@@ -298,32 +407,32 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             body = b"".join(instruction + bytes(3) for instruction, _label in items)
             pointers.update({SCREEN_ITEMS + 6 * i + 3: item_label
                              for i, (_instruction, item_label) in enumerate(items)})
-        a.place(f"screen {number}", head + bytes(9) + body, pointers)
+        asm.place(f"screen {number}", head + bytes(9) + body, pointers)
     names = [f"screen {n}" for n in range(len(screens))]
     # a u24 Logitech wrote as 1 in every configuration, then the count
-    a.table("screens", (1).to_bytes(3, "little") + len(names).to_bytes(3, "little"), names)
+    asm.table("screens", (1).to_bytes(3, "little") + len(names).to_bytes(3, "little"), names)
 
     # the fonts: 0 the bold the screens' titles use, 1 the regular
     for number, bold in ((0, True), (1, False)):
         glyphs = _font(face, bold)
         for code, glyph in enumerate(glyphs):
             if glyph is not None:
-                a.place(f"glyph {number} {code}", glyph)
+                asm.place(f"glyph {number} {code}", glyph)
         # a code the font does not draw keeps a zero pointer
-        a.place(f"font {number}", b"\xfd\x08" + bytes(3 * bmbm.GLYPH_CODES),
+        asm.place(f"font {number}", b"\xfd\x08" + bytes(3 * bmbm.GLYPH_CODES),
                 {2 + 3 * code: f"glyph {number} {code}"
                  for code, glyph in enumerate(glyphs) if glyph is not None})
     fonts = ["font 0", "font 1"]
-    a.table("fonts", bytes((len(fonts),)), fonts)
+    asm.table("fonts", bytes((len(fonts),)), fonts)
 
     for number, (_name, value, size, handlers) in enumerate(variables):
         count = sum(1 for _ in _each_handler(handlers))
-        a.place(f"variable {number}", value.to_bytes(2, "little") + size.to_bytes(2, "little")
+        asm.place(f"variable {number}", value.to_bytes(2, "little") + size.to_bytes(2, "little")
                 + count.to_bytes(3, "little") + handlers)
     count = len(variables).to_bytes(2, "little")
-    a.table("variables", count + count + bytes(2) + (0x40).to_bytes(2, "little"),
+    asm.table("variables", count + count + bytes(2) + (0x40).to_bytes(2, "little"),
             [f"variable {n}" for n in range(len(variables))])
-    a.place("switches", b"\0")
+    asm.place("switches", b"\0")
 
     # the modes: 0 the keys every mode has, then 1 and 2 empty, then Off
     global_keys = [(key, op(NAVIGATE, value)) for key, value in NAVIGATION.items()]
@@ -336,16 +445,26 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         off_mode.append((keys.HELP, op(SHOW, screen[f"asked {powered[0]}"])))
     if plan:
         off_mode.append((keys.DEVICES, op(SHOW, screen["devices"])))
+    if acts:
+        global_keys.insert(-1, (FIRST_ACTIVITY_KEY, sub(MODE, FIRST_ACTIVITY_MODE)))
     modes = [events(global_keys), events([]), events([]), events(off_mode)]
+    for a, _act in enumerate(acts):
+        mode = [(ENTER, op(CALL, routine[f"start {a}"])),
+                (RESELECT, op(CALL, routine[f"show activity {a}"])), (EXIT, op(0))]
+        if checks[a]:
+            mode.append((HELP_EVENT, op(SHOW, screen[f"asked {a} 0"])))
+        if plan:
+            mode.append((keys.DEVICES, op(SHOW, screen[f"activity devices {a}"])))
+        modes.append(events(mode))
     for number, mode in enumerate(modes):
-        a.place(f"mode {number}", mode)
-    a.table("modes", bytes((len(modes),)), [f"mode {n}" for n in range(len(modes))])
+        asm.place(f"mode {number}", mode)
+    asm.table("modes", bytes((len(modes),)), [f"mode {n}" for n in range(len(modes))])
 
-    a.place("names", _names([name for name, *_rest in variables]))
-    a.place("boot", op(CALL, routine["boot"]))
-    a.place("journal", JOURNAL)
-    a.place("timestamp", b"\xde\xad" + bytes(clock) + b"\xbe\xef" + bytes(3))
-    a.place("indexed", b"\0")
+    asm.place("names", _names([name for name, *_rest in variables]))
+    asm.place("boot", op(CALL, routine["boot"]))
+    asm.place("journal", JOURNAL)
+    asm.place("timestamp", b"\xde\xad" + bytes(clock) + b"\xbe\xef" + bytes(3))
+    asm.place("indexed", b"\0")
 
     code: dict[str, list[bytes]] = {
         "show off": [op(SHOW, screen["off"])],
@@ -374,37 +493,81 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                  op(IR_END, n << 8 | device["power delay"])]
         variable = 0x80 + power_variable[n]
         code[f"quietly off {n}"] = [op(QUIET, 0xFFFF), op(variable, 1)]
+        code[f"quietly on {n}"] = [op(QUIET, 0xFFFF), op(variable, 0)]
         code[f"set off {n}"] = [op(variable, 1)]
+        code[f"set on {n}"] = [op(variable, 0)]
+    for n, value in inputs_set:
+        variable = 0x80 + input_variable[n]
+        code[f"quietly input {n} {value}"] = [op(QUIET, 0xFFFF), op(variable, value)]
+        code[f"set input {n} {value}"] = [op(variable, value)]
+    for n, device in enumerate(plan):
+        for i, command in enumerate(device["commands"]):
+            if (n, command) in in_sequence:
+                code[f"sequence {n} {command}"] = [op(IR_PRESS, n << 8 | i),
+                                                   op(IR_END, n << 8 | device["interkey"])]
+
+    def steps_code(steps) -> list[bytes]:
+        out = []
+        for step in steps:
+            if step[0] == "send":
+                out.append(op(CALL, routine[f"sequence {step[1]} {step[2]}"]))
+            elif step[0] == "wait":
+                out.append(op(IR_END, step[1] << 8 | min(0xFF, max(1, round(step[2] / 100)))))
+            else:
+                out.append(op(0x80 + input_variable[step[1]], step[2]))
+        return out
+
+    for a, act in enumerate(acts):
+        code[f"show activity {a}"] = [op(SHOW, screen[f"activity {a}"])]
+        # its page first, then each device it needs on, its inputs, the rest off
+        code[f"start {a}"] = (
+            [op(CALL, routine[f"show activity {a}"])]
+            + [op(CALL, routine[f"set on {n}"]) for n in act["on"]]
+            + [op(CALL, routine[f"set input {n} {value}"]) for n, value in act["inputs"]]
+            + [op(CALL, routine[f"set off {n}"]) for n in act["off"]]
+            + steps_code(act["enter"]))
+        for name, steps in macros.items():
+            if name.startswith(f"macro {a} "):
+                code[name] = steps_code(steps)
+        for c, (kind, n, value) in enumerate(checks[a]):
+            if kind == "on":
+                fix = [op(CALL, routine[f"power on {n}"]),
+                       op(CALL, routine[f"quietly on {n}"])]
+            else:
+                fix = [op(CALL, routine[f"sequence {n} {plan[n]['inputs'][value][1]}"]),
+                       op(CALL, routine[f"quietly input {n} {value}"])]
+            code[f"no, now {a} {c}"] = fix + [op(SHOW, screen[f"is {a} {c}"])]
+            code[f"no, is {a} {c}"] = fix + [op(SHOW, screen[f"now {a} {c}"])]
     for name in routines:
         instructions = code[name]
-        a.place(f"routine {routine[name]}", bytes((len(instructions),)) + b"".join(instructions))
+        asm.place(f"routine {routine[name]}", bytes((len(instructions),)) + b"".join(instructions))
 
     for n, device in enumerate(plan):
         digits = [op(CALL, routine[f"send {n} {command}"]) for command in device["digits"]]
         if len(digits) == 10:
-            a.place(f"digits {n}", bytes(14) + b"".join(digits))
-    tables = [f"digits {n}" for n in range(len(plan)) if f"digits {n}" in a.at]
-    a.table("digit tables", bytes((len(tables),)), tables)
+            asm.place(f"digits {n}", bytes(14) + b"".join(digits))
+    tables = [f"digits {n}" for n in range(len(plan)) if f"digits {n}" in asm.at]
+    asm.table("digit tables", bytes((len(tables),)), tables)
 
     # the IR: a bank of each device's signals, in the order its routines send them
     for n, device in enumerate(plan):
         for i, signal in enumerate(device["signals"]):
-            a.place(f"press {n} {i}", signal.press)
+            asm.place(f"press {n} {i}", signal.press)
             if signal.hold:
-                a.place(f"hold {n} {i}", signal.hold)
-            a.place(f"release {n} {i}", b"\0\0")
+                asm.place(f"hold {n} {i}", signal.hold)
+            asm.place(f"release {n} {i}", b"\0\0")
             frames = [f"press {n} {i}", f"hold {n} {i}" if signal.hold else f"release {n} {i}",
                       f"release {n} {i}"]
-            a.place(f"signal {n} {i}", signal.head() + bytes(18),
+            asm.place(f"signal {n} {i}", signal.head() + bytes(18),
                     {5 + 3 * k: frames[k % 3] for k in range(6)})
-        a.table(f"bank {n}", bytes((len(device["signals"]),)),
+        asm.table(f"bank {n}", bytes((len(device["signals"]),)),
                 [f"signal {n} {i}" for i in range(len(device["signals"]))])
-    a.table("ir banks", bytes((len(plan),)), [f"bank {n}" for n in range(len(plan))])
-    a.table("routines", len(routines).to_bytes(2, "little"),
+    asm.table("ir banks", bytes((len(plan),)), [f"bank {n}" for n in range(len(plan))])
+    asm.table("routines", len(routines).to_bytes(2, "little"),
             [f"routine {n}" for n in range(len(routines))])
-    a.place("end", bmbm.END)
+    asm.place("end", bmbm.END)
 
-    payload = a.finish()
+    payload = asm.finish()
     bmbm.read(payload)
     return payload
 

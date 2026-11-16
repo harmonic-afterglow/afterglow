@@ -130,3 +130,37 @@ those keys sent.
 A key table is in that order. The key map's pictures are in another: Mute, 0-9, Up, Down,
 Left, Right, OK, Exit, Info, Menu, Guide, Volume Up, Volume Down, Channel Up, Channel Down,
 Prev.
+
+## An activity
+
+Read from the "Watch TV" of Logitech's 688 configurations of 2012 and 2016. Each activity
+is a mode of its own, from 4; key `87` sets the first one, and the Activities list holds
+each, setting its mode, after its two lines, in font 1.
+
+| Event | Instruction |
+| --- | --- |
+| 1, enter | Its start routine |
+| 5, reselect | Show its page |
+| 2, exit | None |
+| 125 | Its Help: the first of its "Is the ...?" questions |
+| `AC` (Devices) | Its own devices list, whose Devices key shows its page again |
+
+- **Starting it** shows its page, then sets each device it needs to on (power variable
+  0), each input it uses, and every other device with power commands to off - the
+  handlers send what changes, a device's power-on waiting its delay - then runs its own
+  steps. A device always on is never switched.
+- **Its page**, type 6: its name, then its on-screen commands. Its key table sends, for
+  each key, the volume device's command for Volume Up, Down and Mute, and the control
+  device's for every other key it has a command on, or the key's own steps where the
+  activity gives them; then `FD` shows its key map. Steps, and commands an input or
+  power change sends, wait the device's gap between keys.
+- **Its key map**, type 3, a picture for each key, in the order 0-9, Mute, Channel Up,
+  Channel Down, Prev, Up, Down, Left, Right, OK, Exit, Info, Menu, Guide, Volume Up,
+  Volume Down.
+- **Its Help** asks of each device it needs whether it is on, and of each input whether
+  it is set: "Is the <device> on?", "Is the <device> set to <input>?". No sends what
+  would have set it, sets the variable without its handlers, and asks again until "Did
+  that Fix the Problem?"; No to that goes on to the next question.
+
+An input variable's handlers go from `FFFD`, any other value, from 2016: an input is sent
+only when it changes. Those of 2012 went from `FFFE`, any value.

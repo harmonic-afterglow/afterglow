@@ -207,3 +207,76 @@ def test_a_short_repeat_frame_keeps_its_period_while_held():
              for i in range(0, len(lowered.hold) - 2, 2)]
     played = sum(0x8000 - (w & 0x7FFF) for w in words)
     assert abs(played - 108_000) < 1_000
+
+
+def receiver():
+    from afterglow import ir_signal
+    names = {"PowerToggle": None, "VolumeUp": "VolumeUp", "VolumeDown": "VolumeDown",
+             "Mute": "VolumeMute", "InputCd": None, "InputDvd": None}
+    return {
+        "schema": "afterglow-project-device/1", "id": "3", "label": "Receiver",
+        "commands": [[name, name, "00", "", key] for name, key in names.items()],
+        "signals": {name: ir_signal.protocol_signal("nec1", {"address": 122, "command": n},
+                                                    name=name)
+                    for n, name in enumerate(names)},
+        "power_cmd": "PowerToggle", "power_delay": 3000, "press_interkey": 500,
+        "inputs": [["Cd", "InputCd"], ["Dvd", "InputDvd"]],
+    }
+
+
+def watching():
+    return {"label": "Watch", "display": "1", "control": "1", "volume": "3",
+            "power_on_devices": ["1", "3"],
+            "enter": [["input", "3", "Dvd"], ["input", "1", "Tv"]],
+            "hard_macros": {"NumberEnter": [["command", "1", "Sleep"]]}}
+
+
+@pytest.fixture(scope="module")
+def with_activity():
+    skipped = []
+    layout = bmbm.read(generate.platform(BUILT, [television(), receiver()],
+                                         activities=[watching()], skipped=skipped))
+    return layout, skipped
+
+
+def modes(layout):
+    table = layout.target(5 + 4 * bmbm.MODES)
+    out = []
+    for m in range(layout.u8(table)):
+        at = layout.target(table + 1 + 3 * m)
+        out.append({layout.u8(at + 1 + 4 * i): (layout.u8(at + 4 + 4 * i),
+                                                 layout.u16(at + 2 + 4 * i))
+                    for i in range(layout.u8(at))})
+    return out
+
+
+def test_an_activity_starts_its_devices_then_their_inputs_and_the_first_key_starts_it(
+        with_activity):
+    layout, skipped = with_activity
+    mode = modes(layout)
+    assert mode[0][generate.FIRST_ACTIVITY_KEY] == (generate.SUB, generate.MODE << 8 | 4)
+    start = routine(layout, mode[4][generate.ENTER][1])
+    sets = [routine(layout, number)[0] for opcode, number in start[1:]]
+    # power variables 6 (television) and 8 (receiver) to on, then inputs 9 and 7
+    assert sets == [(0x86, 0), (0x88, 0), (0x89, 1), (0x87, 1)]
+    assert generate.HELP_EVENT in mode[4]
+    assert skipped == ["activity 'Watch': the 688 has no key 'NumberEnter' to bind"]
+
+
+def test_an_activity_sends_volume_to_its_volume_device_and_the_rest_to_its_control(
+        with_activity):
+    from afterglow.backends.harmony_688 import keys
+    layout, _skipped = with_activity
+    code = {name: c for c, _b, name in keys.DEVICE_KEYS}
+    reselect = routine(layout, modes(layout)[4][generate.RESELECT][1])
+    page = key_table(layout, reselect[0][1])
+    banks = {name: routine(layout, page[code[name]][1])[0][1] >> 8
+             for name in ("VolumeUp", "Number1")}
+    assert banks == {"VolumeUp": 1, "Number1": 0}
+
+
+def test_an_input_is_sent_only_when_it_changes(with_activity):
+    layout, _skipped = with_activity
+    table = layout.target(5 + 4 * bmbm.VARIABLES)
+    inputs = layout.target(table + 8 + 3 * 7)
+    assert layout.u16(inputs + 7 + 1) == generate.OTHER

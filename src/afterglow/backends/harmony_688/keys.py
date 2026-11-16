@@ -39,6 +39,10 @@ DEVICE_KEYS = (
 PICTURES = ("VolumeMute", *(f"Number{n}" for n in range(10)), "DirectionUp", "DirectionDown",
             "DirectionLeft", "DirectionRight", "Select", "Exit", "Info", "Menu", "Guide",
             "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown", "PrevChannel")
+ACTIVITY_PICTURES = (*(f"Number{n}" for n in range(10)), "VolumeMute", "ChannelUp",
+                     "ChannelDown", "PrevChannel", "DirectionUp", "DirectionDown",
+                     "DirectionLeft", "DirectionRight", "Select", "Exit", "Info", "Menu",
+                     "Guide", "VolumeUp", "VolumeDown")
 DIGITS = tuple(f"Number{n}" for n in range(10))
 
 HELP, DEVICES, MAP = 0xBD, 0xAC, 0xFD     # Help, Devices, and a device page's key map
