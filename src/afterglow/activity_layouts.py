@@ -38,7 +38,11 @@ neither. A set-top box has Sound on the 5xx and Picture on the 688; it gets both
 """
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+
+from . import paths
 
 KINDS = ("sound", "picture")
 TITLES = {"sound": "Sound", "picture": "Picture"}
@@ -50,9 +54,10 @@ PICTURE_KEYS = ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight
                 "Select", "Exit", "Info", "Guide")
 
 # Commands a layout shows on the screen by default: a device's own sound or picture
-# settings, by name. Logitech's software picked these from its database's categories,
-# which a project does not carry; these names are what such commands are called in the
-# households' and the IR archive's devices.
+# settings. Logitech's software picked them by its database's function groups, which a
+# project does not carry; library/layout-commands.json holds the names that database
+# files there, and these words catch what it never named - a learned "Bass +", and the
+# Audio and SubTitle the 688's configurations show on both layouts.
 BUTTON_WORDS = {
     "sound": re.compile(r"sound|surround|effect|dsp|listen|audio|bass|treble|dialog|"
                         r"night|loudness|stereo|dolby|dts|subtitle|^mode", re.IGNORECASE),
@@ -151,6 +156,21 @@ def default_keys(activity: dict, kind: str, device: dict | None,
     return {key: [["command", device["id"], own[key]]] for key in wanted if key in own}
 
 
+@lru_cache(maxsize=None)
+def _filed() -> dict[str, frozenset[str]]:
+    data = json.loads(paths.library("layout-commands.json").read_text(encoding="utf-8"))
+    return {kind: frozenset(data[kind]) for kind in KINDS}
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.casefold())
+
+
+def is_layout_command(kind: str, name: str) -> bool:
+    """Whether a command of this name is one of a device's sound or picture settings."""
+    return _plain(name) in _filed()[kind] or bool(BUTTON_WORDS[kind].search(name))
+
+
 def default_buttons(kind: str, device: dict | None) -> list[list]:
     """The device's sound or picture settings that are on no key, as screen buttons."""
     if device is None:
@@ -159,7 +179,7 @@ def default_buttons(kind: str, device: dict | None) -> list[list]:
     out = []
     for row in device.get("commands") or ():
         name, label = row[0], (row[1] if len(row) > 1 and row[1] else row[0])
-        if name not in on_keys and BUTTON_WORDS[kind].search(name):
+        if name not in on_keys and is_layout_command(kind, name):
             out.append([label, device["id"], name])
     return out
 

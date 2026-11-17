@@ -110,3 +110,13 @@ def test_a_devices_own_layouts_go_by_its_type_unless_the_project_says():
     own = layouts.device_layout(AMP, "sound")
     assert own["device"] == "amp" and "DirectionUp" in own["hard_macros"]
     assert own["soft_buttons"] == [["SurroundMode", "amp", "SurroundMode"]]
+
+
+def test_sound_and_picture_settings_are_the_ones_logitechs_database_files_there():
+    for name in ("DolbyProLogic", "VolumeCenterUp", "Mono/Stereo", "Bass +"):
+        assert layouts.is_layout_command("sound", name), name
+    for name in ("PipSwap", "Aspect16:9", "P.Size", "ContrastUp", "Picture Adjust"):
+        assert layouts.is_layout_command("picture", name), name
+    for name in ("Sleep", "Netflix", "PowerToggle", "Number1", "Eject"):
+        assert not layouts.is_layout_command("sound", name), name
+        assert not layouts.is_layout_command("picture", name), name
