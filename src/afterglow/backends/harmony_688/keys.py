@@ -54,8 +54,8 @@ class Keypad:
     # (code, the activity types it starts); Logitech bound its Watch TV key, the others
     # follow it
     activity_keys: tuple[tuple[int, tuple[str, ...]], ...]
-    # Sound and Picture: Logitech's software made each a menu of a device's sound or
-    # picture commands; a generated configuration leaves them unbound
+    # Sound and Picture: each switches a page to its Sound or Picture Mode copy, which
+    # keeps the page's keys and lists the device's sound or picture commands
     sound: int
     picture: int
 

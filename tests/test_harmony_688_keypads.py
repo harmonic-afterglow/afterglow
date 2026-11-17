@@ -139,3 +139,41 @@ def test_afterglows_builds_are_told_from_logitechs():
 def test_logitechs_configurations_are_not_ours(name):
     from afterglow.backends.harmony_688 import backend
     assert backend.afterglow_built(payload(name)) is False
+
+
+@pytest.mark.parametrize("keypad", [keys.H688, keys.H676, keys.H670], ids=lambda k: k.name)
+def test_sound_and_picture_switch_a_page_to_its_mode_pages_and_back(keypad):
+    """As Logitech's did: a TV has a Sound and a Picture Mode page, an AV receiver a Sound
+    one alone; each keeps the page's keys, lists the device's sound or picture commands,
+    and its own key goes back. An activity has both, with its own keys."""
+    tv = {**television(), "type": "Television"}
+    tv["commands"] = [*tv["commands"], ["PipSwap", "PipSwap", "00", "", None]]
+    tv["signals"] = {**tv["signals"], "PipSwap": tv["signals"]["Sleep"]}
+    amp = {**receiver(), "type": "Receiver"}
+    plans = [generate._device_plan(d, keypad=keypad) for d in (tv, amp)]
+    assert plans[0]["modes"] == {"sound": [], "picture": [("PipSwap", "PipSwap")]}
+    assert plans[1]["modes"] == {"sound": []}
+
+    layout = bmbm.read(generate.platform(BUILT, [tv, amp], activities=[watching()],
+                                         keypad=keypad))
+    count = layout.u24(layout.target(5 + 4 * bmbm.SCREENS) + 3)
+    tables = {n: key_table(layout, n) for n in range(count)}
+
+    def shown(table, code):
+        opcode, number = table.get(code, (None, None))
+        return number if opcode == generate.SHOW else None
+    def titled(n):                                      # a mode page's second title line
+        return layout.u8(layout.target(layout.target(5 + 4 * bmbm.SCREENS) + 6 + 3 * n) + 8)
+    pages = [n for n, t in tables.items() if shown(t, keypad.sound) is not None
+             and not titled(n)
+             and shown(tables[shown(t, keypad.sound)], keypad.sound) == n]
+    assert len(pages) == 2                               # the TV's and the receiver's
+    tv_page, amp_page = pages
+    sound, picture = shown(tables[tv_page], keypad.sound), shown(tables[tv_page], keypad.picture)
+    assert shown(tables[picture], keypad.picture) == tv_page
+    assert shown(tables[sound], keypad.picture) == picture
+    for mode in (sound, picture):
+        same = {c: v for c, v in tables[mode].items() if c not in (keypad.sound, keypad.picture)}
+        assert same == {c: v for c, v in tables[tv_page].items()
+                        if c not in (keypad.sound, keypad.picture)}
+    assert keypad.picture not in tables[shown(tables[amp_page], keypad.sound)]

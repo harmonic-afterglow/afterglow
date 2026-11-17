@@ -195,8 +195,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     for n in powered:
         screens += [f"now off {n}", f"is off {n}", f"fixed {n}"]
     screens += [f"asked {n}" for n in powered]
-    for n, _device in enumerate(plan):
-        screens += [f"key map {n}", f"page {n}"]
+    for n, device in enumerate(plan):
+        screens += [f"key map {n}", f"page {n}", *(f"{mode} {n}" for mode in device["modes"])]
     if plan:
         screens.append("devices")
     screens += ["off", "more"]
@@ -205,7 +205,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
               + [("input", n, value) for n, value in act["inputs"]]
               for a, act in enumerate(acts)}
     for a, act in enumerate(acts):
-        screens += [f"activity key map {a}", f"activity {a}"]
+        screens += [f"activity key map {a}", f"activity {a}", f"activity sound {a}",
+                    f"activity picture {a}"]
         for c, _check in enumerate(checks[a]):
             screens += [f"now {a} {c}", f"is {a} {c}", f"fixed {a} {c}"]
         screens += [f"asked {a} {c}" for c in range(len(checks[a]))]
@@ -336,11 +337,25 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         page_keys = [(code, op(CALL, routine[f"send {n} {bound[key_name]}"]))
                      for code, _b, key_name in keypad.device_keys if key_name in bound]
         page_keys.append((keys.MAP, op(SHOW, screen[f"key map {n}"])))
+        mode_keys = {"sound": keypad.sound, "picture": keypad.picture}
+        # Sound and Picture switch to the mode pages and back, as Logitech's did; a mode
+        # page keeps the page's keys, and its key map is the page's
+        for mode, mode_items in device["modes"].items():
+            here = [(code, op(SHOW, page if other == mode else screen[f"{other} {n}"]))
+                    for other, code in mode_keys.items()
+                    if other == mode or other in device["modes"]]
+            items = [(op(0), text(device["name"])), (op(0), text(f"({mode.title()} Mode)"))]
+            items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
+                      for command, name in mode_items]
+            bodies[f"{mode} {n}"] = (
+                bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
+                items, page_keys + here, [])
         items = [(op(0), text(device["name"]))]
         items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
                   for command, name in device["page"]]
         bodies[f"page {n}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
-                               items, page_keys, [])
+                               items, page_keys + [(mode_keys[mode], op(SHOW, screen[f"{mode} {n}"]))
+                                                   for mode in device["modes"]], [])
     if plan:
         bodies["devices"] = (bytes((len(plan), 0, LIST, 6, LIST_FLAGS, 0x01, 0, 0, 0)),
                              [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
@@ -379,11 +394,27 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         page_keys = [(code, press(key_name, act["keys"][key_name]))
                      for code, _b, key_name in keypad.device_keys if key_name in act["keys"]]
         page_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
+        # Sound and Picture: the activity's keys under a title, with the sound commands of
+        # its volume device and the picture commands of its display
+        mode_keys = {"sound": keypad.sound, "picture": keypad.picture}
+        for mode, code in mode_keys.items():
+            n = act[mode]
+            mode_items = plan[n]["modes"].get(mode, []) if n is not None else []
+            items = [(op(0), text(mode.title())), (op(0), text(f"({act['name']})"))]
+            items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
+                      for command, name in mode_items]
+            here = [(other_code, show if other == mode
+                     else op(SHOW, screen[f"activity {other} {a}"]))
+                    for other, other_code in mode_keys.items()]
+            bodies[f"activity {mode} {a}"] = (
+                bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
+                items, page_keys + here, [])
         items = [(op(0), text(act["name"]))]
         items += [(press(f"page {i}", steps), text(name))
                   for i, (name, steps) in enumerate(act["page"])]
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
-                                   items, page_keys, [])
+                                   items, page_keys + [(code, op(SHOW, screen[f"activity {mode} {a}"]))
+                                                       for mode, code in mode_keys.items()], [])
         help_key = [(keys.HELP, show)]
         last = len(checks[a]) - 1
         for c, (kind, n, value) in enumerate(checks[a]):
@@ -708,6 +739,47 @@ def _question(face, words, yes, no, screen_keys, text) -> tuple:
             screen_keys, [])
 
 
+# The device types with a Sound Mode page and a Picture Mode page, as Logitech's
+# configurations of 2016-2026 gave them: a TV, player or recorder both, an AV receiver Sound
+# alone, a set-top box Picture alone, a light or climate device neither
+SOUND_TYPES = frozenset({
+    "Amplifier", "Receiver", "Television", "TvDvd", "TvDvdVcr", "TvHdd", "TvVcr", "Projector",
+    "DvdCd", "DvdCdGame", "DvdCdRadio", "DvdRecorder", "DvdVcr", "DvdVcrReceiver", "DvdrVcr",
+    "Laserdisc", "Pvr", "Vcr", "MediaCenterPC", "Cd", "CdJukebox", "CdRadioCassette",
+    "Cassette", "Dat", "Minidisc", "MusicServer", "RadioTuner"})
+PICTURE_TYPES = frozenset({
+    "Television", "TvDvd", "TvDvdVcr", "TvHdd", "TvVcr", "Projector", "Monitor", "DvdCd",
+    "DvdCdGame", "DvdCdRadio", "DvdRecorder", "DvdVcr", "DvdVcrReceiver", "DvdrVcr",
+    "Laserdisc", "Pvr", "Vcr", "MediaCenterPC", "SetTopBox", "Satellite", "CableBox",
+    "GameConsole"})
+# The commands a mode page lists, by name with case, spaces and punctuation left out:
+# Logitech's listed Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in
+# Picture; the sound and picture modes and the aspect are ours
+MODE_ITEMS = {
+    "sound": ("audio", "audiomode", "soundmode", "surround", "subtitle", "adsubt"),
+    "picture": ("subtitle", "adsubt", "pip", "pipswap", "pipmove", "pipinput", "fav",
+                "picturemode", "aspect", "aspectratio"),
+}
+
+
+def _plain(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
+def _mode_items(device: dict, plan: dict) -> dict[str, list[tuple[str, str]]]:
+    """Each mode page a device has, with the (command, label)s it lists."""
+    kind = device.get("type")
+    labels = dict(plan["page"])
+    out = {}
+    for mode, types in (("sound", SOUND_TYPES), ("picture", PICTURE_TYPES)):
+        if kind in types:
+            wanted = MODE_ITEMS[mode]
+            out[mode] = sorted(((command, labels.get(command, command))
+                                for command in plan["commands"] if _plain(command) in wanted),
+                               key=lambda item: wanted.index(_plain(item[0])))
+    return out
+
+
 def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) -> dict:
     """What a device brings: its commands in the order their signals are laid out -
     those on keys in key order, then those on its page - and its power, inputs and
@@ -738,7 +810,7 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
     inputs = [(name, command) for name, command in device.get("inputs") or []
               if command in signals]
     digits = [bound_to.get(name) for name in keys.DIGITS]
-    return {
+    plan = {
         "name": device["label"],
         "keys": on_keys,
         "page": page,
@@ -751,6 +823,8 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
         "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
         "power delay": min(0xFF, max(1, round((device.get("power_delay") or 0) / 100))),
     }
+    plan["modes"] = _mode_items(device, plan)
+    return plan
 
 
 def _names(variables: list[str]) -> bytes:

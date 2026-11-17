@@ -84,7 +84,10 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
     page += _favourites(activity, specs, devices, index_of, where, skipped)
+    # the devices its Sound and Picture pages list commands of
+    sound, picture = (index_of.get(did) for did in (volume, display))
     return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
+            "sound": sound, "picture": picture,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page}

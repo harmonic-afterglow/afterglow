@@ -129,6 +129,17 @@ A device brings, in Logitech's configurations and in a generated one:
   space, the device's name kept whole.
 - **A device page**, type 6: the device's name, then each command no key sends. Its key
   table sends the bound commands, in this order, then `FD`, Help held, shows the key map.
+- **Sound and Picture Mode pages**, type 6, from Sound and Picture (`8A` `A5` on the
+  688): the device's name, then "(Sound Mode)" or "(Picture Mode)" as a second title
+  line, then its sound or picture commands. Each keeps the page's key table - on the 676
+  and 670 Logitech sometimes sent another signal from OK there - with its own key going
+  back to the page and the other key to the other mode page; `FD` shows a key map of the
+  same pictures. Logitech gave a TV, player or recorder both, an AV receiver and the
+  Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
+  Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in Picture (none in
+  2012). A generated configuration gives them by the device's type (`generate.SOUND_TYPES`,
+  `PICTURE_TYPES`), lists those commands and the sound and picture modes and aspect
+  (`MODE_ITEMS`), and shows the page's key map from both.
 - **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
   "IR: " and the command, "-Exit" - in the order of the second table.
 - **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off
@@ -221,6 +232,11 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   device's for every other key it has a command on, or the key's own steps where the
   activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or
   power change sends, wait the device's gap between keys.
+- **Its Sound and Picture pages**, type 6, from Sound and Picture (mode keys in
+  Logitech's, page keys in a generated one): "Sound" or "Picture", then "(<activity>)",
+  then the Sound Mode commands of its volume device or the Picture Mode commands of its
+  display. Each has the page's key table; its own key shows the page again, the other key
+  the other page, and `FD` a key map of the same pictures.
 - **Its key map**, type 3, a picture for each key, in the order 0-9, Mute, Channel Up,
   Channel Down, Prev, Up, Down, Left, Right, OK, Exit, Info, Menu, Guide, Volume Up,
   Volume Down.
