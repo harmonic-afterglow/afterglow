@@ -83,7 +83,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
         name, macro = entry[0], [["command", entry[1], entry[2]]]
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
-    return {"name": label, "on": on, "off": off, "inputs": inputs, "enter": enter,
+    return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page}

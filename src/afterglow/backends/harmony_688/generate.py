@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ... import bdf, ir_protocol, paths
 from . import activities as activity_plans
-from . import bmbm, drawing, infrared, keys
+from . import bmbm, drawing, infrared, keys, limits
 
 SCAFFOLD = "harmony-688"
 FACE = "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz"
@@ -33,8 +33,7 @@ ENTER, RESELECT = 1, 5
 
 # keys
 OFF_KEY, ACTIVITIES_KEY, MORE_KEY = 0xBE, 0x8E, 0x99
-FIRST_ACTIVITY_KEY = 0x87    # starts the first activity in every configuration with one
-HELP_EVENT = 125             # an activity's Help, an event its mode answers
+HELP_EVENT = 0x7D            # Help let go before it is held: an activity asks its questions
 EXIT = 2
 LIGHT_KEY, LIGHT_ON_KEY = 0x95, 0xD5
 NAVIGATION = {0xB7: 0xFFD0, 0xAB: 0xFFD1, 0xB1: 0xFFD2, 0x8D: 0xFFD4, 0x93: 0xFFD5,
@@ -54,6 +53,7 @@ IR_PRESS, IR_END, QUIET = 0x7D, 0x7C, 0x07
 # configuration of 2016: a device's longer gap between keys, which Logitech's older ones
 # waited after every key, drops presses made faster than it.
 KEY_GAP = 1
+LONGEST_ROUTINE = 16         # instructions; a longer routine goes on in another
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
 
 
@@ -445,8 +445,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         off_mode.append((keys.HELP, op(SHOW, screen[f"asked {powered[0]}"])))
     if plan:
         off_mode.append((keys.DEVICES, op(SHOW, screen["devices"])))
-    if acts:
-        global_keys.insert(-1, (FIRST_ACTIVITY_KEY, sub(MODE, FIRST_ACTIVITY_MODE)))
+    for code, types in keys.ACTIVITY_KEYS:
+        starts = next((a for a, act in enumerate(acts) if act["type"] in types), None)
+        if starts is not None:
+            global_keys.insert(-1, (code, sub(MODE, FIRST_ACTIVITY_MODE + starts)))
     modes = [events(global_keys), events([]), events([]), events(off_mode)]
     for a, _act in enumerate(acts):
         mode = [(ENTER, op(CALL, routine[f"start {a}"])),
@@ -538,8 +540,17 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                        op(CALL, routine[f"quietly input {n} {value}"])]
             code[f"no, now {a} {c}"] = fix + [op(SHOW, screen[f"is {a} {c}"])]
             code[f"no, is {a} {c}"] = fix + [op(SHOW, screen[f"now {a} {c}"])]
-    for name in routines:
+    # a long routine goes on in another, called last: the interpreter holds 40
+    # instructions, a routine's all at once, and Logitech's longest was 16
+    for name in list(routines):
         instructions = code[name]
+        while len(instructions) > LONGEST_ROUTINE:
+            rest = f"{name} part {len(routines)}"
+            routine[rest] = len(routines)
+            routines.append(rest)
+            head = instructions[:LONGEST_ROUTINE - 1] + [op(CALL, routine[rest])]
+            asm.place(f"routine {routine[name]}", bytes((len(head),)) + b"".join(head))
+            name, instructions = rest, instructions[LONGEST_ROUTINE - 1:]
         asm.place(f"routine {routine[name]}", bytes((len(instructions),)) + b"".join(instructions))
 
     for n, device in enumerate(plan):
@@ -569,6 +580,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
 
     payload = asm.finish()
     bmbm.read(payload)
+    limits.check(payload)
     return payload
 
 

@@ -35,14 +35,45 @@ DEVICE_KEYS = (
     (0xA0, "7", "Number7"),
     (0x9A, "8", "Number8"),
     (0xA4, "9", "Number9"),
+    # the keys no Logitech configuration seen binds, read from the remote itself
+    # (tools/harmony_688_key_probe.py)
+    (0x9B, "Play", "Play"),
+    (0xAD, "Pause", "Pause"),
+    (0xB3, "Rewind", "Rewind"),
+    (0xB6, "Fast Forward", "FastForward"),
+    (0xAF, "Stop", "Stop"),
+    (0x9C, "Record", "Record"),
+    (0xBB, "Skip Back", "SkipBack"),
+    (0xBF, "Skip Forward", "SkipForward"),
+    (0xB8, "Page Up", "PageUp"),
+    (0xB2, "Page Down", "PageDown"),
+    (0xA6, "+ *", "NumberPlus"),
+    (0xAA, "Enter", "NumberEnter"),
 )
+LATER = ("Play", "Pause", "Rewind", "FastForward", "Stop", "Record", "SkipBack", "SkipForward",
+         "PageUp", "PageDown", "NumberPlus", "NumberEnter")
 PICTURES = ("VolumeMute", *(f"Number{n}" for n in range(10)), "DirectionUp", "DirectionDown",
             "DirectionLeft", "DirectionRight", "Select", "Exit", "Info", "Menu", "Guide",
-            "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown", "PrevChannel")
+            "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown", "PrevChannel", *LATER)
 ACTIVITY_PICTURES = (*(f"Number{n}" for n in range(10)), "VolumeMute", "ChannelUp",
                      "ChannelDown", "PrevChannel", "DirectionUp", "DirectionDown",
                      "DirectionLeft", "DirectionRight", "Select", "Exit", "Info", "Menu",
-                     "Guide", "VolumeUp", "VolumeDown")
+                     "Guide", "VolumeUp", "VolumeDown", *LATER)
 DIGITS = tuple(f"Number{n}" for n in range(10))
 
-HELP, DEVICES, MAP = 0xBD, 0xAC, 0xFD     # Help, Devices, and a device page's key map
+# Help down, Devices, and Help held - a key + 0x40 is it held a second - showing a key map
+HELP, DEVICES, MAP = 0xBD, 0xAC, 0xFD
+MEDIA = 0x89                              # no key a project names; left unbound
+
+# The activity keys, and the activity types each starts: the first activity of one of its
+# types. Logitech's configurations bound WATCH TV to their Watch TV; the rest follow it.
+ACTIVITY_KEYS = (
+    (0x87, ("VirtualTelevisionN", "VirtualPvr", "VirtualTiVo", "VirtualReplayTV",
+            "VirtualMediaCenterTv", "VirtualTeletext")),
+    (0x82, ("VirtualMusicServer", "VirtualCdJukebox", "VirtualCdMulti", "VirtualMinidisc",
+            "VirtualTape", "VirtualRadioSimple", "VirtualSatelliteMusic",
+            "VirtualMediaCenterMusic")),
+    (0x88, ("VirtualDvd", "VirtualLaserdisc")),
+    (0x81, ("VirtualVcr", "VirtualVcrRecorder", "VirtualMediaCenterVideos",
+            "VirtualMediaCenterPictures", "VirtualGameConsole")),
+)

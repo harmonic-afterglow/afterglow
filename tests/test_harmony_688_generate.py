@@ -225,10 +225,11 @@ def receiver():
 
 
 def watching():
-    return {"label": "Watch", "display": "1", "control": "1", "volume": "3",
+    return {"label": "Watch", "type": "VirtualTelevisionN", "display": "1", "control": "1", "volume": "3",
             "power_on_devices": ["1", "3"],
             "enter": [["input", "3", "Dvd"], ["input", "1", "Tv"]],
-            "hard_macros": {"NumberEnter": [["command", "1", "Sleep"]]}}
+            "hard_macros": {"NumberEnter": [["command", "1", "Sleep"]],
+                            "Home": [["command", "1", "Sleep"]]}}
 
 
 @pytest.fixture(scope="module")
@@ -250,17 +251,19 @@ def modes(layout):
     return out
 
 
-def test_an_activity_starts_its_devices_then_their_inputs_and_the_first_key_starts_it(
+def test_an_activity_starts_its_devices_then_their_inputs_and_its_type_s_key_starts_it(
         with_activity):
+    from afterglow.backends.harmony_688 import keys
     layout, skipped = with_activity
     mode = modes(layout)
-    assert mode[0][generate.FIRST_ACTIVITY_KEY] == (generate.SUB, generate.MODE << 8 | 4)
+    watch_tv = next(code for code, types in keys.ACTIVITY_KEYS if "VirtualTelevisionN" in types)
+    assert mode[0][watch_tv] == (generate.SUB, generate.MODE << 8 | 4)
     start = routine(layout, mode[4][generate.ENTER][1])
     sets = [routine(layout, number)[0] for opcode, number in start[1:]]
     # power variables 6 (television) and 8 (receiver) to on, then inputs 9 and 7
     assert sets == [(0x86, 0), (0x88, 0), (0x89, 1), (0x87, 1)]
     assert generate.HELP_EVENT in mode[4]
-    assert skipped == ["activity 'Watch': the 688 has no key 'NumberEnter' to bind"]
+    assert skipped == ["activity 'Watch': the 688 has no key 'Home' to bind"]
 
 
 def test_an_activity_sends_volume_to_its_volume_device_and_the_rest_to_its_control(
@@ -280,3 +283,33 @@ def test_an_input_is_sent_only_when_it_changes(with_activity):
     table = layout.target(5 + 4 * bmbm.VARIABLES)
     inputs = layout.target(table + 8 + 3 * 7)
     assert layout.u16(inputs + 7 + 1) == generate.OTHER
+
+
+
+def long_start():
+    return {**watching(), "enter": [*watching()["enter"], *[["command", "1", "Sleep"]] * 40]}
+
+
+def test_a_long_routine_goes_on_in_another_so_the_interpreter_s_queue_never_overflows():
+    from afterglow.backends.harmony_688 import limits
+    layout = bmbm.read(generate.platform(BUILT, [television(), receiver()],
+                                         activities=[long_start()], skipped=[]))
+    lengths, number = [], modes(layout)[4][generate.ENTER][1]
+    while True:
+        steps = routine(layout, number)
+        lengths.append(len(steps))
+        if len(steps) < generate.LONGEST_ROUTINE:
+            break
+        assert steps[-1][0] == generate.CALL
+        number = steps[-1][1]
+    assert lengths[0] == generate.LONGEST_ROUTINE and len(lengths) > 2
+    program = limits._Program(layout.payload)
+    assert max(program.deepest([(n, generate.CALL)])
+               for n in range(len(program.routines))) <= limits.QUEUE
+
+
+def test_a_configuration_that_could_overflow_the_queue_is_refused(monkeypatch):
+    monkeypatch.setattr(generate, "LONGEST_ROUTINE", 100)
+    with pytest.raises(ValueError, match="can queue"):
+        generate.platform(BUILT, [television(), receiver()], activities=[long_start()],
+                          skipped=[])

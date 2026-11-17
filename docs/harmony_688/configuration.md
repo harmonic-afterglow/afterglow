@@ -32,10 +32,10 @@ Offsets `0x54`-`0x57` are zero, and `JHJH` follows at `0x58`.
 | 9 | 8 | The state variable table |
 | 11 | 10 | Switch tables: a count, 0 in every configuration seen |
 | 12 | 11 | The routine table |
-| 13 | 12 | Digit tables |
+| 13 | 12 | Digit tables, for sending a number as digits ([program.md](program.md)) |
 | 14 | 13 | The mode table |
 | 15 | 14 | The boot instruction |
-| 16 | 15 | Indexed-action tables: a count, 0 in every configuration seen |
+| 16 | 15 | Number-entry tables: a count, 0 in every configuration seen ([program.md](program.md)) |
 | 2, 8, 10, 17-19 | | Zero |
 
 A table of pointers is a count and then the pointers. The count is a `u8`, but for the
@@ -64,13 +64,17 @@ Read by `0x011746`, drawn by `0x010C36`.
 | 8 | 1 | Bottom lines |
 | 9 | 3 | Pointer: the screen's key table, an event list |
 | 12 | 3 | Instruction run when the screen is shown |
-| 15 | 3 | Zero in every configuration seen |
+| 15 | 3 | Instruction run when the screen is left for another (`0x011746`); zero in every configuration seen |
 | 18 | | Items |
 
 An item is an instruction, then one pointer for each of flag bits 1-5 that is set, in that
 order, so the item size is 3 × (1 + those bits). Bit 1 points at its label (a string),
-bit 3 at its bitmap, bit 5 at its own key table (an event list); bits 2 and 4 are set in no
-configuration seen. Flag bits 0, 6 and 7 are drawing attributes. The first
+bit 3 at its bitmap, bit 5 at its own key table (an event list); bit 4 at a value that
+instruction `75` looks items up by, and bit 2 at a field not worked out. Bits 2 and 4 are
+set in no configuration seen. A screen with bit 3 is drawn as a picture whatever its type.
+Bit 6 has a key reach the selected item's own key table before the screen's, and bit 7
+has paging past the last item start again at the first ([program.md](program.md)); bit 0
+is a drawing attribute. The first
 top-lines + bottom-lines items are the screen's text lines; the rest can be selected.
 
 ### Bitmaps
@@ -133,8 +137,11 @@ count, then that many handlers ([program.md](program.md)): 8 bytes each, 11 for 
 
 ## Routines (entry 12), digit tables (entry 13), modes (entry 14)
 
-A routine is a count and that many instructions. A digit table is 44 bytes: a flag, a
-`u24`, a byte, three instructions, and an instruction for each digit 0-9 (`0x0166C8`). A
+A routine is a count and that many instructions; the interpreter queues them all at
+once, and holds 40 ([program.md](program.md)). A digit table is 44 bytes: a flag, a `u24`
+added to the number, the least number of digits, the instructions run first, last, and
+before a number of two or three digits, and an instruction for each digit 0-9
+(`0x0166C8`). A
 mode, like a key table, is an event list: a count and that many (event, instruction) pairs.
 
 ## The rest

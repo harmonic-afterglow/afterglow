@@ -15,6 +15,9 @@ from conftest import CONFIGS_688
 ROOT = Path(__file__).resolve().parents[1]
 # raw data, where any three bytes may happen to spell an address
 PIXELS_AND_TIMINGS = {"bitmap", "glyph", "frames", "string", "names"}
+# every field known from the firmware, none of them a pointer: an event list is a count
+# and (event, instruction) pairs, a variable its values and handlers
+FIELDS_KNOWN = {"events", "mode", "variable"}
 
 
 @pytest.fixture(scope="module", params=CONFIGS_688, ids=lambda name: Path(name).stem)
@@ -50,8 +53,9 @@ def test_blocks_moved_anywhere_make_the_same_configuration(payload, seed):
 def test_no_pointer_is_left_unknown(payload):
     """A pointer the reader does not know is copied as it is and moves nowhere, which the
     test above cannot see: so no three bytes outside the known pointers may spell the
-    address of a block, but in pixels and IR timings, and in a routine but where an
-    instruction stands."""
+    address of a block where a field could be - not in pixels and IR timings, nor across
+    two fields of a structure whose every field is known, and in a routine or a screen
+    only a whole three-byte cell."""
     layout = bmbm.read(payload)
     starts = {start for start in layout.blocks if start > bmbm.STRINGS_AT}
     known = {block.start + offset + n for block in layout.blocks.values()
@@ -60,7 +64,10 @@ def test_no_pointer_is_left_unknown(payload):
     for block in bmbm.blocks_in_order(layout):
         if block.kind in PIXELS_AND_TIMINGS:
             continue
+        if block.kind in FIELDS_KNOWN:
+            continue
         cells = (range(block.start + 1, block.end, bmbm.INSTRUCTION) if block.kind == "routine"
+                 else range(block.start + 9, block.end - 2, 3) if block.kind == "screen"
                  else range(block.start, block.end - 2))
         for at in cells:
             if known & {at, at + 1, at + 2}:

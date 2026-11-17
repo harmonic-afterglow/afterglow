@@ -35,8 +35,9 @@ kind 0, from `FFFE` to 0, `1F F2` the next variable. Seconds and years have none
 ## The boot routine
 
 Settings 0-3 := 15, 15, 2, 2 (10, 10, 2, 3 in 2012); push mode 0, the current mode and the
-current screen onto the event stack; mode := 3; setting 4 := 100. Their meaning is not
-known.
+current screen onto the event stack; mode := 3; setting 4 := 100. The backlight stays on
+15 seconds, every key turns it on, and a key held a second raises its held event
+([program.md](program.md)); settings 0 and 2 are read by nothing in firmware 3.0.
 
 ## Mode 0: the keys every mode has
 
@@ -46,10 +47,10 @@ known.
 | `BE` (Off) | Mode := 3 |
 | `99` (More) | Navigation `FFA1` |
 | `95` | Backlight: toggle |
-| `D5` | Backlight on for 30 |
+| `D5` (Glow held) | Backlight on for 30 seconds |
 | `8E` (Activities) | Show the Activities list |
 
-A 670 has the backlight on `AD` and `ED`. With an activity, its key (`87`) sets its mode.
+A 670 has the backlight on `AD`, and `ED` is it held. With an activity, its key sets its mode (below).
 
 ## Modes 1-3
 
@@ -105,7 +106,7 @@ A device brings, in Logitech's configurations and in a generated one:
   A question's words break a word at a time, each line after the first starting with a
   space, the device's name kept whole.
 - **A device page**, type 6: the device's name, then each command no key sends. Its key
-  table sends the bound commands, in this order, then `FD` shows the key map.
+  table sends the bound commands, in this order, then `FD`, Help held, shows the key map.
 - **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
   "IR: " and the command, "-Exit" - in the order of the second table.
 - **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off
@@ -127,22 +128,39 @@ those keys sent.
 | `B4` | Menu | `A9` `A2` `A1` `B0` | 0, 1, 2, 3 |
 | `98` | Guide | `A8` `A7` `9E` `A0` `9A` `A4` | 4 - 9 |
 
-A key table is in that order. The key map's pictures are in another: Mute, 0-9, Up, Down,
+The rest no Logitech configuration seen binds; they were read from a 688 itself, with a
+configuration binding every code to a screen naming it (`tools/harmony_688_key_probe.py`):
+
+| Code | Key | Code | Key |
+| --- | --- | --- | --- |
+| `9B` `AD` `AF` `9C` | Play, Pause, Stop, Record | `B8` `B2` | Page Up, Down |
+| `B3` `B6` | Rewind, Fast Forward | `A6` | + * |
+| `BB` `BF` | Skip Back, Forward | `AA` | Enter |
+| `81` `82` `87` `88` | Play Video, Play Music, Watch TV, Play DVD | `89` | Media |
+| `8E` | More (the Activities list) | `99` | Next |
+| `AC` | Device | `8A` `A5` | Sound, Picture |
+| `95` | Glow | `B7` `AB` `B1`, `8D` `93` `94` | the keys left of the screen, then right, top to bottom |
+
+A key table is in the order of the first table, then Play, Pause, Rewind, Fast Forward,
+Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter. The key map's pictures are in another: Mute, 0-9, Up, Down,
 Left, Right, OK, Exit, Info, Menu, Guide, Volume Up, Volume Down, Channel Up, Channel Down,
-Prev.
+Prev, then the second table's in that order.
 
 ## An activity
 
 Read from the "Watch TV" of Logitech's 688 configurations of 2012 and 2016. Each activity
-is a mode of its own, from 4; key `87` sets the first one, and the Activities list holds
-each, setting its mode, after its two lines, in font 1.
+is a mode of its own, from 4, and the Activities list holds each, setting its mode,
+after its two lines, in font 1. Logitech bound Watch TV (`87`) to its Watch TV; a
+generated configuration binds each activity key to the first activity of its kind:
+Watch TV to a television, PVR or TiVo activity, Play Music to a music one, Play DVD to
+a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
 
 | Event | Instruction |
 | --- | --- |
 | 1, enter | Its start routine |
 | 5, reselect | Show its page |
 | 2, exit | None |
-| 125 | Its Help: the first of its "Is the ...?" questions |
+| 125 (`7D`, Help let go) | Its Help: the first of its "Is the ...?" questions |
 | `AC` (Devices) | Its own devices list, whose Devices key shows its page again |
 
 - **Starting it** shows its page, then sets each device it needs to on (power variable
@@ -152,7 +170,7 @@ each, setting its mode, after its two lines, in font 1.
 - **Its page**, type 6: its name, then its on-screen commands. Its key table sends, for
   each key, the volume device's command for Volume Up, Down and Mute, and the control
   device's for every other key it has a command on, or the key's own steps where the
-  activity gives them; then `FD` shows its key map. Steps, and commands an input or
+  activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or
   power change sends, wait the device's gap between keys.
 - **Its key map**, type 3, a picture for each key, in the order 0-9, Mute, Channel Up,
   Channel Down, Prev, Up, Down, Left, Right, OK, Exit, Info, Menu, Guide, Volume Up,
