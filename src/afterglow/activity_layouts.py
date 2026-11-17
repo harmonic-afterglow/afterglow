@@ -35,8 +35,6 @@ a copy of the activity's keys with OK alone rebound, and show the device's Audio
 SubTitle and PIP commands on them. Their devices get layouts by type as the 5xx's do: a
 TV, disc player or recorder both, a receiver or amplifier Sound, a lamp or a heater
 neither. A set-top box has Sound on the 5xx and Picture on the 688; it gets both.
-
-Format reference: docs/harmony_5xx/ahcm.md
 """
 from __future__ import annotations
 
