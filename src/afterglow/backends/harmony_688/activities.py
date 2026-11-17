@@ -19,13 +19,13 @@ from . import keys
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
 
 
-def plan(project: dict, devices: list[dict]) -> dict:
+def plan(project: dict, devices: list[dict], keypad: keys.Keypad = keys.H688) -> dict:
     """`{"activities": [...], "skipped": [...]}` for `project`, whose devices were planned
     as `devices` (generate._device_plan), in order."""
     specs = project.get("devices") or []
     index_of = {spec.get("id"): n for n, spec in enumerate(specs)}
     skipped: list[str] = []
-    out = [_activity(activity, specs, devices, index_of, skipped)
+    out = [_activity(activity, specs, devices, index_of, skipped, keypad)
            for activity in project.get("activities") or []]
     return {"activities": out, "skipped": skipped}
 
@@ -36,7 +36,7 @@ def _device(index_of: dict, did, where: str) -> int:
     return index_of[did]
 
 
-def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
+def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Keypad) -> dict:
     label = activity.get("label") or "Activity"
     where = f"activity {label!r}"
     display, control = activity.get("display"), activity.get("control")
@@ -70,10 +70,10 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
     if activity.get("bound_keys") is not None:
         bound = {name: steps for name, steps in bound.items()
                  if name in activity["bound_keys"]}
-    on_keypad = {key_name for _code, _button, key_name in keys.DEVICE_KEYS}
+    on_keypad = keypad.key_names
     for name, macro in (activity.get("hard_macros") or {}).items():
         if name not in on_keypad:
-            skipped.append(f"{where}: the 688 has no key {name!r} to bind")
+            skipped.append(f"{where}: the {keypad.name} has no key {name!r} to bind")
             continue
         bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}", skipped)
     page = []

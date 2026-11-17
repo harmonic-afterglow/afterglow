@@ -1,55 +1,24 @@
-"""The Harmony 688's keys: the code each raises, and the name Logitech's software gave it.
+"""The keypads of the architecture-7 remotes: the code each key raises, and its name.
 
-A device page's key table is in the order of `DEVICE_KEYS`, the order Logitech's software
-wrote it in every 688 configuration seen; the help pictures that say what each key does are
-in the order of `PICTURES`. A 670 is another keypad and has its own codes.
+The 688 (skin 10), the 676 (skin 12) and the 670 (skin 50) run the same firmware and the
+same kind of configuration, but each keypad is wired its own way, so the same key raises
+another code on each: Mute is `84` on a 688 and `B3` on a 670 or 676. Each keypad below
+is the key table Logitech's software wrote for that remote.
+
+A device page's key table is in the order of a keypad's `device_keys`, the order Logitech's
+software wrote the 688's in; the help pictures that say what each key does are in the
+order of `PICTURES`.
 
 Format reference: docs/harmony_688/platform.md
 """
 from __future__ import annotations
 
-# (code, the key's name on its help picture, the key a project binds a command to)
-DEVICE_KEYS = (
-    (0x83, "Up", "DirectionUp"),
-    (0x96, "Down", "DirectionDown"),
-    (0xB9, "Left", "DirectionLeft"),
-    (0xBC, "Right", "DirectionRight"),
-    (0x8F, "OK", "Select"),
-    (0xAE, "Exit", "Exit"),
-    (0x92, "Info", "Info"),
-    (0xB4, "Menu", "Menu"),
-    (0x98, "Guide", "Guide"),
-    (0xBA, "Volume Up", "VolumeUp"),
-    (0x90, "Volume Down", "VolumeDown"),
-    (0x84, "Mute", "VolumeMute"),
-    (0x86, "Channel Up", "ChannelUp"),
-    (0x8C, "Channel Down", "ChannelDown"),
-    (0x9F, "Prev", "PrevChannel"),
-    (0xA9, "0", "Number0"),
-    (0xA2, "1", "Number1"),
-    (0xA1, "2", "Number2"),
-    (0xB0, "3", "Number3"),
-    (0xA8, "4", "Number4"),
-    (0xA7, "5", "Number5"),
-    (0x9E, "6", "Number6"),
-    (0xA0, "7", "Number7"),
-    (0x9A, "8", "Number8"),
-    (0xA4, "9", "Number9"),
-    # the keys no Logitech configuration seen binds, read from the remote itself
-    # (tools/harmony_688_key_probe.py)
-    (0x9B, "Play", "Play"),
-    (0xAD, "Pause", "Pause"),
-    (0xB3, "Rewind", "Rewind"),
-    (0xB6, "Fast Forward", "FastForward"),
-    (0xAF, "Stop", "Stop"),
-    (0x9C, "Record", "Record"),
-    (0xBB, "Skip Back", "SkipBack"),
-    (0xBF, "Skip Forward", "SkipForward"),
-    (0xB8, "Page Up", "PageUp"),
-    (0xB2, "Page Down", "PageDown"),
-    (0xA6, "+ *", "NumberPlus"),
-    (0xAA, "Enter", "NumberEnter"),
-)
+from dataclasses import dataclass
+
+# the keys a project binds a command to, in the order a key table is written in
+ORDER = ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "Select", "Exit",
+         "Info", "Menu", "Guide", "VolumeUp", "VolumeDown", "VolumeMute", "ChannelUp",
+         "ChannelDown", "PrevChannel", *(f"Number{n}" for n in range(10)))
 LATER = ("Play", "Pause", "Rewind", "FastForward", "Stop", "Record", "SkipBack", "SkipForward",
          "PageUp", "PageDown", "NumberPlus", "NumberEnter")
 PICTURES = ("VolumeMute", *(f"Number{n}" for n in range(10)), "DirectionUp", "DirectionDown",
@@ -61,19 +30,114 @@ ACTIVITY_PICTURES = (*(f"Number{n}" for n in range(10)), "VolumeMute", "ChannelU
                      "Guide", "VolumeUp", "VolumeDown", *LATER)
 DIGITS = tuple(f"Number{n}" for n in range(10))
 
-# Help down, Devices, and Help held - a key + 0x40 is it held a second - showing a key map
+# Help down, Devices, and Help held - a key + 0x40 is it held a second - showing a key map;
+# the same on every keypad
 HELP, DEVICES, MAP = 0xBD, 0xAC, 0xFD
-MEDIA = 0x89                              # no key a project names; left unbound
 
-# The activity keys, and the activity types each starts: the first activity of one of its
-# types. Logitech's configurations bound WATCH TV to their Watch TV; the rest follow it.
-ACTIVITY_KEYS = (
-    (0x87, ("VirtualTelevisionN", "VirtualPvr", "VirtualTiVo", "VirtualReplayTV",
-            "VirtualMediaCenterTv", "VirtualTeletext")),
-    (0x82, ("VirtualMusicServer", "VirtualCdJukebox", "VirtualCdMulti", "VirtualMinidisc",
-            "VirtualTape", "VirtualRadioSimple", "VirtualSatelliteMusic",
-            "VirtualMediaCenterMusic")),
-    (0x88, ("VirtualDvd", "VirtualLaserdisc")),
-    (0x81, ("VirtualVcr", "VirtualVcrRecorder", "VirtualMediaCenterVideos",
-            "VirtualMediaCenterPictures", "VirtualGameConsole")),
-)
+# what each activity key starts: the first activity of one of these types
+TV = ("VirtualTelevisionN", "VirtualPvr", "VirtualTiVo", "VirtualReplayTV",
+      "VirtualMediaCenterTv", "VirtualTeletext")
+MUSIC = ("VirtualMusicServer", "VirtualCdJukebox", "VirtualCdMulti", "VirtualMinidisc",
+         "VirtualTape", "VirtualRadioSimple", "VirtualSatelliteMusic", "VirtualMediaCenterMusic")
+DVD = ("VirtualDvd", "VirtualLaserdisc")
+VIDEO = ("VirtualVcr", "VirtualVcrRecorder", "VirtualMediaCenterVideos",
+         "VirtualMediaCenterPictures", "VirtualGameConsole")
+
+
+@dataclass(frozen=True)
+class Keypad:
+    name: str
+    # (code, the key's name on its help picture, the key a project binds a command to),
+    # in the order a key table is written in
+    device_keys: tuple[tuple[int, str, str], ...]
+    light: int                # Glow: a tap toggles the backlight, held (+ 0x40) 30 s on
+    # (code, the activity types it starts); Logitech bound its Watch TV key, the others
+    # follow it
+    activity_keys: tuple[tuple[int, tuple[str, ...]], ...]
+    # Sound and Picture: Logitech's software made each a menu of a device's sound or
+    # picture commands; a generated configuration leaves them unbound
+    sound: int
+    picture: int
+
+    def code(self, key_name: str) -> int | None:
+        return next((c for c, _b, k in self.device_keys if k == key_name), None)
+
+    def button(self, key_name: str) -> str:
+        return next(b for _c, b, k in self.device_keys if k == key_name)
+
+    @property
+    def key_names(self) -> frozenset[str]:
+        return frozenset(k for _c, _b, k in self.device_keys)
+
+
+def _keypad(name: str, codes: dict[str, tuple[int, str]], light: int, activity_keys,
+            sound: int, picture: int) -> Keypad:
+    order = [*ORDER, *LATER]
+    return Keypad(name, tuple((codes[k][0], codes[k][1], k) for k in order if k in codes),
+                  light, activity_keys, sound, picture)
+
+
+# The digits are the same codes on all three.
+_DIGITS = {f"Number{n}": (code, str(n)) for n, code in
+           enumerate((0xA9, 0xA2, 0xA1, 0xB0, 0xA8, 0xA7, 0x9E, 0xA0, 0x9A, 0xA4))}
+
+# Read from two 688 configurations' key-map pictures, which name each key and the command
+# it sends; the keys none of them binds from a 688 itself, with a configuration binding
+# every code to a screen naming it (tools/harmony_688_key_probe.py).
+H688 = _keypad("688", {
+    "DirectionUp": (0x83, "Up"), "DirectionDown": (0x96, "Down"),
+    "DirectionLeft": (0xB9, "Left"), "DirectionRight": (0xBC, "Right"),
+    "Select": (0x8F, "OK"), "Exit": (0xAE, "Exit"), "Info": (0x92, "Info"),
+    "Menu": (0xB4, "Menu"), "Guide": (0x98, "Guide"),
+    "VolumeUp": (0xBA, "Volume Up"), "VolumeDown": (0x90, "Volume Down"),
+    "VolumeMute": (0x84, "Mute"), "ChannelUp": (0x86, "Channel Up"),
+    "ChannelDown": (0x8C, "Channel Down"), "PrevChannel": (0x9F, "Prev"), **_DIGITS,
+    "Play": (0x9B, "Play"), "Pause": (0xAD, "Pause"), "Rewind": (0xB3, "Rewind"),
+    "FastForward": (0xB6, "Fast Forward"), "Stop": (0xAF, "Stop"),
+    "Record": (0x9C, "Record"), "SkipBack": (0xBB, "Skip Back"),
+    "SkipForward": (0xBF, "Skip Forward"), "PageUp": (0xB8, "Page Up"),
+    "PageDown": (0xB2, "Page Down"), "NumberPlus": (0xA6, "+ *"),
+    "NumberEnter": (0xAA, "Enter"),
+}, 0x95, ((0x87, TV), (0x82, MUSIC), (0x88, DVD), (0x81, VIDEO)), 0x8A, 0xA5)
+
+# Read from Logitech's 670 configuration of 2025: each key-map picture names a key and its
+# command, and a page's keys and pictures are in the same order, which with the keys that
+# send the same signal names every code. Its + and E keys no configuration seen binds.
+H670 = _keypad("670", {
+    "DirectionUp": (0x8F, "Up"), "DirectionDown": (0x95, "Down"),
+    "DirectionLeft": (0x90, "Left"), "DirectionRight": (0x8C, "Right"),
+    "Select": (0x96, "OK"), "Exit": (0x89, "Exit"), "Info": (0xA5, "Info"),
+    "Menu": (0x8A, "Menu"), "Guide": (0xB8, "Guide"),
+    "VolumeUp": (0xAE, "Volume Up"), "VolumeDown": (0x9C, "Volume Down"),
+    "VolumeMute": (0xB3, "Mute"), "ChannelUp": (0xAF, "Channel Up"),
+    "ChannelDown": (0xB6, "Channel Down"), "PrevChannel": (0x9B, "Prev"), **_DIGITS,
+    "Play": (0x92, "Play"), "Pause": (0xBC, "Pause"), "Rewind": (0xB4, "Rewind"),
+    "FastForward": (0x98, "Fast Forward"), "Stop": (0xB9, "Stop"),
+    "Record": (0xBA, "Record"), "SkipBack": (0xBB, "Skip Back"),
+    "SkipForward": (0xBF, "Skip Forward"), "PageUp": (0x86, "Up Arrow"),
+    "PageDown": (0x83, "Down Arrow"),
+}, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0x84, 0x9F)
+
+# Read the same way from Logitech's 676 configuration of 2026. Its + key, its Page keys
+# (A and B) and Media no configuration seen binds.
+H676 = _keypad("676", {
+    "DirectionUp": (0x8F, "Up"), "DirectionDown": (0x95, "Down"),
+    "DirectionLeft": (0x90, "Left"), "DirectionRight": (0x8C, "Right"),
+    "Select": (0x96, "OK"), "Exit": (0xB9, "Exit"), "Info": (0x92, "Info"),
+    "Menu": (0xB4, "Menu"), "Guide": (0x98, "Guide"),
+    "VolumeUp": (0xAE, "Volume Up"), "VolumeDown": (0x9C, "Volume Down"),
+    "VolumeMute": (0xB3, "Mute"), "ChannelUp": (0xAF, "Channel Up"),
+    "ChannelDown": (0xB6, "Channel Down"), "PrevChannel": (0x9B, "Prev"), **_DIGITS,
+    "Play": (0xB8, "Play"), "Pause": (0x89, "Pause"), "Rewind": (0x83, "Rewind"),
+    "FastForward": (0x86, "Fast Forward"), "Stop": (0xA5, "Stop"),
+    "Record": (0x8A, "Record"), "SkipBack": (0x84, "Skip Back"),
+    "SkipForward": (0x9F, "Skip Forward"), "NumberEnter": (0xAA, "E"),
+}, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC)
+
+KEYPADS = {"688": H688, "676": H676, "670": H670}
+SKINS = {10: H688, 12: H676, 50: H670}
+
+# the 688's, as the rest of the backend has always named them
+DEVICE_KEYS = H688.device_keys
+ACTIVITY_KEYS = H688.activity_keys
+MEDIA = 0x89                              # the 688's Media key: no key a project names

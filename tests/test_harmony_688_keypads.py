@@ -1,0 +1,77 @@
+"""The 688's, 676's and 670's keypads: each its own codes for the same keys.
+
+The comparisons with Logitech's own configurations run against configs/688/, which is not
+in the repository; without it they are skipped.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from afterglow import ezhex
+from afterglow.backends.harmony_688 import bmbm, generate, keys
+from conftest import CONFIGS_688
+from test_harmony_688_generate import BUILT, key_table, modes, television, watching, receiver
+
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORM_KEYS = {*generate.NAVIGATION, generate.OFF_KEY, generate.MORE_KEY,
+                 generate.ACTIVITIES_KEY, keys.HELP, keys.DEVICES}
+
+
+@pytest.mark.parametrize("keypad", keys.KEYPADS.values(), ids=lambda k: k.name)
+def test_every_key_of_a_keypad_raises_a_code_of_its_own(keypad):
+    codes = [code for code, _b, _k in keypad.device_keys]
+    activity = [code for code, _types in keypad.activity_keys]
+    every = [*codes, *activity, keypad.light, keypad.sound, keypad.picture]
+    assert len(set(every)) == len(every)
+    assert not set(every) & PLATFORM_KEYS
+    assert all(0x80 <= code < 0xC0 for code in every)
+
+
+@pytest.mark.parametrize("keypad", [keys.H676, keys.H670], ids=lambda k: k.name)
+def test_a_configuration_for_a_670_or_676_uses_its_keypad(keypad):
+    layout = bmbm.read(generate.platform(BUILT, [television(), receiver()],
+                                         activities=[watching()], keypad=keypad))
+    mode = modes(layout)
+    assert mode[0][keypad.light] == (generate.SUB, generate.BACKLIGHT << 8 | 0x80)
+    assert mode[0][keypad.light + generate.HELD] == (generate.SUB, generate.BACKLIGHT << 8 | 30)
+    assert keys.H688.light not in mode[0]
+    assert mode[0][0x82] == (generate.SUB, generate.MODE << 8 | 4)     # Watch TV
+    # the television's page: its Mute and Volume Up from this keypad's keys
+    page = next(n for n in range(64) if keys.MAP in key_table(layout, n)
+                and len(key_table(layout, n)) > 2)
+    bound = set(key_table(layout, page)) - {keys.MAP}
+    assert keypad.code("VolumeMute") in bound and keypad.code("VolumeUp") in bound
+    assert bound <= {code for code, _b, _k in keypad.device_keys}
+
+
+def payload(name):
+    raw = (ROOT / name).read_bytes()
+    _header, start, size, _checksum = ezhex._split(raw)
+    return raw[start:start + size]
+
+
+def skin(name):
+    header = (ROOT / name).read_bytes()[:2000].decode("latin-1")
+    return int(header.split("<SKIN>")[1].split("<")[0])
+
+
+@pytest.mark.skipif(not CONFIGS_688, reason="no Harmony 688 configurations in configs/688")
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
+def test_every_key_logitech_bound_is_on_the_keypad_of_its_skin(name):
+    """Every key a Logitech device or activity page runs something from is a key of the
+    keypad its skin has, and its Glow key is the keypad's."""
+    keypad = keys.SKINS[skin(name)]
+    b = payload(name)
+    layout = bmbm.read(b)
+    on_keypad = {code for code, _b, _k in keypad.device_keys} | {keypad.sound, keypad.picture}
+    table = layout.target(5 + 4 * bmbm.SCREENS)
+    for number in range(layout.u24(table + 3)):
+        at = layout.target(table + 6 + 3 * number)
+        if b[at + 2] != generate.PAGE:
+            continue
+        sent = {code for code, (opcode, _n) in key_table(layout, number).items()
+                if opcode == generate.CALL}
+        assert sent <= on_keypad, f"screen {number}: {sorted(map(hex, sent - on_keypad))}"
+    assert modes(layout)[0][keypad.light] == (generate.SUB, generate.BACKLIGHT << 8 | 0x80)

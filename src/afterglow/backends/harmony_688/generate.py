@@ -35,7 +35,7 @@ ENTER, RESELECT = 1, 5
 OFF_KEY, ACTIVITIES_KEY, MORE_KEY = 0xBE, 0x8E, 0x99
 HELP_EVENT = 0x7D            # Help let go before it is held: an activity asks its questions
 EXIT = 2
-LIGHT_KEY, LIGHT_ON_KEY = 0x95, 0xD5
+HELD = 0x40                  # a key's code + this: it is held
 NAVIGATION = {0xB7: 0xFFD0, 0xAB: 0xFFD1, 0xB1: 0xFFD2, 0x8D: 0xFFD4, 0x93: 0xFFD5,
               0x94: 0xFFD6}
 
@@ -155,15 +155,16 @@ def _picture(face: bdf.Bitmap, lines: list[tuple[int, int, str, bool]]) -> bytes
 
 def platform(built: datetime, devices: list[dict] = (), library=None,
              scaffold: Path | None = None, activities: list[dict] = (),
-             skipped: list[str] | None = None) -> bytes:
+             skipped: list[str] | None = None, keypad: keys.Keypad = keys.H688) -> bytes:
     """The configuration built at `built` for the project's `devices` and `activities`;
-    with neither, the platform layer alone. What an activity asks for that the 688
-    cannot do is added to `skipped`."""
+    with neither, the platform layer alone. `keypad` is the remote's: the 688's, the
+    676's or the 670's. What an activity asks for that the remote cannot do is added to
+    `skipped`."""
     directory = Path(paths.scaffolds(SCAFFOLD) if scaffold is None else scaffold)
     face = bdf.Bitmap.read(directory / FACE)
-    plan = [_device_plan(device, library) for device in devices]
+    plan = [_device_plan(device, library, keypad) for device in devices]
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
-                                  plan)
+                                  plan, keypad)
     acts = planned["activities"]
     if skipped is not None:
         skipped += planned["skipped"]
@@ -298,7 +299,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         pictures = []
         for key_name in keys.PICTURES:
             if key_name in bound:
-                button = next(b for _c, b, k in keys.DEVICE_KEYS if k == key_name)
+                button = keypad.button(key_name)
                 pictures.append(_picture(face, [(0, 0, "Button:", True), (1, 5, button, False),
                                                 (2, 0, "Action:", True),
                                                 (3, 5, f"IR: {bound[key_name]}", False),
@@ -307,7 +308,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             bytes((len(pictures), 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0)),
             [(op(SHOW, page), None) for _p in pictures], [], pictures)
         page_keys = [(code, op(CALL, routine[f"send {n} {bound[key_name]}"]))
-                     for code, _b, key_name in keys.DEVICE_KEYS if key_name in bound]
+                     for code, _b, key_name in keypad.device_keys if key_name in bound]
         page_keys.append((keys.MAP, op(SHOW, screen[f"key map {n}"])))
         items = [(op(0), text(device["name"]))]
         items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
@@ -340,7 +341,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         for key_name in keys.ACTIVITY_PICTURES:
             if key_name in act["keys"]:
                 steps = act["keys"][key_name]
-                button = next(b for _c, b, k in keys.DEVICE_KEYS if k == key_name)
+                button = keypad.button(key_name)
                 action = f"IR: {steps[0][2]}" if len(steps) == 1 and steps[0][0] == "send" \
                     else "Sequence"
                 pictures.append(_picture(face, [(0, 0, "Button:", True), (1, 5, button, False),
@@ -350,7 +351,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             bytes((len(pictures), 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0)),
             [(op(SHOW, screen[f"activity {a}"]), None) for _p in pictures], [], pictures)
         page_keys = [(code, press(key_name, act["keys"][key_name]))
-                     for code, _b, key_name in keys.DEVICE_KEYS if key_name in act["keys"]]
+                     for code, _b, key_name in keypad.device_keys if key_name in act["keys"]]
         page_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
         items = [(op(0), text(act["name"]))]
         items += [(press(f"page {i}", steps), text(name))
@@ -437,7 +438,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     # the modes: 0 the keys every mode has, then 1 and 2 empty, then Off
     global_keys = [(key, op(NAVIGATE, value)) for key, value in NAVIGATION.items()]
     global_keys += [(OFF_KEY, sub(MODE, OFF_MODE)), (MORE_KEY, op(NAVIGATE, 0xFFA1)),
-                    (LIGHT_KEY, sub(BACKLIGHT, 0x80)), (LIGHT_ON_KEY, sub(BACKLIGHT, 30)),
+                    (keypad.light, sub(BACKLIGHT, 0x80)),
+                    (keypad.light + HELD, sub(BACKLIGHT, 30)),
                     (ACTIVITIES_KEY, op(SHOW, screen["activities"]))]
     off_mode = [(ENTER, op(CALL, routine["off enter"])),
                 (RESELECT, op(CALL, routine["show off"]))]
@@ -445,7 +447,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         off_mode.append((keys.HELP, op(SHOW, screen[f"asked {powered[0]}"])))
     if plan:
         off_mode.append((keys.DEVICES, op(SHOW, screen["devices"])))
-    for code, types in keys.ACTIVITY_KEYS:
+    for code, types in keypad.activity_keys:
         starts = next((a for a, act in enumerate(acts) if act["type"] in types), None)
         if starts is not None:
             global_keys.insert(-1, (code, sub(MODE, FIRST_ACTIVITY_MODE + starts)))
@@ -607,7 +609,7 @@ def _question(face, words, yes, no, screen_keys, text) -> tuple:
             screen_keys, [])
 
 
-def _device_plan(device: dict, library=None) -> dict:
+def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) -> dict:
     """What a device brings: its commands in the order their signals are laid out -
     those on keys in key order, then those on its page - and its power, inputs and
     digits, each by command name."""
@@ -621,7 +623,7 @@ def _device_plan(device: dict, library=None) -> dict:
         for key in [bound] if isinstance(bound, str) else bound or []:
             if name in signals and key not in bound_to:
                 bound_to[key] = name
-    on_keys = [(key_name, bound_to[key_name]) for _code, _b, key_name in keys.DEVICE_KEYS
+    on_keys = [(key_name, bound_to[key_name]) for _code, _b, key_name in keypad.device_keys
                if key_name in bound_to]
     taken = {command for _key, command in on_keys}
     page = [(name, labels.get(name, name)) for name in (e[0] for e in device["commands"])

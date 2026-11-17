@@ -50,7 +50,8 @@ current screen onto the event stack; mode := 3; setting 4 := 100. The backlight 
 | `D5` (Glow held) | Backlight on for 30 seconds |
 | `8E` (Activities) | Show the Activities list |
 
-A 670 has the backlight on `AD`, and `ED` is it held. With an activity, its key sets its mode (below).
+A 670 or 676 has the backlight on `AD`, and `ED` is it held. With an activity, its key
+sets its mode (below).
 
 ## Modes 1-3
 
@@ -140,6 +141,31 @@ configuration binding every code to a screen naming it (`tools/harmony_688_key_p
 | `8E` | More (the Activities list) | `99` | Next |
 | `AC` | Device | `8A` `A5` | Sound, Picture |
 | `95` | Glow | `B7` `AB` `B1`, `8D` `93` `94` | the keys left of the screen, then right, top to bottom |
+
+### The 676's and the 670's keys
+
+The 676 (skin 12) and the 670 (skin 50) have keypads of their own: the same keys, wired
+to other codes. Read from Logitech's 676 configuration of 2026 and 670 of 2025: each
+key-map picture names a key and the command it sends, a page's keys and its pictures are
+in the same order but for the few Logitech moved to the front, and keys sending the same
+signal name the same command. The digits, the screen keys, Off, Help, Devices, Next and
+More are the 688's codes on both.
+
+| Key | 676 | 670 | Key | 676 | 670 |
+| --- | --- | --- | --- | --- | --- |
+| Up, Down | `8F` `95` | `8F` `95` | Play, Pause | `B8` `89` | `92` `BC` |
+| Left, Right | `90` `8C` | `90` `8C` | Stop, Record | `A5` `8A` | `B9` `BA` |
+| OK | `96` | `96` | Rewind, Fast Forward | `83` `86` | `B4` `98` |
+| Exit | `B9` | `89` | Skip Back, Forward | `84` `9F` | `BB` `BF` |
+| Info, Menu, Guide | `92` `B4` `98` | `A5` `8A` `B8` | Page Up, Down | - | `86` `83` (the arrows) |
+| Volume Up, Down | `AE` `9C` | `AE` `9C` | E (Enter) | `AA` | - |
+| Mute, Prev | `B3` `9B` | `B3` `9B` | Sound, Picture | `BA` `BC` | `84` `9F` |
+| Channel Up, Down | `AF` `B6` | `AF` `B6` | Glow (held) | `AD` (`ED`) | `AD` (`ED`) |
+
+The activity keys are numbered by their place: on the 688 Play Video `81`, Play Music
+`82`, Watch TV `87`, Play DVD `88`; on the 676 and 670 the movie key `81`, Watch TV `82`
+(Logitech's 676 bound its Watch TV there) and Music `87`. The keys no configuration seen
+binds are unread: the 670's + and E, the 676's +, A and B (Page) and Media.
 
 A key table is in the order of the first table, then Play, Pause, Rewind, Fast Forward,
 Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter. The key map's pictures are in another: Mute, 0-9, Up, Down,
