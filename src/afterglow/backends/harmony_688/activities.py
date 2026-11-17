@@ -83,10 +83,44 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         name, macro = entry[0], [["command", entry[1], entry[2]]]
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
+    page += _favourites(activity, specs, devices, index_of, where, skipped)
     return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page}
+
+
+def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:
+    """An activity's favourites, which the 688 has no screen of, as more of its page's
+    items after its screen buttons, each by its name: a channel dials the control
+    device's digits, then the key that confirms them, as Logitech's software dials them
+    on the remotes with favourites; its logo is left out."""
+    entries = list(activity.get("image_buttons") or [])
+    entries += [[station, "channel", number, image]
+                for station, number, image in activity.get("channels") or []]
+    out = []
+    for label, kind, payload, *_image in entries:
+        here = f"{where} favourite {label!r}"
+        if kind == "channel":
+            target = _device(index_of, activity.get("control"), here)
+            steps = [("send", target, _command(specs, devices, target, f"Number{digit}", here))
+                     for digit in str(payload) if digit.isdigit()]
+            confirm = activity.get("channel_confirm")
+            if isinstance(confirm, (list, tuple)):
+                steps += _steps([["command", *confirm[:2]]], specs, devices, index_of, here,
+                                skipped)
+            elif confirm:
+                steps.append(("send", target, _command(specs, devices, target, confirm, here)))
+        elif kind == "command":
+            steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
+        elif kind == "macro":
+            steps = _steps(payload, specs, devices, index_of, here, skipped)
+        else:
+            skipped.append(f"{here}: a {kind!r} favourite is not one the 688 can send")
+            continue
+        if steps:
+            out.append((label, steps))
+    return out
 
 
 def _input_value(device: dict, name) -> int | None:

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from afterglow import ezhex
-from afterglow.backends.harmony_688 import bmbm, generate, keys
+from afterglow.backends.harmony_688 import activities, bmbm, generate, keys
 from conftest import CONFIGS_688
 from test_harmony_688_generate import BUILT, key_table, modes, television, watching, receiver
 
@@ -75,3 +75,20 @@ def test_every_key_logitech_bound_is_on_the_keypad_of_its_skin(name):
                 if opcode == generate.CALL}
         assert sent <= on_keypad, f"screen {number}: {sorted(map(hex, sent - on_keypad))}"
     assert modes(layout)[0][keypad.light] == (generate.SUB, generate.BACKLIGHT << 8 | 0x80)
+
+
+def test_favourites_are_more_of_the_activitys_screen_buttons():
+    """The 688 has no favourites screen: each favourite is an item of the activity's
+    page, after its screen buttons, a channel dialling the control device's digits."""
+    project = {"devices": [television(), receiver()],
+               "activities": [{**watching(),
+                               "soft_buttons": [["Sleep", "1", "Sleep"]],
+                               "image_buttons": [["BNT 1", "channel", "26", "bnt1.png"],
+                                                 ["Off", "command", ["1", "Sleep"], None]],
+                               "channel_confirm": ["1", "Sleep"]}]}
+    devices = [generate._device_plan(d) for d in project["devices"]]
+    page = activities.plan(project, devices)["activities"][0]["page"]
+    assert page == [("Sleep", [("send", 0, "Sleep")]),
+                    ("BNT 1", [("send", 0, "2"), ("send", 0, "6"), ("send", 0, "Sleep")]),
+                    ("Off", [("send", 0, "Sleep")])]
+    bmbm.read(generate.platform(BUILT, project["devices"], activities=project["activities"]))
