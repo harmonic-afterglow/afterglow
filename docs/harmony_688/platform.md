@@ -77,8 +77,29 @@ same pixels in every configuration seen. The Activities list's first two items a
 lines: "Choose Activity:" in font 0 and '("Next" for more)' in font 1. Then each
 activity follows, setting its mode. The screen table's first `u24` is 1.
 
-A 688 of 2012 also has a variable `TrainingWheel::TrainingWheelVisibility_3`: Off-mode
-help pages shown until hidden. The later configurations have no such variable.
+A 688 of 2012 also has a variable `TrainingWheel::TrainingWheelVisibility_3`: help pages
+shown until hidden (The welcome, below). The later configurations have no such variable.
+
+## The welcome
+
+Logitech's 688 of 2012 shows help as the remote turns off and as an activity starts, until
+it is hidden. A generated configuration shows it when the welcome is on. The variable
+`TrainingWheel::TrainingWheelVisibility_3` starts at 0, an activity's first picture sets
+it to 1, and Yes to "Do you want to hide this help?" sets it to 2. Entering Off and
+starting an activity each choose by it, with `7A` v and `3F D1` (skip the caller's next
+instruction unless the variable is v) before each of three:
+
+| Value | Off | An activity |
+| --- | --- | --- |
+| 0 | "Welcome to your Harmony Remote.", Next: "The Harmony thinks ... press Help now.", Next: the Off picture | "The Harmony has now set up your system ...", Next: "If any devices are not set up correctly, press Help now.", Next: its page |
+| 1 | "The Harmony thinks ...", Next: the question | "If any devices ...", Next: the question |
+| 2 | The Off picture | Its page |
+
+The question's No goes on as the last picture's Next would, and Yes to "To hide this help
+for good ...", whose Next does too. Each picture screen is type 3 with flags `A9`: each
+picture an item with a key table of its own (bit 5), where Next goes on from the last; an
+activity's carry its page's keys, so its keys work while its help shows. Logitech's last
+picture sent the owner to the member website; a generated one names Afterglow's setting.
 
 ## Bitmaps as Logitech encoded them
 

@@ -107,3 +107,35 @@ def test_a_channel_is_dialled_as_the_control_devices_numeric_block_says():
     page = activities.plan(project, devices)["activities"][0]["page"]
     assert page == [("BNT 1", [("send", 0, "0"), ("send", 0, "2"), ("send", 0, "6"),
                                ("send", 0, "Sleep")])]
+
+
+def test_the_welcome_is_logitechs_help_until_hidden():
+    """With the welcome, Off and each activity show Logitech's help pictures first, by
+    the variable Logitech named, and Yes to hiding it sets that variable to 2."""
+    plain = generate.platform(BUILT, [television(), receiver()], activities=[watching()])
+    built = generate.platform(BUILT, [television(), receiver()], activities=[watching()],
+                              welcome=True)
+    assert b"TrainingWheel" not in plain and b"TrainingWheel" in built
+    layout = bmbm.read(built)
+    mode = modes(layout)
+    assert mode[0] == modes(bmbm.read(plain))[0]
+
+
+def test_the_backend_reads_the_projects_remote_settings():
+    from afterglow.backends.harmony_688 import backend
+    assert backend.build_options({}) == {"welcome": False}
+    assert backend.build_options({"backlight_timeout": "30", "backlight_keys": "flow",
+                                  "welcome": "always"}) == {
+        "backlight": 30, "backlight_keys": generate.FLOW_KEYS, "welcome": True}
+
+
+def test_afterglows_builds_are_told_from_logitechs():
+    from afterglow.backends.harmony_688 import backend
+    assert backend.afterglow_built(generate.platform(BUILT, [television()])) is True
+
+
+@pytest.mark.skipif(not CONFIGS_688, reason="no Harmony 688 configurations in configs/688")
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
+def test_logitechs_configurations_are_not_ours(name):
+    from afterglow.backends.harmony_688 import backend
+    assert backend.afterglow_built(payload(name)) is False

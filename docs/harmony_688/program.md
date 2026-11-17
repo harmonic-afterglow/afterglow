@@ -105,7 +105,8 @@ The boot routine sets them; the firmware's own defaults are in brackets.
 
 Logitech's boot routine of 2012 sets 10, 10, 2, 3, then 4 := 100. From 2016 it sets
 15, 15, 2, 2, then 4 := 100: the backlight stays on 15 seconds, every key turns it on,
-and a key is held after a second.
+and a key is held after a second. A generated configuration sets 1 and 3 from the remote's
+settings (the backlight's seconds, every key or the remote's own keys), the rest as 2016.
 
 ## Events
 

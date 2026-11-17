@@ -44,6 +44,9 @@ FIRST_ACTIVITY_MODE = 4      # then a mode for each activity
 OTHER = 0xFFFD               # a handler's "from": any value but the new one
 SETTINGS = (15, 15, 2, 2)    # settings 0-3, then 4 := 100, as the boot routine of 2016 on
 LAST_SETTING = (4, 100)
+# setting 3: every key turns the backlight on, or only the keys the remote's own flow
+# answers - Off, Help, More, Devices, Next, the screen and activity keys
+ALL_KEYS, FLOW_KEYS = 2, 3
 CLOCK = ("Second_60", "Minute_60", "Hour_24", "Day_31", "Month_12")
 JOURNAL = bytes.fromhex("003c00001e00e01f")  # 15360 records, flash 0x1E0000-0x1FE000
 PICTURE, LIST, PAGE, QUESTION = 3, 4, 6, 9
@@ -55,6 +58,7 @@ IR_PRESS, IR_END, QUIET = 0x7D, 0x7C, 0x07
 KEY_GAP = 1
 LONGEST_ROUTINE = 16         # instructions; a longer routine goes on in another
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
+TOUR_FLAGS = 0xA9            # a picture whose pages each have a key table of their own
 
 
 def op(code: int, operand: int = 0) -> bytes:
@@ -155,11 +159,22 @@ def _picture(face: bdf.Bitmap, lines: list[tuple[int, int, str, bool]]) -> bytes
 
 def platform(built: datetime, devices: list[dict] = (), library=None,
              scaffold: Path | None = None, activities: list[dict] = (),
-             skipped: list[str] | None = None, keypad: keys.Keypad = keys.H688) -> bytes:
+             skipped: list[str] | None = None, keypad: keys.Keypad = keys.H688,
+             backlight: int = SETTINGS[1], backlight_keys: int = SETTINGS[3],
+             welcome: bool = False) -> bytes:
     """The configuration built at `built` for the project's `devices` and `activities`;
     with neither, the platform layer alone. `keypad` is the remote's: the 688's, the
-    676's or the 670's. What an activity asks for that the remote cannot do is added to
-    `skipped`."""
+    676's or the 670's. `backlight` is how many seconds the light stays on, and
+    `backlight_keys` which keys turn it on - `ALL_KEYS` or `FLOW_KEYS`, as Logitech's
+    software set them (docs/harmony_688/program.md, Settings). With `welcome`, the remote
+    shows Logitech's help as an activity starts and the remote turns off, until it is
+    hidden (docs/harmony_688/platform.md, The welcome). What an activity asks for
+    that the remote cannot do is added to `skipped`."""
+    if not 1 <= backlight <= 0xFF:
+        raise ValueError(f"the backlight stays on 1 to 255 seconds, not {backlight}")
+    if backlight_keys not in (ALL_KEYS, FLOW_KEYS):
+        raise ValueError(f"no backlight key setting {backlight_keys}")
+    settings = (SETTINGS[0], backlight, SETTINGS[2], backlight_keys)
     directory = Path(paths.scaffolds(SCAFFOLD) if scaffold is None else scaffold)
     face = bdf.Bitmap.read(directory / FACE)
     plan = [_device_plan(device, library, keypad) for device in devices]
@@ -196,6 +211,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         screens += [f"asked {a} {c}" for c in range(len(checks[a]))]
         screens.append(f"activity devices {a}")
     screens.append("activities")
+    tours = (["off"] if welcome else []) + ([str(a) for a in range(len(acts))] if welcome else [])
+    for t in tours:
+        screens += [f"tour {t} 0", f"tour {t} 1", f"hide {t}", f"hidden {t}"]
     screen = {name: number for number, name in enumerate(screens)}
 
     routines = ["show off"]
@@ -232,6 +250,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     routines += [f"set off {n}" for n in powered]
     routines += [f"set on {n}" for n in powered]
     routines += [f"set input {n} {value}" for n, value in inputs_set]
+    if welcome:
+        routines += [f"if tour {value}" for value in range(3)]
+        routines += [f"hide tour {t}" for t in tours] + ["tour off"]
     routine = {name: number for number, name in enumerate(routines)}
 
     # the clock: each of minutes to months rolling over to 0 adds one to the next
@@ -252,6 +273,11 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                 for k, (_name, command) in enumerate(device["inputs"]))
             variables.append((f"{device['name']}::Input_{len(device['inputs'])}", 0,
                               len(device["inputs"]), handlers))
+
+    if welcome:
+        # 0 until an activity has started, then 1; 2 once hidden; the name Logitech gave it
+        tour_variable = len(variables)
+        variables.append(("TrainingWheel::TrainingWheelVisibility_3", 0, 3, b""))
 
     asm = Assembly()
     entries = {bmbm.END_MARKER: "end", bmbm.NAME_TREE: "names", bmbm.JOURNAL: "journal",
@@ -392,12 +418,70 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                for a, act in enumerate(acts)],
                             [(ACTIVITIES_KEY, op(0x07, 0xFFFE))], [])
 
+    if welcome:
+        def page(words: list[str]) -> bytes:
+            lines: list[str] = []
+            for word in " ".join(words).split():
+                if lines and _width(face, f"{lines[-1]} {word}", False) <= drawing.WIDTH:
+                    lines[-1] = f"{lines[-1]} {word}"
+                else:
+                    lines.append(word)
+            if len(lines) > 5:
+                raise ValueError(f"{' '.join(words)!r} does not fit a Harmony 688 picture")
+            more = 'Press "Next"...'
+            return _picture(face, [(row, 0, line, False) for row, line in enumerate(lines)]
+                            + [(5, drawing.WIDTH - _width(face, more, False), more, False)])
+
+        tour_head = (2, 0, PICTURE, 9, TOUR_FLAGS, 0, 0, 0, 0)
+        off_help = page(["The Harmony thinks all your devices are off. If any are",
+                         "still on, press Help now."])
+        set_up = page(["If any devices are not set up correctly, press Help now."])
+        hidden = page(["To hide this help for good, turn off the welcome in",
+                       "Afterglow."])
+        for t in tours:
+            if t == "off":
+                back, own_keys, show_on = op(CALL, routine["show off"]), [], op(0)
+                first = page(["Welcome to your Harmony Remote."])
+                second = off_help
+            else:
+                a = int(t)
+                back = op(CALL, routine[f"show activity {a}"])
+                own_keys = bodies[f"activity {a}"][2]
+                show_on = op(0x80 + tour_variable, 1)
+                first = page(["The Harmony has now set up your system for this activity."])
+                second = set_up
+            bodies[f"tour {t} 0"] = (bytes(tour_head), [(op(0), None), (op(0), None)],
+                                     own_keys, [first, second],
+                                     {"show": show_on, "items": [[], [(MORE_KEY, back)]]})
+            bodies[f"tour {t} 1"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
+                                     [second],
+                                     {"items": [[(MORE_KEY, op(SHOW, screen[f"hide {t}"]))]]})
+            bodies[f"hide {t}"] = _question(face, ["Do you want", "to hide this help?"],
+                                            op(CALL, routine[f"hide tour {t}"]), back,
+                                            own_keys, text)
+            bodies[f"hidden {t}"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
+                                     [hidden], {"items": [[(MORE_KEY, back)]]})
+
     # the screens, each after its key table and what its items point at
     for number, name in enumerate(screens):
-        head, items, screen_keys, pictures = bodies[name]
+        head, items, screen_keys, pictures, *extra = bodies[name]
+        extra = extra[0] if extra else {}
         asm.place(f"keys {number}", events(screen_keys))
         pointers = {9: f"keys {number}"}
         asm.place(f"unused label {number}", b"\0")        # an empty label no item points at
+        shown = extra.get("show", op(0))
+        if extra.get("items"):
+            # each picture with a key table of its own (flag bit 5): Next on the last
+            for i, (picture, own) in enumerate(zip(pictures, extra["items"])):
+                asm.place(f"bitmap {number} {i}", picture)
+                asm.place(f"item keys {number} {i}", events(own))
+            body = b"".join(instruction + bytes(6) for instruction, _label in items)
+            pointers.update({SCREEN_ITEMS + 9 * i + 3: f"bitmap {number} {i}"
+                             for i in range(len(items))})
+            pointers.update({SCREEN_ITEMS + 9 * i + 6: f"item keys {number} {i}"
+                             for i in range(len(items))})
+            asm.place(f"screen {number}", head + bytes(3) + shown + bytes(3) + body, pointers)
+            continue
         if pictures:
             for i, picture in enumerate(pictures):
                 asm.place(f"bitmap {number} {i}", picture)
@@ -474,7 +558,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         "show off": [op(SHOW, screen["off"])],
         "off enter": [op(CALL, routine["show off"])]
         + [op(CALL, routine[f"set off {n}"]) for n in powered],
-        "boot": [*(op(SET_SETTING, (0xF0 | s) << 8 | v) for s, v in enumerate(SETTINGS)),
+        "boot": [*(op(SET_SETTING, (0xF0 | s) << 8 | v) for s, v in enumerate(settings)),
                  sub(PUSH, 0), sub(PUSH, CURRENT_MODE), sub(PUSH, CURRENT_SCREEN),
                  sub(MODE, OFF_MODE),
                  op(SET_SETTING, (0xF0 | LAST_SETTING[0]) << 8 | LAST_SETTING[1])],
@@ -525,7 +609,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         code[f"show activity {a}"] = [op(SHOW, screen[f"activity {a}"])]
         # its page first, then each device it needs on, its inputs, the rest off
         code[f"start {a}"] = (
-            [op(CALL, routine[f"show activity {a}"])]
+            ([op(CALL, routine["if tour 2"]), op(CALL, routine[f"show activity {a}"]),
+              op(CALL, routine["if tour 1"]), op(SHOW, screen[f"tour {a} 1"]),
+              op(CALL, routine["if tour 0"]), op(SHOW, screen[f"tour {a} 0"])]
+             if welcome else [op(CALL, routine[f"show activity {a}"])])
             + [op(CALL, routine[f"set on {n}"]) for n in act["on"]]
             + [op(CALL, routine[f"set input {n} {value}"]) for n, value in act["inputs"]]
             + [op(CALL, routine[f"set off {n}"]) for n in act["off"]]
@@ -542,6 +629,18 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                        op(CALL, routine[f"quietly input {n} {value}"])]
             code[f"no, now {a} {c}"] = fix + [op(SHOW, screen[f"is {a} {c}"])]
             code[f"no, is {a} {c}"] = fix + [op(SHOW, screen[f"now {a} {c}"])]
+    if welcome:
+        # B := v, then skip the caller's next instruction unless the variable is v
+        for value in range(3):
+            code[f"if tour {value}"] = [op(0x7A, value),
+                                        op(SET_SETTING, 0xD100 | tour_variable)]
+        for t in tours:
+            code[f"hide tour {t}"] = [op(0x80 + tour_variable, 2),
+                                      op(SHOW, screen[f"hidden {t}"])]
+        code["tour off"] = [op(CALL, routine["if tour 2"]), op(CALL, routine["show off"]),
+                            op(CALL, routine["if tour 1"]), op(SHOW, screen["tour off 1"]),
+                            op(CALL, routine["if tour 0"]), op(SHOW, screen["tour off 0"])]
+        code["off enter"][0] = op(CALL, routine["tour off"])
     # a long routine goes on in another, called last: the interpreter holds 40
     # instructions, a routine's all at once, and Logitech's longest was 16
     for name in list(routines):
@@ -630,10 +729,10 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
             if name in signals and name not in taken]
     on = device.get("power_on_cmd") or device.get("power_cmd")
     off = device.get("power_off_cmd") or device.get("power_cmd")
-    always_on = bool(device.get("always_on"))
-    if not always_on and (not on or not off or on not in signals or off not in signals):
-        raise ValueError(f"{device.get('label')!r} has no power command a Harmony 688 can "
-                         "send; a device without one is not built yet")
+    # a device with no power commands to send is switched by hand: like one always on,
+    # the remote leaves it out of power and Help
+    always_on = bool(device.get("always_on")) or not (
+        on and off and on in signals and off in signals)
     commands = list(dict.fromkeys([command for _key, command in on_keys]
                                   + [name for name, _l in page]))
     inputs = [(name, command) for name, command in device.get("inputs") or []

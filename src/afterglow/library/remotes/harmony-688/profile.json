@@ -1,0 +1,322 @@
+{
+  "id": "harmony-688",
+  "model": "Harmony 688 / 676 / 670",
+  "identity": {
+    "arch": 7,
+    "skin": 10,
+    "other_skins": [
+      12,
+      50
+    ],
+    "flash": "0x01:0x4C",
+    "board": "0.5.0",
+    "other_boards": [
+      "0.6.0",
+      "3.0.0"
+    ],
+    "software_type": 0
+  },
+  "payload": "blob",
+  "backend": "harmony-688",
+  "status": "experimental",
+  "capabilities": {
+    "ir_learning": false,
+    "hard_keys": true
+  },
+  "infrared": {
+    "native_protocols": [],
+    "waveform": "timed-pulses",
+    "notes": "Every command is lowered to the 688's own timed-pulse signals (backends/harmony_688/infrared.py)."
+  },
+  "notes": "The Harmony 688 (skin 10), 676 (skin 12) and 670 (skin 50): architecture 7, a 1-bit screen with six keys beside it, no favourites screen. Configurations are generated from the project alone (backends/harmony_688/generate.py) in the layout Logitech's software wrote: each device's page, key map and Help, each activity's mode, page, key map and Help, the Activities list and the Devices list. Each remote's keys are its own keypad (keys.py). Favourites come in as the activity page's screen buttons. Remote settings: the backlight time and which keys light it, and the welcome (Logitech's help until hidden). Not yet: reading a configuration back, Sound and Picture menus.",
+  "schema": "afterglow-remote/1",
+  "vocabulary": {
+    "_comment": "Device and activity types are Logitech's; on the 688 a type names nothing it draws but chooses the activity key. The keys are those a project binds a command to (backends/harmony_688/keys.py); the activity keys, Off, Help, Devices, More, Next, Glow and the keys beside the screen belong to the remote's own flow. The 676 and 670 lack + and Page, so a key the remote does not have is left out of its build.",
+    "device_types": {
+      "Amplifier": "Amplifier",
+      "AudioVideoSwitch": "A/V switch",
+      "CableBox": "Cable box",
+      "Cassette": "Cassette deck",
+      "Cd": "CD player",
+      "CdJukebox": "CD jukebox",
+      "CdRadioCassette": "Radio / CD / cassette",
+      "ClimateControl": "Climate control",
+      "Computer": "Computer",
+      "Dat": "DAT deck",
+      "DvdCd": "DVD / CD player",
+      "DvdCdGame": "DVD / games console",
+      "DvdCdRadio": "DVD / CD / radio",
+      "DvdRecorder": "DVD recorder",
+      "DvdVcr": "DVD / VCR combo",
+      "DvdVcrReceiver": "DVD / VCR receiver",
+      "DvdrVcr": "DVD recorder / VCR",
+      "GameConsole": "Games console",
+      "HomeAppliance": "Home appliance",
+      "Laptop": "Laptop",
+      "Laserdisc": "LaserDisc player",
+      "Light": "Lighting",
+      "MediaCenterPC": "Media centre PC",
+      "Minidisc": "MiniDisc deck",
+      "Monitor": "Monitor",
+      "MusicServer": "Music server",
+      "Projector": "Projector",
+      "Pvr": "Recorder (PVR)",
+      "RadioTuner": "Radio tuner",
+      "Receiver": "AV receiver",
+      "Satellite": "Satellite receiver",
+      "SetTopBox": "Set-top box",
+      "Television": "Television",
+      "TvDvd": "TV / DVD combo",
+      "TvDvdVcr": "TV / DVD / VCR combo",
+      "TvHdd": "TV / hard-disc recorder",
+      "TvVcr": "TV / VCR combo",
+      "Vcr": "VCR"
+    },
+    "activity_types": [
+      [
+        "Listen to the CD Jukebox",
+        "VirtualCdJukebox"
+      ],
+      [
+        "Listen to a CD",
+        "VirtualCdMulti"
+      ],
+      [
+        "Watch a DVD",
+        "VirtualDvd"
+      ],
+      [
+        "Play a Game",
+        "VirtualGameConsole"
+      ],
+      [
+        "Custom / Other",
+        "VirtualGeneric"
+      ],
+      [
+        "Watch a Laserdisc",
+        "VirtualLaserdisc"
+      ],
+      [
+        "Listen to Music (Media Center)",
+        "VirtualMediaCenterMusic"
+      ],
+      [
+        "View Pictures",
+        "VirtualMediaCenterPictures"
+      ],
+      [
+        "Watch TV (Media Center)",
+        "VirtualMediaCenterTv"
+      ],
+      [
+        "Watch Video (Media Center)",
+        "VirtualMediaCenterVideos"
+      ],
+      [
+        "Listen to a MiniDisc",
+        "VirtualMinidisc"
+      ],
+      [
+        "Listen to the Music Server",
+        "VirtualMusicServer"
+      ],
+      [
+        "Give a Presentation",
+        "VirtualPresentation"
+      ],
+      [
+        "Watch the PVR",
+        "VirtualPvr"
+      ],
+      [
+        "Listen to the Radio",
+        "VirtualRadioSimple"
+      ],
+      [
+        "Watch ReplayTV",
+        "VirtualReplayTV"
+      ],
+      [
+        "Listen to Satellite Radio",
+        "VirtualSatelliteMusic"
+      ],
+      [
+        "Listen to a Tape",
+        "VirtualTape"
+      ],
+      [
+        "Teletext",
+        "VirtualTeletext"
+      ],
+      [
+        "Watch TV",
+        "VirtualTelevisionN"
+      ],
+      [
+        "Watch TiVo",
+        "VirtualTiVo"
+      ],
+      [
+        "Watch a Video",
+        "VirtualVcr"
+      ],
+      [
+        "Record to Video",
+        "VirtualVcrRecorder"
+      ]
+    ],
+    "hard_keys": [
+      "DirectionUp",
+      "DirectionDown",
+      "DirectionLeft",
+      "DirectionRight",
+      "Select",
+      "Exit",
+      "Info",
+      "Menu",
+      "Guide",
+      "VolumeUp",
+      "VolumeDown",
+      "VolumeMute",
+      "ChannelUp",
+      "ChannelDown",
+      "PrevChannel",
+      "Number0",
+      "Number1",
+      "Number2",
+      "Number3",
+      "Number4",
+      "Number5",
+      "Number6",
+      "Number7",
+      "Number8",
+      "Number9",
+      "Play",
+      "Pause",
+      "Rewind",
+      "FastForward",
+      "Stop",
+      "Record",
+      "SkipBack",
+      "SkipForward",
+      "PageUp",
+      "PageDown",
+      "NumberPlus",
+      "NumberEnter"
+    ],
+    "hard_key_aliases": {},
+    "hard_key_layout": [],
+    "hard_key_labels": {
+      "DirectionUp": "Up",
+      "DirectionDown": "Down",
+      "DirectionLeft": "Left",
+      "DirectionRight": "Right",
+      "Select": "OK",
+      "Exit": "Exit",
+      "Info": "Info",
+      "Menu": "Menu",
+      "Guide": "Guide",
+      "VolumeUp": "Volume +",
+      "VolumeDown": "Volume -",
+      "VolumeMute": "Mute",
+      "ChannelUp": "Channel +",
+      "ChannelDown": "Channel -",
+      "PrevChannel": "Previous channel",
+      "Number0": "0",
+      "Number1": "1",
+      "Number2": "2",
+      "Number3": "3",
+      "Number4": "4",
+      "Number5": "5",
+      "Number6": "6",
+      "Number7": "7",
+      "Number8": "8",
+      "Number9": "9",
+      "Play": "Play",
+      "Pause": "Pause",
+      "Rewind": "Rewind",
+      "FastForward": "Fast Forward",
+      "Stop": "Stop",
+      "Record": "Record",
+      "SkipBack": "Skip Back",
+      "SkipForward": "Skip Forward",
+      "PageUp": "Page Up",
+      "PageDown": "Page Down",
+      "NumberPlus": "+ *",
+      "NumberEnter": "Enter"
+    }
+  },
+  "properties": {},
+  "interface": {
+    "_comment": "No RF, owner name, themes, languages beyond English or Advanced pages: the 688 has none of them. No Favourites page: the 688 has no favourites screen, so favourites are the activity's screen buttons. Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it.",
+    "tabs": [
+      "devices",
+      "activities",
+      "settings",
+      "flash"
+    ],
+    "device_pages": [
+      "search",
+      "identity",
+      "commands",
+      "inputs",
+      "timing"
+    ],
+    "type_icons": false,
+    "favourite_logos": false,
+    "screen_icons": false,
+    "activity_pages": [
+      "identity",
+      "roles",
+      "screen_buttons",
+      "hard_buttons",
+      "startup",
+      "power"
+    ],
+    "timing": [
+      "always_on",
+      "power_delay",
+      "press_interkey"
+    ],
+    "settings": [
+      "output_file",
+      "welcome",
+      "preferences"
+    ],
+    "languages": [
+      [
+        "English",
+        "enu"
+      ]
+    ]
+  },
+  "preferences": {
+    "_comment": "Logitech's remote settings, written into the boot routine (docs/harmony_688/program.md, Settings).",
+    "_note": "These are written into the configuration when you flash.",
+    "backlight_timeout": {
+      "compiled": true,
+      "label": "Backlight timeout (s)",
+      "default": "15",
+      "range": [
+        1,
+        255
+      ]
+    },
+    "backlight_keys": {
+      "compiled": true,
+      "label": "Keys that light the screen",
+      "default": "all",
+      "choices": [
+        [
+          "Every key",
+          "all"
+        ],
+        [
+          "Only the remote's own keys",
+          "flow"
+        ]
+      ]
+    }
+  }
+}
