@@ -14,6 +14,7 @@ Format reference: docs/harmony_688/platform.md
 """
 from __future__ import annotations
 
+from ... import activity_layouts
 from . import keys
 
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
@@ -84,10 +85,26 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
     page += _favourites(activity, specs, devices, index_of, where, skipped)
-    # the devices its Sound and Picture pages list commands of
-    sound, picture = (index_of.get(did) for did in (volume, display))
+    # its Sound and Picture pages, as the shared layouts give them: the activity's keys,
+    # those a layout binds over them, and the layout's own buttons
+    layouts = {}
+    for kind, layout in activity_layouts.resolve(activity, specs).items():
+        there = f"{where} {kind} layout"
+        layout_keys = dict(bound)
+        for name, macro in layout["hard_macros"].items():
+            if name not in on_keypad:
+                continue
+            layout_keys[name] = _steps(macro, specs, devices, index_of, f"{there} key {name}",
+                                       skipped)
+        layouts[kind] = {
+            "device": _device(index_of, layout["device"], there),
+            "keys": {name: steps for name, steps in layout_keys.items() if steps},
+            "page": [(entry[0], _steps([["command", entry[1], entry[2]]], specs, devices,
+                                       index_of, f"{there} button {entry[0]!r}", skipped))
+                     for entry in layout["soft_buttons"] if entry],
+        }
     return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
-            "sound": sound, "picture": picture,
+            "layouts": layouts,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page}

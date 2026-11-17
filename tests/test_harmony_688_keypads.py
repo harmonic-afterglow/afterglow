@@ -41,7 +41,7 @@ def test_a_configuration_for_a_670_or_676_uses_its_keypad(keypad):
     # the television's page: its Mute and Volume Up from this keypad's keys
     page = next(n for n in range(64) if keys.MAP in key_table(layout, n)
                 and len(key_table(layout, n)) > 2)
-    bound = set(key_table(layout, page)) - {keys.MAP}
+    bound = set(key_table(layout, page)) - {keys.MAP, keypad.sound, keypad.picture}
     assert keypad.code("VolumeMute") in bound and keypad.code("VolumeUp") in bound
     assert bound <= {code for code, _b, _k in keypad.device_keys}
 

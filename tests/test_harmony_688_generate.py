@@ -144,7 +144,7 @@ def test_a_device_page_sends_each_bound_command_from_its_key(with_tv):
     assert opcode == generate.CALL
     assert routine(with_tv, number)[0][0] == generate.IR_PRESS
     assert [code for code, *_rest in keys.DEVICE_KEYS if code in page] == \
-        [code for code in page if code != keys.MAP]
+        [code for code in page if code not in (keys.MAP, keys.H688.sound, keys.H688.picture)]
 
 
 def test_a_signal_is_the_press_after_50_ms_and_repeats_from_the_gap_that_ends_it(with_tv):

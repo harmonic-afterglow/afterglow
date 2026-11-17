@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from ... import bdf, ir_protocol, paths
+from ... import activity_layouts, bdf, ir_protocol, paths
 from . import activities as activity_plans
 from . import bmbm, drawing, infrared, keys, limits
 
@@ -205,8 +205,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
               + [("input", n, value) for n, value in act["inputs"]]
               for a, act in enumerate(acts)}
     for a, act in enumerate(acts):
-        screens += [f"activity key map {a}", f"activity {a}", f"activity sound {a}",
-                    f"activity picture {a}"]
+        screens += [f"activity key map {a}", f"activity {a}",
+                    *(f"activity {kind} {a}" for kind in act["layouts"])]
         for c, _check in enumerate(checks[a]):
             screens += [f"now {a} {c}", f"is {a} {c}", f"fixed {a} {c}"]
         screens += [f"asked {a} {c}" for c in range(len(checks[a]))]
@@ -230,9 +230,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                     for _name, command in device["inputs"]}
     macros = {}
     for a, act in enumerate(acts):
-        for name, steps in [*act["keys"].items(), *((f"page {i}", steps) for i, (_l, steps)
-                                                     in enumerate(act["page"]))]:
-            if len(steps) > 1 or steps[0][0] != "send":
+        named = [*act["keys"].items(), *((f"page {i}", steps) for i, (_l, steps)
+                                         in enumerate(act["page"]))]
+        for kind, layout in act["layouts"].items():
+            named += [(f"{kind} {name}", steps) for name, steps in layout["keys"].items()]
+            named += [(f"{kind} page {i}", steps) for i, (_l, steps) in enumerate(layout["page"])]
+        for name, steps in named:
+            if steps and (len(steps) > 1 or steps[0][0] != "send"):
                 macros[f"macro {a} {name}"] = steps
         for steps in [act["enter"], *macros.values()]:
             in_sequence |= {(step[1], step[2]) for step in steps if step[0] == "send"}
@@ -394,27 +398,32 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         page_keys = [(code, press(key_name, act["keys"][key_name]))
                      for code, _b, key_name in keypad.device_keys if key_name in act["keys"]]
         page_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
-        # Sound and Picture: the activity's keys under a title, with the sound commands of
-        # its volume device and the picture commands of its display
-        mode_keys = {"sound": keypad.sound, "picture": keypad.picture}
-        for mode, code in mode_keys.items():
-            n = act[mode]
-            mode_items = plan[n]["modes"].get(mode, []) if n is not None else []
-            items = [(op(0), text(mode.title())), (op(0), text(f"({act['name']})"))]
-            items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
-                      for command, name in mode_items]
-            here = [(other_code, show if other == mode
+        # Sound and Picture (activity_layouts): the activity's keys with those its layout
+        # binds over them, under a title, then the layout's buttons; key map the page's
+        mode_keys = {kind: code for kind, code in (("sound", keypad.sound),
+                                                   ("picture", keypad.picture))
+                     if kind in act["layouts"]}
+        for kind, layout in act["layouts"].items():
+            items = [(op(0), text(activity_layouts.TITLES[kind])),
+                     (op(0), text(f"({act['name']})"))]
+            items += [(press(f"{kind} page {i}", steps), text(name))
+                      for i, (name, steps) in enumerate(layout["page"]) if steps]
+            layout_keys = [(code, press(f"{kind} {key_name}", layout["keys"][key_name]))
+                           for code, _b, key_name in keypad.device_keys
+                           if key_name in layout["keys"]]
+            layout_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
+            here = [(code, show if other == kind
                      else op(SHOW, screen[f"activity {other} {a}"]))
-                    for other, other_code in mode_keys.items()]
-            bodies[f"activity {mode} {a}"] = (
+                    for other, code in mode_keys.items()]
+            bodies[f"activity {kind} {a}"] = (
                 bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
-                items, page_keys + here, [])
+                items, layout_keys + here, [])
         items = [(op(0), text(act["name"]))]
         items += [(press(f"page {i}", steps), text(name))
                   for i, (name, steps) in enumerate(act["page"])]
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
-                                   items, page_keys + [(code, op(SHOW, screen[f"activity {mode} {a}"]))
-                                                       for mode, code in mode_keys.items()], [])
+                                   items, page_keys + [(code, op(SHOW, screen[f"activity {kind} {a}"]))
+                                                       for kind, code in mode_keys.items()], [])
         help_key = [(keys.HELP, show)]
         last = len(checks[a]) - 1
         for c, (kind, n, value) in enumerate(checks[a]):
@@ -739,45 +748,13 @@ def _question(face, words, yes, no, screen_keys, text) -> tuple:
             screen_keys, [])
 
 
-# The device types with a Sound Mode page and a Picture Mode page, as Logitech's
-# configurations of 2016-2026 gave them: a TV, player or recorder both, an AV receiver Sound
-# alone, a set-top box Picture alone, a light or climate device neither
-SOUND_TYPES = frozenset({
-    "Amplifier", "Receiver", "Television", "TvDvd", "TvDvdVcr", "TvHdd", "TvVcr", "Projector",
-    "DvdCd", "DvdCdGame", "DvdCdRadio", "DvdRecorder", "DvdVcr", "DvdVcrReceiver", "DvdrVcr",
-    "Laserdisc", "Pvr", "Vcr", "MediaCenterPC", "Cd", "CdJukebox", "CdRadioCassette",
-    "Cassette", "Dat", "Minidisc", "MusicServer", "RadioTuner"})
-PICTURE_TYPES = frozenset({
-    "Television", "TvDvd", "TvDvdVcr", "TvHdd", "TvVcr", "Projector", "Monitor", "DvdCd",
-    "DvdCdGame", "DvdCdRadio", "DvdRecorder", "DvdVcr", "DvdVcrReceiver", "DvdrVcr",
-    "Laserdisc", "Pvr", "Vcr", "MediaCenterPC", "SetTopBox", "Satellite", "CableBox",
-    "GameConsole"})
-# The commands a mode page lists, by name with case, spaces and punctuation left out:
-# Logitech's listed Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in
-# Picture; the sound and picture modes and the aspect are ours
-MODE_ITEMS = {
-    "sound": ("audio", "audiomode", "soundmode", "surround", "subtitle", "adsubt"),
-    "picture": ("subtitle", "adsubt", "pip", "pipswap", "pipmove", "pipinput", "fav",
-                "picturemode", "aspect", "aspectratio"),
-}
-
-
-def _plain(name: str) -> str:
-    return "".join(c for c in name.lower() if c.isalnum())
-
-
 def _mode_items(device: dict, plan: dict) -> dict[str, list[tuple[str, str]]]:
-    """Each mode page a device has, with the (command, label)s it lists."""
-    kind = device.get("type")
-    labels = dict(plan["page"])
-    out = {}
-    for mode, types in (("sound", SOUND_TYPES), ("picture", PICTURE_TYPES)):
-        if kind in types:
-            wanted = MODE_ITEMS[mode]
-            out[mode] = sorted(((command, labels.get(command, command))
-                                for command in plan["commands"] if _plain(command) in wanted),
-                               key=lambda item: wanted.index(_plain(item[0])))
-    return out
+    """Each mode page a device has (activity_layouts.device_kinds), with the (command,
+    label)s it lists: its sound or picture settings that it can send."""
+    return {kind: [(command, label) for label, _id, command
+                   in activity_layouts.default_buttons(kind, device)
+                   if command in plan["commands"]]
+            for kind in activity_layouts.device_kinds(device)}
 
 
 def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) -> dict:

@@ -137,9 +137,9 @@ A device brings, in Logitech's configurations and in a generated one:
   same pictures. Logitech gave a TV, player or recorder both, an AV receiver and the
   Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
   Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in Picture (none in
-  2012). A generated configuration gives them by the device's type (`generate.SOUND_TYPES`,
-  `PICTURE_TYPES`), lists those commands and the sound and picture modes and aspect
-  (`MODE_ITEMS`), and shows the page's key map from both.
+  2012). A generated configuration gives them as every remote with the two keys does
+  (`activity_layouts.device_kinds`, by the device's type), lists the device's sound or
+  picture settings by name (`default_buttons`), and shows the page's key map from both.
 - **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
   "IR: " and the command, "-Exit" - in the order of the second table.
 - **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off
@@ -234,9 +234,14 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   power change sends, wait the device's gap between keys.
 - **Its Sound and Picture pages**, type 6, from Sound and Picture (mode keys in
   Logitech's, page keys in a generated one): "Sound" or "Picture", then "(<activity>)",
-  then the Sound Mode commands of its volume device or the Picture Mode commands of its
-  display. Each has the page's key table; its own key shows the page again, the other key
-  the other page, and `FD` a key map of the same pictures.
+  then the layout's buttons. Each has the page's key table; its own key shows the page
+  again, the other key the other page, and `FD` a key map of the same pictures.
+  Logitech's rebound at most OK there and listed the volume device's Sound Mode or the
+  display's Picture Mode commands. A generated one builds them from the project's Sound
+  and Picture layouts (`activity_layouts.resolve`): the keys a layout binds over the
+  activity's - by default volume and mute to the sound device, the direction pad, OK,
+  Exit, Info and Guide to the screen - and its buttons. An activity with no screen has no
+  Picture page, and its Picture key does nothing.
 - **Its key map**, type 3, a picture for each key, in the order 0-9, Mute, Channel Up,
   Channel Down, Prev, Up, Down, Left, Right, OK, Exit, Info, Menu, Guide, Volume Up,
   Volume Down.
