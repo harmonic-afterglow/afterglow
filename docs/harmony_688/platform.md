@@ -195,7 +195,7 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   steps. A device always on is never switched.
 - **Its page**, type 6: its name, then its on-screen commands, then - the 688 having no
   favourites - each favourite by its name, a channel sending the control device's
-  digits and the key that confirms them. Its key table sends, for
+  digits as its numeric block says, and the key that finishes them. Its key table sends, for
   each key, the volume device's command for Volume Up, Down and Mute, and the control
   device's for every other key it has a command on, or the key's own steps where the
   activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or

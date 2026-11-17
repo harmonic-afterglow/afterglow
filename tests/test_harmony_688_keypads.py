@@ -92,3 +92,18 @@ def test_favourites_are_more_of_the_activitys_screen_buttons():
                     ("BNT 1", [("send", 0, "2"), ("send", 0, "6"), ("send", 0, "Sleep")]),
                     ("Off", [("send", 0, "Sleep")])]
     bmbm.read(generate.platform(BUILT, project["devices"], activities=project["activities"]))
+
+
+def test_a_channel_is_dialled_as_the_control_devices_numeric_block_says():
+    """With no confirm key named, the device's own numeric block - Logitech's, as the
+    900 reads it - pads the number and names the key that finishes it."""
+    tv = {**television(), "numeric": {"fixed": 3, "finish": {
+        "target": "Device", "operation": "SendCommand",
+        "params": [["DeviceId", "1"], ["Command", "Sleep"], ["Modifier", "Press"]]}}}
+    project = {"devices": [tv, receiver()],
+               "activities": [{**watching(),
+                               "image_buttons": [["BNT 1", "channel", "26", None]]}]}
+    devices = [generate._device_plan(d) for d in project["devices"]]
+    page = activities.plan(project, devices)["activities"][0]["page"]
+    assert page == [("BNT 1", [("send", 0, "0"), ("send", 0, "2"), ("send", 0, "6"),
+                               ("send", 0, "Sleep")])]

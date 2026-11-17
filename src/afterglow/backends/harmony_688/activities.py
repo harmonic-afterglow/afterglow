@@ -92,9 +92,8 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:
     """An activity's favourites, which the 688 has no screen of, as more of its page's
-    items after its screen buttons, each by its name: a channel dials the control
-    device's digits, then the key that confirms them, as Logitech's software dials them
-    on the remotes with favourites; its logo is left out."""
+    items after its screen buttons, each by its name; a logo is left out. A channel is
+    dialled on the control device as the 900's software dials it (_dial)."""
     entries = list(activity.get("image_buttons") or [])
     entries += [[station, "channel", number, image]
                 for station, number, image in activity.get("channels") or []]
@@ -103,14 +102,8 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
         here = f"{where} favourite {label!r}"
         if kind == "channel":
             target = _device(index_of, activity.get("control"), here)
-            steps = [("send", target, _command(specs, devices, target, f"Number{digit}", here))
-                     for digit in str(payload) if digit.isdigit()]
-            confirm = activity.get("channel_confirm")
-            if isinstance(confirm, (list, tuple)):
-                steps += _steps([["command", *confirm[:2]]], specs, devices, index_of, here,
-                                skipped)
-            elif confirm:
-                steps.append(("send", target, _command(specs, devices, target, confirm, here)))
+            steps = _dial(activity, specs, devices, index_of, target, str(payload), here,
+                          skipped)
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
         elif kind == "macro":
@@ -121,6 +114,57 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
         if steps:
             out.append((label, steps))
     return out
+
+
+def _dial(activity, specs, devices, index_of, target, number, where, skipped) -> list[tuple]:
+    """What dialling `number` on device `target` sends. The device's numeric block - from
+    Logitech's database, as the 900's Numeric.lua reads it - says how: steps first, the
+    number zero-padded to its fixed length, a prefix for a two-digit number or a longer
+    one, each digit's own command, then the key that finishes it (a set-top box's OK).
+    An activity's `channel_confirm` names that last key itself, the way the One's and the
+    800's software asks for it."""
+    numeric = specs[target].get("numeric") or {}
+    confirm = activity.get("channel_confirm")
+
+    def sends(selection) -> list[tuple]:
+        out = []
+        for step in [selection] if isinstance(selection, (str, dict)) else selection or []:
+            if isinstance(step, str):
+                out.append(("send", target, _command(specs, devices, target, step, where)))
+            elif step.get("delay_ms") is not None:
+                out.append(("wait", target, int(step["delay_ms"])))
+            elif step.get("command"):
+                out.append(("send", target,
+                            _command(specs, devices, target, step["command"], where)))
+            elif step.get("operation") in ("SendCommand", "SendDelay"):
+                params = dict(step.get("params") or [])
+                if step["operation"] == "SendDelay":
+                    out.append(("wait", target, int(params.get("Delay", 0))))
+                else:
+                    device = index_of.get(params.get("DeviceId"), target)
+                    out.append(("send", device,
+                                _command(specs, devices, device, params["Command"], where)))
+        return out
+
+    table = {}
+    for entry in (numeric.get("digits") or {}).get("FirstDigit") or []:
+        table[str(entry.get("value"))] = entry.get("action")
+    digits = [d for d in number if d.isdigit()]
+    digits = ["0"] * max(0, int(numeric.get("fixed") or 0) - len(digits)) + digits
+    steps = sends(numeric.get("start"))
+    if len(digits) == 2:
+        steps += sends(numeric.get("greater_ten"))
+    elif 3 <= len(digits) <= 6:
+        steps += sends(numeric.get("greater_hundred"))
+    for digit in digits:
+        steps += sends(table[digit]) if table.get(digit) else sends(f"Number{digit}")
+    if isinstance(confirm, (list, tuple)):
+        steps += _steps([["command", *confirm[:2]]], specs, devices, index_of, where, skipped)
+    elif confirm:
+        steps += sends(confirm)
+    else:
+        steps += sends(numeric.get("finish"))
+    return steps
 
 
 def _input_value(device: dict, name) -> int | None:
