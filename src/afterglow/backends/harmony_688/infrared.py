@@ -60,8 +60,13 @@ def _trailing_space(pulses: list[int]) -> tuple[list[int], int]:
 def lower(signal: dict, library=None) -> Signal:
     ir_signal.validate(signal)
     if signal["kind"] == "waveform":
+        # a recording with sections is a press and the frame it repeats while held
         carrier = signal.get("carrier_hz")
-        press, hold = list(signal["pulses_us"]), None
+        pulses, sections = list(signal["pulses_us"]), signal.get("sections") or {}
+        intro = sections.get("intro_pulses", len(pulses))
+        repeat = sections.get("repeat_pulses", 0)
+        press = pulses[:intro]
+        hold = pulses[intro:intro + repeat] or None
     elif signal["kind"] == "protocol":
         definition = ir_protocol.protocol(signal["protocol"], library)
         if definition.get("state"):

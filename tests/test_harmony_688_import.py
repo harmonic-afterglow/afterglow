@@ -1,0 +1,154 @@
+"""A Harmony 688, 676 or 670 configuration read back as a project (backends/harmony_688/
+importing.py): one of ours builds again byte for byte, and Logitech's read as the devices
+and activities they show.
+
+The Logitech configurations are in configs/688/, which is not in the repository: those
+tests skip without them.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from afterglow import ir_signal, project_devices
+from afterglow.backends.harmony_688 import generate, importing, infrared, keys, reading
+from conftest import CONFIGS_688
+from test_harmony_688_generate import BUILT, receiver, television, watching
+from test_harmony_688_keypads import payload, skin
+
+needs_configs = pytest.mark.skipif(not CONFIGS_688,
+                                   reason="no Harmony 688 configurations in configs/688")
+
+
+def project():
+    tv = television()
+    tv["commands"].append(["PictureMode", "PictureMode", "00", "", None])
+    tv["signals"]["PictureMode"] = ir_signal.protocol_signal(
+        "samsung32", {"address": 7, "command": 40}, name="PictureMode")
+    activity = {**watching(), "soft_buttons": [["Sleep", "1", "Sleep"]],
+                "image_buttons": [["BNT 1", "macro", [["command", "1", "2"],
+                                                      ["command", "1", "6"]]]],
+                "layouts": {"sound": {"hard_macros": {"Select": [["command", "3", "Mute"]]}}}}
+    listen = {"label": "Listen", "type": "VirtualMusicServer", "display": "3",
+              "control": "3", "volume": "3", "power_on_devices": ["3"],
+              "enter": [["input", "3", "Cd"], ["delay", "3", 1500],
+                        ["command", "3", "VolumeUp"]]}
+    return [tv, receiver()], [activity, listen]
+
+
+def rebuilt(built: bytes, keypad: keys.Keypad) -> bytes:
+    read, notes = importing.read_project(built, keypad)
+    assert notes == []
+    for device in read["devices"]:
+        project_devices.validate(device)
+    seconds, minutes, hours, day, month, year = reading.read(built).clock
+    when = datetime(2000 + year, month + 1, day + 1, hours, minutes, seconds)
+    from afterglow.backends.harmony_688 import backend
+    return generate.platform(when, read["devices"], activities=read["activities"],
+                             keypad=keypad, **backend.build_options(read["settings"]))
+
+
+@pytest.mark.parametrize("keypad", keys.KEYPADS.values(), ids=lambda k: k.name)
+@pytest.mark.parametrize("welcome", [False, True], ids=["plain", "welcome"])
+def test_one_of_our_configurations_reads_back_to_a_project_that_builds_it_again(
+        keypad, welcome):
+    devices, activities = project()
+    built = generate.platform(BUILT, devices, activities=activities, keypad=keypad,
+                              backlight=30, backlight_keys=generate.FLOW_KEYS,
+                              welcome=welcome)
+    assert rebuilt(built, keypad) == built
+
+
+@pytest.fixture(scope="module")
+def read_back():
+    devices, activities = project()
+    built = generate.platform(BUILT, devices, activities=activities, welcome=True)
+    return importing.read_project(built)[0]
+
+
+def test_a_command_on_a_key_is_named_by_the_key_map_picture_that_says_what_it_sends(
+        read_back):
+    tv = read_back["devices"][0]
+    keyed = {row[0]: row[4] for row in tv["commands"] if row[4]}
+    # "Mute" is the command's name; the key it is on is VolumeMute
+    assert keyed["Mute"] == "VolumeMute" and keyed["0"] == "Number0"
+    assert tv["label"] == "Television" and tv["power_on_cmd"] == "PowerOn"
+    assert tv["power_delay"] == 5000 and tv["press_interkey"] == 200
+
+
+def test_an_input_is_named_as_the_activitys_help_asks_after_it(read_back):
+    tv, amp = read_back["devices"]
+    # an input no activity asks after is named from its command
+    assert tv["inputs"] == [["HDMI 1", "InputHdmi1"], ["Tv", "InputTv"]]
+    assert amp["inputs"] == [["Cd", "InputCd"], ["Dvd", "InputDvd"]]
+    # neither has a type, so both have Sound and Picture pages, as a build gives them
+    assert "layouts" not in amp and "layouts" not in tv
+
+
+def test_an_activity_comes_back_with_its_devices_inputs_keys_buttons_and_layouts(read_back):
+    # the devices are numbered as the Devices list shows them: the receiver is 2
+    watch, listen = read_back["activities"]
+    assert watch["type"] == "VirtualTelevisionN" and listen["type"] == "VirtualMusicServer"
+    assert watch["power_on_devices"] == ["1", "2"]
+    assert watch["enter"] == [["input", "2", "Dvd"], ["input", "1", "Tv"]]
+    assert watch["hard_macros"] == {"NumberEnter": [["command", "1", "Sleep"]]}
+    assert watch["soft_buttons"] == [["Sleep", "1", "Sleep"]]
+    assert watch["image_buttons"] == [["BNT 1", "macro", [["command", "1", "2"],
+                                                          ["command", "1", "6"]]]]
+    assert watch["layouts"]["sound"]["hard_macros"] == {"Select": [["command", "2", "Mute"]]}
+    assert listen["enter"] == [["input", "2", "Cd"], ["delay", "2", 1500],
+                               ["command", "2", "VolumeUp"]]
+    assert read_back["settings"]["welcome"] == "always"
+
+
+def test_a_signal_comes_back_as_its_protocol_when_that_renders_it_again(read_back):
+    signal = read_back["devices"][0]["signals"]["VolumeUp"]
+    assert signal["kind"] == "protocol" and signal["protocol"] == "samsung32"
+    assert signal["parameters"] == {"address": 7, "command": 0}
+
+
+def test_a_recording_keeps_the_frame_it_repeats_while_held():
+    press, repeat = [9000, -4500, 560, -40000], [9000, -2250, 560, -96000]
+    recording = ir_signal.waveform(press + repeat, carrier_hz=38000,
+                                   sections={"intro_pulses": 4, "repeat_pulses": 4})
+    lowered = infrared.lower(recording)
+    assert lowered.hold is not None
+    stored = reading.Signal(lowered.flag, lowered.period, lowered.period // 2,
+                            [int.from_bytes(lowered.press[i:i + 2], "little")
+                             for i in range(0, len(lowered.press) - 2, 2)],
+                            [int.from_bytes(lowered.hold[i:i + 2], "little")
+                             for i in range(0, len(lowered.hold) - 2, 2)])
+    back = importing.portable(stored, "x", library={})
+    assert back["pulses_us"] == press + repeat and back["sections"] == recording["sections"]
+
+
+def test_logitechs_I_and_l_are_one_glyph_told_apart_by_the_letter_before():
+    font = {ord("I"): b"\x7f", ord("l"): b"\x7f", ord("D"): b"\x7f\x41\x3e",
+            ord("a"): b"\x20\x54\x78", ord("y"): b"\x0c\x50\x3c", ord(" "): b"\0\0"}
+
+    def drawn(glyphs):
+        row = []
+        for glyph in glyphs:
+            row += list(glyph) + [0]
+        return [row + [0] * 4] + [[0] * (len(row) + 4)] * 5
+
+    shared = font[ord("I")]
+    assert reading.text_in(drawn([font[ord("D")], font[ord("a")], shared, font[ord("y")]]),
+                           0, font) == "Daly"
+    assert reading.text_in(drawn([shared, font[ord("a")]]), 0, font) == "Ia"
+
+
+@needs_configs
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
+def test_a_logitech_configuration_reads_as_the_devices_and_activities_it_shows(name):
+    keypad = keys.SKINS[skin(name)]
+    read, _notes = importing.read_project(payload(name), keypad)
+    assert read["devices"]
+    for device in read["devices"]:
+        project_devices.validate(device)
+        keyed = [row for row in device["commands"] if row[4]]
+        assert keyed and all(not row[0].endswith("?") for row in device["commands"])
+    # and it builds for the remote it came off
+    generate.platform(BUILT, read["devices"], activities=read["activities"], keypad=keypad)

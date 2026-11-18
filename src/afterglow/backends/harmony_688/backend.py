@@ -3,8 +3,8 @@ project.
 
 A build generates the whole configuration from the project's devices, activities and
 settings (generate.py), in the layout Logitech's software wrote, with the keypad of the
-remote the project names by its skin (keys.SKINS). Reading a configuration back into a
-project is not done yet.
+remote the project names by its skin (keys.SKINS). An import reads a configuration back
+into a project (importing.py): ours, and Logitech's.
 
 Format reference: docs/harmony_688/README.md
 """
@@ -14,14 +14,11 @@ from datetime import datetime
 from pathlib import Path
 import dataclasses
 import functools
+import hashlib
 
 from ... import ezhex
 from ..contracts import BuildResult, ImportResult
-from . import bmbm, generate, keys, limits
-
-NOT_YET = ("reading a Harmony 688, 676 or 670 configuration back into a project is not "
-           "done yet")
-
+from . import bmbm, generate, importing, keys, limits
 
 @functools.lru_cache(maxsize=1)
 def _our_glyphs() -> frozenset[bytes]:
@@ -83,7 +80,28 @@ def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
 
 
 def import_project(source, profile, context) -> ImportResult:
-    raise NotImplementedError(NOT_YET)
+    """Read a configuration back as a project (importing.py), with the keypad of the
+    remote it came off: its header's skin. The configuration itself is kept as evidence,
+    unchanged."""
+    from ... import payloads, remotes
+    payload = payloads.get(profile.payload).build(source)
+    validation = validate_payload(payload, profile)
+    header = Path(source) / ".ezhex_header"
+    skin = (remotes.identity_of(header.read_bytes()).get("skin")
+            if header.is_file() else None)
+    keypad = keys.SKINS.get(int(skin)) if str(skin or "").isdigit() else None
+    project, notes = importing.read_project(payload, keypad or keys.SKINS[profile.skin])
+    settings = {"remote": profile.id, **project["settings"]}
+    if context.get("out_file"):
+        settings["out_file"] = str(context["out_file"])
+    project["settings"] = settings
+    return ImportResult(
+        project=project,
+        preservation={"mode": "opaque-native-payload",
+                      "sha256": hashlib.sha256(payload).hexdigest(),
+                      "size": len(payload), "validation": validation},
+        warnings=tuple(notes),
+    )
 
 
 def keypad_for(profile, settings: dict) -> keys.Keypad:

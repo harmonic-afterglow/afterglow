@@ -56,3 +56,4 @@ Reference documentation for supported remote architectures and configuration for
 - [program.md](harmony_688/program.md) — The instructions, routines, state variables, modes and how keys reach them
 - [screens.md](harmony_688/screens.md) — How the firmware lays out and draws a screen's lines, items and pictures
 - [platform.md](harmony_688/platform.md) — The layer every configuration holds: clock, global keys, Off mode, Activities list, layout order
+- [import.md](harmony_688/import.md) — Reading a configuration back as a project: devices, commands, power, inputs, activities
