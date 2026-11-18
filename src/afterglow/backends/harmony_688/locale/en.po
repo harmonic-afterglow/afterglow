@@ -1,0 +1,310 @@
+# Translations for harmony-688.
+msgid ""
+msgstr ""
+"Project-Id-Version: harmony-688\n"
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The Off key's Help asks again after turning a device off; {device} is its name, kept on one line: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.now-off"
+msgid "Now is the {device} off?"
+msgstr "Now is the {device} off?"
+
+#. The Off key's Help asks about each device: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.is-off"
+msgid "Is the {device} off?"
+msgstr "Is the {device} off?"
+
+#. An activity's Help asks again after turning a device on: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.now-on"
+msgid "Now is the {device} on?"
+msgstr "Now is the {device} on?"
+
+#. An activity's Help asks about each device it turns on: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.is-on"
+msgid "Is the {device} on?"
+msgstr "Is the {device} on?"
+
+#. An activity's Help asks again after sending an input; {input} is its name: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.now-input"
+msgid "Now is the {device} set to {input}?"
+msgstr "Now is the {device} set to {input}?"
+
+#. An activity's Help asks about each input it sets: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+#, python-brace-format
+msgctxt "help.is-input"
+msgid "Is the {device} set to {input}?"
+msgstr "Is the {device} set to {input}?"
+
+#. Help asks after each answer No: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+msgctxt "help.fixed"
+msgid "Did that Fix the\n Problem?"
+msgstr "Did that Fix the\n Problem?"
+
+#. An answer, beside the left screen keys; about 40 pixels
+msgctxt "answer.yes"
+msgid "Yes"
+msgstr "Yes"
+
+#. An answer, beside the right screen keys; about 40 pixels
+msgctxt "answer.no"
+msgid "No"
+msgstr "No"
+
+#. The Activities list, its title, centred; 84 pixels
+msgctxt "activities.title"
+msgid "Choose Activity:"
+msgstr "Choose Activity:"
+
+#. The Activities list, under its title: the Next key shows more; 84 pixels
+msgctxt "activities.more"
+msgid "(\"Next\" for more)"
+msgstr "(\"Next\" for more)"
+
+#. A device's Sound page, under its name; 84 pixels
+msgctxt "page.sound-mode"
+msgid "(Sound Mode)"
+msgstr "(Sound Mode)"
+
+#. A device's Picture page, under its name; 84 pixels
+msgctxt "page.picture-mode"
+msgid "(Picture Mode)"
+msgstr "(Picture Mode)"
+
+#. An activity's Sound page, its title, above the activity's name; 84 pixels
+msgctxt "layout.sound"
+msgid "Sound"
+msgstr "Sound"
+
+#. An activity's Picture page, its title, above the activity's name; 84 pixels
+msgctxt "layout.picture"
+msgid "Picture"
+msgstr "Picture"
+
+#. A key map, which Help held shows: bold, above the key's name; drawn in a picture, 84 pixels a line
+msgctxt "keymap.button"
+msgid "Button:"
+msgstr "Button:"
+
+#. A key map: bold, above what the key does; drawn in a picture, 84 pixels a line
+msgctxt "keymap.action"
+msgid "Action:"
+msgstr "Action:"
+
+#. A key map: the key sends this command; {command} is its name; drawn in a picture, 84 pixels a line, then cut
+#, python-brace-format
+msgctxt "keymap.ir"
+msgid "IR: {command}"
+msgstr "IR: {command}"
+
+#. A key map: the key runs several steps; drawn in a picture, 84 pixels a line
+msgctxt "keymap.sequence"
+msgid "Sequence"
+msgstr "Sequence"
+
+#. A key map, bottom left, bold: any key goes back; drawn in a picture, 84 pixels a line
+msgctxt "keymap.exit"
+msgid "-Exit"
+msgstr "-Exit"
+
+#. The Off screen, under the Harmony logo, against the right: two lines at most, 84 pixels each. Shown as Logitech drew it while English
+msgctxt "off.next"
+msgid "Press \"Next\"\nfor instructions"
+msgstr "Press \"Next\"\nfor instructions"
+
+#. The Off screen after Next: each paragraph wrapped between its words, a blank line between them; six lines at most, 84 pixels each. Shown as Logitech drew it while English
+msgctxt "off.more"
+msgid "Press an Activity\nButton to start.\n\nPress More Activities\nfor a complete list."
+msgstr "Press an Activity\nButton to start.\n\nPress More Activities\nfor a complete list."
+
+#. A page of the welcome, drawn as a picture: wrapped between its words into five lines of 84 pixels at most; the first page after the remote turns off
+msgctxt "tour.welcome"
+msgid "Welcome to your Harmony Remote."
+msgstr "Welcome to your Harmony Remote."
+
+#. A page of the welcome, drawn as a picture: wrapped between its words into five lines of 84 pixels at most; after the welcome
+msgctxt "tour.off-help"
+msgid "The Harmony thinks all your devices are off. If any are still on, press Help now."
+msgstr "The Harmony thinks all your devices are off. If any are still on, press Help now."
+
+#. A page of the welcome, drawn as a picture: wrapped between its words into five lines of 84 pixels at most; the first page after an activity starts
+msgctxt "tour.set-up"
+msgid "The Harmony has now set up your system for this activity."
+msgstr "The Harmony has now set up your system for this activity."
+
+#. A page of the welcome, drawn as a picture: wrapped between its words into five lines of 84 pixels at most; after it
+msgctxt "tour.set-up-help"
+msgid "If any devices are not set up correctly, press Help now."
+msgstr "If any devices are not set up correctly, press Help now."
+
+#. A page of the welcome, drawn as a picture: wrapped between its words into five lines of 84 pixels at most; after the help is hidden
+msgctxt "tour.hidden"
+msgid "To hide this help for good, turn off the welcome in Afterglow."
+msgstr "To hide this help for good, turn off the welcome in Afterglow."
+
+#. Under a welcome page, against the right: the Next key goes on; drawn in a picture, 84 pixels a line
+msgctxt "tour.next"
+msgid "Press \"Next\"..."
+msgstr "Press \"Next\"..."
+
+#. Asked after the welcome's last page, above Yes and No: a Help question, bold, wrapped between its words into four lines of 84 pixels at most; a line it is wrapped onto starts with a space, as Logitech's did. A line break is kept as one
+msgctxt "tour.hide"
+msgid "Do you want\n to hide this help?"
+msgstr "Do you want\n to hide this help?"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Up"
+msgid "Up"
+msgstr "Up"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Down"
+msgid "Down"
+msgstr "Down"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Left"
+msgid "Left"
+msgstr "Left"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Right"
+msgid "Right"
+msgstr "Right"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.OK"
+msgid "OK"
+msgstr "OK"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Exit"
+msgid "Exit"
+msgstr "Exit"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Info"
+msgid "Info"
+msgstr "Info"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Menu"
+msgid "Menu"
+msgstr "Menu"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Guide"
+msgid "Guide"
+msgstr "Guide"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Volume Up"
+msgid "Volume Up"
+msgstr "Volume Up"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Volume Down"
+msgid "Volume Down"
+msgstr "Volume Down"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Mute"
+msgid "Mute"
+msgstr "Mute"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Channel Up"
+msgid "Channel Up"
+msgstr "Channel Up"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Channel Down"
+msgid "Channel Down"
+msgstr "Channel Down"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Prev"
+msgid "Prev"
+msgstr "Prev"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Play"
+msgid "Play"
+msgstr "Play"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Pause"
+msgid "Pause"
+msgstr "Pause"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Rewind"
+msgid "Rewind"
+msgstr "Rewind"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Fast Forward"
+msgid "Fast Forward"
+msgstr "Fast Forward"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Stop"
+msgid "Stop"
+msgstr "Stop"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Record"
+msgid "Record"
+msgstr "Record"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Skip Back"
+msgid "Skip Back"
+msgstr "Skip Back"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Skip Forward"
+msgid "Skip Forward"
+msgstr "Skip Forward"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Page Up"
+msgid "Page Up"
+msgstr "Page Up"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Page Down"
+msgid "Page Down"
+msgstr "Page Down"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.+ *"
+msgid "+ *"
+msgstr "+ *"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Enter"
+msgid "Enter"
+msgstr "Enter"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.E"
+msgid "E"
+msgstr "E"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Up Arrow"
+msgid "Up Arrow"
+msgstr "Up Arrow"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Down Arrow"
+msgid "Down Arrow"
+msgstr "Down Arrow"

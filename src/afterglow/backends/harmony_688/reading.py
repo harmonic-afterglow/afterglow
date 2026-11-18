@@ -163,7 +163,11 @@ def _names(layout: bmbm.Layout, at: int) -> dict[int, str]:
     while at < end and layout.u8(at) == 0xA7:
         length = layout.u16(at + 1)
         parent, number = layout.u16(at + 3), layout.u16(at + 5)
-        name = layout.payload[at + 7:at + 3 + length].decode("latin-1")
+        raw = layout.payload[at + 7:at + 3 + length]
+        try:
+            name = raw.decode("utf-8")          # ours, a device named in any alphabet
+        except UnicodeDecodeError:
+            name = raw.decode("latin-1")
         if parent == 1:
             out[number] = name
         at += 3 + length

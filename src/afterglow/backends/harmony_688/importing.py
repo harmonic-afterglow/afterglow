@@ -27,7 +27,7 @@ import re
 from collections import Counter
 
 from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal, project_devices
-from . import generate, infrared, keys, reading
+from . import catalogue, generate, infrared, keys, reading
 
 SCHEMA = "afterglow-project-device/1"
 ANY, OTHER = 0xFFFE, 0xFFFD
@@ -171,7 +171,16 @@ class Importer:
         self.program = Program(config)
         self.notes: list[str] = []
         self.by_code = {code: name for code, _b, name in keypad.device_keys}
-        self.by_button = {button: name for _c, button, name in keypad.device_keys}
+        # a key map is read in whichever language the build drew it in
+        self.languages = catalogue.every_language()
+        self.by_button = {}
+        for words in self.languages:
+            for _c, button, name in keypad.device_keys:
+                key = f"key.{button}"
+                said = words(key) if key in catalogue._ENGLISH else button
+                self.by_button.setdefault(said, name)
+                self.by_button.setdefault(button, name)
+        _decode_labels(config)
 
     # --- the platform -----------------------------------------------------------------
     def boot_steps(self) -> list[reading.Instruction]:
@@ -225,18 +234,25 @@ class Importer:
         shown = self.program.shown(screen.keys.get(keys.MAP, (0, 0)))
         if shown is None or not self.config.fonts:
             return {}
-        bold, regular = self.config.fonts[0], self.config.fonts[-1]
+        bold, regular = _reading_fonts(self.config, self.languages)
+        heads = {words("keymap.button") for words in self.languages}
+        sends = [words("keymap.ir", command="\0").split("\0") for words in self.languages]
         out = {}
         for item in self.config.screens[shown].items:
             if not item.bitmap:
                 continue
-            if reading.text_in(item.bitmap, 0, bold) != "Button:":
+            if reading.text_in(item.bitmap, 0, bold) not in heads:
                 continue
             button = reading.text_in(item.bitmap, 1, regular)
             action = reading.text_in(item.bitmap, 3, regular)
             key = self.by_button.get(button)
-            if key and action.startswith("IR: ") and not action.endswith("?"):
-                out.setdefault(key, action[4:])
+            if not key or action.endswith("?"):
+                continue
+            for before, after in sends:
+                if action.startswith(before) and action.endswith(after) and \
+                        len(action) > len(before) + len(after):
+                    out.setdefault(key, action[len(before):len(action) - len(after)])
+                    break
         return out
 
     def devices(self) -> list[dict]:
@@ -428,16 +444,29 @@ class Importer:
         for screen in self.config.screens:
             if screen.kind != generate.QUESTION or len(screen.choices) != 2:
                 continue
-            found = re.match(r"^(?:Now is|Is) the .+? set to (.+)\?$", _question(screen))
+            asked = _question(screen)
+            found = next((m for m in (p.match(asked) for p in self._asking()) if m), None)
             if not found:
                 continue
-            state = found.group(1)
+            state = found.group("input")
             if state.startswith("the ") and state.endswith(" input"):
-                state = state[4:-6]
+                state = state[4:-6]        # Logitech's "... set to the EXT 1 input?"
             for step in self.program.steps(screen.choices[1].instruction):
                 if step[0] == "set" and step[3]:
                     self._said.setdefault((step[1], step[2]), state)
         return self._said
+
+    def _asking(self) -> list[re.Pattern]:
+        """How each language's Help asks after an input, as a pattern naming the input."""
+        out = []
+        for words in self.languages:
+            for key in ("help.is-input", "help.now-input"):
+                text = words(key, device="\0D\0", input="\0I\0")
+                pattern = re.escape(text).replace(re.escape("\0D\0"), "(?P<device>.+?)")
+                pattern = pattern.replace(re.escape("\0I\0"), "(?P<input>.+)")
+                # a line it was wrapped onto starts with a space: read as one space
+                out.append(re.compile("^" + pattern.replace(r"\ ", r"\s*") + "$"))
+        return out
 
     # --- activities -----------------------------------------------------------------
     def _project_steps(self, steps: list[tuple], devices: list[dict]) -> list[list]:
@@ -630,6 +659,73 @@ class Importer:
                                              activity_layouts.default_buttons(kind, device)):
             entry["soft_buttons"] = seen["buttons"]
         return entry
+
+
+def _our_face():
+    from ... import bdf, paths
+    from pathlib import Path
+    return bdf.Bitmap.read(Path(paths.scaffolds(generate.SCAFFOLD)) / generate.FACE)
+
+
+def _decode_labels(config: reading.Config) -> None:
+    """Labels as the letters they draw: a build gives a letter beyond Latin-1 a spare code
+    (generate.CodePage), which its regular font draws as that letter."""
+    spare = set(generate.SPARE_CODES)
+    font = config.fonts[-1] if config.fonts else {}
+    used = [code for code in font if code in spare]
+    if not used:
+        return
+    face = _our_face()
+    wanted = {font[code]: code for code in used}
+    table = {}
+    # a letter in a spare code is none of Latin-1's, which keep their own codes; of the
+    # letters drawn alike (Cyrillic е, Greek ε), the more common alphabets' first
+    def rank(point: int) -> tuple:
+        for order, (low, high) in enumerate(((0x100, 0x17F), (0x400, 0x4FF),
+                                             (0x370, 0x3FF), (0x180, 0x24F))):
+            if low <= point <= high:
+                return order, point
+        return 4, point
+    for point in sorted((p for p in face.index if p > 0xFF), key=rank):
+        if not wanted:
+            break
+        try:
+            columns = generate.drawing.glyph_columns(face.glyph(chr(point)))
+        except (ValueError, IndexError):
+            continue
+        code = wanted.pop(bytes(columns), None)
+        if code is not None:
+            table[code] = chr(point)
+    for screen in config.screens:
+        for item in screen.items:
+            if item.label:
+                item.label = item.label.translate(table)
+    for weight, glyphs in enumerate(config.fonts):
+        for code, char in table.items():
+            if code in glyphs:
+                glyphs[ord(char)] = glyphs.pop(code)
+
+
+def _reading_fonts(config: reading.Config, languages) -> tuple[dict, dict]:
+    """The bold and regular glyphs to read a picture with: the configuration's, and for
+    one of ours the letters of every language's words, which its pictures may draw though
+    no label does."""
+    bold, regular = dict(config.fonts[0]), dict(config.fonts[-1])
+    letters = {char for words in languages for message in catalogue.MESSAGES
+               for char in words(message.context, **{name: "" for name in ("device",
+                                                                         "input", "command")})
+               if ord(char) > 0xFF}
+    if not letters:
+        return bold, regular
+    face = _our_face()
+    for char in letters:
+        try:
+            columns = generate.drawing.glyph_columns(face.glyph(char))
+        except (ValueError, IndexError, TypeError):
+            continue
+        regular.setdefault(ord(char), bytes(columns))
+        bold.setdefault(ord(char), bytes(generate.drawing.emboldened(columns)))
+    return bold, regular
 
 
 def read_project(payload: bytes, keypad: keys.Keypad = keys.H688, library=None

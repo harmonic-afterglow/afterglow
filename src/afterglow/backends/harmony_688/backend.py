@@ -18,14 +18,24 @@ import hashlib
 
 from ... import ezhex
 from ..contracts import BuildResult, ImportResult
-from . import bmbm, generate, importing, keys, limits
+from . import bmbm, catalogue, generate, importing, keys, limits
 
 @functools.lru_cache(maxsize=1)
 def _our_glyphs() -> frozenset[bytes]:
     from ... import bdf, paths
     face = bdf.Bitmap.read(Path(paths.scaffolds(generate.SCAFFOLD)) / generate.FACE)
-    return frozenset(glyph for bold in (True, False) for glyph in generate._font(face, bold)
-                     if glyph)
+    # every letter the face draws: a build in another language draws more than Latin-1
+    out = set()
+    for bold in (True, False):
+        for code in face.index:
+            if code >= 0x20:
+                try:
+                    columns = generate.drawing.glyph_columns(face.glyph(chr(code)))
+                except (ValueError, IndexError):   # drawn outside the remote's eight rows
+                    continue
+                columns = generate.drawing.emboldened(columns) if bold else columns
+                out.add(bytes((len(columns),)) + columns)
+    return frozenset(out)
 
 
 def afterglow_built(payload: bytes) -> bool | None:
@@ -104,6 +114,11 @@ def import_project(source, profile, context) -> ImportResult:
     )
 
 
+def translations() -> list[str]:
+    """The languages a build's words can be in (catalogue.py, locale/<language>.po)."""
+    return catalogue.translations()
+
+
 def keypad_for(profile, settings: dict) -> keys.Keypad:
     """The keypad of the remote a project is for: its skin, or the profile's own."""
     skin = settings.get("skin")
@@ -140,7 +155,8 @@ def build_project(project, profile, context) -> BuildResult:
     payload = generate.platform(datetime.now().replace(microsecond=0),
                                 project.get("devices") or [],
                                 activities=project.get("activities") or [],
-                                skipped=skipped, keypad=keypad, **build_options(settings))
+                                skipped=skipped, keypad=keypad, words=catalogue.for_project(project),
+                                **build_options(settings))
     validation = validate_payload(payload, profile)
     output = Path(settings.get("out_file") or "home.ezhex")
     if not output.is_absolute():

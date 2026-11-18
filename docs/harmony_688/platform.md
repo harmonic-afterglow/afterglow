@@ -25,7 +25,21 @@ The blocks follow one another in this order in every configuration seen:
 
 Font 0 is bold and font 1 regular. Each bold glyph is the regular one drawn again one
 column to the right, a column wider; a blank glyph such as the space is the same in both.
-A label's bytes are Latin-1 characters.
+A label's bytes are Latin-1 characters. The firmware draws a byte as its font's glyph for
+that code, whatever the code is, so a letter beyond Latin-1 is given a code no Latin-1
+label uses: `80`-`9F`, then `01`-`1F` and `7F`, in the order the build first meets such a
+letter (`generate.CodePage`). The fonts draw each of those codes as its letter. An import
+reads such a code by its glyph: the letter of our face drawn the same, Latin Extended-A
+first, then Cyrillic, then Greek, since Cyrillic е draws as Latin e does. No Logitech
+configuration uses those codes. Their drawing on a 688 has not been tested yet.
+
+## Words
+
+The words a build draws are a catalogue's (`catalogue.py`, `locale/<language>.po`): the
+project's language, else English. While the Off screen's two messages are the English, its
+pictures are Logitech's. In another language, the first keeps its Harmony logo, with the
+words against the right of its last two rows; the second is the paragraphs from the left.
+A translation too long for its place is drawn in English instead.
 
 ## The clock
 

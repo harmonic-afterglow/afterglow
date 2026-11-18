@@ -10,6 +10,12 @@ They are **not covered by this project's GPL-3.0 licence**. No permission to use
 been granted by Logitech. If you are redistributing this project, or if Logitech asks,
 these are the files to remove.
 
+The Harmony 688's is the exception, since no guide draws it as line art. It is this
+project's own drawing, made by `afterglow-research/688-tools/art.py`. Its case and key
+outlines are traced from a front render of the remote, a product image. Its words and
+symbols are set by the tool and draw no wordmark. `art.json` names the render it was
+traced from.
+
 ## Removing or replacing them
 
 The rest of each folder - `profile.json`, and the key outlines and marks in `art.json` -

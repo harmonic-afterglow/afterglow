@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ... import activity_layouts, bdf, ir_protocol, paths
 from . import activities as activity_plans
-from . import bmbm, drawing, infrared, keys, limits
+from . import bmbm, catalogue, drawing, infrared, keys, limits
 
 SCAFFOLD = "harmony-688"
 FACE = "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz"
@@ -101,25 +101,79 @@ class Assembly:
         return bytes(self.out)
 
 
-def _font(face: bdf.Bitmap, bold: bool) -> list[bytes | None]:
-    """A glyph for each byte a label can hold, which is its Latin-1 character."""
+# The codes a label's letter that Latin-1 has no place for is given, in turn: those
+# Latin-1 leaves to control characters, which no label holds otherwise
+SPARE_CODES = (*range(0x80, 0xA0), *range(0x01, 0x20), 0x7F)
+
+
+class CodePage:
+    """Each letter a build's labels hold, by the byte a label holds it as: Latin-1's own
+    code, else one of the spare codes, given in the order letters are first met. The
+    fonts then draw each code as its letter."""
+
+    def __init__(self):
+        self.extra: dict[str, int] = {}
+
+    def encode(self, text: str) -> bytes:
+        out = bytearray()
+        for char in text:
+            code = ord(char)
+            if 0x20 <= code < 0x7F or 0xA0 <= code < bmbm.GLYPH_CODES:
+                out.append(code)
+                continue
+            if char not in self.extra:
+                if len(self.extra) == len(SPARE_CODES):
+                    raise ValueError(f"{text!r}: the Harmony 688's labels hold at most "
+                                     f"{len(SPARE_CODES)} letters beyond Latin-1")
+                self.extra[char] = SPARE_CODES[len(self.extra)]
+            out.append(self.extra[char])
+        return bytes(out) + b"\0"
+
+    def char(self, code: int) -> str | None:
+        """The letter a code is drawn as."""
+        for char, spare in self.extra.items():
+            if spare == code:
+                return char
+        return chr(code) if 0x20 <= code < 0x7F or 0xA0 <= code < bmbm.GLYPH_CODES else None
+
+
+def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[bytes | None]:
+    """A glyph for each byte a label can hold: its Latin-1 character, or the letter the
+    build's code page gave it."""
+    page = page or CodePage()
     glyphs: list[bytes | None] = []
     for code in range(bmbm.GLYPH_CODES):
-        glyph = face.glyph(chr(code)) if code >= 0x20 and not 0x7F <= code < 0xA0 else None
+        char = page.char(code)
+        glyph = face.glyph(char) if char is not None else None
+        if glyph is None and char in page.extra:
+            raise ValueError(f"{char!r} is not a letter the Harmony 688's font draws")
         if glyph is None:
             glyphs.append(None)
             continue
-        columns = drawing.glyph_columns(glyph)
+        try:
+            columns = drawing.glyph_columns(glyph)
+        except (ValueError, IndexError):
+            if char in page.extra:
+                raise ValueError(f"{char!r} is too tall for the Harmony 688's screen") from None
+            glyphs.append(None)
+            continue
         columns = drawing.emboldened(columns) if bold else columns
         glyphs.append(bytes((len(columns),)) + columns)
     return glyphs
 
 
-def label(text: str) -> bytes:
-    try:
-        return text.encode("latin-1") + b"\0"
-    except UnicodeEncodeError:
-        raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot hold") from None
+def label(text: str, page: CodePage | None = None) -> bytes:
+    """A label's bytes: Latin-1, and each letter beyond it by the code `page` gives it."""
+    if page is None:
+        try:
+            return text.encode("latin-1") + b"\0"
+        except UnicodeEncodeError:
+            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot "
+                             "hold") from None
+    for char in text:
+        if char != " " and not char.isprintable():
+            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot hold")
+    return page.encode(text)
 
 
 def _width(face: bdf.Bitmap, text: str, bold: bool) -> int:
@@ -138,6 +192,16 @@ def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing
         else:
             lines.append(f" {word}" if lines else word)
     return lines
+
+
+def wrapped_lines(face: bdf.Bitmap, segments: list[list[str]], bold: bool,
+                  width: int = drawing.WIDTH) -> list[str]:
+    """Each segment - a line of a message, as its words - wrapped as Logitech's questions
+    break (`wrapped`), one after another: a message's own line breaks are kept."""
+    out: list[str] = []
+    for words in segments:
+        out += wrapped(face, words, bold, width) if words else [""]
+    return out
 
 
 def _picture(face: bdf.Bitmap, lines: list[tuple[int, int, str, bool]]) -> bytes:
@@ -161,7 +225,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
              scaffold: Path | None = None, activities: list[dict] = (),
              skipped: list[str] | None = None, keypad: keys.Keypad = keys.H688,
              backlight: int = SETTINGS[1], backlight_keys: int = SETTINGS[3],
-             welcome: bool = False) -> bytes:
+             welcome: bool = False, words: catalogue.Words = catalogue.ENGLISH) -> bytes:
     """The configuration built at `built` for the project's `devices` and `activities`;
     with neither, the platform layer alone. `keypad` is the remote's: the 688's, the
     676's or the 670's. `backlight` is how many seconds the light stays on, and
@@ -169,7 +233,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     software set them (docs/harmony_688/program.md, Settings). With `welcome`, the remote
     shows Logitech's help as an activity starts and the remote turns off, until it is
     hidden (docs/harmony_688/platform.md, The welcome). What an activity asks for
-    that the remote cannot do is added to `skipped`."""
+    that the remote cannot do is added to `skipped`. `words` are the words it draws, in
+    the project's language (catalogue.py)."""
     if not 1 <= backlight <= 0xFF:
         raise ValueError(f"the backlight stays on 1 to 255 seconds, not {backlight}")
     if backlight_keys not in (ALL_KEYS, FLOW_KEYS):
@@ -177,6 +242,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     settings = (SETTINGS[0], backlight, SETTINGS[2], backlight_keys)
     directory = Path(paths.scaffolds(SCAFFOLD) if scaffold is None else scaffold)
     face = bdf.Bitmap.read(directory / FACE)
+
+    def ask(key: str, **values) -> list[list[str]]:
+        """A question's words, wrapped: a translation too long for four lines is the
+        English, and the log says so."""
+        asked = words.tokens(key, **values)
+        if len(wrapped_lines(face, asked, bold=True)) <= 4 or words.is_english(key):
+            return asked
+        _too_long(words, key)
+        return catalogue.ENGLISH.tokens(key, **values)
     plan = [_device_plan(device, library, keypad) for device in devices]
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
@@ -296,11 +370,12 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
 
     # the labels, all of them first, each once
     labels: dict[str, str] = {}
+    codes = CodePage()
 
     def text(value: str) -> str:
         if value not in labels:
             labels[value] = f"label {len(labels)}"
-            asm.place(labels[value], label(value))
+            asm.place(labels[value], label(value, codes))
         return labels[value]
 
     bodies: dict[str, tuple] = {}         # screen -> (header, items, keys, pictures)
@@ -309,21 +384,24 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         device = plan[n]
         after = op(SHOW, screen[f"asked {following[n]}"]) if n in following \
             else op(CALL, routine["show off"])
+        named = {"device": device["name"]}
         questions = {
-            f"now off {n}": (["Now is the", device["name"], "off?"],
+            f"now off {n}": (ask("help.now-off", **named),
                              op(SHOW, screen[f"fixed {n}"]), op(CALL, routine[f"no, now {n}"])),
-            f"is off {n}": (["Is the", device["name"], "off?"],
+            f"is off {n}": (ask("help.is-off", **named),
                             op(SHOW, screen[f"fixed {n}"]), op(CALL, routine[f"no, is {n}"])),
-            f"fixed {n}": (["Did that Fix the", "Problem?"], op(CALL, routine["show off"]),
+            f"fixed {n}": (ask("help.fixed"), op(CALL, routine["show off"]),
                            after),
         }
-        for name, (words, yes, no) in questions.items():
-            bodies[name] = _question(face, words, yes, no, help_key, text)
+        for name, (asked, yes, no) in questions.items():
+            bodies[name] = _question(face, asked, yes, no, help_key, text, words)
     for n in powered:
         yes = op(SHOW, screen[f"asked {following[n]}"]) if n in following \
             else op(CALL, routine["show off"])
-        bodies[f"asked {n}"] = _question(face, ["Is the", plan[n]["name"], "off?"], yes,
-                                         op(CALL, routine[f"no, is {n}"]), help_key, text)
+        bodies[f"asked {n}"] = _question(face, ask("help.is-off",
+                                                             device=plan[n]["name"]), yes,
+                                         op(CALL, routine[f"no, is {n}"]), help_key, text,
+                                         words)
     for n, device in enumerate(plan):
         page = screen[f"page {n}"]
         bound = dict(device["keys"])
@@ -331,10 +409,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         for key_name in keys.PICTURES:
             if key_name in bound:
                 button = keypad.button(key_name)
-                pictures.append(_picture(face, [(0, 0, "Button:", True), (1, 5, button, False),
-                                                (2, 0, "Action:", True),
-                                                (3, 5, f"IR: {bound[key_name]}", False),
-                                                (5, 0, "-Exit", True)]))
+                pictures.append(_key_map(face, words, button,
+                                         words("keymap.ir", command=bound[key_name])))
         bodies[f"key map {n}"] = (
             bytes((len(pictures), 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0)),
             [(op(SHOW, page), None) for _p in pictures], [], pictures)
@@ -348,7 +424,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             here = [(code, op(SHOW, page if other == mode else screen[f"{other} {n}"]))
                     for other, code in mode_keys.items()
                     if other == mode or other in device["modes"]]
-            items = [(op(0), text(device["name"])), (op(0), text(f"({mode.title()} Mode)"))]
+            items = [(op(0), text(device["name"])), (op(0), text(words(f"page.{mode}-mode")))]
             items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
                       for command, name in mode_items]
             bodies[f"{mode} {n}"] = (
@@ -365,8 +441,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                              [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
                               for n, device in enumerate(plan)],
                              [(keys.DEVICES, op(CALL, routine["show off"]))], [])
-    off_pages = [drawing.encode_bitmap(drawing.pages_from_png((directory / name).read_bytes()))
-                 for name in (OFF_PICTURE, MORE_PICTURE)]
+    off_pages = _off_pictures(face, directory, words)
     picture_head = bytes((1, 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0))
     bodies["off"] = (picture_head, [(op(0), None)],
                      [(key, op(SHOW, screen["more"])) for key in [*NAVIGATION, MORE_KEY]],
@@ -387,11 +462,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             if key_name in act["keys"]:
                 steps = act["keys"][key_name]
                 button = keypad.button(key_name)
-                action = f"IR: {steps[0][2]}" if len(steps) == 1 and steps[0][0] == "send" \
-                    else "Sequence"
-                pictures.append(_picture(face, [(0, 0, "Button:", True), (1, 5, button, False),
-                                                (2, 0, "Action:", True), (3, 5, action, False),
-                                                (5, 0, "-Exit", True)]))
+                action = words("keymap.ir", command=steps[0][2]) \
+                    if len(steps) == 1 and steps[0][0] == "send" else words("keymap.sequence")
+                pictures.append(_key_map(face, words, button, action))
         bodies[f"activity key map {a}"] = (
             bytes((len(pictures), 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0)),
             [(op(SHOW, screen[f"activity {a}"]), None) for _p in pictures], [], pictures)
@@ -404,7 +477,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                                    ("picture", keypad.picture))
                      if kind in act["layouts"]}
         for kind, layout in act["layouts"].items():
-            items = [(op(0), text(activity_layouts.TITLES[kind])),
+            items = [(op(0), text(words(f"layout.{kind}"))),
                      (op(0), text(f"({act['name']})"))]
             items += [(press(f"{kind} page {i}", steps), text(name))
                       for i, (name, steps) in enumerate(layout["page"]) if steps]
@@ -429,66 +502,68 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         for c, (kind, n, value) in enumerate(checks[a]):
             name = plan[n]["name"]
             if kind == "on":
-                now, asked = ["Now is the", name, "on?"], ["Is the", name, "on?"]
+                now = ask("help.now-on", device=name)
+                asked = ask("help.is-on", device=name)
             else:
                 state = plan[n]["inputs"][value][0]
-                now = ["Now is the", name, "set to", f"{state}?"]
-                asked = ["Is the", name, "set to", f"{state}?"]
+                now = ask("help.now-input", device=name, input=state)
+                asked = ask("help.is-input", device=name, input=state)
             after = op(SHOW, screen[f"asked {a} {c + 1}"]) if c < last else show
             bodies[f"now {a} {c}"] = _question(face, now, op(SHOW, screen[f"fixed {a} {c}"]),
                                                op(CALL, routine[f"no, now {a} {c}"]),
-                                               help_key, text)
+                                               help_key, text, words)
             bodies[f"is {a} {c}"] = _question(face, asked, op(SHOW, screen[f"fixed {a} {c}"]),
                                               op(CALL, routine[f"no, is {a} {c}"]),
-                                              help_key, text)
-            bodies[f"fixed {a} {c}"] = _question(face, ["Did that Fix the", "Problem?"], show,
-                                                 after, help_key, text)
+                                              help_key, text, words)
+            bodies[f"fixed {a} {c}"] = _question(face, ask("help.fixed"), show,
+                                                 after, help_key, text, words)
             bodies[f"asked {a} {c}"] = _question(face, asked, after,
                                                  op(CALL, routine[f"no, is {a} {c}"]),
-                                                 help_key, text)
+                                                 help_key, text, words)
         bodies[f"activity devices {a}"] = (
             bytes((len(plan), 0, LIST, 6, LIST_FLAGS, 0x01, 0, 0, 0)),
             [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
              for n, device in enumerate(plan)],
             [(keys.DEVICES, show)], [])
     bodies["activities"] = (bytes((2 + len(acts), 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 1)),
-                            [(op(0), text("Choose Activity:")),
-                             (op(0), text('("Next" for more)'))]
+                            [(op(0), text(words("activities.title"))),
+                             (op(0), text(words("activities.more")))]
                             + [(sub(MODE, FIRST_ACTIVITY_MODE + a), text(act["name"]))
                                for a, act in enumerate(acts)],
                             [(ACTIVITIES_KEY, op(0x07, 0xFFFE))], [])
 
     if welcome:
-        def page(words: list[str]) -> bytes:
+        def page(key: str, said: catalogue.Words = words) -> bytes:
             lines: list[str] = []
-            for word in " ".join(words).split():
+            for word in said(key).split():
                 if lines and _width(face, f"{lines[-1]} {word}", False) <= drawing.WIDTH:
                     lines[-1] = f"{lines[-1]} {word}"
                 else:
                     lines.append(word)
+            if len(lines) > 5 and not said.is_english(key):
+                _too_long(said, key)
+                return page(key, catalogue.ENGLISH)
             if len(lines) > 5:
-                raise ValueError(f"{' '.join(words)!r} does not fit a Harmony 688 picture")
-            more = 'Press "Next"...'
+                raise ValueError(f"{said(key)!r} does not fit a Harmony 688 picture")
+            more = words("tour.next")
             return _picture(face, [(row, 0, line, False) for row, line in enumerate(lines)]
                             + [(5, drawing.WIDTH - _width(face, more, False), more, False)])
 
         tour_head = (2, 0, PICTURE, 9, TOUR_FLAGS, 0, 0, 0, 0)
-        off_help = page(["The Harmony thinks all your devices are off. If any are",
-                         "still on, press Help now."])
-        set_up = page(["If any devices are not set up correctly, press Help now."])
-        hidden = page(["To hide this help for good, turn off the welcome in",
-                       "Afterglow."])
+        off_help = page("tour.off-help")
+        set_up = page("tour.set-up-help")
+        hidden = page("tour.hidden")
         for t in tours:
             if t == "off":
                 back, own_keys, show_on = op(CALL, routine["show off"]), [], op(0)
-                first = page(["Welcome to your Harmony Remote."])
+                first = page("tour.welcome")
                 second = off_help
             else:
                 a = int(t)
                 back = op(CALL, routine[f"show activity {a}"])
                 own_keys = bodies[f"activity {a}"][2]
                 show_on = op(0x80 + tour_variable, 1)
-                first = page(["The Harmony has now set up your system for this activity."])
+                first = page("tour.set-up")
                 second = set_up
             bodies[f"tour {t} 0"] = (bytes(tour_head), [(op(0), None), (op(0), None)],
                                      own_keys, [first, second],
@@ -496,9 +571,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             bodies[f"tour {t} 1"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
                                      [second],
                                      {"items": [[(MORE_KEY, op(SHOW, screen[f"hide {t}"]))]]})
-            bodies[f"hide {t}"] = _question(face, ["Do you want", "to hide this help?"],
+            bodies[f"hide {t}"] = _question(face, ask("tour.hide"),
                                             op(CALL, routine[f"hide tour {t}"]), back,
-                                            own_keys, text)
+                                            own_keys, text, words)
             bodies[f"hidden {t}"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
                                      [hidden], {"items": [[(MORE_KEY, back)]]})
 
@@ -539,7 +614,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
 
     # the fonts: 0 the bold the screens' titles use, 1 the regular
     for number, bold in ((0, True), (1, False)):
-        glyphs = _font(face, bold)
+        glyphs = _font(face, bold, codes)
         for code, glyph in enumerate(glyphs):
             if glyph is not None:
                 asm.place(f"glyph {number} {code}", glyph)
@@ -737,15 +812,69 @@ def _each_handler(handlers: bytes):
         at += 8
 
 
-def _question(face, words, yes, no, screen_keys, text) -> tuple:
+def _question(face, segments, yes, no, screen_keys, text,
+              words: catalogue.Words = catalogue.ENGLISH) -> tuple:
     """A type 9 screen: up to four lines of the question, then Yes and No."""
-    lines = wrapped(face, words, bold=True)
+    lines = wrapped_lines(face, segments, bold=True)
     if len(lines) > 4:
-        raise ValueError(f"{' '.join(words)!r} does not fit a Harmony 688 question")
+        asked = " ".join(" ".join(segment) for segment in segments)
+        raise ValueError(f"{asked!r} does not fit a Harmony 688 question")
     lines += [""] * (4 - len(lines))
-    items = [(op(0), text(line)) for line in lines] + [(yes, text("Yes")), (no, text("No"))]
+    items = [(op(0), text(line)) for line in lines] + [(yes, text(words("answer.yes"))),
+                                                       (no, text(words("answer.no")))]
     return (bytes((len(items), 0, QUESTION, 6, LIST_FLAGS, 0x01, 0, 4, 0)), items,
             screen_keys, [])
+
+
+def _key_map(face, words: catalogue.Words, button: str, action: str) -> bytes:
+    """A key map picture: the key's name and what it does."""
+    named = words(f"key.{button}") if f"key.{button}" in catalogue._ENGLISH else button
+    return _picture(face, [(0, 0, words("keymap.button"), True), (1, 5, named, False),
+                           (2, 0, words("keymap.action"), True), (3, 5, action, False),
+                           (5, 0, words("keymap.exit"), True)])
+
+
+def _off_pictures(face, directory: Path, words: catalogue.Words) -> list[bytes]:
+    """The Off screen's two pictures: Logitech's, while their words are the English; in
+    another language the first keeps its Harmony logo, its words then against the right,
+    and the second is its paragraphs from the left. A translation too long for its
+    picture leaves Logitech's, and the log says so."""
+    logitech = [drawing.pages_from_png((directory / name).read_bytes())
+                for name in (OFF_PICTURE, MORE_PICTURE)]
+    out = [drawing.encode_bitmap(pages) for pages in logitech]
+    if not words.is_english("off.next"):
+        lines = wrapped_lines(face, [line.split() for line in words("off.next").split("\n")],
+                              bold=False)
+        if len(lines) > 2:
+            _too_long(words, "off.next")
+        else:
+            first = [list(row) for row in logitech[0][:4]] + [[0] * drawing.WIDTH] * 2
+            for row, line in enumerate(lines, start=4):
+                line = line.strip()
+                x = max(0, drawing.WIDTH - _width(face, line, False))
+                first[row] = drawing.decode_bitmap(_picture(face, [(row, x, line, False)]),
+                                                   0)[row]
+            out[0] = drawing.encode_bitmap(first)
+    if not words.is_english("off.more"):
+        rows: list[str] = []
+        for paragraph in words("off.more").split("\n\n"):
+            if rows:
+                rows.append("")
+            rows += [line.strip() for line in wrapped_lines(
+                face, [line.split() for line in paragraph.split("\n")], bold=False)]
+        if len(rows) > 6:
+            _too_long(words, "off.more")
+        else:
+            out[1] = _picture(face, [(row, 0, line, False) for row, line in enumerate(rows)
+                                     if line])
+    return out
+
+
+def _too_long(words: catalogue.Words, key: str) -> None:
+    import logging
+    logging.getLogger("afterglow").warning(
+        "%s.po, message %s: too long for the Harmony 688's screen; English used",
+        words.language, key)
 
 
 def _mode_items(device: dict, plan: dict) -> dict[str, list[tuple[str, str]]]:
@@ -810,7 +939,7 @@ def _names(variables: list[str]) -> bytes:
     records += [(1, number, name) for number, name in enumerate(variables)]
     body = b"".join(b"\xa7" + (4 + len(name)).to_bytes(2, "little")
                     + parent.to_bytes(2, "little") + number.to_bytes(2, "little")
-                    + name.encode("ascii") for parent, number, name in records)
+                    + name.encode("utf-8") for parent, number, name in records)
     return b"\xed\xfe" + (5 + len(body)).to_bytes(2, "little") + b"\0" + body + b"\xef\xbe"
 
 

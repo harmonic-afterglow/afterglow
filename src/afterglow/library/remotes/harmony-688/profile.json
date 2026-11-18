@@ -282,6 +282,7 @@
     ],
     "settings": [
       "output_file",
+      "language",
       "welcome",
       "preferences"
     ],
