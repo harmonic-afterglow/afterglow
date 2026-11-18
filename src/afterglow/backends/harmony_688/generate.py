@@ -176,22 +176,63 @@ def label(text: str, page: CodePage | None = None) -> bytes:
     return page.encode(text)
 
 
+# A soft hyphen in a translation marks where a long word may break: drawn as "-" only
+# when the word breaks there, and not at all otherwise.
+SOFT_HYPHEN = "\u00ad"
+
+
 def _width(face: bdf.Bitmap, text: str, bold: bool) -> int:
-    widths = [len(drawing.glyph_columns(face.glyph(c))) + bold for c in text if face.glyph(c)]
+    widths = [len(drawing.glyph_columns(face.glyph(c))) + bold for c in text
+              if c != SOFT_HYPHEN and face.glyph(c)]
     return sum(widths) + len(widths) - 1 if widths else 0
+
+
+def _break_word(word: str, fits) -> tuple[str, str] | None:
+    """The word as the part that still `fits` and the rest: after its last hyphen (or
+    soft hyphen, drawn as one) that leaves the part fitting, as Logitech's German One
+    breaks "Home Entertainment-/Anlage"; None if there is none."""
+    best = None
+    for at, char in enumerate(word[:-1]):
+        if char == "-" and fits(word[:at + 1]):
+            best = (word[:at + 1], word[at + 1:])
+        elif char == SOFT_HYPHEN and fits(word[:at] + "-"):
+            best = (word[:at] + "-", word[at + 1:])
+    return best
 
 
 def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing.WIDTH
             ) -> list[str]:
     """Lines as Logitech's questions break: a word at a time while it fits, each line
-    after the first starting with a space; a device's name is one word."""
+    after the first starting with a space; a device's name is one word. A word that does
+    not fit fills the line up to its last hyphen that does, and goes on at the start of
+    the next; a word wider than a line with no hyphen to break at runs past its end."""
+    def fits(text: str) -> bool:
+        return _width(face, text, bold) <= width
     lines: list[str] = []
-    for word in words:
-        if lines and _width(face, f"{lines[-1]} {word}", bold) <= width:
-            lines[-1] = f"{lines[-1]} {word}"
+    queue = [(word, True) for word in words]       # (word, whether a space precedes it)
+    while queue:
+        word, spaced = queue.pop(0)
+        glue = " " if spaced else ""
+        if lines:
+            if fits(f"{lines[-1]}{glue}{word}"):
+                lines[-1] += glue + word
+                continue
+            part = _break_word(word, lambda head: fits(f"{lines[-1]}{glue}{head}"))
+            if part is not None:
+                lines[-1] += glue + part[0]
+                queue.insert(0, (part[1], False))
+                continue
+        # a new line; the rest of a broken word starts it with no space, so the lines
+        # still run on into the words they were
+        start = " " if lines and spaced else ""
+        part = None if fits(start + word) else _break_word(
+            word, lambda head: fits(start + head))
+        if part is not None:
+            lines.append(start + part[0])
+            queue.insert(0, (part[1], False))
         else:
-            lines.append(f" {word}" if lines else word)
-    return lines
+            lines.append(start + word)
+    return [line.replace(SOFT_HYPHEN, "") for line in lines]
 
 
 def wrapped_lines(face: bdf.Bitmap, segments: list[list[str]], bold: bool,

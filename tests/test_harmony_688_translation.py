@@ -89,3 +89,45 @@ def test_a_device_name_in_another_alphabet_builds():
 
 def test_the_backend_offers_each_translation(swapped):
     assert backend.translations() == ["xx"]
+
+
+def test_a_word_that_does_not_fit_breaks_at_its_own_hyphen_or_a_soft_hyphen():
+    """As Logitech's German One breaks "Home Entertainment-/Anlage"; English unchanged."""
+    face = generate.bdf.Bitmap.read(generate.Path(generate.paths.scaffolds(
+        generate.SCAFFOLD)) / generate.FACE)
+    assert generate.wrapped(face, ["Is", "the", "AV Receiver-Room 1", "off?"], True) == [
+        "Is the", " AV Receiver-", "Room 1 off?"]
+    soft = "Wohn\u00adzimmer\u00adfernseher"
+    lines = generate.wrapped(face, ["Ist", "der", soft, "aus?"], True)
+    assert lines[0].endswith("-") and "\u00ad" not in "".join(lines)
+    assert "".join(lines).replace("-", "") == "Ist der Wohnzimmerfernseher aus?"
+    assert generate.wrapped(face, ["Ist", "der", "Fernseher", "aus?"], True) == [
+        "Ist der", " Fernseher aus?"]
+    # a word with nothing to break at runs past the line, as before
+    assert generate.wrapped(face, ["Is", "the", "W" * 20, "on?"], True) == [
+        "Is the", " " + "W" * 20, " on?"]
+
+
+def test_a_soft_hyphen_in_a_translated_question_reads_back(tmp_path, monkeypatch):
+    def answers(message):
+        if message.context in ("help.is-input", "help.now-input"):
+            return ["Steht {device} auf Eingangs\u00adkanal {input}?"]
+        return [""]
+    (tmp_path / "de.po").write_text(
+        po.template(catalogue.MESSAGES, catalogue.DOMAIN, answers, "de"), "utf-8")
+    monkeypatch.setattr(catalogue, "LOCALE_DIR", tmp_path)
+    words = catalogue.load("de")
+    devices, activities = project()
+    built = generate.platform(BUILT, devices, activities=activities, words=words)
+    asked = {tuple(screen.lines) for screen in reading.read(built).screens
+             if screen.kind == generate.QUESTION}
+    assert ("Steht Receiver", " auf Eingangs-", "kanal Dvd?", "") in asked
+    config = reading.read(built)
+    importing._decode_labels(config)
+    said = importing.Importer(config, generate.keys.H688)._input_names()
+    assert "Dvd" in said.values()          # read from the question, not guessed
+    read, notes = importing.read_project(built)
+    assert notes == []
+    english, _ = importing.read_project(generate.platform(BUILT, devices,
+                                                          activities=activities))
+    assert [d["inputs"] for d in read["devices"]] == [d["inputs"] for d in english["devices"]]

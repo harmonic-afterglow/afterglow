@@ -30,7 +30,10 @@ Shorter is better:
 - The Off screen's first picture has two lines under the Harmony logo, the second six.
 
 A line break (`\n`) in the English is kept as one: a translation may keep it, move it or
-drop it. A translation too long for its place is not drawn: the English stands there,
+drop it. A word that does not fit what is left of a line fills it up to its
+last hyphen that fits, and goes on at the start of the next. A soft hyphen (U+00AD) marks
+where a long word may break the same way: it is drawn as "-" only where the word breaks,
+and not at all otherwise. A translation too long for its place is not drawn: the English stands there,
 and the build's log names the message. Leave `{device}`, `{input}` and `{command}` as
 they are.
 

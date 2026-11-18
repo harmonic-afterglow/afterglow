@@ -464,6 +464,8 @@ class Importer:
                 text = words(key, device="\0D\0", input="\0I\0")
                 pattern = re.escape(text).replace(re.escape("\0D\0"), "(?P<device>.+?)")
                 pattern = pattern.replace(re.escape("\0I\0"), "(?P<input>.+)")
+                # a soft hyphen is drawn as "-" where its word broke, else not at all
+                pattern = pattern.replace(re.escape(generate.SOFT_HYPHEN), "-?")
                 # a line it was wrapped onto starts with a space: read as one space
                 out.append(re.compile("^" + pattern.replace(r"\ ", r"\s*") + "$"))
         return out
