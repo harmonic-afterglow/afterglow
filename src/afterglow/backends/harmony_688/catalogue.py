@@ -155,8 +155,9 @@ class Words:
             return message.text.format(**values)
 
     def tokens(self, key: str, **values) -> list[list[str]]:
-        """A question's words to wrap, line by line as it breaks: a value filled in is
-        part of one word, so a device's name is never split."""
+        """A question's words to wrap, line by line as it breaks. A value filled in
+        breaks at its own spaces, as Logitech's break a device's name, and nothing in it
+        is read as a field."""
         text = self._text(key)
         try:
             text.format(**values)
@@ -168,7 +169,8 @@ class Words:
         for line in text.split("\n"):
             words = [word for word in line.split(" ") if word]
             for place, value in held.items():
-                words = [word.replace(place, value) for word in words]
+                words = [part for word in words
+                         for part in word.replace(place, value).split(" ") if part]
             if words and line.startswith(" "):
                 words[0] = " " + words[0]
             out.append(words)

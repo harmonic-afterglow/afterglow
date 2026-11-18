@@ -91,21 +91,41 @@ def test_the_backend_offers_each_translation(swapped):
     assert backend.translations() == ["xx"]
 
 
-def test_a_word_that_does_not_fit_breaks_at_its_own_hyphen_or_a_soft_hyphen():
-    """As Logitech's German One breaks "Home Entertainment-/Anlage"; English unchanged."""
+def test_a_question_breaks_as_logitech_breaks_it():
+    """A device's name at its spaces, a word that does not fit at its own hyphen or a
+    soft hyphen (as Logitech's German One breaks "Home Entertainment-/Anlage"), and a word
+    wider than a line where it stops fitting."""
     face = generate.bdf.Bitmap.read(generate.Path(generate.paths.scaffolds(
         generate.SCAFFOLD)) / generate.FACE)
-    assert generate.wrapped(face, ["Is", "the", "AV Receiver-Room 1", "off?"], True) == [
-        "Is the", " AV Receiver-", "Room 1 off?"]
+
+    def asked(device):
+        return generate.wrapped_lines(
+            face, catalogue.ENGLISH.tokens("help.now-off", device=device), bold=True)
+    # as Logitech's 688 configurations draw it
+    assert asked("Digital Music Server") == ["Now is the", " Digital Music", " Server off?"]
+    assert asked("AV Receiver-Room 1") == ["Now is the AV", " Receiver-Room", " 1 off?"]
+    assert generate.wrapped(face, ["Is", "the", "Receiver-Living-Room", "off?"], True) == [
+        "Is the Receiver-", "Living-Room", " off?"]
     soft = "Wohn\u00adzimmer\u00adfernseher"
     lines = generate.wrapped(face, ["Ist", "der", soft, "aus?"], True)
     assert lines[0].endswith("-") and "\u00ad" not in "".join(lines)
     assert "".join(lines).replace("-", "") == "Ist der Wohnzimmerfernseher aus?"
     assert generate.wrapped(face, ["Ist", "der", "Fernseher", "aus?"], True) == [
         "Ist der", " Fernseher aus?"]
-    # a word with nothing to break at runs past the line, as before
-    assert generate.wrapped(face, ["Is", "the", "W" * 20, "on?"], True) == [
-        "Is the", " " + "W" * 20, " on?"]
+    lines = asked("W" * 20)
+    assert lines == ["Now is the", " " + "W" * 11, "W" * 9, " off?"]
+    assert all(generate._width(face, line, True) <= 84 for line in lines)
+
+
+def test_a_cut_that_would_take_a_fifth_line_runs_past_the_edge_instead():
+    face = generate.bdf.Bitmap.read(generate.Path(generate.paths.scaffolds(
+        generate.SCAFFOLD)) / generate.FACE)
+    tv = {**television(), "label": "W" * 30}
+    built = generate.platform(BUILT, [tv])
+    read, _notes = importing.read_project(built)
+    assert read["devices"][0]["label"] == tv["label"]
+    assert len(generate.wrapped_lines(face, catalogue.ENGLISH.tokens(
+        "help.is-input", device="W" * 30, input="Hdmi 1"), bold=True)) > 4
 
 
 def test_a_soft_hyphen_in_a_translated_question_reads_back(tmp_path, monkeypatch):

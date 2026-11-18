@@ -187,25 +187,32 @@ def _width(face: bdf.Bitmap, text: str, bold: bool) -> int:
     return sum(widths) + len(widths) - 1 if widths else 0
 
 
-def _break_word(word: str, fits) -> tuple[str, str] | None:
+def _break_word(word: str, fits, cut: bool = False) -> tuple[str, str] | None:
     """The word as the part that still `fits` and the rest: after its last hyphen (or
     soft hyphen, drawn as one) that leaves the part fitting, as Logitech's German One
-    breaks "Home Entertainment-/Anlage"; None if there is none."""
+    breaks "Home Entertainment-/Anlage". With none: with `cut`, where it stops fitting
+    (at least one letter); without, None."""
     best = None
     for at, char in enumerate(word[:-1]):
         if char == "-" and fits(word[:at + 1]):
             best = (word[:at + 1], word[at + 1:])
         elif char == SOFT_HYPHEN and fits(word[:at] + "-"):
             best = (word[:at] + "-", word[at + 1:])
-    return best
+    if best is not None or not cut:
+        return best
+    at = 1
+    while at < len(word) - 1 and fits(word[:at + 1]):
+        at += 1
+    return word[:at], word[at:]
 
 
-def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing.WIDTH
-            ) -> list[str]:
+def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing.WIDTH,
+            cut: bool = True) -> list[str]:
     """Lines as Logitech's questions break: a word at a time while it fits, each line
-    after the first starting with a space; a device's name is one word. A word that does
-    not fit fills the line up to its last hyphen that does, and goes on at the start of
-    the next; a word wider than a line with no hyphen to break at runs past its end."""
+    after the first starting with a space. A word that does not fit fills the line up to
+    its last hyphen that does, and goes on at the start of the next. A word wider than a
+    line breaks at a hyphen, else - with `cut` - where it stops fitting; without, it runs
+    past the line's end."""
     def fits(text: str) -> bool:
         return _width(face, text, bold) <= width
     lines: list[str] = []
@@ -226,7 +233,7 @@ def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing
         # still run on into the words they were
         start = " " if lines and spaced else ""
         part = None if fits(start + word) else _break_word(
-            word, lambda head: fits(start + head))
+            word, lambda head: fits(start + head), cut)
         if part is not None:
             lines.append(start + part[0])
             queue.insert(0, (part[1], False))
@@ -236,12 +243,12 @@ def wrapped(face: bdf.Bitmap, words: list[str], bold: bool, width: int = drawing
 
 
 def wrapped_lines(face: bdf.Bitmap, segments: list[list[str]], bold: bool,
-                  width: int = drawing.WIDTH) -> list[str]:
+                  width: int = drawing.WIDTH, cut: bool = True) -> list[str]:
     """Each segment - a line of a message, as its words - wrapped as Logitech's questions
     break (`wrapped`), one after another: a message's own line breaks are kept."""
     out: list[str] = []
     for words in segments:
-        out += wrapped(face, words, bold, width) if words else [""]
+        out += wrapped(face, words, bold, width, cut) if words else [""]
     return out
 
 
@@ -288,7 +295,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         """A question's words, wrapped: a translation too long for four lines is the
         English, and the log says so."""
         asked = words.tokens(key, **values)
-        if len(wrapped_lines(face, asked, bold=True)) <= 4 or words.is_english(key):
+        if len(wrapped_lines(face, asked, bold=True, cut=False)) <= 4 \
+                or words.is_english(key):
             return asked
         _too_long(words, key)
         return catalogue.ENGLISH.tokens(key, **values)
@@ -855,8 +863,12 @@ def _each_handler(handlers: bytes):
 
 def _question(face, segments, yes, no, screen_keys, text,
               words: catalogue.Words = catalogue.ENGLISH) -> tuple:
-    """A type 9 screen: up to four lines of the question, then Yes and No."""
+    """A type 9 screen: up to four lines of the question, then Yes and No. A word too
+    wide for a line is cut onto the next, unless that takes a fifth line: then it runs
+    past the line's end."""
     lines = wrapped_lines(face, segments, bold=True)
+    if len(lines) > 4:
+        lines = wrapped_lines(face, segments, bold=True, cut=False)
     if len(lines) > 4:
         asked = " ".join(" ".join(segment) for segment in segments)
         raise ValueError(f"{asked!r} does not fit a Harmony 688 question")
