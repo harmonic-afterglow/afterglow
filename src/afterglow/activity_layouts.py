@@ -184,6 +184,20 @@ def default_buttons(kind: str, device: dict | None) -> list[list]:
     return out
 
 
+def _same_button(entry):
+    """A screen button in one shape, to compare by: the editor's dict, or the
+    ``[label, device, command(, icon)]`` the defaults are."""
+    if isinstance(entry, (list, tuple)):
+        return {"label": entry[0], "device": entry[1], "command": entry[2],
+                **({"icon": entry[3]} if len(entry) > 3 and entry[3] else {})}
+    return entry
+
+
+def same_buttons(a, b) -> bool:
+    """Whether two lists of screen buttons say the same, whatever shape each is in."""
+    return [_same_button(x) for x in a or ()] == [_same_button(x) for x in b or ()]
+
+
 def resolve(activity: dict, devices: list[dict], kinds=KINDS) -> dict[str, dict]:
     """Each layout the activity has: ``{"device", "hard_macros", "soft_buttons"}``,
     the project's choices over the defaults. A layout with no device is left out."""
@@ -237,7 +251,7 @@ def minimal(activity: dict, devices: list[dict], layouts: dict[str, dict]) -> di
         if changed:
             entry["hard_macros"] = changed
         buttons = list(layout.get("soft_buttons") or [])
-        if buttons != default_buttons(kind, device):
+        if not same_buttons(buttons, default_buttons(kind, device)):
             entry["soft_buttons"] = buttons
         if entry:
             out[kind] = entry

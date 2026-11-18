@@ -27,7 +27,7 @@ from ..qt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                              QStackedWidget, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget, QWizardPage)
 
-from .. import backends, paths
+from .. import activity_layouts, backends, paths
 from .drag_rows import RowDragger, moved_list
 from .icon_picker import choose as choose_icon
 from .icons import pixmap as glyph_pixmap
@@ -542,18 +542,28 @@ class ScreenButtonsPage(QWizardPage):
     """The labelled buttons the activity puts on the touchscreen, in order - a gap is a
     place the remote leaves empty - with the page drawn as the remote shows it."""
 
-    def __init__(self, devices, existing, parent=None, remote=None):
+    def __init__(self, devices, existing, parent=None, remote=None, layouts=None):
         super().__init__(parent)
         self.devices = devices
         self._title = (existing or {}).get("label") or ""
         self.setTitle("Screen buttons")
         # the remote's own icons, where its screen draws them beside a label
         self.icons = remote is None or remote.screen_icons
-        self.setSubTitle(
+        self.subtitle = (
             "The buttons on this activity's page of the remote's screen. Each sends "
             "one command or runs a macro"
             + (", and can carry one of the remote's own icons." if self.icons else "."))
+        self.setSubTitle(self.subtitle)
         layout = QVBoxLayout(self)
+        # Activity, Sound or Picture, on a remote whose activities have the layouts: the
+        # activity's own buttons, or the page Sound or Picture shows
+        self.layouts, self.kind, self._loading = layouts, None, False
+        if layouts is not None:
+            from .layout_switch import LayoutSwitch
+            self.switch = LayoutSwitch(layouts)
+            self.switch.view_changed.connect(self._view)
+            layouts.changed.connect(self._layouts_changed)
+            layout.addWidget(self.switch)
 
         self.table = _ButtonTable(["Icon", "Label", "Does"])
         self.table.setColumnHidden(0, not self.icons)
@@ -594,13 +604,44 @@ class ScreenButtonsPage(QWizardPage):
 
         for entry in existing.get("soft_buttons", []):
             self._add_row(entry)
+        self._own = self._entries()
         self._show()
+
+    def _view(self, kind):
+        """Show the activity's own buttons (None) or a layout's page."""
+        if self.kind is None:
+            self._own = self._entries()
+        self.kind = kind
+        title = activity_layouts.TITLES.get(kind)
+        self.setSubTitle(
+            f"The buttons on the screen while {title} is pressed in this activity: "
+            f"the {title} layout device's own settings, by default." if title
+            else self.subtitle)
+        self._load()
+
+    def _layouts_changed(self):
+        if self.kind is not None and not self._loading:
+            self._load()
+
+    def _load(self):
+        if self.kind is None:
+            entries, enabled = self._own, True
+        else:
+            layout = self.layouts.layout(self.kind)
+            entries = layout["soft_buttons"] if layout else []
+            enabled = layout is not None
+        self.table.setEnabled(enabled)
+        self._loading = True
+        try:
+            self._set_rows(list(entries))
+        finally:
+            self._loading = False
 
     def _shows(self) -> tuple:
         return ("label", "icon") if self.icons else ("label",)
 
     def _offset(self) -> int:
-        return 1 if self._lead else 0
+        return 1 if self._lead and self.kind is None else 0
 
     def follow_favourites(self, model, label: str) -> None:
         """Draw ``label`` first while ``model`` - the favourites page's list - has rows.
@@ -622,10 +663,22 @@ class ScreenButtonsPage(QWizardPage):
         self._show()
 
     def _show(self):
-        """Draw the page as the list has it now."""
-        self.preview.set_buttons(([(self._lead, None)] if self._lead else []) + [
+        """Draw the page as the list has it now. On a layout's page, a change goes to
+        the shared layouts; the activity's favourites button is not on it."""
+        lead = self._lead if self.kind is None else None
+        title = self._title
+        if self.kind is not None:
+            kind = activity_layouts.TITLES[self.kind]
+            title = f"{self._title} ({kind})" if self._title else kind
+        self.preview.set_buttons(([(lead, None)] if lead else []) + [
             None if entry is None else (entry.get("label") or "", entry.get("icon"))
-            for entry in self._entries()])
+            for entry in self._entries()], title=title)
+        if self.kind is not None and not self._loading:
+            self._loading = True
+            try:
+                self.layouts.set_part(self.kind, "soft_buttons", self.get_buttons())
+            finally:
+                self._loading = False
 
     def _add_gap(self):
         row = self.table.currentRow()
@@ -722,12 +775,13 @@ class ScreenButtonsPage(QWizardPage):
                 for r in range(self.table.rowCount())]
 
     def apply(self, spec: dict) -> None:
-        """Write the buttons into `spec`."""
-        spec["soft_buttons"] = self.get_buttons()
+        """Write the activity's own buttons into `spec`, whichever view is shown."""
+        spec["soft_buttons"] = self.get_buttons(own=True)
 
-    def get_buttons(self):
-        """The buttons in order, None for a gap; gaps after the last button go."""
-        out = self._entries()
+    def get_buttons(self, own: bool = False):
+        """The buttons in order, None for a gap; gaps after the last button go. With
+        ``own``, the activity's own, even while a layout's page is shown."""
+        out = list(self._own if own and self.kind is not None else self._entries())
         while out and out[-1] is None:
             out.pop()
         return out
