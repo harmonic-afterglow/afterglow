@@ -516,6 +516,17 @@ class ActivityRolesPage(QWizardPage):
                 name, number = f"{row['name'] or PASSTHROUGH} {number}", number + 1
             roles[name] = dev
         return roles
+# The order a remote's keys are listed in when there is no drawing of them to follow:
+# by what they do, as the faces group them.
+LISTED_ORDER = (
+    "VolumeUp", "VolumeDown", "VolumeMute", "ChannelUp", "ChannelDown", "PrevChannel",
+    "Menu", "Guide", "Info", "Exit", "Back", "DirectionUp", "DirectionDown",
+    "DirectionLeft", "DirectionRight", "Select", "Play", "Pause", "Stop", "Rewind",
+    "FastForward", "SkipBack", "SkipForward", "Record", "Number1", "Number2", "Number3",
+    "Number4", "Number5", "Number6", "Number7", "Number8", "Number9", "Number0",
+    "NumberStar", "Clear", "NumberEnter", "Red", "Green", "Yellow", "Blue")
+
+
 class HardButtonMacroDialog(QDialog):
     def __init__(self, devices, slot_name, existing_macro, parent=None):
         super().__init__(parent)
@@ -615,9 +626,16 @@ class ActivityHardButtonsPage(QWizardPage):
             control=existing.get("control"))
         self.slots = list(vocabulary.hard_keys(remote))
         self.slots += [key for key in self.macros if key not in self.slots]
-        # As they sit on the remote, top to bottom, when it has been drawn.
+        # As they sit on the remote, top to bottom, when it has been drawn; else by what
+        # they do - a 5xx's profile lists them by scan code, "Number 3, Number 2, ..."
         drawn = self.keys_view.keys()
-        self.slots.sort(key=lambda k: drawn.index(k) if k in drawn else len(drawn))
+        if self.keys_view.has_picture():
+            self.slots.sort(key=lambda k: drawn.index(k) if k in drawn else len(drawn))
+        else:
+            self.slots.sort(key=lambda k: LISTED_ORDER.index(k) if k in LISTED_ORDER
+                            else len(LISTED_ORDER))
+        # the order the activity's own keys are listed in; a layout's come first in its
+        self._order = list(self.slots)
         
         for slot in self.slots:
             r = self.table.rowCount()
@@ -685,17 +703,25 @@ class ActivityHardButtonsPage(QWizardPage):
             self._load()
 
     def _load(self):
-        """The keys of the view shown, into the table and the picture."""
+        """The keys of the view shown, into the table and the picture: a layout's own
+        keys first, every other key after them."""
         layout = None if self.kind is None else self.layouts.layout(self.kind)
         if self.kind is None:
             self.macros = self._own
+            self.slots = list(self._order)
         else:
             self.macros = layout["hard_macros"] if layout else {}
+            self.slots = sorted(self._order, key=lambda k: not self.macros.get(k))
         # a layout no device has: nothing to change until one is chosen
         for widget in (self.picture, self.table, self.table_buttons):
             widget.setEnabled(self.kind is None or layout is not None)
+        current = self._slot(self.table.currentRow()) if self.table.currentRow() >= 0 \
+            else None
         for r, slot in enumerate(self.slots):
+            self.table.setItem(r, 0, self._key_item(slot))
             self.table.setItem(r, 1, QTableWidgetItem(self._says(slot)))
+        if current in self.slots:
+            self.table.selectRow(self.slots.index(current))
         self.refresh_picture()
 
     def _changed(self):
@@ -764,6 +790,7 @@ class ActivityHardButtonsPage(QWizardPage):
         """Change what a key does, from the picture."""
         if slot not in self.slots:              # a key the profile does not list
             self.slots.append(slot)
+            self._order.append(slot)
             r = self.table.rowCount()
             self.table.insertRow(r)
             self.table.setItem(r, 0, self._key_item(slot))

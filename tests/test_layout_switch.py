@@ -35,6 +35,8 @@ def test_a_layouts_keys_are_changed_on_the_physical_buttons_page(qapp_or_skip):
     editor = _editor(_activity())
     page = editor.p4
     page.switch.show_kind("sound")
+    # the keys the layout binds first, the ones it leaves to the activity after
+    assert set(page.slots[:3]) == {"VolumeUp", "VolumeDown", "VolumeMute"}
     shown = {page._slot(r): page.table.item(r, 1).text() for r in range(len(page.slots))}
     assert shown["VolumeUp"].endswith("VolumeUp") and "AMP" in shown["VolumeUp"].upper()
     assert shown["Red"] == "The activity's"
