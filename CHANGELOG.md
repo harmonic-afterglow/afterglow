@@ -20,8 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     welcome that shows Logitech's help until it is hidden.
   - A configuration - Logitech's or Afterglow's - reads back as a project, its commands
     named as the remote's key maps name them.
-  - Every word they show comes from one translatable catalogue, English for now; letters
-    beyond Western European ones, such as Cyrillic or Greek, have not been tried on a remote.
+  - Every word they show comes from one translatable catalogue, in English and Bulgarian;
+    a device's name can be in Cyrillic or Greek too.
   - Inputs that Logitech's software switched one step at a time are left out of an import,
     and the import says so.
   - The 676 and 670 are shown with the 688's picture. The 670's + and E keys are not used
