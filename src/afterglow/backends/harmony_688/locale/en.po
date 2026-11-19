@@ -68,7 +68,7 @@ msgctxt "activities.more"
 msgid "(\"Next\" for more)"
 msgstr "(\"Next\" for more)"
 
-#. An activity's favorites, which Media lists: its title, centred; 84 pixels
+#. An activity's favorites, which Media shows: its page's title, centred; 84 pixels
 msgctxt "favorites.title"
 msgid "Favorites:"
 msgstr "Favorites:"

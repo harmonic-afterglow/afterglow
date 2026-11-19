@@ -236,7 +236,7 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
 | 2, exit | None |
 | 125 (`7D`, Help let go) | Its Help: the first of its "Is the ...?" questions |
 | `AC` (Devices) | Its own devices list, whose Devices key shows its page again |
-| Media (`89` on the 688, `B2` on the 676) | Its favorites list, in a generated one with favorites; the 670 has no Media key |
+| Media (`89` on the 688, `B2` on the 676) | Its favorites page, in a generated one with favorites; the 670 has no Media key |
 
 - **Starting it** shows its page, then sets each device it needs to on (power variable
   0), each input it uses, and every other device with power commands to off - the
@@ -249,8 +249,9 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   device's for every other key it has a command on, or the key's own steps where the
   activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or
   power change sends, wait the device's gap between keys.
-- **Its favorites list**, type 4, in a generated configuration: "Favorites:", then the
-  favorites its page ends with, each sending what its button there sends. It keeps the
+- **Its favorites page**, type 6, in a generated configuration: "Favorites:", then the
+  favorites its page ends with, each beside a screen key as on the page, sending what its
+  button there sends. It keeps the
   page's key table, so volume and channels still work, and Media shows the page again.
   The 688's manual calls Media the key for "media listings", Logitech's paid program
   guide and CD jukebox listings; no configuration of Logitech's seen binds it.

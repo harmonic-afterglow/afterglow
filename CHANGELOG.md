@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Each device's and activity's page, key map and Help, the Activities list and the
     Devices list; Help asks whether each device is on and on the right input, and fixes it.
   - The activity keys and the screen keys beside the screen, which hold an activity's
-    favourites; on the 688 and 676 the Media key also lists them.
+    favourites; on the 688 and 676 the Media key also shows them on a page of their own.
   - Sound and Picture switch a page to its Sound or Picture keys.
   - Remote settings: how long the backlight stays on and which keys light it, and a
     welcome that shows Logitech's help until it is hidden.

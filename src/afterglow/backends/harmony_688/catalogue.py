@@ -71,7 +71,7 @@ def _messages() -> list[po.Message]:
         po.Message("activities.more", '("Next" for more)',
                    f"The Activities list, under its title: the Next key shows more; {WIDTH}"),
         po.Message("favorites.title", "Favorites:",
-                   f"An activity's favorites, which Media lists: its title, centred; {WIDTH}"),
+                   f"An activity's favorites, which Media shows: its page's title, centred; {WIDTH}"),
         po.Message("page.sound-mode", "(Sound Mode)",
                    f"A device's Sound page, under its name; {WIDTH}"),
         po.Message("page.picture-mode", "(Picture Mode)",
