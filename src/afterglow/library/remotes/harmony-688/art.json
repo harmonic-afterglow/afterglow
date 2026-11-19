@@ -592,6 +592,7 @@
     "tool": "afterglow-research/688-tools/art.py"
   },
   "skins": {
-    "12": "art-676.json"
+    "12": "art-676.json",
+    "50": "art-670.json"
   }
 }

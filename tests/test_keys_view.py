@@ -123,9 +123,11 @@ def test_shapes_are_kept_on_disk_and_read_back_the_same(qapp_or_skip):
 
 
 def test_a_model_drawn_apart_is_shown_for_its_skin_and_only_for_it():
-    """A 676 project shows the 676; a 688's or a 670's the 688, which they share."""
+    """A 676 project shows the 676, a 670's the 670; a 688's, or a project naming no
+    skin, the profile's own."""
     def drawing(skin):
         project = {"settings": {"remote": "harmony-688", "skin": skin}}
         return remotes.for_project(project).hard_key_art["svg"].name
     assert drawing(12) == "art-676.svg"
-    assert drawing(None) == drawing(10) == drawing(50) == "art.svg"
+    assert drawing(50) == "art-670.svg"
+    assert drawing(None) == drawing(10) == "art.svg"
