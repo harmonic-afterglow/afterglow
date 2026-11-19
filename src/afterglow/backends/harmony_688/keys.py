@@ -119,7 +119,9 @@ H670 = _keypad("670", {
 }, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0x84, 0x9F)
 
 # Read the same way from Logitech's 676 configuration of 2026; its + key and its Page keys
-# (A and B), which no configuration seen binds, from a 676 itself with the key probe.
+# (A and B), which no configuration seen binds, from a 676 itself with the key probe. Its
+# activity keys are round, each with a picture: Blue a disc (81), Green a television (82,
+# the one Logitech's binds), Red a note (88); Purple, a star, is More.
 H676 = _keypad("676", {
     "DirectionUp": (0x8F, "Up"), "DirectionDown": (0x95, "Down"),
     "DirectionLeft": (0x90, "Left"), "DirectionRight": (0x8C, "Right"),
@@ -133,7 +135,7 @@ H676 = _keypad("676", {
     "Record": (0x8A, "Record"), "SkipBack": (0x84, "Skip Back"),
     "SkipForward": (0x9F, "Skip Forward"), "PageUp": (0xBB, "A"), "PageDown": (0xBF, "B"),
     "NumberPlus": (0xA6, "+"), "NumberEnter": (0xAA, "E"),
-}, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC)
+}, 0xAD, ((0x82, TV), (0x88, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC)
 
 KEYPADS = {"688": H688, "676": H676, "670": H670}
 SKINS = {10: H688, 12: H676, 50: H670}
