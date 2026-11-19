@@ -203,15 +203,17 @@ More are the 688's codes on both.
 | Left, Right | `90` `8C` | `90` `8C` | Stop, Record | `A5` `8A` | `B9` `BA` |
 | OK | `96` | `96` | Rewind, Fast Forward | `83` `86` | `B4` `98` |
 | Exit | `B9` | `89` | Skip Back, Forward | `84` `9F` | `BB` `BF` |
-| Info, Menu, Guide | `92` `B4` `98` | `A5` `8A` `B8` | Page Up, Down | - | `86` `83` (the arrows) |
-| Volume Up, Down | `AE` `9C` | `AE` `9C` | E (Enter) | `AA` | - |
+| Info, Menu, Guide | `92` `B4` `98` | `A5` `8A` `B8` | Page Up, Down | `BB` `BF` (A, B) | `86` `83` (the arrows) |
+| Volume Up, Down | `AE` `9C` | `AE` `9C` | +, E (Enter) | `A6` `AA` | - |
 | Mute, Prev | `B3` `9B` | `B3` `9B` | Sound, Picture | `BA` `BC` | `84` `9F` |
 | Channel Up, Down | `AF` `B6` | `AF` `B6` | Glow (held) | `AD` (`ED`) | `AD` (`ED`) |
 
 The activity keys are numbered by their place: on the 688 Play Video `81`, Play Music
-`82`, Watch TV `87`, Play DVD `88`; on the 676 and 670 the movie key `81`, Watch TV `82`
-(Logitech's 676 bound its Watch TV there) and Music `87`. The keys no configuration seen
-binds are unread: the 670's + and E, the 676's +, A and B (Page) and Media.
+`82`, Watch TV `87`, Play DVD `88`. The 676's are round, each with a picture: Blue, a
+disc, `81`; Green, a television, `82` (Logitech's 676 bound its Watch TV there); Red, a
+note, `88`; Purple, a star, More (`8E`), all read from a 676 with the key probe
+(tools/harmony_688_key_probe.py), as were its +, A and B (Page) and Media. The 670's are
+taken to be the 676's - only More is bound in Logitech's 670 - and its + and E are unread.
 
 A key table is in the order of the first table, then Play, Pause, Rewind, Fast Forward,
 Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter. The key map's pictures are in another: Mute, 0-9, Up, Down,
