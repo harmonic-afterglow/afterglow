@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **New: the Harmony 688, 676 and 670, experimental.** Afterglow reads their
+  configurations and builds and writes new ones from a project, in the layout Logitech's
+  software wrote:
+  - Each device's and activity's page, key map and Help, the Activities list and the
+    Devices list; Help asks whether each device is on and on the right input, and fixes it.
+  - The activity keys and the screen keys beside the screen, which hold an activity's
+    favourites - these remotes have no favourites screen.
+  - Sound and Picture switch a page to its Sound or Picture keys.
+  - Remote settings: how long the backlight stays on and which keys light it, and a
+    welcome that shows Logitech's help until it is hidden.
+  - A configuration - Logitech's or Afterglow's - reads back as a project, its commands
+    named as the remote's key maps name them.
+  - Every word they show comes from one translatable catalogue, English for now; letters
+    beyond Western European ones, such as Cyrillic or Greek, have not been tried on a remote.
+  - Inputs that Logitech's software switched one step at a time are left out of an import,
+    and the import says so.
+  - The 676 and 670 are shown with the 688's picture, which has two keys they lack (+ and
+    Page).
+
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
   700 or 800 keeps a device's commands but not its maker or model. After importing
   one, Afterglow asks whether to look its devices up by the codes they send (the 900
