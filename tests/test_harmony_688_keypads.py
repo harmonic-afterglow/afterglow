@@ -182,8 +182,9 @@ def test_sound_and_picture_switch_a_page_to_its_mode_pages_and_back(keypad):
 @pytest.mark.parametrize("keypad", [keys.H688, keys.H676, keys.H670], ids=lambda k: k.name)
 def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
     """Media - Logitech's "media listings" key - shows the activity's favorites on a page
-    of their own, beside the screen keys, after a title; the 670 has no Media key, and
-    its favorites stay on the activity's page alone."""
+    drawn as Sound's and Picture's: its title, the activity's name, then the favorites
+    beside the screen keys; the 670 has no Media key, and its favorites stay on the
+    activity's page alone."""
     from afterglow.backends.harmony_688 import reading
     from test_harmony_688_generate import BUILT, receiver, television, watching
     activity = {**watching(), "channels": [["One", "1", None], ["Two", "2", None]]}
@@ -191,10 +192,10 @@ def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
                               keypad=keypad)
     config = reading.read(built)
     lists = [[item.label for item in screen.items] for screen in config.screens
-             if screen.items and screen.items[0].label == "Favorites:"
+             if screen.items and screen.items[0].label == "Favorites"
              and screen.kind == generate.PAGE]
     if keypad.media is None:
         assert lists == []
     else:
-        assert lists == [["Favorites:", "One", "Two"]]
+        assert lists == [["Favorites", f"({activity['label']})", "One", "Two"]]
         assert any(keypad.media in mode for mode in config.modes)

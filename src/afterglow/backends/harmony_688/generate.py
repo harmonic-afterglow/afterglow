@@ -557,15 +557,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
                                    items, page_keys + [(code, op(SHOW, screen[f"activity {kind} {a}"]))
                                                        for kind, code in mode_keys.items()], [])
-        # Media shows the activity's favorites - Logitech's "media listings" key - as a
-        # page of their own, laid out as the activity's page is: two beside each side's
-        # screen keys under the title, Next for more. The page's keys are kept, so volume
-        # and channels still work; Media again goes back
+        # Media shows the activity's favorites - Logitech's "media listings" key - on a
+        # page drawn as Sound's and Picture's are: "Favorites", then "(<activity>)" small,
+        # then the favorites beside the screen keys, Next for more. The page's keys are
+        # kept, so volume and channels still work; Media again goes back
         favorites = list(enumerate(act["page"]))[act["favorites"]:]
         if keypad.media is not None and favorites:
             bodies[f"favorites {a}"] = (
-                bytes((1 + len(favorites), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
-                [(op(0), text(line("favorites.title")))]
+                bytes((2 + len(favorites), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
+                [(op(0), text(line("favorites.title"))), (op(0), text(f"({act['name']})"))]
                 + [(press(f"page {i}", steps), text(name)) for i, (name, steps) in favorites],
                 page_keys + [(keypad.media, show)], [])
         help_key = [(keys.HELP, show)]
