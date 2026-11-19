@@ -295,6 +295,21 @@ msgid "Enter"
 msgstr "Enter"
 
 #. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.A"
+msgid "A"
+msgstr "A"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.B"
+msgid "B"
+msgstr "B"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.+"
+msgid "+"
+msgstr "+"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
 msgctxt "key.E"
 msgid "E"
 msgstr "E"

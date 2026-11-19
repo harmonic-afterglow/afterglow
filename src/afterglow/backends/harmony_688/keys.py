@@ -118,8 +118,8 @@ H670 = _keypad("670", {
     "PageDown": (0x83, "Down Arrow"),
 }, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0x84, 0x9F)
 
-# Read the same way from Logitech's 676 configuration of 2026. Its + key, its Page keys
-# (A and B) and Media no configuration seen binds.
+# Read the same way from Logitech's 676 configuration of 2026; its + key and its Page keys
+# (A and B), which no configuration seen binds, from a 676 itself with the key probe.
 H676 = _keypad("676", {
     "DirectionUp": (0x8F, "Up"), "DirectionDown": (0x95, "Down"),
     "DirectionLeft": (0x90, "Left"), "DirectionRight": (0x8C, "Right"),
@@ -131,7 +131,8 @@ H676 = _keypad("676", {
     "Play": (0xB8, "Play"), "Pause": (0x89, "Pause"), "Rewind": (0x83, "Rewind"),
     "FastForward": (0x86, "Fast Forward"), "Stop": (0xA5, "Stop"),
     "Record": (0x8A, "Record"), "SkipBack": (0x84, "Skip Back"),
-    "SkipForward": (0x9F, "Skip Forward"), "NumberEnter": (0xAA, "E"),
+    "SkipForward": (0x9F, "Skip Forward"), "PageUp": (0xBB, "A"), "PageDown": (0xBF, "B"),
+    "NumberPlus": (0xA6, "+"), "NumberEnter": (0xAA, "E"),
 }, 0xAD, ((0x82, TV), (0x87, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC)
 
 KEYPADS = {"688": H688, "676": H676, "670": H670}

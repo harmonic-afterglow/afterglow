@@ -24,8 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     beyond Western European ones, such as Cyrillic or Greek, have not been tried on a remote.
   - Inputs that Logitech's software switched one step at a time are left out of an import,
     and the import says so.
-  - The 676 and 670 are shown with the 688's picture. A few of their keys - the 676's +
-    and Page keys, the 670's + and E - are not used yet, until a tester reads their codes.
+  - The 676 and 670 are shown with the 688's picture. The 670's + and E keys are not used
+    yet, until a tester reads their codes.
 
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
   700 or 800 keeps a device's commands but not its maker or model. After importing
