@@ -551,9 +551,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             bodies[f"activity {kind} {a}"] = (
                 bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
                 items, layout_keys + here, [])
+        # its page: its screen buttons, and its favorites after them on a remote with no
+        # Media key to show them on a page of their own
+        on_page = act["page"][:act["favorites"]] if f"favorites {a}" in screen \
+            else act["page"]
         items = [(op(0), text(act["name"]))]
         items += [(press(f"page {i}", steps), text(name))
-                  for i, (name, steps) in enumerate(act["page"])]
+                  for i, (name, steps) in enumerate(on_page)]
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
                                    items, page_keys + [(code, op(SHOW, screen[f"activity {kind} {a}"]))
                                                        for kind, code in mode_keys.items()], [])

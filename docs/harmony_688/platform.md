@@ -249,9 +249,11 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   device's for every other key it has a command on, or the key's own steps where the
   activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or
   power change sends, wait the device's gap between keys.
-- **Its favorites page**, type 6, in a generated configuration, drawn as its Sound and
-  Picture pages are: "Favorites", then "(<activity>)", then the favorites its page ends
-  with, each beside a screen key as on the page, sending what its button there sends. It keeps the
+- **Its favorites page**, type 6, in a generated configuration only - Afterglow's own,
+  not a copy of anything Logitech drew. Drawn as its Sound and Picture pages are:
+  "Favorites", then "(<activity>)", then the activity's favorites, each beside a screen
+  key. On a remote with Media they are only here; on the 670, which has none, they stay
+  at the end of the activity's page. Import reads them back from whichever it finds. It keeps the
   page's key table, so volume and channels still work, and Media shows the page again.
   The 688's manual calls Media the key for "media listings", Logitech's paid program
   guide and CD jukebox listings; no configuration of Logitech's seen binds it.

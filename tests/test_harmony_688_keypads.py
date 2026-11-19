@@ -187,15 +187,26 @@ def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
     activity's page alone."""
     from afterglow.backends.harmony_688 import reading
     from test_harmony_688_generate import BUILT, receiver, television, watching
-    activity = {**watching(), "channels": [["One", "1", None], ["Two", "2", None]]}
+    # two digits each: a one-digit channel sends one command, which on the 670's page
+    # reads back as a screen button - drawn the same, so it builds the same
+    activity = {**watching(), "channels": [["One", "11", None], ["Two", "12", None]]}
     built = generate.platform(BUILT, [television(), receiver()], activities=[activity],
                               keypad=keypad)
     config = reading.read(built)
     lists = [[item.label for item in screen.items] for screen in config.screens
              if screen.items and screen.items[0].label == "Favorites"
              and screen.kind == generate.PAGE]
+    page = next([item.label for item in screen.items] for screen in config.screens
+                if screen.items and screen.items[0].label == activity["label"]
+                and screen.kind == generate.PAGE)
     if keypad.media is None:
         assert lists == []
+        assert page[-2:] == ["One", "Two"]                # on the page, as before
     else:
         assert lists == [["Favorites", f"({activity['label']})", "One", "Two"]]
+        assert "One" not in page                          # on Media's page alone
         assert any(keypad.media in mode for mode in config.modes)
+    # and import finds them wherever they are
+    from afterglow.backends.harmony_688 import importing
+    read, _notes = importing.read_project(built, keypad)
+    assert [f[0] for f in read["activities"][0]["image_buttons"]] == ["One", "Two"]

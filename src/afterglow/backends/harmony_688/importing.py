@@ -585,6 +585,21 @@ class Importer:
                 favourites.append([item.label, "command", steps[0][1:]])
             else:
                 favourites.append([item.label, "macro", steps])
+        # favourites Media shows on a page of their own (a generated configuration's) are
+        # all its items; else they are the page's from the first that is no single command
+        media = self.keypad.media
+        shown = self.program.shown(page.keys.get(media, (0, 0))) if media is not None \
+            else None
+        if shown is not None:
+            favourites = []
+            for item in self.config.screens[shown].choices:
+                steps = self._project_steps(self.program.steps(item.instruction), devices)
+                if not steps or not item.label:
+                    continue
+                if len(steps) == 1 and steps[0][0] == "command":
+                    favourites.append([item.label, "command", steps[0][1:]])
+                else:
+                    favourites.append([item.label, "macro", steps])
         activity["soft_buttons"] = soft
         if favourites:
             activity["image_buttons"] = favourites
