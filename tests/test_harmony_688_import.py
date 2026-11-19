@@ -152,3 +152,16 @@ def test_a_logitech_configuration_reads_as_the_devices_and_activities_it_shows(n
         assert keyed and all(not row[0].endswith("?") for row in device["commands"])
     # and it builds for the remote it came off
     generate.platform(BUILT, read["devices"], activities=read["activities"], keypad=keypad)
+
+
+def test_a_command_from_logitechs_database_is_one_the_remote_can_send():
+    """The database lookup asks the backend whether each command can be sent."""
+    from afterglow import remotes
+    from afterglow.backends.harmony_688 import backend
+    profile = remotes.get("harmony-688")
+    sony = {"schema": "afterglow-ir-signal/1", "kind": "protocol", "protocol": "sony12",
+            "parameters": {"code": 1872}}
+    assert backend.capability(sony, profile)["supported"]
+    opaque = {"schema": "afterglow-ir-signal/1", "kind": "backend-opaque",
+              "backend": "harmony-pk", "payload_hex": "00"}
+    assert not backend.capability(opaque, profile)["supported"]

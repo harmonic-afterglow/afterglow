@@ -114,6 +114,19 @@ def import_project(source, profile, context) -> ImportResult:
     )
 
 
+def capability(signal: dict, profile, *, library=None) -> dict:
+    """Whether a 688, 676 or 670 can send a portable signal: its lowering to the remote's
+    timed pulses (infrared.py) takes it or says why."""
+    from . import infrared
+    try:
+        infrared.lower(signal, library)
+    except (LookupError, ValueError) as exc:
+        return {"supported": False, "strategy": "unavailable", "reason": str(exc)}
+    strategy = "waveform" if signal["kind"] == "waveform" else "protocol"
+    return {"supported": True, "strategy": strategy,
+            "reason": "lowered to the remote's own timed pulses"}
+
+
 def translations() -> list[str]:
     """The languages a build's words can be in (catalogue.py, locale/<language>.po)."""
     return catalogue.translations()
