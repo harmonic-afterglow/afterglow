@@ -9,6 +9,14 @@ import pytest
 from afterglow import remotes
 
 DRAWN = [profile for profile in remotes.load_all() if getattr(profile, "hard_key_art", None)]
+# and each model drawn apart from its profile's own, as the 676 beside the 688
+DRAWN += [remotes.with_skin_art(profile, skin) for profile in list(DRAWN)
+          for skin in sorted((profile.art or {}).get("skins") or {})]
+
+
+def _id(profile) -> str:
+    return profile.id + ("-" + profile.art["svg"].removesuffix(".svg")
+                         if profile.art["svg"] != "art.svg" else "")
 
 
 def _inside(shape, n=12):
@@ -21,7 +29,7 @@ def _inside(shape, n=12):
     return [point for point in points if shape.contains(point)]
 
 
-@pytest.fixture(params=DRAWN, ids=lambda profile: profile.id)
+@pytest.fixture(params=DRAWN, ids=_id)
 def picture(request, qapp_or_skip):
     from afterglow.gui.keys_view import RemoteKeys
     widget = RemoteKeys(request.param)
@@ -112,3 +120,12 @@ def test_shapes_are_kept_on_disk_and_read_back_the_same(qapp_or_skip):
     keys_view._SHAPES.clear()
     assert set(keys_view.RemoteKeys(profile)._keys) == set(first._keys)
     del body, keys, fixed
+
+
+def test_a_model_drawn_apart_is_shown_for_its_skin_and_only_for_it():
+    """A 676 project shows the 676; a 688's or a 670's the 688, which they share."""
+    def drawing(skin):
+        project = {"settings": {"remote": "harmony-688", "skin": skin}}
+        return remotes.for_project(project).hard_key_art["svg"].name
+    assert drawing(12) == "art-676.svg"
+    assert drawing(None) == drawing(10) == drawing(50) == "art.svg"

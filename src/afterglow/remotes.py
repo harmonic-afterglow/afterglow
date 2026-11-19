@@ -810,7 +810,8 @@ def load_all(library: Path | str = LIBRARY) -> list[RemoteProfile]:
     # per window refresh and twice per identify, and parsing every profile each time
     # was most of what some of those cost.
     files = [path for path, _folder in found] + [
-        folder / ART for _path, folder in found if folder is not None]
+        art for _path, folder in found if folder is not None
+        for art in sorted(folder.glob("art*.json"))]
     try:
         signature = (str(library.resolve()),
                      tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size)
@@ -867,8 +868,30 @@ def _read_profiles(found) -> list[RemoteProfile]:
         if problem:                                     # a grid, not a crash in the editor
             print(f"[warn] ignoring remote drawing {art}: {problem}")
             drawn = None
+        if drawn is not None and drawn.get("skins"):
+            drawn = {**drawn, "skins": _skin_art(folder, drawn["skins"])}
         profiles.append(replace(profile, folder=folder, art=drawn))
     return sorted(profiles, key=lambda p: (not p.verified, p.model))
+
+
+def _skin_art(folder: Path, skins) -> dict:
+    """A remote whose models look apart - the 676 beside the 688 it shares a profile
+    with - names a drawing for each in its art.json's `skins`, {skin: file}: each read
+    as art.json is, and one that cannot be is left out, its skin drawn as the rest."""
+    out = {}
+    for skin, name in (skins.items() if isinstance(skins, dict) else ()):
+        path = folder / str(name)
+        try:
+            drawn = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            print(f"[warn] ignoring remote drawing {path}: {exc}")
+            continue
+        problem = _art_problem(drawn)
+        if problem:
+            print(f"[warn] ignoring remote drawing {path}: {problem}")
+            continue
+        out[str(skin)] = drawn
+    return out
 
 
 def profile_path(profile_id: str, library: Path | str = LIBRARY) -> Path:
@@ -911,8 +934,19 @@ def default(library: Path | str = LIBRARY) -> RemoteProfile:
 
 def for_project(project: dict, library: Path | str = LIBRARY) -> RemoteProfile:
     """The profile a project is built for: the one it names, else `default()`."""
-    remote_id = (project.get("settings") or {}).get("remote")
-    return get(remote_id, library) if remote_id else default(library)
+    settings = project.get("settings") or {}
+    remote_id = settings.get("remote")
+    profile = get(remote_id, library) if remote_id else default(library)
+    return with_skin_art(profile, settings.get("skin"))
+
+
+def with_skin_art(profile: RemoteProfile, skin) -> RemoteProfile:
+    """The profile drawn as the model its skin names, where that model has a drawing of
+    its own (art.json's `skins`); else as it is."""
+    drawn = (profile.art or {}).get("skins") or {}
+    if skin is None or str(skin) not in drawn:
+        return profile
+    return replace(profile, art=drawn[str(skin)])
 
 
 def models(library: Path | str = LIBRARY) -> dict:

@@ -638,5 +638,8 @@
   "source": {
     "cutout": "afterglow-site/_sources/cutouts/harmony-688.png",
     "tool": "afterglow-research/688-tools/art.py"
+  },
+  "skins": {
+    "12": "art-676.json"
   }
 }

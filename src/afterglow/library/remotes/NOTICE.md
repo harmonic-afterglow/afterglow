@@ -14,7 +14,9 @@ The Harmony 688's is the exception, since no guide draws it as line art. It is t
 project's own drawing, made by `afterglow-research/688-tools/art.py`. Its case and key
 outlines are traced from a front render of the remote, a product image. Its words and
 symbols are set by the tool and draw no wordmark. `art.json` names the render it was
-traced from.
+traced from. The Harmony 676's, `art-676.svg` in the same folder, is drawn the same way
+by `afterglow-research/688-tools/art676.py` from a small front photograph: its case and
+faceplate traced, its keys shapes fitted to the photograph's, its words set by the tool.
 
 ## Removing or replacing them
 
