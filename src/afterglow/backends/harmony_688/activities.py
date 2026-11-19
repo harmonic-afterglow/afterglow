@@ -84,6 +84,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         name, macro = entry[0], [["command", entry[1], entry[2]]]
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
+    favorites = len(page)                # where they start on it; Media lists them
     page += _favourites(activity, specs, devices, index_of, where, skipped)
     # its Sound and Picture pages, as the shared layouts give them: the activity's keys,
     # those a layout binds over them, and the layout's own buttons
@@ -107,7 +108,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             "layouts": layouts,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
-            "page": page}
+            "page": page, "favorites": favorites}
 
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:

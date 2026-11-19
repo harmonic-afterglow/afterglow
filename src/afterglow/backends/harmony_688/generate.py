@@ -343,6 +343,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             screens += [f"now {a} {c}", f"is {a} {c}", f"fixed {a} {c}"]
         screens += [f"asked {a} {c}" for c in range(len(checks[a]))]
         screens.append(f"activity devices {a}")
+        if keypad.media is not None and len(act["page"]) > act["favorites"]:
+            screens.append(f"favorites {a}")
     screens.append("activities")
     tours = (["off"] if welcome else []) + ([str(a) for a in range(len(acts))] if welcome else [])
     for t in tours:
@@ -555,6 +557,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
                                    items, page_keys + [(code, op(SHOW, screen[f"activity {kind} {a}"]))
                                                        for kind, code in mode_keys.items()], [])
+        # Media lists the activity's favorites - Logitech's "media listings" key - with
+        # the page's keys kept, so volume and channels still work; Media again goes back
+        favorites = list(enumerate(act["page"]))[act["favorites"]:]
+        if keypad.media is not None and favorites:
+            bodies[f"favorites {a}"] = (
+                bytes((1 + len(favorites), 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 0)),
+                [(op(0), text(line("favorites.title")))]
+                + [(press(f"page {i}", steps), text(name)) for i, (name, steps) in favorites],
+                page_keys + [(keypad.media, show)], [])
         help_key = [(keys.HELP, show)]
         last = len(checks[a]) - 1
         for c, (kind, n, value) in enumerate(checks[a]):
@@ -716,6 +727,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             mode.append((HELP_EVENT, op(SHOW, screen[f"asked {a} 0"])))
         if plan:
             mode.append((keys.DEVICES, op(SHOW, screen[f"activity devices {a}"])))
+        if f"favorites {a}" in screen:
+            mode.append((keypad.media, op(SHOW, screen[f"favorites {a}"])))
         modes.append(events(mode))
     for number, mode in enumerate(modes):
         asm.place(f"mode {number}", mode)

@@ -68,6 +68,11 @@ msgctxt "activities.more"
 msgid "(\"Next\" for more)"
 msgstr "(\"Next\" for more)"
 
+#. An activity's favorites, which Media lists: its title, centred; 84 pixels
+msgctxt "favorites.title"
+msgid "Favorites:"
+msgstr "Favorites:"
+
 #. A device's Sound page, under its name; 84 pixels
 msgctxt "page.sound-mode"
 msgid "(Sound Mode)"

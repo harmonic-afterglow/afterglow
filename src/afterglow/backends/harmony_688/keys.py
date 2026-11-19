@@ -58,6 +58,8 @@ class Keypad:
     # keeps the page's keys and lists the device's sound or picture commands
     sound: int
     picture: int
+    # Media: an activity's favorites, listed; None on a remote without the key (the 670)
+    media: int | None = None
 
     def code(self, key_name: str) -> int | None:
         return next((c for c, _b, k in self.device_keys if k == key_name), None)
@@ -71,10 +73,10 @@ class Keypad:
 
 
 def _keypad(name: str, codes: dict[str, tuple[int, str]], light: int, activity_keys,
-            sound: int, picture: int) -> Keypad:
+            sound: int, picture: int, media: int | None = None) -> Keypad:
     order = [*ORDER, *LATER]
     return Keypad(name, tuple((codes[k][0], codes[k][1], k) for k in order if k in codes),
-                  light, activity_keys, sound, picture)
+                  light, activity_keys, sound, picture, media)
 
 
 # The digits are the same codes on all three.
@@ -98,7 +100,7 @@ H688 = _keypad("688", {
     "SkipForward": (0xBF, "Skip Forward"), "PageUp": (0xB8, "Page Up"),
     "PageDown": (0xB2, "Page Down"), "NumberPlus": (0xA6, "+ *"),
     "NumberEnter": (0xAA, "Enter"),
-}, 0x95, ((0x87, TV), (0x82, MUSIC), (0x88, DVD), (0x81, VIDEO)), 0x8A, 0xA5)
+}, 0x95, ((0x87, TV), (0x82, MUSIC), (0x88, DVD), (0x81, VIDEO)), 0x8A, 0xA5, 0x89)
 
 # Read from Logitech's 670 configuration of 2025: each key-map picture names a key and its
 # command, and a page's keys and pictures are in the same order, which with the keys that
@@ -136,7 +138,7 @@ H676 = _keypad("676", {
     "Record": (0x8A, "Record"), "SkipBack": (0x84, "Skip Back"),
     "SkipForward": (0x9F, "Skip Forward"), "PageUp": (0xBB, "A"), "PageDown": (0xBF, "B"),
     "NumberPlus": (0xA6, "+"), "NumberEnter": (0xAA, "E"),
-}, 0xAD, ((0x82, TV), (0x88, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC)
+}, 0xAD, ((0x82, TV), (0x88, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC, 0xB2)
 
 KEYPADS = {"688": H688, "676": H676, "670": H670}
 SKINS = {10: H688, 12: H676, 50: H670}
@@ -144,4 +146,3 @@ SKINS = {10: H688, 12: H676, 50: H670}
 # the 688's, as the rest of the backend has always named them
 DEVICE_KEYS = H688.device_keys
 ACTIVITY_KEYS = H688.activity_keys
-MEDIA = 0x89                              # the 688's Media key: no key a project names
