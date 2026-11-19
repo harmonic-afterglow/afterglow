@@ -151,3 +151,22 @@ def test_a_soft_hyphen_in_a_translated_question_reads_back(tmp_path, monkeypatch
     english, _ = importing.read_project(generate.platform(BUILT, devices,
                                                           activities=activities))
     assert [d["inputs"] for d in read["devices"]] == [d["inputs"] for d in english["devices"]]
+
+
+def test_bulgarian_fits_and_reads_back_in_cyrillic(caplog):
+    """Every Bulgarian word fits its place - none falls back to English - and a build
+    reads back with its letters Cyrillic, к not the Latin ĸ drawn alike."""
+    words = catalogue.load("bg")
+    devices, activities = project()
+    with caplog.at_level("WARNING", logger="afterglow"):
+        built = generate.platform(BUILT, devices, activities=activities, welcome=True,
+                                  words=words)
+    assert not [r for r in caplog.records if "English used" in r.getMessage()]
+    config = reading.read(built)
+    importing._decode_labels(config)
+    labels = {item.label for screen in config.screens for item in screen.items
+              if item.label}
+    assert {"Дейности:", "Звук", "Картина"} <= labels
+    assert not any("ĸ" in label for label in labels)
+    read, notes = importing.read_project(built)
+    assert notes == []

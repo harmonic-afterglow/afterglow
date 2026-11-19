@@ -679,25 +679,28 @@ def _decode_labels(config: reading.Config) -> None:
         return
     face = _our_face()
     wanted = {font[code]: code for code in used}
-    table = {}
-    # a letter in a spare code is none of Latin-1's, which keep their own codes; of the
-    # letters drawn alike (Cyrillic е, Greek ε), the more common alphabets' first
-    def rank(point: int) -> tuple:
-        for order, (low, high) in enumerate(((0x100, 0x17F), (0x400, 0x4FF),
-                                             (0x370, 0x3FF), (0x180, 0x24F))):
-            if low <= point <= high:
-                return order, point
-        return 4, point
-    for point in sorted((p for p in face.index if p > 0xFF), key=rank):
-        if not wanted:
-            break
+    # a letter in a spare code is none of Latin-1's, which keep their own codes. Letters
+    # drawn alike (Cyrillic к and Latin ĸ, Cyrillic е and Greek ε) are told apart by the
+    # rest: the alphabet most of the build's other letters are in, else the more common
+    BLOCKS = ((0x100, 0x17F), (0x400, 0x4FF), (0x370, 0x3FF), (0x180, 0x24F))
+
+    def block(point: int) -> int:
+        return next((n for n, (low, high) in enumerate(BLOCKS) if low <= point <= high),
+                    len(BLOCKS))
+    alike: dict[int, list[int]] = {}
+    for point in sorted((p for p in face.index if p > 0xFF), key=lambda p: (block(p), p)):
         try:
             columns = generate.drawing.glyph_columns(face.glyph(chr(point)))
         except (ValueError, IndexError):
             continue
-        code = wanted.pop(bytes(columns), None)
+        code = wanted.get(bytes(columns))
         if code is not None:
-            table[code] = chr(point)
+            alike.setdefault(code, []).append(point)
+    sure = [{block(p) for p in points} for points in alike.values()]
+    counts = Counter(next(iter(blocks)) for blocks in sure if len(blocks) == 1)
+    table = {}
+    for code, points in alike.items():
+        table[code] = chr(min(points, key=lambda p: (-counts[block(p)], block(p), p)))
     for screen in config.screens:
         for item in screen.items:
             if item.label:

@@ -300,6 +300,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             return asked
         _too_long(words, key)
         return catalogue.ENGLISH.tokens(key, **values)
+    def line(key: str, bold: bool = True) -> str:
+        """A one-line label's words: a translation wider than the screen - or than the
+        English, which may run a column past it - is the English, and the log says so."""
+        said = words(key)
+        room = max(drawing.WIDTH, _width(face, catalogue.ENGLISH(key), bold))
+        if words.is_english(key) or _width(face, said, bold) <= room:
+            return said
+        _too_long(words, key)
+        return catalogue.ENGLISH(key)
     plan = [_device_plan(device, library, keypad) for device in devices]
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
@@ -473,7 +482,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             here = [(code, op(SHOW, page if other == mode else screen[f"{other} {n}"]))
                     for other, code in mode_keys.items()
                     if other == mode or other in device["modes"]]
-            items = [(op(0), text(device["name"])), (op(0), text(words(f"page.{mode}-mode")))]
+            items = [(op(0), text(device["name"])), (op(0), text(line(f"page.{mode}-mode")))]
             items += [(op(CALL, routine[f"send {n} {command}"]), text(name))
                       for command, name in mode_items]
             bodies[f"{mode} {n}"] = (
@@ -526,7 +535,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                                    ("picture", keypad.picture))
                      if kind in act["layouts"]}
         for kind, layout in act["layouts"].items():
-            items = [(op(0), text(words(f"layout.{kind}"))),
+            items = [(op(0), text(line(f"layout.{kind}"))),
                      (op(0), text(f"({act['name']})"))]
             items += [(press(f"{kind} page {i}", steps), text(name))
                       for i, (name, steps) in enumerate(layout["page"]) if steps]
@@ -575,8 +584,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
              for n, device in enumerate(plan)],
             [(keys.DEVICES, show)], [])
     bodies["activities"] = (bytes((2 + len(acts), 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 1)),
-                            [(op(0), text(words("activities.title"))),
-                             (op(0), text(words("activities.more")))]
+                            [(op(0), text(line("activities.title"))),
+                             (op(0), text(line("activities.more", bold=False)))]
                             + [(sub(MODE, FIRST_ACTIVITY_MODE + a), text(act["name"]))
                                for a, act in enumerate(acts)],
                             [(ACTIVITIES_KEY, op(0x07, 0xFFFE))], [])
