@@ -147,17 +147,10 @@ def build_project(project, profile, context) -> BuildResult:
     keypad = keypad_for(profile, settings)
     skin = settings.get("skin")
     context.log(f"Building for the Harmony {keypad.name}")
-    theme = settings.get("theme_folder")
-    directory = None
-    if theme:
-        # a theme's name in the owner's Themes folder (themes.py), or a folder of its own
-        directory = context.find_theme(profile.id, theme) or Path(theme)
-        if not directory.is_absolute():
-            directory = Path(context.root) / directory
-        if not (directory / generate.MANIFEST).is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
-        context.log(f"With the theme {theme!r}")
+    from ... import themes
+    directory = themes.build_folder(settings, profile.id, context)
+    if directory is not None:
+        context.log(f"With the theme {settings['theme_folder']!r}")
     skipped: list[str] = []
     payload = generate.platform(datetime.now().replace(microsecond=0),
                                 project.get("devices") or [],

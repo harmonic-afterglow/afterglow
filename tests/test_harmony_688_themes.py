@@ -83,7 +83,7 @@ def _off(payload: bytes) -> list[list[int]]:
 
 def test_the_scaffold_is_a_look_and_the_688_offers_themes(tmp_path):
     assert generate.manifest(paths.scaffolds(generate.SCAFFOLD))["pictures"]["harmony"] \
-        == generate.LOGO
+        == {"file": generate.LOGO, "size": [84, generate.LOGO_ROWS]}
     assert "harmony-688" in [profile.id for profile in themes.themed_remotes()]
     with pytest.raises(FileNotFoundError):
         generate.look(tmp_path)
@@ -133,3 +133,15 @@ def test_a_project_names_its_theme_and_a_missing_one_is_an_error(tmp_path, monke
     project["settings"]["theme_folder"] = "Gone"
     with pytest.raises(ValueError, match="no theme 'Gone'"):
         backend.build_project(project, profile, context)
+
+
+def test_a_theme_of_a_logo_alone_draws_the_rest_from_the_scaffold(tmp_path):
+    folder = tmp_path / "Logo only"
+    (folder / "images").mkdir(parents=True)
+    (folder / generate.MANIFEST).write_text(
+        '{"schema": "afterglow-688-theme/1", "pictures": {"harmony": '
+        '{"file": "images/harmony.png", "size": [84, 32]}}}')
+    (folder / generate.LOGO).write_bytes(_big_logo())
+    themed = _off(generate.platform(BUILT, scaffold=folder))
+    assert themed[:4] == _off(generate.platform(BUILT, scaffold=_theme(tmp_path, logo=_big_logo())))[:4]
+    assert themed[4:] == _off(generate.platform(BUILT))[4:]

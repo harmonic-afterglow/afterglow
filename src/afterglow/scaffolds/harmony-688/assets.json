@@ -1,7 +1,12 @@
 {
-  "schema": "afterglow-688-look/1",
-  "typeface": "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz",
+  "schema": "afterglow-688-theme/1",
+  "typeface": {
+    "regular": "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz"
+  },
   "pictures": {
-    "harmony": "images/harmony.png"
+    "harmony": {
+      "file": "images/harmony.png",
+      "size": [84, 32]
+    }
   }
 }

@@ -14,7 +14,9 @@ words go under it, and the screen its More key turns to is words alone: both are
 from the typeface, in the project's language.
 
 The typeface is a BDF font, at most eight rows: seven above the baseline and one below.
-To use another, put it in the folder and name it as `typeface` in `assets.json`. A letter
+To use another, put it in the folder and name it as `typeface`'s `regular` in
+`assets.json`. A theme can leave out any file - its manifest naming only the logo, say -
+and the scaffold's is used. A letter
 it lacks, or draws outside the eight rows, is drawn from Galmuri Afterglow 7 688, so a face
 of capitals alone still draws every translation.
 

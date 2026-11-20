@@ -28,7 +28,7 @@ SCAFFOLD = "harmony-688"
 FACE = "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz"
 LOGO = "images/harmony.png"
 # A scaffold's or a theme's look: its typeface and its pictures, by file (scaffold README)
-MANIFEST, MANIFEST_SCHEMA = "assets.json", "afterglow-688-look/1"
+MANIFEST, MANIFEST_SCHEMA = "assets.json", "afterglow-688-theme/1"
 LOGO_ROWS = 32               # the Off screen's top four pages; its words go under them
 
 
@@ -61,7 +61,8 @@ class Look:
 
 
 def manifest(directory: Path) -> dict:
-    """A scaffold's or theme's `assets.json`, or exactly what is wrong with it."""
+    """A scaffold's or theme's `assets.json` (the One family's shape: `typeface` by role,
+    `pictures` by role as file and size), or exactly what is wrong with it."""
     path = Path(directory) / MANIFEST
     if not path.is_file():
         raise FileNotFoundError(f"{path} does not exist, so {directory} is not a "
@@ -69,10 +70,18 @@ def manifest(directory: Path) -> dict:
     data = json.loads(path.read_text("utf-8"))
     if data.get("schema") != MANIFEST_SCHEMA:
         raise ValueError(f"{path} declares {data.get('schema')!r}, not {MANIFEST_SCHEMA!r}")
-    for name in (data.get("typeface"), (data.get("pictures") or {}).get("harmony")):
-        if not name or not (Path(directory) / name).is_file():
-            raise FileNotFoundError(f"{path} names {name!r}, which {directory} does not have")
     return data
+
+
+def _file(directory: Path, scaffold: Path, kind: str, role: str) -> Path:
+    """A look's file for a role: the theme's where it names one it has, else the
+    scaffold's, so a theme of a logo alone is its manifest and that picture."""
+    for folder in (directory, scaffold):
+        entry = (manifest(folder).get(kind) or {}).get(role)
+        name = entry.get("file") if isinstance(entry, dict) else entry
+        if name and (folder / name).is_file():
+            return folder / name
+    raise FileNotFoundError(f"the Harmony 688 scaffold has no {kind} {role!r}")
 
 
 @functools.lru_cache(maxsize=1)
@@ -86,11 +95,10 @@ def look(directory: Path | None = None) -> Look:
     laid out like the scaffold (themes.py) - over the scaffold's."""
     scaffold = Path(paths.scaffolds(SCAFFOLD))
     directory = scaffold if directory is None else Path(directory)
-    data = manifest(directory)
-    own = bdf.Bitmap.read(directory / data["typeface"])
+    own = bdf.Bitmap.read(_file(directory, scaffold, "typeface", "regular"))
     same = directory.resolve() == scaffold.resolve()
     return Look(face=Face(own, None if same else default_face()),
-                logo=(directory / data["pictures"]["harmony"]).read_bytes())
+                logo=_file(directory, scaffold, "pictures", "harmony").read_bytes())
 
 # opcodes
 SET_SETTING, SUB, NAVIGATE, SHOW, CALL = 0x3F, 0x1F, 0x0F, 0x7E, 0x7F
