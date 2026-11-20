@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 
 from afterglow import po
-from afterglow.backends.harmony_688 import (backend, bmbm, catalogue, generate, importing,
+from afterglow.backends.harmony_688 import (backend, bmbm, drawing, catalogue, generate, importing,
                                             reading)
 from test_harmony_688_generate import BUILT, receiver, television, watching
 from test_harmony_688_import import project
@@ -73,11 +73,15 @@ def test_a_translated_build_draws_its_words_and_reads_back_as_its_project(swappe
     assert again == built
 
 
-def test_a_translated_off_screen_is_drawn_from_its_words(swapped):
+def test_the_off_screen_is_drawn_from_its_words_in_every_language():
+    """English too, in our typeface, under the logo; a translation in its own words."""
     english = generate.platform_pictures(bmbm.read(generate.platform(BUILT)))
-    translated = generate.platform_pictures(bmbm.read(generate.platform(BUILT,
-                                                                        words=swapped)))
-    assert translated != english
+    translated = generate.platform_pictures(bmbm.read(generate.platform(
+        BUILT, words=catalogue.load("bg"))))
+    for theirs, ours in zip(translated, english):
+        assert theirs != ours
+    logo = [drawing.decode_bitmap(picture, 0)[:4] for picture in (english[0], translated[0])]
+    assert logo[0] == logo[1]
 
 
 def test_a_device_name_in_another_alphabet_builds():

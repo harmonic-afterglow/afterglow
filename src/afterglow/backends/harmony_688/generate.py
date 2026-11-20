@@ -14,8 +14,11 @@ Format reference: docs/harmony_688/platform.md
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+import functools
+import json
 
 from ... import activity_layouts, bdf, ir_protocol, paths
 from . import activities as activity_plans
@@ -23,7 +26,71 @@ from . import bmbm, catalogue, drawing, infrared, keys, limits
 
 SCAFFOLD = "harmony-688"
 FACE = "fonts/galmuri/GalmuriAfterglow7-688.bdf.gz"
-OFF_PICTURE, MORE_PICTURE = "images/off.png", "images/off-more.png"
+LOGO = "images/harmony.png"
+# A scaffold's or a theme's look: its typeface and its pictures, by file (scaffold README)
+MANIFEST, MANIFEST_SCHEMA = "assets.json", "afterglow-688-look/1"
+LOGO_ROWS = 32               # the Off screen's top four pages; its words go under them
+
+
+class Face:
+    """A theme's typeface over the scaffold's: a letter the theme's face lacks, or draws
+    outside the remote's eight rows, is the scaffold's, so a theme can be a face of
+    capitals alone and every translation still draws."""
+
+    def __init__(self, own: bdf.Bitmap, fallback: bdf.Bitmap | None = None):
+        self.own, self.fallback = own, fallback
+        self.index = {**(fallback.index if fallback else {}), **own.index}
+
+    def glyph(self, char: str) -> dict | None:
+        glyph = self.own.glyph(char)
+        if self.fallback is None:
+            return glyph
+        if glyph is not None:
+            try:
+                drawing.glyph_columns(glyph)
+                return glyph
+            except (ValueError, IndexError):
+                pass
+        return self.fallback.glyph(char)
+
+
+@dataclass(frozen=True)
+class Look:
+    face: Face
+    logo: bytes              # the Harmony logo, a PNG of any size
+
+
+def manifest(directory: Path) -> dict:
+    """A scaffold's or theme's `assets.json`, or exactly what is wrong with it."""
+    path = Path(directory) / MANIFEST
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} does not exist, so {directory} is not a "
+                                "Harmony 688 look")
+    data = json.loads(path.read_text("utf-8"))
+    if data.get("schema") != MANIFEST_SCHEMA:
+        raise ValueError(f"{path} declares {data.get('schema')!r}, not {MANIFEST_SCHEMA!r}")
+    for name in (data.get("typeface"), (data.get("pictures") or {}).get("harmony")):
+        if not name or not (Path(directory) / name).is_file():
+            raise FileNotFoundError(f"{path} names {name!r}, which {directory} does not have")
+    return data
+
+
+@functools.lru_cache(maxsize=1)
+def default_face() -> bdf.Bitmap:
+    """The scaffold's typeface: Galmuri Afterglow 7 688."""
+    return bdf.Bitmap.read(Path(paths.scaffolds(SCAFFOLD)) / FACE)
+
+
+def look(directory: Path | None = None) -> Look:
+    """What a build draws with: the scaffold's typeface and logo, or a theme's - a folder
+    laid out like the scaffold (themes.py) - over the scaffold's."""
+    scaffold = Path(paths.scaffolds(SCAFFOLD))
+    directory = scaffold if directory is None else Path(directory)
+    data = manifest(directory)
+    own = bdf.Bitmap.read(directory / data["typeface"])
+    same = directory.resolve() == scaffold.resolve()
+    return Look(face=Face(own, None if same else default_face()),
+                logo=(directory / data["pictures"]["harmony"]).read_bytes())
 
 # opcodes
 SET_SETTING, SUB, NAVIGATE, SHOW, CALL = 0x3F, 0x1F, 0x0F, 0x7E, 0x7F
@@ -288,8 +355,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     if backlight_keys not in (ALL_KEYS, FLOW_KEYS):
         raise ValueError(f"no backlight key setting {backlight_keys}")
     settings = (SETTINGS[0], backlight, SETTINGS[2], backlight_keys)
-    directory = Path(paths.scaffolds(SCAFFOLD) if scaffold is None else scaffold)
-    face = bdf.Bitmap.read(directory / FACE)
+    drawn = look(scaffold)
+    face = drawn.face
 
     def ask(key: str, **values) -> list[list[str]]:
         """A question's words, wrapped: a translation too long for four lines is the
@@ -501,7 +568,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                              [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
                               for n, device in enumerate(plan)],
                              [(keys.DEVICES, op(CALL, routine["show off"]))], [])
-    off_pages = _off_pictures(face, directory, words)
+    off_pages = _off_pictures(face, drawn.logo, words)
     picture_head = bytes((1, 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0))
     bodies["off"] = (picture_head, [(op(0), None)],
                      [(key, op(SHOW, screen["more"])) for key in [*NAVIGATION, MORE_KEY]],
@@ -915,40 +982,29 @@ def _key_map(face, words: catalogue.Words, button: str, action: str) -> bytes:
                            (5, 0, words("keymap.exit"), True)])
 
 
-def _off_pictures(face, directory: Path, words: catalogue.Words) -> list[bytes]:
-    """The Off screen's two pictures: Logitech's, while their words are the English; in
-    another language the first keeps its Harmony logo, its words then against the right,
-    and the second is its paragraphs from the left. A translation too long for its
-    picture leaves Logitech's, and the log says so."""
-    logitech = [drawing.pages_from_png((directory / name).read_bytes())
-                for name in (OFF_PICTURE, MORE_PICTURE)]
-    out = [drawing.encode_bitmap(pages) for pages in logitech]
-    if not words.is_english("off.next"):
-        lines = wrapped_lines(face, [line.split() for line in words("off.next").split("\n")],
-                              bold=False)
-        if len(lines) > 2:
-            _too_long(words, "off.next")
-        else:
-            first = [list(row) for row in logitech[0][:4]] + [[0] * drawing.WIDTH] * 2
-            for row, line in enumerate(lines, start=4):
-                line = line.strip()
-                x = max(0, drawing.WIDTH - _width(face, line, False))
-                first[row] = drawing.decode_bitmap(_picture(face, [(row, x, line, False)]),
-                                                   0)[row]
-            out[0] = drawing.encode_bitmap(first)
-    if not words.is_english("off.more"):
+def _off_pictures(face, logo: bytes, words: catalogue.Words) -> list[bytes]:
+    """The Off screen's two pictures, drawn as the SST-768's are: the look's Harmony logo
+    - any PNG, fitted into the top 32 rows and dithered - with "off.next" under it against
+    the right; and "off.more", its paragraphs from the left. A translation too long for
+    its picture is the English, and the log says so."""
+    def lines_of(key: str, most: int, said: catalogue.Words = words) -> list[str]:
         rows: list[str] = []
-        for paragraph in words("off.more").split("\n\n"):
+        for paragraph in said(key).split("\n\n"):
             if rows:
                 rows.append("")
             rows += [line.strip() for line in wrapped_lines(
                 face, [line.split() for line in paragraph.split("\n")], bold=False)]
-        if len(rows) > 6:
-            _too_long(words, "off.more")
-        else:
-            out[1] = _picture(face, [(row, 0, line, False) for row, line in enumerate(rows)
-                                     if line])
-    return out
+        if len(rows) > most and not said.is_english(key):
+            _too_long(said, key)
+            return lines_of(key, most, catalogue.ENGLISH)
+        return rows[:most]
+    first = drawing.picture(logo, drawing.WIDTH, LOGO_ROWS) + [[0] * drawing.WIDTH] * 2
+    for row, line in enumerate(lines_of("off.next", 2), start=LOGO_ROWS // drawing.PAGE):
+        x = max(0, drawing.WIDTH - _width(face, line, False))
+        first[row] = drawing.decode_bitmap(_picture(face, [(row, x, line, False)]), 0)[row]
+    more = lines_of("off.more", 6)
+    return [drawing.encode_bitmap(first),
+            _picture(face, [(row, 0, line, False) for row, line in enumerate(more) if line])]
 
 
 def _too_long(words: catalogue.Words, key: str) -> None:

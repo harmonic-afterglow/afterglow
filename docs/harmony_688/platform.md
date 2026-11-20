@@ -36,10 +36,20 @@ configuration uses those codes. Their drawing on a 688 has not been tested yet.
 ## Words
 
 The words a build draws are a catalogue's (`catalogue.py`, `locale/<language>.po`): the
-project's language, else English. While the Off screen's two messages are the English, its
-pictures are Logitech's. In another language, the first keeps its Harmony logo, with the
-words against the right of its last two rows; the second is the paragraphs from the left.
-A translation too long for its place is drawn in English instead.
+project's language, else English. The Off screen is drawn as the SST-768's are: its first
+picture is the Harmony logo (the scaffold's `images/harmony.png`, or a theme's) in its top
+four rows, with the words against the right of its last two; the second is the paragraphs
+from the left. A translation too long for its place is drawn in English instead.
+
+## Themes
+
+A theme is a folder in `Documents/Afterglow/Themes/harmony-688/`, laid out like the
+scaffold (`src/afterglow/scaffolds/harmony-688/README.md`): its Harmony logo, any PNG, and
+the typeface every word is drawn in, a BDF font. A letter the theme's typeface lacks, or
+draws taller than the remote's eight rows, is drawn from the scaffold's. A build of ours
+is told from Logitech's by Logitech's glyphs (`logitech_glyphs.py`), so a themed build is
+still ours to the welcome; an import reads its letters beyond Latin-1 with whichever
+installed theme's typeface drew them.
 
 ## The clock
 

@@ -678,10 +678,35 @@ class Importer:
         return entry
 
 
-def _our_face():
-    from ... import bdf, paths
-    from pathlib import Path
-    return bdf.Bitmap.read(Path(paths.scaffolds(generate.SCAFFOLD)) / generate.FACE)
+def _faces():
+    """The faces a build of ours may draw in: the scaffold's, and each theme's the owner
+    has (themes.py)."""
+    from ... import themes
+    yield generate.default_face()
+    for name in themes.names(generate.SCAFFOLD):
+        try:
+            yield generate.look(themes.path(generate.SCAFFOLD, name)).face
+        except (OSError, ValueError):
+            continue
+
+
+def _our_face(config: reading.Config):
+    """The face the configuration's regular font was drawn from: of `_faces`, the one
+    drawing most of its Latin-1 letters - each at its own code - as it does."""
+    font = config.fonts[-1] if config.fonts else {}
+
+    def matches(face) -> int:
+        count = 0
+        for code, columns in font.items():
+            if 0x20 < code <= 0xFF and face.glyph(chr(code)) is not None:
+                try:
+                    count += bytes(generate.drawing.glyph_columns(face.glyph(chr(code)))) \
+                        == bytes(columns)
+                except (ValueError, IndexError):
+                    continue
+        return count
+    faces = list(_faces())
+    return faces[0] if len(faces) == 1 else max(faces, key=matches)
 
 
 def _decode_labels(config: reading.Config) -> None:
@@ -692,7 +717,7 @@ def _decode_labels(config: reading.Config) -> None:
     used = [code for code in font if code in spare]
     if not used:
         return
-    face = _our_face()
+    face = _our_face(config)
     wanted = {font[code]: code for code in used}
     # a letter in a spare code is none of Latin-1's, which keep their own codes. Letters
     # drawn alike (Cyrillic к and Latin ĸ, Cyrillic е and Greek ε) are told apart by the
@@ -737,7 +762,7 @@ def _reading_fonts(config: reading.Config, languages) -> tuple[dict, dict]:
                if ord(char) > 0xFF}
     if not letters:
         return bold, regular
-    face = _our_face()
+    face = _our_face(config)
     for char in letters:
         try:
             columns = generate.drawing.glyph_columns(face.glyph(char))

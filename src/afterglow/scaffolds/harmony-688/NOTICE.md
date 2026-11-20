@@ -1,12 +1,13 @@
 # About this tree
 
-The two pictures under `images/` were **extracted from real Harmony 688 configurations**.
-Logitech's software drew the same pixels into every 688 and 670 configuration measured
-(2012, 2016 and 2025). They are Logitech-authored artwork, **not covered by this project's
-GPL-3.0 licence**, and they are here because a configuration built from nothing shows them
-when the remote is off, as Logitech's own did.
+The Harmony logo, `images/harmony.png`, was **extracted from real Harmony 688
+configurations**: the top of the Off screen, which Logitech's software drew alike into every
+688, 676 and 670 configuration measured (2012 to 2025). It is Logitech-authored artwork,
+**not covered by this project's GPL-3.0 licence**, and it is here because a configuration
+built from nothing shows it when the remote is off, as Logitech's own did. The words under
+it are not Logitech's pixels: a build draws them in the typeface below.
 
-Only those pictures were taken. Nothing that names a device, an activity or the remote's
+Only that picture was taken. Nothing that names a device, an activity or the remote's
 owner was read from the donor configurations, and none of it appears here.
 
 **The fonts are not Logitech's.** Every glyph is drawn at build time from Galmuri Afterglow
@@ -15,5 +16,4 @@ Minseo, under the SIL Open Font License 1.1 (`fonts/galmuri/OFL.txt`).
 
 ## Replacing them
 
-Draw your own `off.png` and `off-more.png` at 84x48 and put them in place of these. The
-build reads whatever is there.
+Make a theme (`README.md`) with a logo of your own: any PNG, fitted into 84x32.

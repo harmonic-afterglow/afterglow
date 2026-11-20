@@ -119,12 +119,12 @@ msgctxt "keymap.exit"
 msgid "-Exit"
 msgstr "-Exit"
 
-#. The Off screen, under the Harmony logo, against the right: two lines at most, 84 pixels each. Shown as Logitech drew it while English
+#. The Off screen, under the Harmony logo, against the right: two lines at most, 84 pixels each
 msgctxt "off.next"
 msgid "Press \"Next\"\nfor instructions"
 msgstr "Press \"Next\"\nfor instructions"
 
-#. The Off screen after Next: each paragraph wrapped between its words, a blank line between them; six lines at most, 84 pixels each. Shown as Logitech drew it while English
+#. The Off screen after Next: each paragraph wrapped between its words, a blank line between them; six lines at most, 84 pixels each
 msgctxt "off.more"
 msgid "Press an Activity\nButton to start.\n\nPress More Activities\nfor a complete list."
 msgstr "Press an Activity\nButton to start.\n\nPress More Activities\nfor a complete list."

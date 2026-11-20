@@ -95,12 +95,11 @@ def _messages() -> list[po.Message]:
                    "A key map, bottom left, bold: any key goes back; " + PICTURE),
         po.Message("off.next", 'Press "Next"\nfor instructions',
                    "The Off screen, under the Harmony logo, against the right: two lines "
-                   f"at most, {WIDTH} each. Shown as Logitech drew it while English"),
+                   f"at most, {WIDTH} each"),
         po.Message("off.more", "Press an Activity\nButton to start.\n\nPress More "
                    "Activities\nfor a complete list.",
                    "The Off screen after Next: each paragraph wrapped between its words, a "
-                   f"blank line between them; six lines at most, {WIDTH} each. Shown as "
-                   "Logitech drew it while English"),
+                   f"blank line between them; six lines at most, {WIDTH} each"),
         po.Message("tour.welcome", "Welcome to your Harmony Remote.",
                    TOUR + "; the first page after the remote turns off"),
         po.Message("tour.off-help", "The Harmony thinks all your devices are off. If any "

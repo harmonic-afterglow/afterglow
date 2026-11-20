@@ -13,36 +13,17 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import dataclasses
-import functools
 import hashlib
 
 from ... import ezhex
 from ..contracts import BuildResult, ImportResult
-from . import bmbm, catalogue, generate, importing, keys, limits
-
-@functools.lru_cache(maxsize=1)
-def _our_glyphs() -> frozenset[bytes]:
-    from ... import bdf, paths
-    face = bdf.Bitmap.read(Path(paths.scaffolds(generate.SCAFFOLD)) / generate.FACE)
-    # every letter the face draws: a build in another language draws more than Latin-1
-    out = set()
-    for bold in (True, False):
-        for code in face.index:
-            if code >= 0x20:
-                try:
-                    columns = generate.drawing.glyph_columns(face.glyph(chr(code)))
-                except (ValueError, IndexError):   # drawn outside the remote's eight rows
-                    continue
-                columns = generate.drawing.emboldened(columns) if bold else columns
-                out.add(bytes((len(columns),)) + columns)
-    return frozenset(out)
-
+from . import bmbm, catalogue, generate, importing, keys, limits, logitech_glyphs
 
 def afterglow_built(payload: bytes) -> bool | None:
     """Whether `payload` is one of Afterglow's builds, for the app's "first flash"
-    decision before a write (welcome.py): ours draw every letter in our own font, and
-    Logitech's draw theirs, which shares only blank and a few plain glyphs with it. None
-    when it draws no letters to tell it by."""
+    decision before a write (welcome.py): Logitech's draw Logitech's letters (their
+    fingerprints, logitech_glyphs.py), and ours draw ours or a theme's, which share only
+    blank and a few plain glyphs with them. None when it draws no letters to tell it by."""
     try:
         layout = bmbm.read(payload)
     except (ValueError, IndexError, bmbm.NotUnderstood):
@@ -51,7 +32,9 @@ def afterglow_built(payload: bytes) -> bool | None:
               if block.kind == "glyph"}
     if not glyphs:
         return None
-    return glyphs <= _our_glyphs()
+    theirs = sum(hashlib.sha256(glyph).hexdigest()[:16] in logitech_glyphs.GLYPHS
+                 for glyph in glyphs)
+    return theirs * 2 <= len(glyphs)
 
 
 def validate_payload(payload: bytes, _profile=None) -> dict:
@@ -164,11 +147,23 @@ def build_project(project, profile, context) -> BuildResult:
     keypad = keypad_for(profile, settings)
     skin = settings.get("skin")
     context.log(f"Building for the Harmony {keypad.name}")
+    theme = settings.get("theme_folder")
+    directory = None
+    if theme:
+        # a theme's name in the owner's Themes folder (themes.py), or a folder of its own
+        directory = context.find_theme(profile.id, theme) or Path(theme)
+        if not directory.is_absolute():
+            directory = Path(context.root) / directory
+        if not (directory / generate.MANIFEST).is_file():
+            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
+                             "folder, and no scaffold folder of that name")
+        context.log(f"With the theme {theme!r}")
     skipped: list[str] = []
     payload = generate.platform(datetime.now().replace(microsecond=0),
                                 project.get("devices") or [],
                                 activities=project.get("activities") or [],
-                                skipped=skipped, keypad=keypad, words=catalogue.for_project(project),
+                                skipped=skipped, keypad=keypad, scaffold=directory,
+                                words=catalogue.for_project(project),
                                 **build_options(settings))
     validation = validate_payload(payload, profile)
     output = Path(settings.get("out_file") or "home.ezhex")

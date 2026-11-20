@@ -47,11 +47,12 @@ def test_the_clock_starts_at_the_build_time_and_the_header_says_so_too(layout):
 
 @needs_configs
 @pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
-def test_the_off_pictures_are_the_ones_every_logitech_configuration_draws(layout, name):
-    built = [drawing.decode_bitmap(bitmap, 0) for bitmap in generate.platform_pictures(layout)]
-    theirs = [drawing.decode_bitmap(bitmap, 0)
-              for bitmap in generate.platform_pictures(logitech(name))]
-    assert built == theirs
+def test_the_off_screens_logo_is_the_one_every_logitech_configuration_draws(layout, name):
+    """The Harmony logo, the Off screen's top four pages; the words under it are drawn
+    in our own typeface, as the SST-768's are."""
+    built = drawing.decode_bitmap(generate.platform_pictures(layout)[0], 0)
+    theirs = drawing.decode_bitmap(generate.platform_pictures(logitech(name))[0], 0)
+    assert built[:4] == theirs[:4]
 
 
 @needs_configs
@@ -65,10 +66,11 @@ def test_any_logitech_picture_encodes_to_the_same_pixels(name):
 
 
 def test_a_picture_comes_back_from_its_png_as_it_was_drawn():
-    png = (paths.scaffolds(generate.SCAFFOLD) / generate.OFF_PICTURE).read_bytes()
-    pages = drawing.pages_from_png(png)
-    assert len(pages) == 6
-    assert drawing.pages_from_png(drawing.png_from_pages(pages)) == pages
+    png = (paths.scaffolds(generate.SCAFFOLD) / generate.LOGO).read_bytes()
+    pages = drawing.picture(png, drawing.WIDTH, generate.LOGO_ROWS)
+    assert len(pages) == 4
+    assert drawing.picture(drawing.png_from_pages(pages), drawing.WIDTH,
+                           generate.LOGO_ROWS) == pages
 
 
 def test_the_bold_font_is_the_regular_drawn_again_a_column_to_the_right(layout):

@@ -38,8 +38,7 @@ and the build's log names the message. Leave `{device}`, `{input}` and `{command
 they are.
 
 Anything left empty, or marked fuzzy, stays English, so a partial translation still
-builds. While both of the Off screen's messages are the English, the remote shows
-Logitech's own pictures of them. English is `en.po`: edit it to reword the English remote.
+builds. English is `en.po`: edit it to reword the English remote.
 After adding or changing a message in `catalogue.py`, bring the template and `en.po` in
 step with `python3 tools/harmony_688_pot.py`.
 

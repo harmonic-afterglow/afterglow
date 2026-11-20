@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     a device's name can be in Cyrillic or Greek too.
   - Inputs that Logitech's software switched one step at a time are left out of an import,
     and the import says so.
+  - Themes, as for the Harmony One: a theme replaces the Harmony logo on the Off screen
+    with any picture, and the typeface every word is drawn in.
   - Each has a picture of its own for choosing keys, without the screen. The 670's + and
     E keys are not used yet, until a tester reads their codes.
 
