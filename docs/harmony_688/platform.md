@@ -225,8 +225,27 @@ note, `88`; Purple, a star, More (`8E`), all read from a 676 with the key probe
 (tools/harmony_688_key_probe.py), as were its +, A and B (Page) and Media. The 670's are
 taken to be the 676's - only More is bound in Logitech's 670 - and its + and E are unread.
 
+### The 675's keys
+
+The 675 (skin 16) is the 676's body printed otherwise. Around OK it has Exit and Info
+where the 676 has Sound and Picture, Menu and Guide where the 676 has Exit and Info, red
+and blue where the 676 has Menu and Guide, and green and yellow (under "- PAGE +") where
+the 676 has A and B; Prev is printed Back. A key's code is its place on the board, so each
+is taken to be the 676's key in that place; no 675 configuration has been read, and the key
+probe on a 675 would confirm them.
+
+| Key | 675 | Key | 675 |
+| --- | --- | --- | --- |
+| Exit, Info | `BA` `BC` | Red, Blue | `B4` `98` |
+| Menu, Guide | `B9` `92` | Green, Yellow | `BB` `BF` |
+
+Every other key is the 676's. With no Sound or Picture key, a 675's devices and
+activities have no Sound or Picture pages, and with no Page keys a project's Page Up and
+Page Down are left off it, as the 670's + and E are.
+
 A key table is in the order of the first table, then Play, Pause, Rewind, Fast Forward,
-Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter. The key map's pictures are in another: Mute, 0-9, Up, Down,
+Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter, Red, Green, Yellow,
+Blue. The key map's pictures are in another: Mute, 0-9, Up, Down,
 Left, Right, OK, Exit, Info, Menu, Guide, Volume Up, Volume Down, Channel Up, Channel Down,
 Prev, then the second table's in that order.
 

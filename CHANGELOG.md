@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **New: the Harmony 688, 676 and 670, experimental.** Afterglow reads their
+- **New: the Harmony 688, 676, 675 and 670, experimental.** Afterglow reads their
   configurations and builds and writes new ones from a project, in the layout Logitech's
   software wrote:
   - Each device's and activity's page, key map and Help, the Activities list and the
@@ -29,6 +29,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     with any picture, and the typeface every word is drawn in.
   - Each has a picture of its own for choosing keys, without the screen. The 670's + and
     E keys are not used yet, until a tester reads their codes.
+  - The 675 is the 676 with red, green, yellow and blue keys in place of Sound, Picture
+    and the Page keys; its colour keys can be given commands like any other key. Its
+    codes are taken from the 676's, as no 675 has been tested yet.
 
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
   700 or 800 keeps a device's commands but not its maker or model. After importing

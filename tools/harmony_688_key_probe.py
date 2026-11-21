@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a Harmony 688 or 670 configuration that shows the code of every key pressed.
+"""Build a 688, 676, 675 or 670 configuration that shows the code of every key pressed.
 
     python3 tools/harmony_688_key_probe.py envelope.EZHex out.EZHex
 

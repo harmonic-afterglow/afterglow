@@ -942,11 +942,17 @@ def for_project(project: dict, library: Path | str = LIBRARY) -> RemoteProfile:
 
 def with_skin_art(profile: RemoteProfile, skin) -> RemoteProfile:
     """The profile drawn as the model its skin names, where that model has a drawing of
-    its own (art.json's `skins`); else as it is."""
+    its own (art.json's `skins`); else as it is. Its keys are then the ones that drawing
+    has: the profile's it draws, in their order, then its own - the 675's colour keys,
+    which no 688 has."""
     drawn = (profile.art or {}).get("skins") or {}
     if skin is None or str(skin) not in drawn:
         return profile
-    return replace(profile, art=drawn[str(skin)])
+    art = drawn[str(skin)]
+    on_it = list(art.get("keys") or {})
+    own = [key for key in profile.hard_keys if key in on_it]
+    own += [key for key in on_it if key not in own]
+    return replace(profile, art=art, vocabulary={**profile.vocabulary, "hard_keys": own})
 
 
 def models(library: Path | str = LIBRARY) -> dict:

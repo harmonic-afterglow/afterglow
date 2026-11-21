@@ -1022,13 +1022,16 @@ def _too_long(words: catalogue.Words, key: str) -> None:
         words.language, key)
 
 
-def _mode_items(device: dict, plan: dict) -> dict[str, list[tuple[str, str]]]:
-    """Each mode page a device has (activity_layouts.device_kinds), with the (command,
-    label)s it lists: its sound or picture settings that it can send."""
+def _mode_items(device: dict, plan: dict,
+                keypad: keys.Keypad = keys.H688) -> dict[str, list[tuple[str, str]]]:
+    """Each mode page a device has (activity_layouts.device_kinds) and the keypad has a
+    key for, with the (command, label)s it lists: its sound or picture settings that it
+    can send."""
     return {kind: [(command, label) for label, _id, command
                    in activity_layouts.default_buttons(kind, device)
                    if command in plan["commands"]]
-            for kind in activity_layouts.device_kinds(device)}
+            for kind in activity_layouts.device_kinds(device)
+            if keypad.mode_key(kind) is not None}
 
 
 def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) -> dict:
@@ -1074,7 +1077,7 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
         "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
         "power delay": min(0xFF, max(1, round((device.get("power_delay") or 0) / 100))),
     }
-    plan["modes"] = _mode_items(device, plan)
+    plan["modes"] = _mode_items(device, plan, keypad)
     return plan
 
 

@@ -90,6 +90,8 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
     # those a layout binds over them, and the layout's own buttons
     layouts = {}
     for kind, layout in activity_layouts.resolve(activity, specs).items():
+        if keypad.mode_key(kind) is None:        # no key to show it: the 675
+            continue
         there = f"{where} {kind} layout"
         layout_keys = dict(bound)
         for name, macro in layout["hard_macros"].items():

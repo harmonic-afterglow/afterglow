@@ -341,7 +341,7 @@ class Importer:
                     if command not in key_rows and all(r[0] != command for r in page_rows):
                         page_rows.append([command, command, "00", "", None])
             for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
-                if code in page.keys and self.program.shown(page.keys[code]) is not None:
+                if code is not None and code in page.keys and self.program.shown(page.keys[code]) is not None:
                     modes.append(kind)
         # the device's keys in the order a page's key table is written in
         order = {name: n for n, (_c, _b, name) in enumerate(self.keypad.device_keys)}
@@ -367,7 +367,7 @@ class Importer:
                              for i in sorted(names)}
         if definitions:
             device["portable_protocol_definitions"] = definitions
-        if tuple(modes) != activity_layouts.KINDS:
+        if tuple(modes) != activity_layouts.KINDS and self.keypad.sound is not None:
             device["layouts"] = modes
 
     def _power_and_inputs(self, device: dict, bank: int, name_of) -> None:
@@ -606,7 +606,7 @@ class Importer:
         # its Sound and Picture pages
         layouts = {}
         for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
-            shown = self.program.shown(page.keys.get(code, (0, 0)))
+            shown = None if code is None else self.program.shown(page.keys.get(code, (0, 0)))
             if shown is None:
                 continue
             screen = self.config.screens[shown]

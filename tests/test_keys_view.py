@@ -129,5 +129,11 @@ def test_a_model_drawn_apart_is_shown_for_its_skin_and_only_for_it():
         project = {"settings": {"remote": "harmony-688", "skin": skin}}
         return remotes.for_project(project).hard_key_art["svg"].name
     assert drawing(12) == "art-676.svg"
+    assert drawing(16) == "art-675.svg"
+    # and a model's keys are those its drawing has: the 675's colour keys, no Page keys
+    keys_of = remotes.for_project({"settings": {"remote": "harmony-688", "skin": 16}}).hard_keys
+    assert {"Red", "Green", "Yellow", "Blue"} <= set(keys_of)
+    assert not {"PageUp", "PageDown"} & set(keys_of)
+    assert "Red" not in remotes.for_project({"settings": {"remote": "harmony-688"}}).hard_keys
     assert drawing(50) == "art-670.svg"
     assert drawing(None) == drawing(10) == "art.svg"

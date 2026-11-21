@@ -320,6 +320,31 @@ msgid "E"
 msgstr "E"
 
 #. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Back"
+msgid "Back"
+msgstr "Back"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Red"
+msgid "Red"
+msgstr "Red"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Green"
+msgid "Green"
+msgstr "Green"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Yellow"
+msgid "Yellow"
+msgstr "Yellow"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Blue"
+msgid "Blue"
+msgstr "Blue"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
 msgctxt "key.Up Arrow"
 msgid "Up Arrow"
 msgstr "Up Arrow"
