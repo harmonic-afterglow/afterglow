@@ -88,6 +88,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Learning a key a device already has replaces its code.** Learning Menu into a TV
+  from the database added a second Menu, and Save then refused the device, saying only
+  that nothing was changed. Learn from remote now asks, and learns it over the old code.
 - **Finding a device: the models show as you type.** What the online catalogue found for
   the model typed was listed only after a click in the box. Enter takes the one model
   found, or the one that is exactly what was typed, and a search that finds nothing says

@@ -158,3 +158,40 @@ def test_the_learned_box_says_protocol_or_waveform(qapp_or_skip, monkeypatch):
     page.learn_btn.click()
     assert told == ["Learning was successful. Saved as protocol."]
     assert page.learned_captures()["Up"]["protocol"] == "samsung32"
+
+
+def test_a_key_the_device_has_is_learned_over_its_code(qapp_or_skip, monkeypatch):
+    """A tester learned keys their TV already had from the database: each one got a
+    second row of the same name, and Save refused the device ("command names must be
+    unique"), saying only that nothing was changed."""
+    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.qt.QtWidgets import QMessageBox
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.Yes))
+    capture = concord.learned_capture(38000, [900, 450] * 16 + [900, 20000], "VolumeUp")
+    device = _device()
+    editor = DeviceEditor([], existing=device, project={"devices": [device]})
+    _learn(editor, monkeypatch, "volumeup", capture)
+    spec = editor._collect()
+
+    assert [c[0] for c in spec["commands"]] == ["PowerToggle", "VolumeUp"]
+    assert spec["signals"]["VolumeUp"]["kind"] == "waveform"
+    assert spec["signals"]["PowerToggle"] == device["signals"]["PowerToggle"]
+    assert len(asked) == 1 and "VolumeUp" in asked[0]
+
+
+def test_a_key_the_device_has_is_kept_when_replacing_is_declined(qapp_or_skip,
+                                                                 monkeypatch):
+    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.qt.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(
+        lambda *a, **k: QMessageBox.StandardButton.Cancel))
+    capture = concord.learned_capture(38000, [900, 450] * 16 + [900, 20000], "VolumeUp")
+    device = _device()
+    editor = DeviceEditor([], existing=device, project={"devices": [device]})
+    _learn(editor, monkeypatch, "VolumeUp", capture)
+    spec = editor._collect()
+
+    assert spec["signals"]["VolumeUp"] == device["signals"]["VolumeUp"]
+    assert [c[0] for c in spec["commands"]] == ["PowerToggle", "VolumeUp"]

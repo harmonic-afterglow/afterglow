@@ -1413,6 +1413,21 @@ class CommandsPage(QWizardPage):
         name = (name or "").strip()
         if not ok or not name:
             return
+        # A key the device has already - a database TV's Menu - is learned over its
+        # code. A second row of the same name made Save refuse the whole device.
+        row = next((r for r in range(self.table.rowCount())
+                    if (self.table.item(r, 0) or QTableWidgetItem("")).text().strip()
+                    .casefold() == name.casefold()), None)
+        if row is not None:
+            name = self.table.item(row, 0).text().strip()
+            if QMessageBox.question(
+                    self, "Learn a command",
+                    f"This device already has \u2018{name}\u2019. Learning it replaces "
+                    "its code with what the original remote sends; its keys and the "
+                    "activities that use it stay as they are.\n\nLearn it again?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            ) != QMessageBox.StandardButton.Yes:
+                return
 
         # Twice, and the two compared: one capture is not always the code - a tester
         # comparing learned codes found them differ from press to press.
@@ -1444,7 +1459,17 @@ class CommandsPage(QWizardPage):
         signal = learned_signal(capture)
         self._learned = getattr(self, "_learned", {})
         self._learned[name] = signal
-        self._add_row(name, name, "", "", None)
+        if row is None:
+            self._add_row(name, name, "", "", None)
+        else:
+            for col, text in ((2, "learned"), (3, signal.get("kind", "learned"))):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.ItemDataRole.UserRole, "")
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                item.setForeground(Qt.GlobalColor.gray)
+                item.setToolTip("Learned from the original remote: it sends what was "
+                                "captured.")
+                self.table.setItem(row, col, item)
         self._refresh_pwr_combo()
         self.learned.emit()
         # One word on how it is kept; the pairs and the carrier are in the log.
