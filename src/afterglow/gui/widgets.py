@@ -92,14 +92,20 @@ class _SuggestBox(QWidget):
     """A QLineEdit with an inline filtered list, opened by typing or by clicking.
 
     The list opens when the user does something - types, or clicks the box - and not
-    when the choices behind it change. Loading a catalogue, switching source or
-    pre-filling the box while editing an existing device all replace the choices, and
-    a list that springs open because a background source finished loading is one the
-    user has to dismiss before they can read what is under it.
+    when the choices behind it change on their own. Loading a catalogue, switching
+    source or pre-filling the box while editing an existing device all replace the
+    choices, and a list that springs open because a background source finished
+    loading is one the user has to dismiss before they can read what is under it.
+    Choices that arrive for what the user is typing - an online catalogue answers
+    each keystroke after the box has already filtered the old ones - do open it.
+
+    `none_found` is said under the box when what is typed matches nothing, with the
+    typed text in place of ``{}``. Enter takes the one suggestion, or the one that
+    is exactly what was typed.
     """
     item_chosen = pyqtSignal(str)
 
-    def __init__(self, placeholder="", parent=None):
+    def __init__(self, placeholder="", parent=None, *, none_found="Nothing matches \"{}\"."):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -116,13 +122,22 @@ class _SuggestBox(QWidget):
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout.addWidget(self.list)
 
+        self.none_found = none_found
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet("color: gray;")
+        self.note.setVisible(False)
+        layout.addWidget(self.note)
+
+        self._typing = False            # the user typed, and has not picked since
         self.edit.textChanged.connect(self._on_text)
+        self.edit.returnPressed.connect(self._on_enter)
         self.list.itemClicked.connect(self._on_pick)
 
     def set_choices(self, choices):
-        """Replace what the box can offer, without opening it."""
+        """Replace what the box can offer; it opens only for what the user is typing."""
         self._choices = choices
-        self._repopulate(self.edit.text(), open_it=self.list.isVisible())
+        self._repopulate(self.edit.text(), open_it=self.list.isVisible() or self._typing)
 
     def eventFilter(self, watched, event):
         """Clicking the box opens its suggestions, the way a dropdown does."""
@@ -131,6 +146,7 @@ class _SuggestBox(QWidget):
         return super().eventFilter(watched, event)
 
     def _on_text(self, text):
+        self._typing = True
         self._repopulate(text, open_it=True)
 
     def _repopulate(self, text, *, open_it):
@@ -142,21 +158,40 @@ class _SuggestBox(QWidget):
         # is not. Suggestions exist only after the user has started a query.
         if not q:
             self.list.setVisible(False)
+            self.note.setVisible(False)
             return
         matches = suggestion_order(choices, q)
         for m in matches:
             self.list.addItem(m)
         self.list.setVisible(open_it and bool(matches))
+        # one letter is a catalogue still being asked, not a search that found nothing
+        self.note.setText(self.none_found.format(text.strip()))
+        self.note.setVisible(open_it and not matches and len(q) >= 2)
+
+    def _on_enter(self):
+        typed = self.edit.text().strip().casefold()
+        items = [self.list.item(i) for i in range(self.list.count())]
+        exact = [item for item in items if item.text().casefold() == typed]
+        if len(exact) == 1 or len(items) == 1:
+            self._on_pick((exact or items)[0])
 
     def _on_pick(self, item):
         self.edit.blockSignals(True)
         self.edit.setText(item.text())
         self.edit.blockSignals(False)
         self.list.setVisible(False)
+        self.note.setVisible(False)
+        self._typing = False
         self.item_chosen.emit(item.text())
 
     def text(self):        return self.edit.text()
-    def setText(self, v):  self.edit.setText(v); self.list.setVisible(False)
+    def setText(self, v):
+        self.edit.setText(v)
+        self._typing = False
+        self.list.setVisible(False)
+        self.note.setVisible(False)
+
+
 class RemotePickerDialog(QDialog):
     """Pick the key a command goes on, on the remote as it is drawn (keys_view): the
     command's own key marked, the keys other commands hold tinted and named on hover.

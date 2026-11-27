@@ -281,7 +281,9 @@ class SearchPage(QWizardPage):
         # Manufacturer
         self._mfr_label = bold("Manufacturer")
         layout.addWidget(self._mfr_label)
-        self._mfr_box = _SuggestBox("e.g. Samsung, Yamaha, Eurolan…")
+        self._mfr_box = _SuggestBox(
+            "e.g. Samsung, Yamaha, Eurolan…",
+            none_found="No manufacturer called \"{}\" in this source.")
         self._mfr_box.set_choices(sorted(self._repo_index.keys()))
         self._mfr_box.item_chosen.connect(self._on_mfr_chosen)
         self._mfr_box.edit.textChanged.connect(self._on_mfr_typed)
@@ -293,7 +295,13 @@ class SearchPage(QWizardPage):
         ml.setContentsMargins(0, 0, 0, 0)
         ml.setSpacing(4)
         ml.addWidget(bold("Model"))
-        self._model_box = _SuggestBox("e.g. QE55S90D, HTR-5630…")
+        # The catalogues list a model by its number: "Bravia" finds none of Sony's
+        # 20,006, "XR80" finds the Bravia 8 II.
+        self._model_box = _SuggestBox(
+            "The model number, e.g. QE55S90D, HTR-5630...",
+            none_found="No model number has \"{}\" in it. Models are listed by their "
+                       "number, not a series name: it is on a label on the back of "
+                       "the device, or on its box.")
         self._model_box.item_chosen.connect(self._on_model_chosen)
         self._model_box.edit.textChanged.connect(self._on_model_typed)
         ml.addWidget(self._model_box)

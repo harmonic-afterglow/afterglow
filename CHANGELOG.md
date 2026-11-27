@@ -88,6 +88,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Finding a device: the models show as you type.** What the online catalogue found for
+  the model typed was listed only after a click in the box. Enter takes the one model
+  found, or the one that is exactly what was typed, and a search that finds nothing says
+  why: models are listed by their number (K-65XR80M2), not a series name (Bravia).
 - **Harmony One, 800, 600, 650, 665 and 700: imported inputs keep their names.** An
   input the remote reaches by stepping through its inputs, or in several steps, came in
   as "Input 8", and a remote built from the import asked "Is the TV set to the Input 8
