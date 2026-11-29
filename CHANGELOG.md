@@ -122,6 +122,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One: screen sounds turned off stay off.** Logitech's software built the
+  owner's Screen Sounds choice into the remote's start-up; Afterglow turned them back on
+  at every start-up and an import forgot the choice. Settings now has a Screen sounds
+  switch, an import of a One whose sounds were off sets it to Off, and start-up sets the
+  Options row's own flag, which it had missed.
+- **Harmony 900 and 1100: learning that hears nothing says so.** When no IR arrived the
+  remote's timeout was reported as "Invalid data received from remote". It now says
+  nothing was received, and that some newer remotes (Samsung's SolarCell among them)
+  send their keys over Bluetooth, which a Harmony cannot hear.
 - **A remote Afterglow does not support yet is called by its name**, such as Harmony
   620, rather than "Unknown": the name Logitech gave its skin.
 - **Harmony 600, 650, 665 and 700: accents on capitals are kept in the large bold
