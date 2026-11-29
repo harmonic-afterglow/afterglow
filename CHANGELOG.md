@@ -88,6 +88,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A remote Afterglow does not support yet is called by its name**, such as Harmony
+  620, rather than "Unknown": the name Logitech gave its skin.
 - **Harmony 600, 650, 665 and 700: accents on capitals are kept in the large bold
   labels.** Ö was drawn as O, Ü as U and Ä as À on buttons, menu rows and answers: the
   accent stood above the font slot and was cut. A glyph taller than its slot now gives

@@ -175,7 +175,16 @@ def _model_name(identity: dict) -> str:
         return model
     from . import remotes
     known = [profile for profile in remotes.load_all() if profile.matches(identity)]
-    return known[0].model if len(known) == 1 else model
+    if len(known) == 1:
+        return known[0].model
+    # a remote of a family no profile builds for yet - a tester's 620 came up as
+    # "Unknown" - is named by the skin Logitech gave it; one of a family Afterglow builds
+    # for whose skin no profile names is not guessed at
+    if any(profile.arch == identity.get("arch") for profile in remotes.load_all()):
+        return model
+    skin = identity.get("skin")
+    named = (remotes.models().get(str(skin)) or {}).get("model") if skin is not None else None
+    return named if named and not named.isdigit() else model
 
 
 class RemoteError(RuntimeError):
