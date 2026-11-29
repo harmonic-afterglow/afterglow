@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from afterglow import logitech_archive, paths
+from afterglow import logitech_archive
 from afterglow.public_ir_sources import protocol_handling
 
 

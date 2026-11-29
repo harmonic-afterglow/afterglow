@@ -19,7 +19,7 @@ from .icons import pixmap as type_pixmap
 from .constants import user_folder
 from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
-from .drag_rows import RowDragger, grip_pixmap, moved_list
+from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
 from .symbols import icon as symbol
 from .. import project_devices

@@ -742,8 +742,8 @@ def waveform_signal(entry: dict, values: dict, *, provenance: dict | None = None
         if (second.intro, second.repeat) != (first.intro, first.repeat):
             alternate = _recording(second)
     if first.carrier_hz <= 0:
-        raise IrpError(f"sent without a carrier (0 kHz), which Afterglow's commands "
-                       f"cannot hold")
+        raise IrpError("sent without a carrier (0 kHz), which Afterglow's commands "
+                       "cannot hold")
     recording = _recording(first)
     if not recording["pulses_us"]:
         raise IrpError("the protocol renders no pulses")
