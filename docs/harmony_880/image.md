@@ -1,4 +1,4 @@
-# Harmony 880/885 `TPTP` configuration (work in progress)
+# Harmony 880/885 `TPTP` configuration
 
 The Harmony 880 and 885 are architecture 8. Their configuration payload is the same
 indexed image family as the Harmony One's ([../harmony_one/README.md](../harmony_one/README.md)):
@@ -12,6 +12,13 @@ configurations of a Harmony 885 (skin 17, flash `0x01:0x49`, board 2.1.0, firmwa
 read with libconcord (`usbnet-link`) on Windows, and one firmware and safe-mode dump of
 the same remote. Statements are marked *confirmed* (both configurations agree) or
 *hypothesis*; where a field's meaning is unknown it is preserved verbatim.
+
+**Cross-check on a second remote:** the configuration attached to issue #20 (another
+owner's 885, skin 17, Dutch labels, 852 992 bytes) reads with the same changes and
+nothing more: checksum and `DKDK` end, header word `0x1500`, `WLWL` at `0x5f` with count
+`0x3a`, 18 sections (8 and 19 absent), the One's reader with 6-byte screen slots and
+10-byte opcode `0x03` reads its 6 devices and 10 activities, and the glyph shapes solved
+from the first remote read 64 of its 69 codes and 363 of its 397 label strings.
 
 ## Identity and address space
 
