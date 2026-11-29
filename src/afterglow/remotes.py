@@ -317,6 +317,14 @@ class RemoteProfile:
         return bool(self.interface.get("favourite_logos", True))
 
     @property
+    def favourite_logo_size(self) -> tuple[int, int] | None:
+        """The size Logitech made a favourite's logo for this remote, when it is known:
+        the 900's are 89x55 and fill their button edge to edge. None where no Logitech
+        logo has been measured, and a logo is fitted inside the cell instead."""
+        size = self.interface.get("favourite_logo_size")
+        return (int(size[0]), int(size[1])) if size else None
+
+    @property
     def activity_screens(self) -> dict | None:
         """An activity's screen as a set of tabs, for a remote that has one (the 1100):
         each tab's group, the property that turns it on, and its named slots - or None

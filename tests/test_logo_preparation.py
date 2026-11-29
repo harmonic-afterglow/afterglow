@@ -89,3 +89,51 @@ def test_two_pictures_of_one_name_do_not_replace_each_other(prepare, tmp_path):
     assert Image.open(blue).getpixel((45, 27))[:3] == (0, 0, 255)
     # the same picture again is the same file
     assert prepare(source(tmp_path / "a", (90, 54), "logo.png", (255, 0, 0, 255))) == red
+
+
+# The 900: Logitech's logos for it are 89x55 and fill the button edge to edge (all 103
+# distinct ones in the testers' configurations). A tester's own logos came out a third
+# of the button, the blue showing round them, even one taken from such a configuration.
+
+def test_the_900_says_its_logo_size():
+    from afterglow import remotes
+    assert remotes.get("harmony-900").favourite_logo_size == (89, 55)
+    assert remotes.get("harmony-one").favourite_logo_size is None
+
+
+def test_a_logo_already_the_remotes_size_is_kept_as_it_is(prepare, tmp_path):
+    path = tmp_path / "Sozcu TV.png"
+    original = Image.new("RGBA", (89, 55), (200, 0, 0, 255))
+    original.putpixel((3, 3), (255, 255, 255, 255))
+    original.save(path)
+    out = Image.open(prepare(path, size=(89, 55))).convert("RGBA")
+    assert out.size == (89, 55)
+    assert list(out.getdata()) == list(original.getdata())
+
+
+def test_an_opaque_picture_fills_the_whole_button(prepare, tmp_path):
+    """A square picture on a wide button: scaled to its height, and the sides painted in
+    its own background, so no button shows round it."""
+    path = tmp_path / "square.png"
+    picture = Image.new("RGBA", (300, 300), (0, 60, 200, 255))
+    for x in range(100, 200):
+        for y in range(100, 200):
+            picture.putpixel((x, y), (255, 255, 255, 255))
+    picture.save(path)
+    out = Image.open(prepare(path, size=(89, 55))).convert("RGBA")
+    assert out.size == (89, 55)
+    assert out.split()[3].getextrema() == (255, 255)            # opaque edge to edge
+    assert out.getpixel((1, 1))[:3] == (0, 60, 200)              # the margin is its colour
+    assert out.getpixel((44, 27))[:3] == (255, 255, 255)
+
+
+def test_a_transparent_wordmark_is_as_big_as_the_button_allows(prepare, tmp_path):
+    path = tmp_path / "wordmark.png"
+    picture = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+    for x in range(50, 350):
+        for y in range(50, 150):
+            picture.putpixel((x, y), (255, 0, 0, 255))
+    picture.save(path)
+    left, top, right, bottom = Image.open(prepare(path, size=(89, 55))).split()[3].getbbox()
+    assert (left, right) == (0, 89)                              # its width fills the cell
+    assert bottom - top >= 28

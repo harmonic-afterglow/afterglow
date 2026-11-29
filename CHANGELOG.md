@@ -88,6 +88,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900: a favourite's logo fills its button, as Logitech's do.** A picked logo
+  was shrunk to a third of the button with a margin, so the button's blue showed round
+  it - even a logo taken from one of Logitech's own configurations. Every Logitech logo
+  for the 900 is 89x55 and fills the button edge to edge; one that size is now kept as
+  it is, and another picture is scaled to fill the button, an opaque one's sides painted
+  in its own background colour.
 - **Learning a key a device already has replaces its code.** Learning Menu into a TV
   from the database added a second Menu, and Save then refused the device, saying only
   that nothing was changed. Learn from remote now asks, and learns it over the old code.

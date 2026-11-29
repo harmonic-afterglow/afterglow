@@ -875,6 +875,7 @@
     }
   },
   "interface": {
+    "favourite_logo_size": [89, 55],
     "_comment": "What Afterglow shows for this model. Every list is required: nothing is assumed for a remote that does not say.",
     "tabs": ["devices", "activities", "settings", "flash"],
     "screen_grid": {"device": [2, 3], "activity": [2, 3]},

@@ -174,10 +174,11 @@ class FavouriteDialog(QDialog):
     """A favourite: a logo, a label, and what it tunes to."""
 
     def __init__(self, devices, parent=None, existing=None, participating=None,
-                 logos=True):
+                 logos=True, logo_size=None):
         super().__init__(parent)
         self.setWindowTitle("Favourite")
         self.logos = logos
+        self.logo_size = logo_size
         self.resize(520, 460 if logos else 220)
         self.result_data = None
         self.image_path = None
@@ -229,7 +230,7 @@ class FavouriteDialog(QDialog):
         # Fit it to the touchscreen's cell first: what goes in the configuration is the
         # normalised copy, not the original, and the preview shows what the remote will.
         try:
-            prepared = prepare_logo(path)
+            prepared = prepare_logo(path, size=self.logo_size)
         except Exception as exc:
             QMessageBox.warning(self, "Not an image",
                                 f"{Path(path).name} could not be read as a picture.\n\n{exc}")
@@ -380,6 +381,7 @@ class FavouritesPage(QWizardPage):
         # a remote whose favourites are labels only (the 650's and 700's) is offered no
         # logo to pick: Logitech never gave them one
         self.logos = remote is None or remote.favourite_logos
+        self.logo_size = remote.favourite_logo_size if remote is not None else None
         self.setTitle("Favourites")
         self.setSubTitle(
             "Channel logos for the touchscreen. Each one tunes to a channel, sends a "
@@ -475,7 +477,7 @@ class FavouritesPage(QWizardPage):
     def _add(self):
         dialog = FavouriteDialog(self.devices, self,
                                  participating=getattr(self, "_participating", None),
-                                 logos=self.logos)
+                                 logos=self.logos, logo_size=self.logo_size)
         if dialog.exec() and dialog.result_data:
             self._add_row(*dialog.result_data)
             if dialog.image_path:
@@ -498,7 +500,8 @@ class FavouritesPage(QWizardPage):
         dialog = FavouriteDialog(
             self.devices, self,
             existing={"label": label, "kind": kind, "payload": payload, "image": image},
-            participating=getattr(self, "_participating", None), logos=self.logos)
+            participating=getattr(self, "_participating", None), logos=self.logos,
+            logo_size=self.logo_size)
         if dialog.exec() and dialog.result_data:
             # In its place: it used to go to the end of the list.
             entries = self.get_buttons()
@@ -753,8 +756,8 @@ def _find_image(name):
     return None
 
 
-# The touchscreen draws a favourite's logo into a cell this big. Every logo in every
-# real configuration is exactly this, and nothing scales them on the remote.
+# The cell a favourite's logo is fitted into on a remote whose own logo size is not known
+# (Remote.favourite_logo_size). Nothing scales a logo on the remote.
 LOGO_W, LOGO_H = 90, 54
 # How much of the cell the artwork should cover, by ink rather than by bounding box, so
 # a wide wordmark and a square badge come out looking the same weight beside each other.
@@ -779,12 +782,48 @@ def prepared_dir() -> Path:
     return folder
 
 
-def prepare_logo(src_path) -> Path:
+def _fill_cell(image, size):
+    """`image` filling a cell of `size` edge to edge, as Logitech's logos do."""
+    from collections import Counter
+
+    from PIL import Image
+
+    width, height = size
+    if image.size == (width, height):
+        return image
+    opaque = image.split()[3].getextrema()[0] == 255
+    if not opaque:
+        bbox = image.split()[3].getbbox()      # a transparent margin is not artwork
+        if bbox:
+            image = image.crop(bbox)
+    scale = min(width / image.width, height / image.height)
+    image = image.resize((max(1, round(image.width * scale)),
+                          max(1, round(image.height * scale))), Image.LANCZOS)
+    background = (0, 0, 0, 0)
+    if opaque:
+        # the picture's own background, so the margin a different shape leaves is it
+        ring = ([image.getpixel((x, y)) for x in range(image.width)
+                 for y in (0, image.height - 1)]
+                + [image.getpixel((x, y)) for y in range(image.height)
+                   for x in (0, image.width - 1)])
+        background = Counter(ring).most_common(1)[0][0]
+    canvas = Image.new("RGBA", (width, height), background)
+    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2), image)
+    return canvas
+
+
+def prepare_logo(src_path, size=None) -> Path:
     """Fit a picture to the favourites grid and return the file to put in the config.
 
     The picture a user picks is whatever they had - a screenshot, a photo, a 2000-pixel
     wordmark off a website. The remote does not resize anything: it draws the file as it
     is, so an oversized one is simply wrong on screen and wastes the config's space.
+
+    `size` is the remote's own logo size (Remote.favourite_logo_size). Logitech's logos
+    for it fill the button edge to edge - every one of the 900's is 89x55 and opaque -
+    so a picture is made to fill it the same way: one already that size is kept as it
+    is, and another is scaled to fill the cell, an opaque one's margin painted in its
+    own edge colour. Without one, the artwork is fitted inside the cell with a margin.
 
     This is done when the image is chosen rather than at build time because the build
     layer is deliberately pure standard library, and fitting the artwork needs Pillow.
@@ -794,21 +833,24 @@ def prepare_logo(src_path) -> Path:
     from PIL import Image, ImageStat
 
     image = Image.open(src_path).convert("RGBA")
-    bbox = image.split()[3].getbbox()          # trim transparent margin before fitting
-    if bbox:
-        image = image.crop(bbox)
+    if size is not None:
+        canvas = _fill_cell(image, tuple(size))
+    else:
+        bbox = image.split()[3].getbbox()      # trim transparent margin before fitting
+        if bbox:
+            image = image.crop(bbox)
 
-    ink = ImageStat.Stat(image.split()[3]).sum[0] / 255.0
-    if ink > 0:
-        scale = min(math.sqrt(_TARGET_FILL * LOGO_W * LOGO_H / ink),
-                    (LOGO_W - 2 * _MIN_PADDING) / image.width,
-                    (LOGO_H - 2 * _MIN_PADDING) / image.height)
-        image = image.resize((max(1, int(image.width * scale)),
-                              max(1, int(image.height * scale))), Image.LANCZOS)
+        ink = ImageStat.Stat(image.split()[3]).sum[0] / 255.0
+        if ink > 0:
+            scale = min(math.sqrt(_TARGET_FILL * LOGO_W * LOGO_H / ink),
+                        (LOGO_W - 2 * _MIN_PADDING) / image.width,
+                        (LOGO_H - 2 * _MIN_PADDING) / image.height)
+            image = image.resize((max(1, int(image.width * scale)),
+                                  max(1, int(image.height * scale))), Image.LANCZOS)
 
-    canvas = Image.new("RGBA", (LOGO_W, LOGO_H), (0, 0, 0, 0))
-    canvas.paste(image, ((LOGO_W - image.width) // 2, (LOGO_H - image.height) // 2),
-                 image)
+        canvas = Image.new("RGBA", (LOGO_W, LOGO_H), (0, 0, 0, 0))
+        canvas.paste(image, ((LOGO_W - image.width) // 2,
+                             (LOGO_H - image.height) // 2), image)
 
     # Always PNG, whatever came in: every logo in every real configuration is one, and
     # the name has to be settled here so the <Image> reference and the file agree.
