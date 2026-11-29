@@ -49,12 +49,20 @@ the One's slot is 7. *Confirmed.*
 
 Labels are drawn in two columns (left x = 3, right x = 68..110) and four rows
 (y = 42, 74, 106, 138; a two-line label's first line 13 px higher): one per softkey.
-The softkeys are bound by key codes `0x85`..`0x88`, `0xac`..`0xae` and `0xb0`; which
-code is which softkey is not known yet, and is to be settled on a remote, not guessed.
+The softkey key codes, *confirmed* on an 885 by IR: each softkey of a device page was
+pressed alone, its IR learned by a Harmony 665 (libconcord's learning through Afterglow's `concord.py`, nothing written) and
+matched to that screen's bindings (eight distinct NEC commands):
+
+| Row | Left | Right |
+| ---: | --- | --- |
+| 1 | `0x85` | `0xad` |
+| 2 | `0x86` | `0xae` |
+| 3 | `0x87` | `0xb0` |
+| 4 | `0x88` | `0xac` |
 
 Without touch zones the One's reader cannot tie a label to its command (it does so
-through the menu rows' zones), so device menus, command names and the Activities menu
-need the softkey map above.
+through the menu rows' zones); on the 880/885 a label's position names its softkey by
+this table, and the slot's key register binds that key code.
 
 ## Drawing opcode `0x03`
 
@@ -84,15 +92,32 @@ whose codes differ, by shape alone: 71 of its 77 codes and 374 of 385 strings.
 ## Hard keys
 
 Section 10's contexts bind hard-key codes (`0x8b`..`0xa8`, `0xb2`..`0xbe`) to objects.
-Which code is which key is not known yet. The names the One's reader gives these
-commands come from the One's scan-code table (`harmony_one/keys.py`) and do not apply.
+The names the One's reader gives these commands come from the One's scan-code table
+(`harmony_one/keys.py`) and do not apply. Measured on an 885 by IR (one key per
+capture; a key counts when its capture is recognised exactly and either sends what the
+key must - digit n sends RC6-MCE command n - or two captures agree):
+
+| Key | Code |
+| --- | --- |
+| 0 1 2 3 4 | `0xa0` `0x99` `0xb9` `0xba` `0x9a` |
+| 5 6 7 8 9 | `0xbd` `0xbb` `0x9d` `0x9b` `0xbe` |
+| Volume + / - | `0x8d` / `0x8f` |
+| Mute | `0x8b` |
+| Channel + | `0xa5` (one capture) |
+
+The other hard keys are open. The commands they send are known (one context sends RC6-MCE
+commands, some named by the Linux keymap `rc-rc6-mce.c`), but that does not name the
+physical key: in the measured configuration Channel + sends MCE "Up".
 
 ## Activities
 
 The One's activity records read as they are: enter, leave and refresh hooks; the enter
 hook writes the section-0 state variables (`<device>_Power_2`, `<device>_Input_n`,
 `CurrentActivityState`). The Activities menu's labels are reached once opcode `0x03` is
-read; which label belongs to which activity record follows from the softkey map.
+read. A menu key's object is one atom `0xFFnn / 0x1F` (and `0x0000 / 0x99`), where `nn`
+is the activity's ordinal (= its section-10 context): band `FF` of opcode `0x1F` starts
+activity `nn` (the One documents band `FE` as pushing a context). *Confirmed* through the
+softkey map: every menu label leads to the activity whose state writes fit its name.
 
 ## Other sections
 
@@ -100,10 +125,19 @@ read; which label belongs to which activity record follows from the softkey map.
 - Section 13: the One's timer table (15 timers in both).
 - Section 9 opens with a one-atom list calling object 10 in both.
 - Sections 1, 2 and 16: identical in both configurations.
-- Section 18 runs to the checksum and holds pictures and drawing data - on the 885 also
-  the pictures of its slideshow, which is why no donor configuration is published.
+- Section 18 runs to the checksum and holds pictures and drawing data.
+
+## Pictures
+
+The One's picture records (mode 0 raw RGB565, mode 1 runs). Every picture is reached by a
+`bitmap` instruction; none lies loose in section 18. Full-screen pictures are 128x160
+(the display's size), mode 0. In the measured configurations two of them are the remote's
+own (the Help screen, a plain background) and the others the owner's slideshow photos -
+ordinary full-screen pictures, stored once per screen that shows them. No configuration
+is published for that reason. Afterglow has no way yet to hand such pictures to their
+owner on import or to take the owner's pictures into a build.
 
 ## Not known yet
 
-The softkey and hard-key code maps, the meaning of opcode `0x03`'s fields, a few symbol
-glyphs, and whether a written image boots.
+Most hard-key codes, the meaning of opcode `0x03`'s fields, a few symbol glyphs, and
+whether a written image boots.
