@@ -88,6 +88,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600, 650, 665 and 700: accents on capitals are kept in the large bold
+  labels.** Ö was drawn as O, Ü as U and Ä as À on buttons, menu rows and answers: the
+  accent stood above the font slot and was cut. A glyph taller than its slot now gives
+  up a repeated row of its accent or its letter first, and the accent stays.
 - **Harmony 900: a favourite's logo fills its button, as Logitech's do.** A picked logo
   was shrunk to a third of the button with a margin, so the button's blue showed round
   it - even a logo taken from one of Logitech's own configurations. Every Logitech logo

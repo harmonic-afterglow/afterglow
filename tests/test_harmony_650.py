@@ -1442,3 +1442,27 @@ def test_either_arch14_remote_can_be_removed_alone(monkeypatch, gone, left):
         profile for profile in everything if profile.backend != arch14.BACKEND])
     with pytest.raises(FileNotFoundError):
         arch14.default_directory()
+
+
+@pytest.mark.parametrize("slot", ["font-04", "font-07", "font-08", "font-09", "font-14"])
+def test_a_capitals_accent_is_kept_in_a_slot_shorter_than_the_letter(slot):
+    """Galmuri's bold Ä is 14 rows; on a 15-row slot's baseline its dots stood above the
+    top and were cut, so Ö was drawn as O, Ü as U and Ä as À, and read back so. The rows
+    the glyph can spare go first - a repeated row of the mark or the letter, then the
+    blank between them."""
+    from afterglow.backends.harmony_650 import labels
+    loaded = assets.load(labels._default_scaffold(), set("AÄÀOÖUÜEÉ"))
+    rows = {g["char"]: g["rows"] for g in loaded["fonts"][slot]["glyphs"].values()
+            if g.get("char")}
+    for accented, plain in (("Ö", "O"), ("Ü", "U"), ("Ä", "À"), ("Ä", "A"), ("É", "E")):
+        assert rows[accented] != rows[plain], (slot, accented, plain)
+
+
+def test_a_glyph_is_squeezed_by_its_spare_rows_first():
+    from afterglow.backends.harmony_650.faces import _squeezed
+    dots, gap, top, stem, foot = [0, 1, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1], [1, 0, 0, 1], [1, 1, 1, 1]
+    glyph = [dots, dots, gap, top, stem, stem, stem, foot]
+    assert _squeezed(list(glyph), 1) == [dots, gap, top, stem, stem, stem, foot]
+    assert _squeezed(list(glyph), 2) == [dots, gap, top, stem, stem, foot]
+    assert _squeezed(list(glyph), 4) == [dots, top, stem, foot]
+    assert _squeezed(list(glyph), 0) == glyph

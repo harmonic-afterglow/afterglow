@@ -59,10 +59,44 @@ def bitmap_glyph(face, char: str, height: int, colour, shadow=None) -> dict | No
     glyph = face.glyph(char)
     if glyph is None or height not in SLOTS:
         return None
-    top = SLOTS[height]["baseline"] - (glyph["y"] + glyph["height"])
-    cells = [(top + r, glyph["x"] + c) for r, line in enumerate(glyph["rows"])
+    rows = _squeezed(list(glyph["rows"]),
+                     glyph["y"] + glyph["height"] - SLOTS[height]["baseline"])
+    top = SLOTS[height]["baseline"] - (glyph["y"] + len(rows))
+    cells = [(top + r, glyph["x"] + c) for r, line in enumerate(rows)
              for c, on in enumerate(line) if on]
     return _place(cells, height, max(1, glyph["advance"]), colour, shadow)
+
+
+def _squeezed(rows: list, over: int) -> list:
+    """A glyph's rows, ``over`` fewer where they can be spared, for a glyph standing
+    taller than its slot: a capital's accent sat above the top and was cut, so Ö was
+    drawn as O. First a row the mark repeats (two rows of dots, one), then a row the
+    letter repeats (one of a stem's), and only then the blank row between the two, which
+    keeps the mark and its shadow off the letter; what still does not fit is cut."""
+    def blank(row):
+        return not any(row)
+    inked = next((i for i, row in enumerate(rows) if not blank(row)), len(rows))
+    # the mark: the ink above the first blank row that has ink below it too
+    gap = next((i for i in range(inked, len(rows)) if blank(rows[i])), None)
+    if gap is not None and all(blank(row) for row in rows[gap:]):
+        gap = None
+    while over > 0:
+        mark_end = gap if gap is not None else inked
+        twin = next((i for i in range(inked, mark_end - 1) if rows[i] == rows[i + 1]),
+                    None)
+        if twin is None:
+            runs = [i for i in range(mark_end + 1, len(rows) - 1)
+                    if rows[i] == rows[i + 1] and not blank(rows[i])]
+            twin = runs[len(runs) // 2] if runs else None
+        elif gap is not None:
+            gap -= 1
+        if twin is None and gap is not None:
+            twin, gap = gap, None
+        if twin is None:
+            break
+        del rows[twin]
+        over -= 1
+    return rows
 
 
 def typeface_glyph(face, char: str, height: int, colour, shadow=None) -> dict | None:
