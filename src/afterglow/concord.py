@@ -236,6 +236,15 @@ LC_FILE_TYPE_CONFIGURATION = 2
 LC_ERROR = 1
 LC_ERROR_UNSUPP = 15
 LC_ERROR_INVALID_CONFIG = 16
+# A learn that heard nothing in the remote's own ten seconds. Builds before the fork's
+# cddd810 reported a 900/1100's timeout as invalid data instead.
+LC_ERROR_IR_TIMEOUT = 18
+NOTHING_LEARNED = (
+    "Nothing was received from the other remote. Point it at the Harmony, a hand's "
+    "width away, and press the key as soon as Afterglow asks for it. Some newer "
+    "remotes (Samsung's SolarCell, many streaming sticks) send their keys over "
+    "Bluetooth, which the Harmony cannot hear: look the device up in the database "
+    "instead.")
 # lc_cancel() stopped get_identity while it waited for the remote (newer builds only).
 LC_ERROR_CANCELLED = 19
 # Some remotes - a Monster AV-100 (an 880, skin 37) so far - take requests only in the
@@ -1195,9 +1204,12 @@ class Remote:
         carrier = ctypes.c_uint32()
         signal = ctypes.POINTER(ctypes.c_uint32)()
         length = ctypes.c_uint32()
-        self._check(self.lib.learn_from_remote(
+        err = self.lib.learn_from_remote(
             ctypes.byref(carrier), ctypes.byref(signal), ctypes.byref(length),
-            self._callback(on_progress), None), "learning an IR code")
+            self._callback(on_progress), None)
+        if err == LC_ERROR_IR_TIMEOUT:
+            raise RemoteError(NOTHING_LEARNED)
+        self._check(err, "learning an IR code")
         try:
             return carrier.value, [signal[i] for i in range(length.value)]
         finally:
