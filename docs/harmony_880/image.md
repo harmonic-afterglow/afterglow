@@ -56,6 +56,16 @@ Without touch zones the One's reader cannot tie a label to its command (it does 
 through the menu rows' zones), so device menus, command names and the Activities menu
 need the softkey map above.
 
+## Drawing opcode `0x03`
+
+The One's drawing VM has no opcode `0x03`; the 880/885 uses it on most screens, and the
+One's reader stops there. It is **10 bytes**, `03 x y w h c1:u16 c2:u16 n`: with that
+length every drawing program in both configurations reads to its end, no unknown opcode
+is left, and the walk reaches about twice as many blocks and three times as many labels.
+*Length confirmed.* Seen as `03 00 00 00 00 800c a009 0a` and the same with y = 12 (below
+the status bar). *Hypothesis:* a fill of the area from (x, y) to the edge (width and
+height 0) in two RGB565 colours - a gradient in `n` steps.
+
 ## Text
 
 Section 7 holds the fonts in the One's records. Labels are glyph-code strings in the
@@ -66,10 +76,10 @@ glyph shapes read 3 of its codes: the 880/885 fonts draw their own shapes.
 Codes are image-local, as on the One. One configuration's table was solved from known
 words - digits, month names, and the firmware's German system messages ("Batterie
 schwach", "Abgesicherter Modus", "Gehen Sie zur Website, um die Einstellungen zu
-aktualisieren.") - and turned into shape fingerprints (238 shapes, 67 characters; `l`
+aktualisieren.") - and turned into shape fingerprints (243 shapes, 71 characters; `l`
 and `I` share a shape in three faces). Those shapes read the second configuration,
-whose codes differ, by shape alone: 67 of its 69 codes and 239 of 245 strings.
-*Confirmed.* Two glyphs are unknown (a symbol, and a separator).
+whose codes differ, by shape alone: 71 of its 77 codes and 374 of 385 strings.
+*Confirmed.* A few symbol glyphs are unknown.
 
 ## Hard keys
 
@@ -81,9 +91,8 @@ commands come from the One's scan-code table (`harmony_one/keys.py`) and do not 
 
 The One's activity records read as they are: enter, leave and refresh hooks; the enter
 hook writes the section-0 state variables (`<device>_Power_2`, `<device>_Input_n`,
-`CurrentActivityState`). Activity names are not read yet: the Activities menu carries no
-`text` instructions. *Hypothesis:* they are drawn by drawing opcodes the One does not
-have (the One's reader stops on unknown opcodes in some 880/885 programs).
+`CurrentActivityState`). The Activities menu's labels are reached once opcode `0x03` is
+read; which label belongs to which activity record follows from the softkey map.
 
 ## Other sections
 
@@ -96,5 +105,5 @@ have (the One's reader stops on unknown opcodes in some 880/885 programs).
 
 ## Not known yet
 
-The softkey and hard-key code maps, the drawing opcodes the One lacks, activity names, two
+The softkey and hard-key code maps, the meaning of opcode `0x03`'s fields, a few symbol
 glyphs, and whether a written image boots.
