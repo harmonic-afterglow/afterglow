@@ -47,6 +47,24 @@ if not os.environ.get("AFTERGLOW_TESTS_ONLINE"):
 
     _socket.getaddrinfo = _offline
 
+    # Refused before HTTPS is set up, too: urlopen builds its SSL context - loading the
+    # system's certificates - before it looks the host up, and doing that in a dialog's
+    # background thread crashed Python 3.11 on CI (a segfault in load_default_certs).
+    import urllib.request as _request
+    from urllib.parse import urlsplit as _urlsplit
+
+    _urlopen = _request.urlopen
+
+    def _urlopen_offline(url, *args, **kwargs):
+        target = url.full_url if isinstance(url, _request.Request) else str(url)
+        parts = _urlsplit(target)
+        if parts.scheme in ("http", "https") and parts.hostname not in (
+                "localhost", "::1") and not (parts.hostname or "").startswith("127."):
+            raise OSError(f"the tests do not go online (asked for {parts.hostname})")
+        return _urlopen(url, *args, **kwargs)
+
+    _request.urlopen = _urlopen_offline
+
 from afterglow import ezhex, ir_protocol  # noqa: E402
 
 # The suite builds with the protocol definitions the application ships (library/
