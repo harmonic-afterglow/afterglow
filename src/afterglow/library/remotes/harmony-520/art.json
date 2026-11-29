@@ -1,5 +1,5 @@
 {
-  "_comment": "The 520's's face, which no guide draws: the 510's guide drawing (page 5, tools/remote_art.py; the 525's own, its guide being the same book) put right to the The 520's as photographed - Guide and Menu change places (`source.move`) and the keys over the d-pad print Mute and Prev, not icons (`source.erase`, their words as outlines in `source.marks`). Widened by 1.1 and its case painted white as the 510's (harmony-515); `keys` in the widened drawing's points. Its photo shows colour keys and a * key, which no 520 configuration binds: drawn, but no keys until a key test names them.",
+  "_comment": "The 520's face, which no guide draws: the 510's guide drawing (page 5, tools/remote_art.py; the 525's own, its guide being the same book) put right to the 520 - Guide and Menu change places (`source.move`) and the keys over the d-pad print Mute and Prev, not icons (`source.erase`, their words as outlines in `source.marks`). Widened by 1.1 and its case painted white as the 510's (harmony-515); `keys` in the widened drawing's points. No colour keys: a tester's 520 has none, so they and their colour marks are erased (the 525's face has them). The * key is drawn; no 520 configuration binds it, so it gets no key until a key test names it.",
   "svg": "art.svg",
   "view": [
     89.0,
@@ -247,6 +247,12 @@
         494.9,
         172.0,
         502.0
+      ],
+      [
+        103.5,
+        652.3,
+        184.6,
+        663.3
       ]
     ],
     "move": [
@@ -281,26 +287,6 @@
       },
       {
         "d": "M 163.06 497.80 C 163.06 498.15 162.95 498.43 162.74 498.64 C 162.54 498.85 162.25 498.95 161.89 498.95 L 160.90 498.95 L 160.90 500.40 L 160.44 500.40 L 160.44 496.68 L 161.87 496.68 C 162.24 496.68 162.54 496.78 162.75 496.98 C 162.95 497.17 163.06 497.45 163.06 497.80 M 162.60 497.81 C 162.60 497.33 162.33 497.09 161.81 497.09 L 160.90 497.09 L 160.90 498.55 L 161.83 498.55 C 162.34 498.55 162.60 498.31 162.60 497.81 M 163.66 500.40 L 163.66 498.21 C 163.66 498.01 163.65 497.79 163.64 497.55 L 164.05 497.55 C 164.06 497.87 164.07 498.06 164.07 498.13 L 164.08 498.13 C 164.15 497.89 164.23 497.72 164.32 497.63 C 164.40 497.54 164.53 497.49 164.69 497.49 C 164.75 497.49 164.81 497.50 164.87 497.52 L 164.87 497.96 C 164.81 497.94 164.73 497.93 164.64 497.93 C 164.46 497.93 164.32 498.01 164.23 498.18 C 164.13 498.35 164.09 498.60 164.09 498.91 L 164.09 500.40 L 163.66 500.40 M 165.61 499.07 C 165.61 499.40 165.67 499.65 165.80 499.83 C 165.92 500.01 166.10 500.10 166.34 500.10 C 166.52 500.10 166.67 500.06 166.79 499.97 C 166.90 499.89 166.97 499.79 167.01 499.66 L 167.39 499.78 C 167.24 500.23 166.89 500.45 166.34 500.45 C 165.95 500.45 165.66 500.33 165.46 500.08 C 165.26 499.82 165.16 499.45 165.16 498.96 C 165.16 498.48 165.26 498.12 165.46 497.87 C 165.66 497.62 165.95 497.49 166.32 497.49 C 167.08 497.49 167.46 498.00 167.46 499.01 L 167.46 499.07 L 165.61 499.07 M 167.02 498.71 C 166.99 498.41 166.92 498.19 166.81 498.05 C 166.69 497.91 166.53 497.85 166.31 497.85 C 166.10 497.85 165.94 497.92 165.81 498.08 C 165.69 498.23 165.63 498.44 165.62 498.71 L 167.02 498.71 M 169.15 500.40 L 168.64 500.40 L 167.70 497.55 L 168.16 497.55 L 168.73 499.40 C 168.75 499.47 168.80 499.68 168.89 500.03 L 168.98 499.72 L 169.07 499.41 L 169.66 497.55 L 170.12 497.55 L 169.15 500.40 Z"
-      },
-      {
-        "d": "M 110.12 656.40 H 114.34 A 1.30 1.30 0 0 1 114.34 659.00 H 110.12 A 1.30 1.30 0 0 1 110.12 656.40 Z",
-        "fill": "#e0302b",
-        "stroke": 0.3
-      },
-      {
-        "d": "M 131.66 656.40 H 135.88 A 1.30 1.30 0 0 1 135.88 659.00 H 131.66 A 1.30 1.30 0 0 1 131.66 656.40 Z",
-        "fill": "#2fa84f",
-        "stroke": 0.3
-      },
-      {
-        "d": "M 152.66 656.40 H 156.88 A 1.30 1.30 0 0 1 156.88 659.00 H 152.66 A 1.30 1.30 0 0 1 152.66 656.40 Z",
-        "fill": "#f2c230",
-        "stroke": 0.3
-      },
-      {
-        "d": "M 173.94 656.40 H 178.15 A 1.30 1.30 0 0 1 178.15 659.00 H 173.94 A 1.30 1.30 0 0 1 173.94 656.40 Z",
-        "fill": "#2f6fd6",
-        "stroke": 0.3
       }
     ]
   }
