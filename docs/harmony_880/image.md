@@ -94,8 +94,9 @@ whose codes differ, by shape alone: 71 of its 77 codes and 374 of 385 strings.
 Section 10's contexts bind hard-key codes (`0x8b`..`0xa8`, `0xb2`..`0xbe`) to objects.
 The names the One's reader gives these commands come from the One's scan-code table
 (`harmony_one/keys.py`) and do not apply. Measured on an 885 by IR (one key per
-capture; a key counts when its capture is recognised exactly and either sends what the
-key must - digit n sends RC6-MCE command n - or two captures agree):
+capture, the learner told which key to expect; a key counts when its capture is
+recognised exactly as a command the context binds to exactly one key code; digits and
+Volume/Mute were also checked by what they must send or by two agreeing captures):
 
 | Key | Code |
 | --- | --- |
@@ -103,11 +104,21 @@ key must - digit n sends RC6-MCE command n - or two captures agree):
 | 5 6 7 8 9 | `0xbd` `0xbb` `0x9d` `0x9b` `0xbe` |
 | Volume + / - | `0x8d` / `0x8f` |
 | Mute | `0x8b` |
-| Channel + | `0xa5` (one capture) |
+| Channel + / - | `0xa5` / `0xa4` |
+| Up / Down / Left / Right / OK | `0x90` / `0xa2` / `0x8e` / `0xa3` / `0xa1` |
+| Menu | `0x91` |
+| Red / Green / Yellow / Blue | `0x94` / `0x93` / `0xbc` / `0xb4` |
+| Stop / Play / Pause / Rec | `0x95` / `0xb8` / `0xb7` / `0x96` |
+| Rewind / Forward | `0x97` / `0xb6` |
+| Prev | `0x92` or `0xa8` (both bound to the same command, not separable by IR) |
 
-The other hard keys are open. The commands they send are known (one context sends RC6-MCE
-commands, some named by the Linux keymap `rc-rc6-mce.c`), but that does not name the
-physical key: in the measured configuration Channel + sends MCE "Up".
+Info, Guide, Exit, Clear, Enter, Skip and Replay sent nothing in the measured activity;
+Off, Activities, Help, the page keys, Glow, Device and Media were not measured (they
+drive the remote itself or would switch devices). Codes left without a key: `0x81`
+`0x82` `0x83` `0x8a` `0x8c` `0x92`/`0xa8` `0x98` `0x9f` `0xa6` `0xa9` `0xab` `0xb2` `0xb3`
+`0xb5` `0xbf`, and `0x06` `0x07` `0x2d` from the key register. The key register's row
+order is not the physical layout (the measured keys fall scattered). What a key sends
+does not name it either: in the measured configuration Channel + sends RC6-MCE "Up".
 
 ## Activities
 
@@ -139,5 +150,5 @@ owner on import or to take the owner's pictures into a build.
 
 ## Not known yet
 
-Most hard-key codes, the meaning of opcode `0x03`'s fields, a few symbol glyphs, and
+The hard keys that send no IR in the measured activity, the meaning of opcode `0x03`'s fields, a few symbol glyphs, and
 whether a written image boots.
