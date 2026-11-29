@@ -1400,13 +1400,33 @@ def test_a_24_hour_clock_picks_the_hour_00_to_23_and_has_no_time_of_day():
     assert platform_text.text(hour_label, ENGLISH) == "12:"
 
 
+def test_start_up_writes_the_screen_sounds_switch_s_own_flag_as_the_project_says():
+    """Start-up writes the Screen Sounds switch's flag and the firmware setting, as every
+    Logitech compile does: flag 0 and F301, or flag 1 and F300 for an owner who had
+    turned the sounds off. It used to write a variable three past the flag, one of the
+    idle machine's own, so the flag was never set."""
+    if CARRIED is None:
+        pytest.skip("the scaffold's fonts are not here")
+    from afterglow.backends.harmony_one import options
+
+    flag = CARRIED["sounds"]["switch"]["variable"]
+    for on, model in ((True, CARRIED), (False, idle.attach(
+            OPTIONS_MODEL, firmware_screens.load_system(), CHARGING, sounds_on=False))):
+        setup = model["idle"]["startup"]["setup"][-1]
+        assert model["objects"][setup[0]["object"]] == [
+            [0 if on else 1, {"write": flag}],
+            [options.SOUNDS_ON if on else options.SOUNDS_OFF, idle.SETTING]]
+    assert generate.preferences({"settings": {"sound": "0"}})["sounds"] is False
+    assert generate.preferences({"settings": {"sound": "1"}})["sounds"] is True
+
+
 def test_the_screen_stays_lit_as_long_as_the_project_says():
     """The off timer that darkens the screen and keys runs 10 seconds in every Logitech
     compile; a project's `backlight_timeout` sets it, as 60 kept a One lit a minute
     (Danny Bloe's harmony-explorations, remotes/harmony-one/hardware.md)."""
     from afterglow.backends.harmony_one import idle
 
-    assert generate.preferences(THREE) == {"light": 10, "hours": 12}
+    assert generate.preferences(THREE) == {"light": 10, "hours": 12, "sounds": True}
     assert generate.preferences({"settings": {"backlight_timeout": "60"}})["light"] == 60
     assert idle.build(None, light=60)["timers"][0]["duration"] == 60
     with pytest.raises(ValueError):

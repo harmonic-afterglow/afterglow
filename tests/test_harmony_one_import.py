@@ -528,7 +528,7 @@ def test_a_pad_label_wraps_as_logitech_s_and_its_name_comes_back(tmp_path):
 
 def test_the_remote_s_own_settings_come_back_as_they_were_built(tmp_path):
     settings = {"backlight_timeout": "45", "time_format": "Military",
-                "remote_assistant": False, "locale": "fr"}
+                "remote_assistant": False, "locale": "fr", "sound": "0"}
     project = _imported(generate.build(dict(PROJECT, settings=settings))["image"], tmp_path)
     assert {key: project["settings"].get(key) for key in settings} == settings
 
@@ -550,8 +550,10 @@ def test_logitech_s_backlight_and_clock_are_read_from_a_real_one():
     from afterglow import importer
     with contextlib.redirect_stdout(io.StringIO()):
         settings = importer.import_file(str(LIVING_ROOM)).project["settings"]
-    # every Logitech compile: lit for 10 seconds, a twelve-hour clock with its AM and PM
+    # every Logitech compile: lit for 10 seconds, a twelve-hour clock with its AM and PM;
+    # its owner left the screen sounds on, which needs no setting
     assert (settings["backlight_timeout"], settings["time_format"]) == ("10", "Civilian")
+    assert "sound" not in settings
 
 
 def test_what_a_project_cannot_say_is_named_in_the_notes_not_dropped_unseen(tmp_path):

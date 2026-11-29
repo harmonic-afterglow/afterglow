@@ -1841,6 +1841,21 @@ def backlight_timeout(image: Image) -> int | None:
     return None
 
 
+def screen_sounds(image: Image) -> bool | None:
+    """Whether the screen sounds start on: start-up writes the Screen Sounds switch's
+    flag, then the firmware setting - F301 and the flag 0 in every Logitech compile
+    but one, whose owner had turned them off (F300 and 1). That object alone is the
+    write and the setting, nothing more; the switch's own add more. None without it."""
+    from .options import SETTING, SOUNDS_OFF, SOUNDS_ON
+
+    for item in image.objects:
+        atoms = [tuple(atom) for atom in item["atoms"]]
+        if (len(atoms) == 2 and atoms[0][1] >= 0x80
+                and atoms[1] in ((SOUNDS_OFF, SETTING), (SOUNDS_ON, SETTING))):
+            return atoms[1][0] == SOUNDS_ON
+    return None
+
+
 def read_settings(image: Image) -> dict:
     """The project settings an image was compiled with, as far as it shows them.
 
@@ -1848,6 +1863,7 @@ def read_settings(image: Image) -> dict:
     - ``time_format``: a twelve-hour clock has the Time of Day picker, so the image draws
       AM and PM, in any language a catalogue here knows; a 24-hour one draws neither,
       which only text that reads in full can show.
+    - ``sound``: "0" when start-up turns the screen sounds off (screen_sounds above).
     - ``remote_assistant``: False when this backend's `RemoteAssistant_4` starts hidden
       (3). Logitech's images do not name the assistant's state, so theirs is not read.
     - ``locale``: the translation whose own words the image draws most, if any does.
@@ -1858,6 +1874,8 @@ def read_settings(image: Image) -> dict:
     seconds = backlight_timeout(image)
     if seconds is not None:
         out["backlight_timeout"] = str(seconds)
+    if screen_sounds(image) is False:
+        out["sound"] = "0"
     drawn = _drawn_text(image)
     languages = {code: catalogue.load(code) for code in catalogue.translations()}
     marks = {catalogue.ENGLISH(key) for key in ("options.am", "options.pm")}

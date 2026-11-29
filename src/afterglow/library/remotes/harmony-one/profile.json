@@ -260,10 +260,17 @@
       "label": "Backlight timeout (s)",
       "default": "10",
       "range": [1, 300]
+    },
+    "sound": {
+      "_comment": "Whether the screen's touch sounds start on, as Options > Turn Screen Sounds Off/On switches them; start-up writes it, as Logitech's compiles did with the owner's choice. The Harmony 900's key, so moving a project keeps it.",
+      "compiled": true,
+      "label": "Screen sounds",
+      "default": "1",
+      "choices": [["On", "1"], ["Off", "0"]]
     }
   },
   "interface": {
-    "_comment": "No RF blasters, no owner name (nothing on the One shows it); a theme folder instead, and two preferences built into the configuration. No Advanced pages: the device and activity properties they edit are the Harmony 900's, which the One's builder does not read. Timing offers what the builder uses - power-on delay, the delay between digits, Always on. Languages are the ones the Harmony One backend has a catalogue for (backends/harmony_one/locale).",
+    "_comment": "No RF blasters, no owner name (nothing on the One shows it); a theme folder instead, and three preferences built into the configuration. No Advanced pages: the device and activity properties they edit are the Harmony 900's, which the One's builder does not read. Timing offers what the builder uses - power-on delay, the delay between digits, Always on. Languages are the ones the Harmony One backend has a catalogue for (backends/harmony_one/locale).",
     "tabs": [
       "devices",
       "activities",
