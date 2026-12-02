@@ -142,11 +142,16 @@ def test_a_typed_code_is_named_by_its_protocol():
 def test_a_long_message_has_the_status_bar_to_itself_while_it_shows(qapp_or_skip):
     from afterglow.gui.status_bar import ProjectStatusBar
     bar = ProjectStatusBar()
-    bar.resize(900, 30)
     bar.show_project({"devices": [{}] * 14, "activities": [{}] * 15},
                      "/x/Harmony 900.json", None, False)
     long = ("Converted 44 command(s) to portable protocols, so they work on every "
             "remote. Saved; the previous version is in Backups.")
+    # room beside the fields for a short message and not the long one, whatever width
+    # the platform's font gives the text: Windows' is wider than a fixed 900 allowed
+    fields = sum(field.sizeHint().width() for field in bar._fields) + 40
+    metrics = bar.fontMetrics()
+    assert metrics.horizontalAdvance(long) > metrics.horizontalAdvance("Saved") + 100
+    bar.resize(fields + metrics.horizontalAdvance("Saved") + 100, 30)
     bar.showMessage(long, 15000)
     assert bar.contents.isHidden() and bar.toolTip() == long
     bar.clearMessage()
