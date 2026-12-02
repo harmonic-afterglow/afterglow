@@ -35,6 +35,7 @@ Nothing is sent anywhere.
   the `Dumps` folder, and **Settings › Flash a Configuration File** puts it back.
   - Harmony 1100
   - Harmony 600, 650, 665 and 700
+  - Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox 360
   - Harmony 800 - a prototype Logitech never sold
 
 ## Before you start
