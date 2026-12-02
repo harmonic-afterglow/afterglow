@@ -140,6 +140,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Sony devices from a Harmony 900 or 1100 work on every remote.** A Sony device read
+  from a 900 or 1100 configuration kept its commands as the 900's own codes, and building
+  it for a Harmony One, 600 / 650 / 665, 700, 800 or 5xx stopped at its first command with
+  "an opaque command has no portable IR meaning to lower". Its commands now come in as
+  Sony codes, and projects that already have such a device are converted when opened.
+  - A command a remote still cannot send is left out of the build, and the build log
+    names the device and the command. One the device needs - its power, an input - stops
+    the build and says which.
+  - On a device's Commands page, such a command is shown in red, and says how to get it
+    back: add the device again with Find model, or learn the command.
+
 - **Harmony 900 and 1100: a device's codes read from the remote are named.** The Device
   page's Codes line showed an internal name such as "structural-a0bd3b0376bc" for codes
   an import read off the remote's own configuration. It now names the protocol they are,

@@ -64,14 +64,77 @@ def _bitrev(value: int) -> int:
     return int(f"{value:08b}"[::-1], 2)
 
 
+# Families whose Code carries one value, framed by `builder.codes`: the decode reads it
+# back and keeps it only if framing it again gives the very same Code.
+_ONE_VALUE_CODECS = {"sony12": (12, "00F40103000100"), "sony15": (15, "00F40103000100"),
+                     "sony20": (20, "00F40103000100"), "jvc16": (16, "00F40100020001"),
+                     "rc5-13": (13, "00F40100000100")}
+
+
 def _decodable(block_id: str) -> bool:
     """Whether a semantic decode of this block could still be resolved after import."""
     from ... import ir_protocol
-    from . import mappings
+    from . import mappings, native_registry
 
     installed = set(ir_protocol.catalog(ir_protocol.LIBRARY))
-    return any(spec.get("block_id") == block_id and protocol_id in installed
-               for protocol_id, spec in mappings.PROTOCOLS.items())
+    if any(spec.get("block_id") == block_id and protocol_id in installed
+           for protocol_id, spec in mappings.PROTOCOLS.items()):
+        return True
+    codec = native_registry.code_codecs().get(block_id)
+    return codec in _ONE_VALUE_CODECS and codec in installed
+
+
+def _decode_one_value(block_id: str, raw: bytes, code: str, name: str) -> dict | None:
+    """A Sony, JVC or RC5 Code read back as its library protocol's one value.
+
+    The 900 import recognised these programs as Afterglow's own and then had no reading
+    for their Codes, so every Sony command stayed a 900-only Code: a tester's Sony TV
+    stopped a Harmony 650 build at its first command. Only an exact round trip counts -
+    a Code Logitech framed differently (a Sony 15 sent once per press) is left to
+    `native_program` and `native_portable.promote`, which keep it as it was framed.
+    """
+    from . import native_registry
+    from .builder import codes
+
+    codec = native_registry.code_codecs().get(block_id)
+    if codec not in _ONE_VALUE_CODECS:
+        return None
+    bits, framing = _ONE_VALUE_CODECS[codec]
+    octets = (bits + 7) // 8
+    if len(raw) < 8 + octets or raw[1:8] != bytes.fromhex(framing):
+        return None
+    payload = int.from_bytes(raw[8:8 + octets], "big")
+    value = (payload >> 3 if codec == "rc5-13"
+             else payload >> (octets * 8 - bits) if codec.startswith("sony")
+             else payload)
+    try:
+        again = codes.encode_parameters(codec, {"code": value}, raw[0])
+    except ValueError:
+        return None
+    if _hex_bytes(again) != raw:
+        return None
+    return ir_signal.protocol_signal(
+        codec, {"code": value}, name=name,
+        provenance={"kind": "decoded-native", "backend": NAME})
+
+
+def native_program(native: dict) -> dict | None:
+    """The protocol program a native Code runs: the one it carries, else Afterglow's own
+    of that block id.
+
+    An import keeps a Code's program beside it only for a block it had to reconstruct; a
+    block that is byte for byte one Afterglow generates (Sony 12, 15 and 20, JVC, RC5,
+    NEC) was recognised as that and not kept, so the Code alone reached the project. The
+    generated program is the same one, proved in the carrier VM (`native_registry`).
+    """
+    definition = native.get("protocol_definition")
+    if definition:
+        return definition
+    block_id = native.get("protocol_block_id")
+    if not block_id:
+        return None
+    from . import native_registry
+    return native_registry.catalog().get(block_id)
 
 
 def _decode_protocol_code(block_id: str | None, code: str, *, name: str = "",
@@ -123,6 +186,8 @@ def _decode_protocol_code(block_id: str | None, code: str, *, name: str = "",
         return ir_signal.protocol_signal(
             "rc6-mce", {"code": value >> 2}, name=name,
             provenance={"kind": "decoded-native", "backend": NAME})
+    if block_id:
+        return _decode_one_value(block_id, raw, code, name)
     return None
 
 
@@ -291,22 +356,37 @@ def promote_native_signals(device: dict) -> int:
     program travel together in the signal, which is all `native_portable.promote` needs -
     the same proved conversion an import runs now. A program that does not convert is
     left as it was; its commands still rebuild for a 900.
+
+    A Code that came without its program - a Sony, JVC or RC5 block the import recognised
+    as Afterglow's own - is read as that protocol where it frames back exactly, and
+    otherwise converted with Afterglow's program of that block id (`native_program`).
     """
     from . import native_portable
     signals = device.get("signals") or {}
     by_block: dict[str, list[str]] = {}
+    programs: dict[str, dict] = {}
+    changed = 0
     for name, signal in signals.items():
         native = (_native_evidence(signal) if signal.get("kind") == "backend-opaque"
                   else {})
-        if native.get("format") == "command-code" and native.get("code") \
-                and native.get("protocol_definition"):
-            by_block.setdefault(native.get("protocol_block_id") or
-                                native["protocol_definition"].get("id", ""), []).append(name)
-    changed = 0
-    for names in by_block.values():
+        if native.get("format") != "command-code" or not native.get("code"):
+            continue
+        decoded = (_decode_protocol_code(native["protocol_block_id"], native["code"],
+                                         name=signal.get("name") or name)
+                   if native.get("protocol_block_id") else None)
+        if decoded is not None:
+            signals[name] = decoded
+            changed += 1
+            continue
+        program = native_program(native)
+        if program:
+            block = native.get("protocol_block_id") or program.get("id", "")
+            programs.setdefault(block, program)
+            by_block.setdefault(block, []).append(name)
+    for block, names in by_block.items():
         evidence = [_native_evidence(signals[name]) for name in names]
         try:
-            promotion = native_portable.promote(evidence[0]["protocol_definition"],
+            promotion = native_portable.promote(programs[block],
                                                 [native["code"] for native in evidence])
         except native_portable.PromotionError:
             continue

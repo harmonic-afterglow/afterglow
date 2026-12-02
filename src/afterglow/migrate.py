@@ -283,29 +283,80 @@ def _properties(project, source, target, report):
                      f"property {name}: {target.model} does not have it")
 
 
-def _signals(project, target, report):
-    """Commands the target's backend cannot reproduce are taken out, each one listed."""
+def _capability(target):
     from . import backends
     try:
         capability = getattr(backends.for_profile(target), "capability", None)
     except (LookupError, TypeError):
         capability = None
-    if not callable(capability):
-        _row(report, "Infrared", "substituted",
-             f"not checked: {target.model}'s backend cannot say what it reproduces")
-        return
+    return capability if callable(capability) else None
+
+
+def unsendable(project, target) -> list[tuple[dict, list[tuple[str, str]]]]:
+    """Each device with commands `target` cannot send, and those commands with why."""
+    capability = _capability(target)
+    if capability is None:
+        return []
     shared = ir_protocol.catalog()
-    removed: set[tuple[str, str]] = set()
+    out = []
     for device in project.get("devices") or []:
         library = {**shared, **(device.get("portable_protocol_definitions") or {})}
-        signals = device.get("signals") or {}
         lost = []
-        for name, signal in list(signals.items()):
+        for name, signal in (device.get("signals") or {}).items():
             verdict = capability(signal, target, library=library)
             if not verdict.get("supported"):
                 lost.append((name, verdict.get("reason", "")))
-        if not lost:
-            continue
+        if lost:
+            out.append((device, lost))
+    return out
+
+
+def _vital(device: dict, names: set[str]) -> list[str]:
+    """Which of these commands a device cannot do without: its power commands, the ones
+    that switch its inputs, and the one that finishes a channel number."""
+    vital = {device.get(key) for key in ("power_cmd", "power_on_cmd", "power_off_cmd")}
+    vital |= {entry[1] for entry in device.get("inputs") or []
+              if isinstance(entry, (list, tuple)) and len(entry) > 1}
+    numeric = device.get("numeric")
+    vital |= {value for value in (numeric.values() if isinstance(numeric, dict) else ())
+              if isinstance(value, str)}
+    return sorted(name for name in names if name in vital)
+
+
+def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
+    """The project as `target` can send it, and a line for each command left out.
+
+    A Sony TV read from a 900 configuration kept its commands as the 900's own Codes,
+    and a Harmony 650 build of it stopped at the first one with "an opaque command has no
+    portable IR meaning to lower", naming neither the device nor the command. A command
+    the remote cannot send is now left out of the build, as moving the project to that
+    remote leaves it out, and said by name. One the device cannot work without - its
+    power, an input, the end of a channel number - stops the build instead, by name.
+    """
+    lost = unsendable(project, target)
+    if not lost:
+        return project, []
+    for device, commands in lost:
+        vital = _vital(device, {name for name, _reason in commands})
+        if vital:
+            raise ValueError(
+                f"{device.get('label')!r}: {target.model} cannot send "
+                f"{', '.join(vital)} ({dict(commands)[vital[0]]}). Replace the device's "
+                "codes - delete it and add it again with Find model - or learn them.")
+    out, report = deepcopy(project), []
+    _signals(out, target, report)
+    return out, [f"{row['subject']}: {row['detail']}" for row in report]
+
+
+def _signals(project, target, report):
+    """Commands the target's backend cannot reproduce are taken out, each one listed."""
+    if _capability(target) is None:
+        _row(report, "Infrared", "substituted",
+             f"not checked: {target.model}'s backend cannot say what it reproduces")
+        return
+    removed: set[tuple[str, str]] = set()
+    for device, lost in unsendable(project, target):
+        signals = device.get("signals") or {}
         gone = {name for name, _reason in lost}
         removed |= {(str(device.get("id")), name) for name in gone}
         device["signals"] = {k: v for k, v in signals.items() if k not in gone}

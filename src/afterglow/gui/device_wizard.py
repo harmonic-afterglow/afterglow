@@ -10,7 +10,7 @@ from ..qt.QtWidgets import (
     QMenu, QMessageBox, QAbstractItemView, QHeaderView, QWizardPage
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QCursor
+from ..qt.QtGui import QColor, QCursor
 
 from . import background
 from .ui_helpers import FilterCombo
@@ -866,7 +866,7 @@ class IdentityPage(QWizardPage):
         if waveforms:
             parts.append(f"{waveforms} recorded waveform(s)")
         if opaque:
-            parts.append(f"{opaque} undecoded imported command(s)")
+            parts.append(f"{opaque} command(s) in a Harmony 900 or 1100's own code")
         return ", ".join(parts) if parts else "Choose a device or learn a command."
 
     def _has_recorded_codes(self) -> bool:
@@ -988,6 +988,8 @@ def _cannot_save(parent, problem) -> None:
 
 # Where a command row keeps the name it was loaded with (CommandsPage.renames).
 ORIGINAL_NAME = Qt.ItemDataRole.UserRole + 1
+# a command the project's remote cannot send, which a build leaves out
+UNSENDABLE_COLOUR = "#b03a2e"
 
 
 class CommandsPage(QWizardPage):
@@ -1005,6 +1007,8 @@ class CommandsPage(QWizardPage):
         # the stored code and never looks at them - so showing them as editable 00s
         # invited people to type values that could not possibly do anything.
         self._signals = dict((existing or {}).get("signals") or {})
+        self._definitions = dict((existing or {}).get("portable_protocol_definitions")
+                                 or {})
         self.setTitle("Commands")
         # Where the device's own page is arranged: its Screen page, or - on a remote
         # with none (the 600, 650, 665 and 700) - this list, whose labels it shows in
@@ -1235,6 +1239,7 @@ class CommandsPage(QWizardPage):
     def load_template(self, t):
         self.table.setRowCount(0)
         self._signals = dict(t.get("signals") or {})
+        self._definitions = dict(t.get("portable_protocol_definitions") or {})
         for cmd in t.get("commands", []):
             self._add_row(*self._with_signal_fields(cmd))
         self._refresh_pwr_combo(t.get("power_cmd"), on=t.get("power_on_cmd"),
@@ -1267,13 +1272,20 @@ class CommandsPage(QWizardPage):
         # show what will actually be sent, and keep the stored values out of sight so
         # nothing is lost on the way back out.
         signal = self._signals.get(str(name)) or {}
-        captured = signal.get("kind") in ("waveform", "backend-opaque")
+        # A code read from a remote and made portable is a protocol with its whole
+        # transmission fixed and no parameter to edit: captured, as far as these go.
+        fixed = signal.get("kind") == "protocol" and not signal.get("parameters")
+        captured = signal.get("kind") in ("waveform", "backend-opaque") or fixed
+        cannot = self._cannot_send(signal)
         for col, val in enumerate([str(name), str(label), str(addr), str(cmd)]):
             item = QTableWidgetItem(val)
             if col == 0 and str(name) in self._signals:
                 # the name it came with, which its code is kept under: a rename keeps
                 # the code and is followed everywhere the command is named (renames)
                 item.setData(ORIGINAL_NAME, str(name))
+            if cannot and col in (0, 1):
+                item.setForeground(QColor(UNSENDABLE_COLOUR))
+                item.setToolTip(cannot)
             if captured and col in (2, 3):
                 item.setData(Qt.ItemDataRole.UserRole, val)      # keep the real value
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -1284,12 +1296,34 @@ class CommandsPage(QWizardPage):
                                     "and command bytes are not used.")
                 else:
                     kind = signal.get("kind", "captured")
-                    item.setText(kind)
-                    item.setToolTip(
-                        "This signal has no editable address/command parameter.")
+                    item.setText(
+                        "900 code" if kind == "backend-opaque"
+                        else _protocol_name(signal.get("protocol"), {
+                            "portable_protocol_definitions": self._definitions})
+                        if fixed else kind)
+                    item.setToolTip(cannot or
+                                    "This signal has no editable address/command "
+                                    "parameter.")
             self.table.setItem(r, col, item)
         # Hard key column: a button showing the current mapping
         self._set_hard_key_btn(r, hardslot)
+
+    def _cannot_send(self, signal: dict) -> str:
+        """Why this project's remote cannot send a command, or "" when it can.
+
+        Only a remote's own Code is asked about: a Harmony 900's, read from its
+        configuration, which another remote has no way to play. Such a command is left
+        out of a build (`migrate.without_unsendable`), so its row says so first."""
+        if signal.get("kind") != "backend-opaque" or self._remote is None:
+            return ""
+        from .. import migrate
+        probe = {"devices": [{"signals": {"Probe": signal}}]}
+        if not migrate.unsendable(probe, self._remote):
+            return ""
+        return (f"{self._remote.model} cannot send this command: it is a Harmony 900 "
+                "or 1100's own code, read from its configuration. It is left out when "
+                "the configuration is built. Delete the device and add it again with "
+                "Find model, or learn the command from the original remote.")
 
     def _set_hard_key_btn(self, row, slot, keep_extra=True):
         """Place or replace the hard-key button in column 4 for the given row.

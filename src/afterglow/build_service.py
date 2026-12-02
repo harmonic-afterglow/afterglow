@@ -56,6 +56,10 @@ class ConfigBuildService:
             find_scaffold=find_scaffold,
             find_theme=themes.path,
         )
+        from . import migrate
+        project, left_out = migrate.without_unsendable(project, profile)
+        for line in left_out:
+            self.log(f"WARNING: left out - {line}")
         result = backend.build_project(project, profile, context)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
