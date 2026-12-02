@@ -424,6 +424,10 @@ class ActivitiesTab(QWidget):
         top = QHBoxLayout()
         top.addWidget(bold("Activities", 11))
         top.addStretch()
+        off_btn = QPushButton("Off button")
+        off_btn.setToolTip("The order the Off button switches devices off")
+        off_btn.clicked.connect(self.edit_off_order)
+        top.addWidget(off_btn)
         add_btn = QPushButton(symbol("add"), "Add Activity")
         add_btn.clicked.connect(self.add_activity)
         top.addWidget(add_btn)
@@ -471,6 +475,14 @@ class ActivitiesTab(QWidget):
                          on_duplicate = lambda _, idx=i: self.duplicate_activity(idx))
             for i, spec in enumerate(self.project["activities"])],
             "No activities yet. Click Add Activity to create one.")
+
+    def edit_off_order(self):
+        """The order the Off button switches devices off (off_order.py)."""
+        from .off_order import OffOrderDialog
+        dialog = OffOrderDialog(self.project, self)
+        if dialog.exec() and dialog.apply():
+            self.changed.emit()
+        dialog.deleteLater()
 
     def add_activity(self):
         devs = self.project["devices"]

@@ -10,6 +10,7 @@ import os
 import shutil
 import xml.etree.ElementTree as ET
 
+from .... import project_devices
 from ....preferences import apply as apply_preferences
 from ..rf import apply_rf_setting
 from .. import irproto, ssir
@@ -42,6 +43,7 @@ class BuildRequest:
     protocol_meta_by_id: dict | None = None
     power_off_all: list | None = None
     power_off_label: str | None = None
+    power_off_order: list | None = None
 
 
 def _build_time() -> str:
@@ -224,6 +226,11 @@ def build(specs, work, request: BuildRequest | None = None):
     # pass a transient it owns; copying here makes that a property of this function
     # instead of something each caller has to know.
     specs = deepcopy(specs)
+    # the order Off switches devices off, by each spec's place: the ids are renumbered next
+    ordered = project_devices.in_off_order({"power_off_order": request.power_off_order},
+                                           list(range(len(specs))),
+                                           key=lambda position: specs[position].get("id"))
+    off_rank = {position: rank for rank, position in enumerate(ordered)}
     specs, activities, power_off_all = _numeric_device_ids(specs, activities, power_off_all)
     _check_unique_ids(specs, activities)
     references.check(specs, activities)
@@ -270,8 +277,8 @@ def build(specs, work, request: BuildRequest | None = None):
     # The all-off activity. When a config was imported it says which devices it turns
     # off; otherwise every device that can be powered off is listed.
     carried_off = [str(d) for d in (power_off_all or [])]
-    devices=[]; actionlists=[]; poff_enter=[]; poff_off=[]
-    for spec in specs:
+    devices=[]; actionlists=[]; poff_enter=[]; poff_off=[]; poff_rank=[]
+    for position, spec in enumerate(specs):
         dev, al = _gen_device(spec)
         devices.append(dev); actionlists.append(al)
         # Anything that can be turned off belongs here, including a device with a
@@ -292,6 +299,11 @@ def build(specs, work, request: BuildRequest | None = None):
                 f'<Parameter name="State">Power</Parameter>'
                 f'<Parameter name="Value">Off</Parameter></Operation></Action>')
             poff_off.append(spec["id"])
+            poff_rank.append(off_rank[position])
+    if poff_rank:
+        order = sorted(range(len(poff_rank)), key=poff_rank.__getitem__)
+        poff_enter = [poff_enter[n] for n in order]
+        poff_off = [poff_off[n] for n in order]
 
     with open(f"{base}/userconfig/UserConfiguration.xml", encoding="utf-8", errors="replace") as file:
         uc = file.read()

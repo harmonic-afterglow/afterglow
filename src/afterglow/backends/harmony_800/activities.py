@@ -16,6 +16,7 @@ Format reference: docs/harmony_one/activities.md
 """
 from __future__ import annotations
 
+from ... import project_devices
 from . import keypad, keys
 from .devices import PRESS_INTERKEY_DEFAULT
 
@@ -41,6 +42,8 @@ def plan(project: dict, devices: list[dict]) -> dict:
         off = [index_of[did] for did in chosen if did in index_of]
     else:
         off = list(range(len(devices)))
+    ids = {position: did for did, position in index_of.items()}
+    off = project_devices.in_off_order(project, off, key=lambda index: ids.get(index))
     return {"activities": out,
             "all_off": {"off": [index for index in dict.fromkeys(off)
                                 if devices[index].get("power")
