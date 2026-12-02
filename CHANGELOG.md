@@ -88,6 +88,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   to the original; a copied device is sent where the original is, and the off button
   turns it off too. Cancel makes no copy.
 
+- **Type a code, or bring in a Flipper .ir file.** A device's Commands page has Add a
+  code: Type a code... takes any protocol Afterglow has a definition for (Sony 20-bit,
+  NEC, RC5 and some two hundred more) and its own numbers, each with its range; From a
+  Flipper .ir file... brings in the commands of a file you have. A command that cannot be
+  sent is left out and named, and one the device has already keeps its code unless you
+  say otherwise.
+- **The order Off switches devices off.** Off button on the Activities tab lists the
+  devices Off switches off and lets you reorder them - a soundbar the TV switches off
+  over HDMI-CEC goes first. Which devices Off switches off is unchanged.
+- **A command on two keys from the Key column.** The key picker has "Keep its other
+  keys", which puts the command on the key clicked as well instead of moving it there.
+- **Copy and paste macro steps.** Copy (Ctrl+C) and Paste (Ctrl+V) take the steps picked
+  to another place in the macro or to another macro of the project, and a new command
+  step starts on the device of the step before.
 - **A command step says how long it is held.** "Held for" in a macro's command step
   sends the code for that long, as a key held down: an Apple TV opens Control Center only
   on a long Home. Without it a Hold went out as one short press.
