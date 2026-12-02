@@ -168,12 +168,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   labels.** Ö was drawn as O, Ü as U and Ä as À on buttons, menu rows and answers: the
   accent stood above the font slot and was cut. A glyph taller than its slot now gives
   up a repeated row of its accent or its letter first, and the accent stays.
-- **Harmony 900: a favourite's logo fills its button, as Logitech's do.** A picked logo
-  was shrunk to a third of the button with a margin, so the button's blue showed round
-  it - even a logo taken from one of Logitech's own configurations. Every Logitech logo
-  for the 900 is 89x55 and fills the button edge to edge; one that size is now kept as
-  it is, and another picture is scaled to fill the button, an opaque one's sides painted
-  in its own background colour.
+- **Harmony 900, One and 800: a favourite's logo fills its button, as Logitech's do,
+  with the breathing room you choose.** A picked logo was shrunk to a third of the
+  button with a margin, so the button's colour showed round it - even a logo taken from
+  one of Logitech's own configurations. Every Logitech logo for the 900 is 89x55 and
+  fills the button edge to edge, and the One's and 800's fill a 73x42 box. A logo that
+  size is now kept as it is; another picture is scaled to fill the button, less a
+  little breathing room, an opaque one's sides painted in its own background colour.
+  The favourite's dialog has a Breathing room setting, and its preview shows the logo
+  at the size the remote draws it as you change it: 0 % for a logo the remote's own
+  size, 10 % for any other picture.
 - **Learning a key a device already has replaces its code.** Learning Menu into a TV
   from the database added a second Menu, and Save then refused the device, saying only
   that nothing was changed. Learn from remote now asks, and learns it over the old code.

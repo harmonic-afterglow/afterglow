@@ -43,12 +43,11 @@ def test_a_tiny_picture_is_not_left_tiny(prepare, tmp_path):
     assert image.split()[3].getbbox()[2] > 20, "artwork was not scaled up to fill"
 
 
-def test_the_artwork_is_centred_with_a_margin(prepare, tmp_path):
-    from afterglow.gui.activity_buttons import LOGO_H, LOGO_W, _MIN_PADDING
+def test_the_artwork_is_centred_with_its_breathing_room(prepare, tmp_path):
+    from afterglow.gui.activity_buttons import DEFAULT_ROOM, LOGO_H, LOGO_W
     left, top, right, bottom = Image.open(
-        prepare(source(tmp_path, (400, 400)))).split()[3].getbbox()
-    assert left >= _MIN_PADDING and top >= _MIN_PADDING
-    assert right <= LOGO_W - _MIN_PADDING and bottom <= LOGO_H - _MIN_PADDING
+        prepare(source(tmp_path, (400, 400), colour=(255, 0, 0, 128)))).split()[3].getbbox()
+    assert bottom - top == round(LOGO_H * (100 - DEFAULT_ROOM) / 100)
     assert abs(left - (LOGO_W - right)) <= 1, "not centred horizontally"
     assert abs(top - (LOGO_H - bottom)) <= 1, "not centred vertically"
 
@@ -98,7 +97,10 @@ def test_two_pictures_of_one_name_do_not_replace_each_other(prepare, tmp_path):
 def test_the_900_says_its_logo_size():
     from afterglow import remotes
     assert remotes.get("harmony-900").favourite_logo_size == (89, 55)
-    assert remotes.get("harmony-one").favourite_logo_size is None
+    # the One's and the 800's are drawn in their button's 73x42 box (pictures.LOGO_BOX)
+    assert remotes.get("harmony-one").favourite_logo_size == (73, 42)
+    assert remotes.get("harmony-800").favourite_logo_size == (73, 42)
+    assert remotes.get("harmony-1100").favourite_logo_size is None   # none measured
 
 
 def test_a_logo_already_the_remotes_size_is_kept_as_it_is(prepare, tmp_path):
@@ -134,6 +136,72 @@ def test_a_transparent_wordmark_is_as_big_as_the_button_allows(prepare, tmp_path
         for y in range(50, 150):
             picture.putpixel((x, y), (255, 0, 0, 255))
     picture.save(path)
-    left, top, right, bottom = Image.open(prepare(path, size=(89, 55))).split()[3].getbbox()
+    left, top, right, bottom = Image.open(
+        prepare(path, size=(89, 55), room=0)).split()[3].getbbox()
     assert (left, right) == (0, 89)                              # its width fills the cell
     assert bottom - top >= 28
+
+
+# Breathing room: how much of the button is left round a logo, chosen in the favourite's
+# dialog and seen there as it changes. A logo the remote's own size starts at none.
+
+def test_a_logo_the_remotes_size_starts_with_no_room_and_another_with_some(tmp_path):
+    from afterglow.gui.activity_buttons import DEFAULT_ROOM, default_room
+    assert default_room(source(tmp_path, (89, 55), "exact.png"), (89, 55)) == 0
+    assert default_room(source(tmp_path, (150, 88), "rai1.jpg.png"), (89, 55)) == DEFAULT_ROOM
+    assert default_room(source(tmp_path, (73, 42), "one.png"), (73, 42)) == 0
+    assert default_room(source(tmp_path, (90, 54), "cell.png")) == 0
+
+
+def test_room_shrinks_the_artwork_and_keeps_an_opaque_logo_s_background(prepare, tmp_path):
+    path = tmp_path / "badge.png"
+    picture = Image.new("RGBA", (89, 55), (0, 60, 200, 255))
+    for x in range(20, 69):
+        for y in range(10, 45):
+            picture.putpixel((x, y), (255, 255, 255, 255))
+    picture.save(path)
+    kept = Image.open(prepare(path, size=(89, 55))).convert("RGBA")
+    roomy = Image.open(prepare(path, size=(89, 55), room=40)).convert("RGBA")
+    assert roomy.size == kept.size == (89, 55)
+    assert roomy.split()[3].getextrema() == (255, 255)          # still no button showing
+    white = [sum(1 for x in range(89) for y in range(55)
+                 if image.getpixel((x, y))[:3] == (255, 255, 255)) for image in (kept, roomy)]
+    assert white[1] < white[0] * 0.5
+
+
+def test_room_on_a_transparent_logo_leaves_the_button_round_it(prepare, tmp_path):
+    path = tmp_path / "wordmark.png"
+    picture = Image.new("RGBA", (400, 200), (0, 0, 0, 0))
+    picture.paste(Image.new("RGBA", (300, 100), (255, 0, 0, 255)), (50, 50))
+    picture.save(path)
+    left, top, right, bottom = Image.open(
+        prepare(path, size=(89, 55), room=20)).split()[3].getbbox()
+    assert right - left == round(89 * 0.8)
+    assert left > 0
+
+
+def test_the_favourite_dialog_shows_the_room_as_it_changes(qapp_or_skip, tmp_path,
+                                                           monkeypatch):
+    from afterglow import paths
+    from afterglow.gui.activity_buttons import DEFAULT_ROOM, FavouriteDialog
+    monkeypatch.setattr(paths, "logos_dir", lambda: tmp_path / "Logos")
+    devices = [{"id": "1", "label": "TV", "commands": []}]
+    dialog = FavouriteDialog(devices, logos=True, logo_size=(89, 55))
+    assert not dialog.room.isEnabled()                         # nothing to fit yet
+    assert dialog._take(source(tmp_path, (150, 88), "Rai1_it.png",
+                                        (255, 0, 0, 200)), picked=True)
+    assert dialog.room.isEnabled() and dialog.room.value() == DEFAULT_ROOM
+    wide = dialog.preview.pixmap().width()
+    assert wide == 89                                          # the size the remote draws
+    dialog.room.setValue(0)
+    assert dialog._fitted.split()[3].getbbox()[::2] == (0, 89)  # edge to edge
+    dialog.room.setValue(30)
+    assert dialog._fitted.split()[3].getbbox()[2] - dialog._fitted.split()[3].getbbox()[0] \
+        < 89 * 0.75
+    dialog.label_edit.setText("Rai 1")
+    dialog.action.value = lambda: ("channel", "1")
+    dialog.action.problem = lambda: None
+    dialog.accept()
+    label, _kind, _payload, image = dialog.result_data
+    saved = Image.open(tmp_path / "Logos" / image)
+    assert saved.size == (89, 55) and image == "rai1_it.png"

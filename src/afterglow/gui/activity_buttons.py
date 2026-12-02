@@ -23,7 +23,7 @@ from ..qt.QtCore import Qt
 from ..qt.QtGui import QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
-                             QLabel, QLineEdit, QMessageBox, QPushButton,
+                             QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
                              QStackedWidget, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget, QWizardPage)
 
@@ -61,6 +61,24 @@ class _Preview(QLabel):
         self.setPixmap(pixmap.scaled(self._side, self._side,
                                      Qt.AspectRatioMode.KeepAspectRatio,
                                      Qt.TransformationMode.SmoothTransformation))
+        self.setText("")
+        return True
+
+    def show_image(self, image, actual_size=False):
+        """A Pillow picture, at its own size when `actual_size` (and it fits)."""
+        import io
+        encoded = io.BytesIO()
+        image.save(encoded, "PNG")
+        pixmap = QPixmap()
+        if not pixmap.loadFromData(encoded.getvalue()):
+            self.clear_preview()
+            return False
+        if not (actual_size and pixmap.width() <= self.width()
+                and pixmap.height() <= self.height()):
+            pixmap = pixmap.scaled(self.width(), self.height(),
+                                   Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+        self.setPixmap(pixmap)
         self.setText("")
         return True
 
@@ -182,6 +200,10 @@ class FavouriteDialog(QDialog):
         self.resize(520, 460 if logos else 220)
         self.result_data = None
         self.image_path = None
+        self._source = None            # the picture the logo is fitted from
+        self._picked = False           # a picture chosen in this dialog, not the kept one
+        self._fitted = None
+        self._room_default = 0
 
         layout = QFormLayout(self)
         self.label_edit = QLineEdit((existing or {}).get("label", ""))
@@ -195,6 +217,9 @@ class FavouriteDialog(QDialog):
 
         row = QHBoxLayout()
         self.preview = _Preview()
+        # the logo at the size the remote draws it, so the room round it shows as it will
+        cell = logo_cell(logo_size)
+        self.preview.setFixedSize(max(PREVIEW, cell[0] + 4), max(PREVIEW, cell[1] + 4))
         browse = QPushButton("Choose image…")
         browse.clicked.connect(self._browse)
         self.image_name = QLabel("none")
@@ -202,10 +227,22 @@ class FavouriteDialog(QDialog):
         row.addWidget(self.preview)
         row.addWidget(browse)
         row.addWidget(self.image_name, 1)
+        self.room = QSpinBox()
+        self.room.setRange(0, MAX_ROOM)
+        self.room.setSingleStep(5)
+        self.room.setSuffix(" %")
+        self.room.setMaximumWidth(90)
+        self.room.setToolTip(
+            "Space left round the logo inside its button. 0 fills the button, as "
+            f"Logitech's own logos do: a picture already {cell[0]}x{cell[1]} starts at 0, "
+            f"any other at {DEFAULT_ROOM} %.")
+        self.room.setEnabled(False)
+        self.room.valueChanged.connect(self._refit)
         if logos:
             layout.addRow("Logo:", row)
+            layout.addRow("Breathing room:", self.room)
         else:
-            for widget in (self.preview, browse, self.image_name):
+            for widget in (self.preview, browse, self.image_name, self.room):
                 widget.hide()
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
@@ -220,6 +257,8 @@ class FavouriteDialog(QDialog):
             found = _find_image(keep)
             if found:
                 self.preview.show_file(found)
+                if logos:
+                    self._take(found, picked=False)
             self._kept_image = keep
 
     def _browse(self):
@@ -227,20 +266,48 @@ class FavouriteDialog(QDialog):
             self, "Choose a logo", str(paths.logos_dir()), "Images (*.png *.jpg *.jpeg *.gif)")
         if not path:
             return
-        # Fit it to the touchscreen's cell first: what goes in the configuration is the
-        # normalised copy, not the original, and the preview shows what the remote will.
+        self._take(path, picked=True)
+
+    def _take(self, path, picked: bool) -> bool:
+        """Fit `path` to the touchscreen's cell: what goes in the configuration is the
+        fitted copy, not the original, and the preview shows what the remote will. The
+        breathing room starts at the picture's own default."""
         try:
-            prepared = prepare_logo(path, size=self.logo_size)
+            room = default_room(path, self.logo_size)
+            fitted = fitted_logo(path, self.logo_size, room)
         except Exception as exc:
-            QMessageBox.warning(self, "Not an image",
-                                f"{Path(path).name} could not be read as a picture.\n\n{exc}")
+            if picked:
+                QMessageBox.warning(self, "Not an image",
+                                    f"{Path(path).name} could not be read as a picture."
+                                    f"\n\n{exc}")
+            return False
+        self._source, self._picked = path, picked
+        self._room_default = room
+        self.room.blockSignals(True)
+        self.room.setValue(room)
+        self.room.blockSignals(False)
+        self.room.setEnabled(True)
+        self._show(fitted)
+        if picked:
+            self.image_name.setText(f"{Path(path).stem.replace(' ', '').lower()}.png")
+        return True
+
+    def _refit(self, room: int) -> None:
+        if self._source is None:
             return
-        if self.preview.show_file(prepared):
-            self.image_path = str(prepared)
-            self.image_name.setText(prepared.name)
-        else:
-            QMessageBox.warning(self, "Not an image",
-                                f"{Path(path).name} could not be read as a picture.")
+        try:
+            self._show(fitted_logo(self._source, self.logo_size, room))
+        except Exception:
+            return
+
+    def _show(self, fitted) -> None:
+        self._fitted = fitted
+        self.preview.show_image(fitted, actual_size=True)
+
+    def _changed_logo(self) -> bool:
+        """Whether a fitted logo has to be written: a new picture, or a new room."""
+        return self._fitted is not None and (
+            self._picked or self.room.value() != self._room_default)
 
     def accept(self):
         label = self.label_edit.text().strip()
@@ -254,6 +321,8 @@ class FavouriteDialog(QDialog):
             QMessageBox.warning(self, "Nothing to send", problem)
             return
         kind, payload = self.action.value()
+        if self._changed_logo():
+            self.image_path = str(save_logo(self._fitted, self._source))
         image = (Path(self.image_path).name if self.image_path
                  else getattr(self, "_kept_image", ""))
         self.result_data = (label, kind, payload, image)
@@ -794,10 +863,13 @@ def _find_image(name):
 # The cell a favourite's logo is fitted into on a remote whose own logo size is not known
 # (Remote.favourite_logo_size). Nothing scales a logo on the remote.
 LOGO_W, LOGO_H = 90, 54
-# How much of the cell the artwork should cover, by ink rather than by bounding box, so
-# a wide wordmark and a square badge come out looking the same weight beside each other.
-_TARGET_FILL = 0.30
-_MIN_PADDING = 8
+# Breathing room: the share of the button, in per cent of its width and of its height,
+# left round a logo's artwork. A logo made the remote's own size - Logitech's, or one
+# made for it - fills its button, as Logitech's do, so it starts at none; any other
+# picture starts with a little, and the owner sets it in the favourite's dialog, the
+# preview showing what the remote will.
+DEFAULT_ROOM = 10
+MAX_ROOM = 50
 
 
 def previous_prepared_dir() -> Path | None:
@@ -817,21 +889,38 @@ def prepared_dir() -> Path:
     return folder
 
 
-def _fill_cell(image, size):
-    """`image` filling a cell of `size` edge to edge, as Logitech's logos do."""
+def logo_cell(size=None) -> tuple[int, int]:
+    """The size a favourite's logo is made: the remote's own, or the fitted cell."""
+    return (int(size[0]), int(size[1])) if size else (LOGO_W, LOGO_H)
+
+
+def default_room(src_path, size=None) -> int:
+    """The breathing room a picture starts with: none for one already the logo's size,
+    which is how Logitech's are made, DEFAULT_ROOM for any other."""
+    from PIL import Image
+
+    with Image.open(src_path) as image:
+        return 0 if image.size == logo_cell(size) else DEFAULT_ROOM
+
+
+def _fill_cell(image, size, room=0):
+    """`image` filling a cell of `size`, less `room` per cent of it round the artwork.
+    A transparent margin is not artwork and is cut away first; round an opaque picture
+    the cell is painted in its own edge colour, so no button shows round it."""
     from collections import Counter
 
     from PIL import Image
 
     width, height = size
-    if image.size == (width, height):
+    if image.size == (width, height) and not room:
         return image
     opaque = image.split()[3].getextrema()[0] == 255
     if not opaque:
-        bbox = image.split()[3].getbbox()      # a transparent margin is not artwork
+        bbox = image.split()[3].getbbox()
         if bbox:
             image = image.crop(bbox)
-    scale = min(width / image.width, height / image.height)
+    share = 1 - max(0, min(room, MAX_ROOM)) / 100
+    scale = min(width * share / image.width, height * share / image.height)
     image = image.resize((max(1, round(image.width * scale)),
                           max(1, round(image.height * scale))), Image.LANCZOS)
     background = (0, 0, 0, 0)
@@ -847,7 +936,19 @@ def _fill_cell(image, size):
     return canvas
 
 
-def prepare_logo(src_path, size=None) -> Path:
+def fitted_logo(src_path, size=None, room=None):
+    """The logo `src_path` makes for a remote whose logos are `size` (or the fitted
+    cell), with `room` per cent of breathing room - by default default_room's."""
+    from PIL import Image
+
+    image = Image.open(src_path).convert("RGBA")
+    cell = logo_cell(size)
+    if room is None:
+        room = 0 if image.size == cell else DEFAULT_ROOM
+    return _fill_cell(image, cell, room)
+
+
+def prepare_logo(src_path, size=None, room=None) -> Path:
     """Fit a picture to the favourites grid and return the file to put in the config.
 
     The picture a user picks is whatever they had - a screenshot, a photo, a 2000-pixel
@@ -855,38 +956,19 @@ def prepare_logo(src_path, size=None) -> Path:
     is, so an oversized one is simply wrong on screen and wastes the config's space.
 
     `size` is the remote's own logo size (Remote.favourite_logo_size). Logitech's logos
-    for it fill the button edge to edge - every one of the 900's is 89x55 and opaque -
-    so a picture is made to fill it the same way: one already that size is kept as it
-    is, and another is scaled to fill the cell, an opaque one's margin painted in its
-    own edge colour. Without one, the artwork is fitted inside the cell with a margin.
+    fill the button edge to edge - every one of the 900's is 89x55 and opaque - so one
+    already that size is kept as it is, and another is scaled to fill the cell less its
+    breathing room (`room`, DEFAULT_ROOM unless chosen), an opaque one's margin painted
+    in its own edge colour.
 
     This is done when the image is chosen rather than at build time because the build
     layer is deliberately pure standard library, and fitting the artwork needs Pillow.
     """
-    import math
+    return save_logo(fitted_logo(src_path, size, room), src_path)
 
-    from PIL import Image, ImageStat
 
-    image = Image.open(src_path).convert("RGBA")
-    if size is not None:
-        canvas = _fill_cell(image, tuple(size))
-    else:
-        bbox = image.split()[3].getbbox()      # trim transparent margin before fitting
-        if bbox:
-            image = image.crop(bbox)
-
-        ink = ImageStat.Stat(image.split()[3]).sum[0] / 255.0
-        if ink > 0:
-            scale = min(math.sqrt(_TARGET_FILL * LOGO_W * LOGO_H / ink),
-                        (LOGO_W - 2 * _MIN_PADDING) / image.width,
-                        (LOGO_H - 2 * _MIN_PADDING) / image.height)
-            image = image.resize((max(1, int(image.width * scale)),
-                                  max(1, int(image.height * scale))), Image.LANCZOS)
-
-        canvas = Image.new("RGBA", (LOGO_W, LOGO_H), (0, 0, 0, 0))
-        canvas.paste(image, ((LOGO_W - image.width) // 2,
-                             (LOGO_H - image.height) // 2), image)
-
+def save_logo(canvas, src_path) -> Path:
+    """Write a fitted logo into the logos folder, named after the picture it came from."""
     # Always PNG, whatever came in: every logo in every real configuration is one, and
     # the name has to be settled here so the <Image> reference and the file agree.
     # Named after the picture; another picture already under that name - two called
@@ -897,7 +979,8 @@ def prepare_logo(src_path, size=None) -> Path:
     encoded = io.BytesIO()
     canvas.save(encoded, "PNG")
     data = encoded.getvalue()
-    stem = Path(src_path).stem.replace(" ", "").lower()
+    # a logo fitted again from one of these keeps its name, not a second mark on it
+    stem = re.sub(r"-[0-9a-f]{6}$", "", Path(src_path).stem.replace(" ", "").lower())
     out = prepared_dir() / f"{stem}.png"
     if out.is_file() and out.read_bytes() != data:
         out = out.with_name(f"{stem}-{hashlib.sha256(data).hexdigest()[:6]}.png")

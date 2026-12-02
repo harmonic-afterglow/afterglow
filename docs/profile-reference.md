@@ -52,7 +52,7 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `languages` | list | `[label, LocaleId]` pairs the remote can be set to |
 | `type_icons` | object or `false` | `{"folder", "fallback"}` gives the remote's own device and activity icons (the One, the 800). `false` means the remote draws none (the 650, the 700). Left out, the icons are the 900's (`icons/`). |
 | `favourite_logos` | bool | whether a favourite can have a logo. The 650 and 700 have none. |
-| `favourite_logo_size` | [w, h] | the size Logitech made a favourite's logo, measured from its own configurations: the 900's are 89x55 and fill the button edge to edge, so a picture is made to fill it. Without it a logo is fitted inside a 90x54 cell with a margin. |
+| `favourite_logo_size` | [w, h] | the size Logitech made a favourite's logo, measured from its own configurations: the 900's are 89x55 and fill the button edge to edge, the One's and 800's fill their 73x42 box, so a picture is made to fill it. A logo that size starts with no breathing room, any other picture with 10 %, and the favourite's dialog changes it. Without it a logo is made for a 90x54 cell the same way. |
 | `favourites_button` | string | the label of the button an activity's screen opens its favourites with |
 | `screen_icons` | bool | whether a screen button can have an icon. Only the 900 and 1100 draw them. |
 | `activity_layouts` | bool | whether an activity has Sound and Picture layouts (the 550, 555 and 688). The Activities tab lists them under each activity, each edited in its own window. |
