@@ -330,9 +330,6 @@ class MacroEditorWidget(QWidget):
         for b in [self.add_btn, self.rem_btn, self.copy_btn, self.paste_btn]:
             btn_row.addWidget(b)
         btn_row.addStretch()
-        hint = QLabel("Double-click a step to change it; drag its grip to move it.")
-        hint.setStyleSheet("color: gray;")
-        btn_row.addWidget(hint)
         layout.addLayout(btn_row)
 
         self.table = QTableWidget(0, 3)
@@ -344,6 +341,11 @@ class MacroEditorWidget(QWidget):
         self._replacing = None
         self.table.cellDoubleClicked.connect(self._edit)
         layout.addWidget(self.table)
+        # Under the table: beside Copy and Paste it made the editor wider than its page.
+        hint = QLabel("Double-click a step to change it; drag its grip to move it.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray;")
+        layout.addWidget(hint)
         # In the order they run: dragged by the grip in the row header.
         self.dragger = RowDragger(self.table, self._moved)
 

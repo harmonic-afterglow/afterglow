@@ -1038,9 +1038,10 @@ class CommandsPage(QWizardPage):
         btn_row.addStretch()
         # The address and command bytes mean something only to someone typing in a
         # code by hand; for everyone else they were two columns of "captured".
+        # Under the table it shows the columns of (see below): in the toolbar it pushed
+        # Picture/List off the editor once Add a code joined it.
         self.show_codes = QCheckBox("Show codes")
         self.show_codes.toggled.connect(self._show_code_columns)
-        btn_row.addWidget(self.show_codes)
         self.view_choice = KeysViewChoice()
         btn_row.addWidget(self.view_choice)
         layout.addLayout(btn_row)
@@ -1093,6 +1094,7 @@ class CommandsPage(QWizardPage):
         self.table.cellClicked.connect(self._on_cell_clicked)
         self.table.itemChanged.connect(self._name_edited)
         layout.addWidget(self.table)
+        layout.addWidget(self.show_codes)
         self._show_code_columns(False)
         self.view_choice.changed.connect(self._show_picture)
 
