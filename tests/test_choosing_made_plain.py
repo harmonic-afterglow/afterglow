@@ -103,6 +103,58 @@ def test_a_logitech_protocol_is_named_as_logitech_named_it():
     assert _protocol_name("samsung32", device) == "samsung32"
 
 
+def _read_off_the_remote(change_header=False):
+    """A device as a 900 import keeps it: its codes' protocol rebuilt from timings, under
+    a "structural-" id - here NEC1's own definition under one."""
+    import copy as _copy
+    from afterglow import ir_protocol, ir_signal
+    definition = _copy.deepcopy(ir_protocol.protocol("nec1"))
+    definition["id"] = "structural-0123456789ab"
+    if change_header:                     # a header no protocol Afterglow knows has
+        for burst, pulses in definition["bursts"].items():
+            if pulses and pulses[0] > 5000:
+                definition["bursts"][burst] = [3000, *pulses[1:]]
+    signals = {name: ir_signal.protocol_signal(definition["id"],
+                                               {"address": 4, "command": command})
+               for name, command in (("Power", 8), ("Mute", 9))}
+    return {"signals": signals,
+            "portable_protocol_definitions": {definition["id"]: definition}}
+
+
+def test_codes_read_off_the_remote_are_named_by_the_protocol_they_are():
+    from afterglow.gui.device_wizard import _protocol_name
+    assert _protocol_name("structural-0123456789ab", _read_off_the_remote()) == \
+        "NEC1 (read from the remote)"
+    assert _protocol_name("structural-0123456789ab", _read_off_the_remote(True)) == \
+        "Read from the remote (38 kHz)"
+    assert _protocol_name("structural-gone", {}) == "Read from the remote"
+
+
+def test_a_typed_code_is_named_by_its_protocol():
+    from afterglow import irp_portable, public_ir_sources
+    from afterglow.gui.device_wizard import _protocol_name
+    signal = public_ir_sources.typed_signal("Sony20", {"D": 1, "S": 2, "F": 3})
+    device = {"signals": {"Input": signal},
+              "portable_protocol_definitions": irp_portable.definitions_for([signal])}
+    assert _protocol_name(signal["protocol"], device) == "Sony20 (IRP)"
+
+
+def test_a_long_message_has_the_status_bar_to_itself_while_it_shows(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    bar.resize(900, 30)
+    bar.show_project({"devices": [{}] * 14, "activities": [{}] * 15},
+                     "/x/Harmony 900.json", None, False)
+    long = ("Converted 44 command(s) to portable protocols, so they work on every "
+            "remote. Saved; the previous version is in Backups.")
+    bar.showMessage(long, 15000)
+    assert bar.contents.isHidden() and bar.toolTip() == long
+    bar.clearMessage()
+    assert not bar.contents.isHidden() and bar.toolTip() == ""
+    bar.showMessage("Saved", 5000)
+    assert not bar.contents.isHidden()
+
+
 @pytest.mark.parametrize("category, kind", [
     ("Set Top Box", "SetTopBox"), ("Cable_Box", "CableBox"), ("Satellite", "Satellite"),
     ("Air Conditioner", "ClimateControl"), ("TV", "Television")])

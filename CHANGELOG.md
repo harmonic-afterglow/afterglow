@@ -140,6 +140,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900 and 1100: a device's codes read from the remote are named.** The Device
+  page's Codes line showed an internal name such as "structural-a0bd3b0376bc" for codes
+  an import read off the remote's own configuration. It now names the protocol they are,
+  "NEC1 (read from the remote)", or their carrier, "Read from the remote (38 kHz)", when
+  they are not one Afterglow knows.
+- **Status bar messages are shown in full.** A long one, such as "Converted 44
+  command(s) to portable protocols..." on opening a project, was cut off by the fields
+  beside it; it now has the bar to itself while it shows. Reopening the last project at
+  start-up no longer hides what opening it said behind "Reopened".
 - **Harmony 600, 650, 665 and 700: devices kept on when switching activities stay on.**
   MyHarmony's "keep this device on when switching Activities" was imported as switched
   off by every activity that does not use it, so a rebuild turned it off at every change
