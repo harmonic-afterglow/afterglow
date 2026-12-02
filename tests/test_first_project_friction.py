@@ -286,6 +286,43 @@ def test_a_row_with_no_icon_leaves_no_room_for_one(qapp_or_skip, monkeypatch):
                 or label.minimumWidth() == 42]
 
 
+def test_a_step_says_how_long_its_code_is_held(qapp_or_skip, devices, monkeypatch):
+    """A Hold step had no length, so it went out as one short press: an Apple TV opens
+    Control Center only on a long Home. The length is the step's fifth item, and changing
+    the step keeps it unless it is changed too."""
+    from afterglow.gui import macro
+    editor = macro.MacroEditorWidget(devices)
+
+    def hold(self):
+        self.cmd_combo.select_data("PowerOn")
+        self.mod_combo.setCurrentIndex(self.mod_combo.findData("Hold"))
+        self.held.setValue(1500)
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", hold)
+    editor._add_cmd()
+    assert editor.get_macro() == [("command", "1", "PowerOn", "Hold", 1500)]
+    assert "held 1500 ms" in editor.table.item(0, 2).text()
+
+    def keep(self):
+        assert self.held.value() == 1500                    # opened on the step's own
+        self.dev_combo.select_data("2")
+        self.cmd_combo.select_data("VolumeUp")
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", keep)
+    editor._edit(0)
+    assert editor.get_macro() == [("command", "2", "VolumeUp", "Hold", 1500)]
+
+    def release(self):
+        self.held.setValue(0)                               # "not held"
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", release)
+    editor._edit(0)
+    assert editor.get_macro() == [("command", "2", "VolumeUp", "Hold")]
+
+
 def test_another_device_keeps_the_command_it_also_has(qapp_or_skip):
     """A step moved from the receiver's Mute to the TV's had to have Mute found again
     among sixty commands."""

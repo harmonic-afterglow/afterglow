@@ -14,13 +14,17 @@ class CommandPicker(QDialog):
     """A device and one of its commands. Nothing is chosen for you: the device's first
     command was, and a television's first is "-", the dash of a channel like 7-1, which
     read as "no command" and was sent all the same. OK waits for a command. `preset`
-    (device, command, modifier) opens it on a step being changed."""
+    (device, command, modifier, held ms) opens it on a step being changed.
+
+    How long the code is sent for is the step's fifth item, in ms. Without it a Hold went
+    out as one short press, and an Apple TV opens Control Center only on a long Home."""
 
     def __init__(self, devices, parent=None, participating=None, preset=None):
         super().__init__(parent)
         self.setWindowTitle("Add Command" if preset is None else "Change Command")
         self.devices = devices
         self.result_cmd = None
+        self.result_held = None
 
         layout = QFormLayout(self)
         # Filterable and bounded: a device with seventy commands opened a list taller
@@ -41,6 +45,16 @@ class CommandPicker(QDialog):
         layout.addRow("Device:", self.dev_combo)
         layout.addRow("Command:", self.cmd_combo)
         layout.addRow("Send as:", self.mod_combo)
+        self.held = QSpinBox()
+        self.held.setRange(0, 30000)
+        self.held.setSingleStep(100)
+        self.held.setSuffix(" ms")
+        self.held.setSpecialValueText("not held")
+        self.held.setToolTip("How long the remote keeps sending the code, as if the key "
+                             "were held that long. A device that wants a long press "
+                             "(an Apple TV's Home for Control Center) needs about "
+                             "1500 ms.")
+        layout.addRow("Held for:", self.held)
         
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(self.accept)
@@ -58,6 +72,7 @@ class CommandPicker(QDialog):
             self.cmd_combo.select_data(preset[1])
             index = self.mod_combo.findData(preset[2] if len(preset) > 2 else "Press")
             self.mod_combo.setCurrentIndex(max(index, 0))
+            self.held.setValue(int(preset[3] or 0) if len(preset) > 3 else 0)
         self._ready()
 
     def _dev_changed(self):
@@ -82,6 +97,7 @@ class CommandPicker(QDialog):
         if self.dev_combo.currentData() and self.cmd_combo.currentData():
             self.result_cmd = (self.dev_combo.currentData(), self.cmd_combo.currentData(),
                                self.mod_combo.currentData())
+            self.result_held = self.held.value() or None
             super().accept()
 
 
@@ -366,11 +382,12 @@ class MacroEditorWidget(QWidget):
             if step[0] == "command":
                 dialog = CommandPicker(self.devices, self, self._participating,
                                        preset=(step[1], step[2],
-                                               step[3] if len(step) > 3 else "Press"))
+                                               step[3] if len(step) > 3 else "Press",
+                                               step[4] if len(step) > 4 else None))
                 if dialog.exec() and dialog.result_cmd:
                     device, command, modifier = dialog.result_cmd
                     self._add_row("command", device, command, modifier,
-                                  step[4] if len(step) > 4 else None)
+                                  dialog.result_held)
             elif step[0] == "delay":
                 dialog = DelayPicker(self.devices, step[1], self, self._participating)
                 dialog.setWindowTitle("Change the delay")
@@ -411,7 +428,7 @@ class MacroEditorWidget(QWidget):
         dlg = CommandPicker(self.devices, self, self._participating)
         if dlg.exec() and dlg.result_cmd:
             dev, cmd, modifier = dlg.result_cmd
-            self._add_row("command", dev, cmd, modifier)
+            self._add_row("command", dev, cmd, modifier, dlg.result_held)
 
     def _add_state(self):
         dlg = StatePicker(self.devices, self, self._participating)
