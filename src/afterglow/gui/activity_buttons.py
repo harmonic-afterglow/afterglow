@@ -23,7 +23,7 @@ from ..qt.QtCore import Qt
 from ..qt.QtGui import QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
-                             QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
+                             QLabel, QLineEdit, QMessageBox, QPushButton, QSlider,
                              QStackedWidget, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget, QWizardPage)
 
@@ -64,21 +64,42 @@ class _Preview(QLabel):
         self.setText("")
         return True
 
-    def show_image(self, image, actual_size=False):
-        """A Pillow picture, at its own size when `actual_size` (and it fits)."""
+    def show_logo(self, image, zoom: int = 2) -> bool:
+        """A fitted logo (a Pillow picture) at `zoom` times the size the remote draws it,
+        pixel for pixel, and the breathing room round its artwork hatched, so it reads
+        as background: the logo's own colour on the remote, or the button where clear."""
         import io
+
+        from ..qt.QtCore import QRectF
+        from ..qt.QtGui import QBrush, QColor, QPainter, QPainterPath
+
         encoded = io.BytesIO()
         image.save(encoded, "PNG")
-        pixmap = QPixmap()
-        if not pixmap.loadFromData(encoded.getvalue()):
+        logo = QPixmap()
+        if not logo.loadFromData(encoded.getvalue()):
             self.clear_preview()
             return False
-        if not (actual_size and pixmap.width() <= self.width()
-                and pixmap.height() <= self.height()):
-            pixmap = pixmap.scaled(self.width(), self.height(),
-                                   Qt.AspectRatioMode.KeepAspectRatio,
-                                   Qt.TransformationMode.SmoothTransformation)
-        self.setPixmap(pixmap)
+        logo = logo.scaled(logo.width() * zoom, logo.height() * zoom,
+                           Qt.AspectRatioMode.IgnoreAspectRatio,
+                           Qt.TransformationMode.FastTransformation)
+        canvas = QPixmap(logo.size())
+        canvas.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(canvas)
+        painter.drawPixmap(0, 0, logo)
+        artwork = image.info.get("artwork") or (0, 0, image.width, image.height)
+        if tuple(artwork) != (0, 0, image.width, image.height):
+            margin = QPainterPath()
+            margin.addRect(QRectF(0, 0, logo.width(), logo.height()))
+            inner = QPainterPath()
+            left, top, right, bottom = (value * zoom for value in artwork)
+            inner.addRect(QRectF(left, top, right - left, bottom - top))
+            margin = margin.subtracted(inner)
+            # light and dark lines side by side, so the hatching shows on any colour
+            for colour, shift in ((QColor(255, 255, 255, 190), 0), (QColor(0, 0, 0, 140), 2)):
+                painter.setBrushOrigin(shift, 0)
+                painter.fillPath(margin, QBrush(colour, Qt.BrushStyle.BDiagPattern))
+        painter.end()
+        self.setPixmap(canvas)
         self.setText("")
         return True
 
@@ -219,7 +240,8 @@ class FavouriteDialog(QDialog):
         self.preview = _Preview()
         # the logo at the size the remote draws it, so the room round it shows as it will
         cell = logo_cell(logo_size)
-        self.preview.setFixedSize(max(PREVIEW, cell[0] + 4), max(PREVIEW, cell[1] + 4))
+        self.preview.setFixedSize(max(PREVIEW, cell[0] * LOGO_ZOOM + 4),
+                                  max(PREVIEW, cell[1] * LOGO_ZOOM + 4))
         browse = QPushButton("Choose image…")
         browse.clicked.connect(self._browse)
         self.image_name = QLabel("none")
@@ -227,11 +249,22 @@ class FavouriteDialog(QDialog):
         row.addWidget(self.preview)
         row.addWidget(browse)
         row.addWidget(self.image_name, 1)
-        self.room = QSpinBox()
+        self.room = QSlider(Qt.Orientation.Horizontal)
         self.room.setRange(0, MAX_ROOM)
-        self.room.setSingleStep(5)
-        self.room.setSuffix(" %")
-        self.room.setMaximumWidth(90)
+        self.room.setPageStep(5)
+        self.room.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.room.setTickInterval(10)
+        self.room_value = QLabel()
+        self.room_value.setMinimumWidth(40)
+        self.room.valueChanged.connect(lambda value: self.room_value.setText(f"{value} %"))
+        self.room_value.setText("0 %")
+        room_row = QHBoxLayout()
+        room_row.addWidget(self.room, 1)
+        room_row.addWidget(self.room_value)
+        self.room_hint = QLabel("Hatched: the background round the logo - the logo's own "
+                                "colour on the remote, or the button where it is clear.")
+        self.room_hint.setWordWrap(True)
+        self.room_hint.setStyleSheet("color: gray;")
         self.room.setToolTip(
             "Space left round the logo inside its button. 0 fills the button, as "
             f"Logitech's own logos do: a picture already {cell[0]}x{cell[1]} starts at 0, "
@@ -240,9 +273,11 @@ class FavouriteDialog(QDialog):
         self.room.valueChanged.connect(self._refit)
         if logos:
             layout.addRow("Logo:", row)
-            layout.addRow("Breathing room:", self.room)
+            layout.addRow("Breathing room:", room_row)
+            layout.addRow("", self.room_hint)
         else:
-            for widget in (self.preview, browse, self.image_name, self.room):
+            for widget in (self.preview, browse, self.image_name, self.room,
+                           self.room_value, self.room_hint):
                 widget.hide()
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
@@ -286,6 +321,7 @@ class FavouriteDialog(QDialog):
         self.room.blockSignals(True)
         self.room.setValue(room)
         self.room.blockSignals(False)
+        self.room_value.setText(f"{room} %")
         self.room.setEnabled(True)
         self._show(fitted)
         if picked:
@@ -302,7 +338,7 @@ class FavouriteDialog(QDialog):
 
     def _show(self, fitted) -> None:
         self._fitted = fitted
-        self.preview.show_image(fitted, actual_size=True)
+        self.preview.show_logo(fitted, LOGO_ZOOM)
 
     def _changed_logo(self) -> bool:
         """Whether a fitted logo has to be written: a new picture, or a new room."""
@@ -870,6 +906,9 @@ LOGO_W, LOGO_H = 90, 54
 # preview showing what the remote will.
 DEFAULT_ROOM = 10
 MAX_ROOM = 50
+# The favourite's dialog shows a logo twice the size the remote draws it, pixel for pixel,
+# so a few pixels of room can be seen.
+LOGO_ZOOM = 2
 
 
 def previous_prepared_dir() -> Path | None:
@@ -913,6 +952,7 @@ def _fill_cell(image, size, room=0):
 
     width, height = size
     if image.size == (width, height) and not room:
+        image.info["artwork"] = (0, 0, width, height)
         return image
     opaque = image.split()[3].getextrema()[0] == 255
     if not opaque:
@@ -932,7 +972,9 @@ def _fill_cell(image, size, room=0):
                    for x in (0, image.width - 1)])
         background = Counter(ring).most_common(1)[0][0]
     canvas = Image.new("RGBA", (width, height), background)
-    canvas.paste(image, ((width - image.width) // 2, (height - image.height) // 2), image)
+    left, top = (width - image.width) // 2, (height - image.height) // 2
+    canvas.paste(image, (left, top), image)
+    canvas.info["artwork"] = (left, top, left + image.width, top + image.height)
     return canvas
 
 

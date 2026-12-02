@@ -183,7 +183,7 @@ def test_room_on_a_transparent_logo_leaves_the_button_round_it(prepare, tmp_path
 def test_the_favourite_dialog_shows_the_room_as_it_changes(qapp_or_skip, tmp_path,
                                                            monkeypatch):
     from afterglow import paths
-    from afterglow.gui.activity_buttons import DEFAULT_ROOM, FavouriteDialog
+    from afterglow.gui.activity_buttons import DEFAULT_ROOM, LOGO_ZOOM, FavouriteDialog
     monkeypatch.setattr(paths, "logos_dir", lambda: tmp_path / "Logos")
     devices = [{"id": "1", "label": "TV", "commands": []}]
     dialog = FavouriteDialog(devices, logos=True, logo_size=(89, 55))
@@ -191,11 +191,21 @@ def test_the_favourite_dialog_shows_the_room_as_it_changes(qapp_or_skip, tmp_pat
     assert dialog._take(source(tmp_path, (150, 88), "Rai1_it.png",
                                         (255, 0, 0, 200)), picked=True)
     assert dialog.room.isEnabled() and dialog.room.value() == DEFAULT_ROOM
-    wide = dialog.preview.pixmap().width()
-    assert wide == 89                                          # the size the remote draws
+    shown = dialog.preview.pixmap()
+    assert (shown.width(), shown.height()) == (89 * LOGO_ZOOM, 55 * LOGO_ZOOM)
+    assert dialog.room_value.text() == f"{DEFAULT_ROOM} %"
     dialog.room.setValue(0)
     assert dialog._fitted.split()[3].getbbox()[::2] == (0, 89)  # edge to edge
+    assert dialog._fitted.info["artwork"][::2] == (0, 89)
     dialog.room.setValue(30)
+    left, top, right, bottom = dialog._fitted.info["artwork"]
+    assert left > 0 and dialog.room_value.text() == "30 %"
+    # the room is hatched in the preview, the artwork is not
+    hatched = dialog.preview.pixmap().toImage()
+    corner = [hatched.pixelColor(x, y).getRgb()[:3] for x in range(8) for y in range(8)]
+    assert len(set(corner)) > 1
+    middle = dialog._fitted.getpixel((44, 27))[:3]
+    assert hatched.pixelColor(44 * LOGO_ZOOM, 27 * LOGO_ZOOM).getRgb()[:3] == middle
     assert dialog._fitted.split()[3].getbbox()[2] - dialog._fitted.split()[3].getbbox()[0] \
         < 89 * 0.75
     dialog.label_edit.setText("Rai 1")

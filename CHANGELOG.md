@@ -175,9 +175,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   fills the button edge to edge, and the One's and 800's fill a 73x42 box. A logo that
   size is now kept as it is; another picture is scaled to fill the button, less a
   little breathing room, an opaque one's sides painted in its own background colour.
-  The favourite's dialog has a Breathing room setting, and its preview shows the logo
-  at the size the remote draws it as you change it: 0 % for a logo the remote's own
-  size, 10 % for any other picture.
+  The favourite's dialog has a Breathing room bar to drag, and its preview shows the
+  logo twice the size the remote draws it, pixel for pixel, the room round it hatched:
+  0 % for a logo the remote's own size, 10 % for any other picture.
 - **Learning a key a device already has replaces its code.** Learning Menu into a TV
   from the database added a second Menu, and Save then refused the device, saying only
   that nothing was changed. Learn from remote now asks, and learns it over the old code.
