@@ -68,8 +68,9 @@ class DeviceScreenPage(QWizardPage):
         # A tester cleared a full page down to what they wanted; the other way round is
         # Clear, then a pick, or this: what is not on the page yet, added at its end.
         self.rest_btn = QPushButton("Add the rest")
-        self.rest_btn.setToolTip("A button for each command that has none yet, at the end "
-                                 "of the page. The commands already on it are grey.")
+        self.rest_btn.setToolTip("A button for each command that has none yet and is on "
+                                 "no key, at the end of the page. The commands already on "
+                                 "it are grey.")
         self.clear_btn = QPushButton("Clear")
         for button in (self.add_btn, self.gap_btn, self.remove_btn, self.every_btn,
                        self.rest_btn, self.clear_btn):
@@ -266,9 +267,12 @@ class DeviceScreenPage(QWizardPage):
         self._changed()
 
     def _rest(self):
+        """What has no button yet, at the end of the page. A command on a physical key
+        (row[4]) has a place already: a tester's Xbox 360 got its digits a second time."""
         used = {entry[0] for entry in self.entries() if entry is not None}
         rest = [[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
-                for row in self._rows() if row and row[0] and str(row[0]) not in used]
+                for row in self._rows() if row and row[0] and str(row[0]) not in used
+                and not (len(row) > 4 and row[4])]
         if not rest:
             return
         for entry in rest:

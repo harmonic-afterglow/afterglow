@@ -213,6 +213,20 @@ def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(
     assert len(page.entries()) == 3
 
 
+def test_the_rest_leaves_out_the_commands_a_key_sends_already(qapp_or_skip):
+    """The digits were on the Xbox 360's number keys, and Add the rest gave them a
+    button each as well: a command on a physical key has its place."""
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = [["Menu", "Menu", "", "", None], ["1", "", "", "", "1"],
+            ["2", "", "", "", ["2", "Info"]], ["Guide", "", "", "", None]]
+    page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
+    page.rest_btn.click()
+    assert page.entries() == [["Menu", "Menu"], ["Guide", "Guide"]]
+    # Every command still means every one
+    page.every_btn.click()
+    assert [entry[0] for entry in page.entries()] == ["Menu", "1", "2", "Guide"]
+
+
 def test_the_screen_page_keeps_an_imported_page_and_its_icons(qapp_or_skip):
     from afterglow.gui.device_screen import DeviceScreenPage
     rows = [["PowerOn", "PowerOn", "", "", None], ["Menu", "Menu", "", "", None]]
