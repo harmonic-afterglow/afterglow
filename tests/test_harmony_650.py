@@ -392,6 +392,24 @@ def _household() -> dict:
     return project
 
 
+def test_a_device_an_activity_leaves_as_it_is_comes_back_left_as_it_is(tmp_path):
+    """MyHarmony's "keep this device on when switching Activities": its config writes
+    nothing for the device in an activity that does not use it, where every other device
+    is written on or off. The import read that as off, so a rebuild switched a tester's
+    DVRs off at every change of activity."""
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    project["activities"][0].update(power_on_devices=["tv"], power_leave_devices=["bd"])
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    read = backend.import_project(str(tmp_path), remotes.get("harmony-650"), {}).project
+    tv, player = (device["id"] for device in read["devices"])
+    watch, movie = read["activities"]
+    assert (watch["power_on_devices"], watch["power_leave_devices"]) == ([tv], [player])
+    # one that switches every device on or off leaves nothing, and says nothing
+    assert movie["power_on_devices"] == [tv, player] and "power_leave_devices" not in movie
+
+
 def test_activities_build_and_come_back_as_the_project_has_them(tmp_path):
     from afterglow.backends.harmony_650 import compose
     project = _household()

@@ -1624,12 +1624,14 @@ class Activities:
     def activity(self, ordinal: int, label: str | None) -> dict:
         hooks = self.hooks(self.contexts[ordinal])
         enter = hooks.get(activity_index.ENTER, [])
-        on, inputs, steps = [], [], []
+        on, off, inputs, steps = [], set(), [], []
         for step in enter:
             if step[0] == WRITE and step[1] in self.variables:
                 device, kind = self.variables[step[1]]
                 if kind == "power" and step[2] == 1:
                     on.append(self.ids[device])
+                elif kind == "power" and step[2] == 0:
+                    off.add(self.ids[device])
                 elif kind == "input" and (self.devices[device].get("inputs")
                                           or self.devices[device].get("input_cycle")):
                     # a device whose inputs could not be read has none to set (its note
@@ -1642,6 +1644,7 @@ class Activities:
         on = self.ensured(shown[-1], list(dict.fromkeys(on))) if shown else on
         out = {"id": str(ordinal), "label": label, "type": None,
                "power_on_devices": list(dict.fromkeys(on)),
+               **self._left_alone(on, off),
                "enter": inputs + (self.macro(steps) or []),
                "leave": self.macro([step for step in hooks.get(activity_index.LEAVE, [])
                                     if step[0] in (SEND, WAIT)]) or []}
@@ -1657,6 +1660,19 @@ class Activities:
         if dialled and not out.get("control"):
             out["control"] = dialled
         return out
+
+    def _left_alone(self, on: list[str], off: set[str]) -> dict:
+        """The devices an activity leaves as they are, as `power_leave_devices`: one with
+        power that its start neither switches on nor off. MyHarmony's "keep this device
+        on when switching Activities" writes nothing for it (a 650's DVRs), where every
+        other device is written 1 or 0; Off still turns it off. One kept always on is
+        that already, and an activity that leaves nothing says nothing."""
+        powered = {device for device, kind in self.variables.values()
+                   if kind == "power" and not self.devices[device].get("always_on")}
+        # in the project's order of devices, which a rebuild keeps and its variables not
+        left = [self.ids[device] for device in sorted(powered)
+                if self.ids[device] not in on and self.ids[device] not in off]
+        return {"power_leave_devices": left} if left else {}
 
     def activity_buttons(self) -> dict[int, str]:
         """The activity key that starts each activity, by its context: "Movie", "TV" or

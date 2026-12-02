@@ -88,14 +88,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   to the original; a copied device is sent where the original is, and the off button
   turns it off too. Cancel makes no copy.
 
+- **A command step says how long it is held.** "Held for" in a macro's command step
+  sends the code for that long, as a key held down: an Apple TV opens Control Center only
+  on a long Home. Without it a Hold went out as one short press.
+
 ### Changed
 
 - **A device's inputs say what an imported one does.** An input chosen in several steps
   reads "Screen: HDMI2" or "Source, Down, OK" instead of "(kept as imported)", and the
   App column is "Is an app", explained under the table.
 - **Screen page: Add the rest.** Commands already on a device's page are grey in the
-  list, and Add the rest gives a button to each one that has none, at the end - to
-  start from a few buttons instead of clearing a full page.
+  list, and Add the rest gives a button to each one that has none and is on no key, at
+  the end - to start from a few buttons instead of clearing a full page.
 
 - **Device and activity rows have two small buttons: a pencil to edit, and a menu.**
   Delete, Duplicate, and Find model where a device has no model, are in the row's
@@ -122,6 +126,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600, 650, 665 and 700: devices kept on when switching activities stay on.**
+  MyHarmony's "keep this device on when switching Activities" was imported as switched
+  off by every activity that does not use it, so a rebuild turned it off at every change
+  of activity. Each such activity now leaves it as it is; Off still turns it off.
 - **Harmony One: screen sounds turned off stay off.** Logitech's software built the
   owner's Screen Sounds choice into the remote's start-up; Afterglow turned them back on
   at every start-up and an import forgot the choice. Settings now has a Screen sounds
