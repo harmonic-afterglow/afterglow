@@ -3,7 +3,8 @@
 from pathlib import Path
 
 from ..qt.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QListWidget, QDialog, QDialogButtonBox, QLineEdit
+    QWidget, QVBoxLayout, QLabel, QListWidget, QDialog, QDialogButtonBox, QLineEdit,
+    QCheckBox
 )
 from ..qt.QtCore import QEvent, Qt, pyqtSignal
 
@@ -198,16 +199,28 @@ class RemotePickerDialog(QDialog):
     A remote not drawn yet shows its keys as a grid, by the same widget.
 
     `used_slots` is {key: the command on it} - or, from older callers, just the keys.
+    `current_slot` may be the list of keys the command is on: each is marked as its own.
+
+    With `also` the dialog offers "Keep its other keys": the key clicked is then added to
+    the command's keys (`self.adding`) instead of taking the place of its first. A
+    command on two keys was only possible from the remote's picture on the Commands
+    page, which a tester did not find.
     """
 
-    def __init__(self, current_slot, used_slots, parent=None, remote=None, command=None):
+    def __init__(self, current_slot, used_slots, parent=None, remote=None, command=None,
+                 also=False):
         super().__init__(parent)
         from .. import vocabulary
         from .keys_view import ASSIGNED, CHANGED, FREE, RemoteKeys, legend
 
         self.setWindowTitle(f"Key for {command}" if command else "Choose a key")
         self.setModal(True)
+        own = ([slot for slot in current_slot if slot]
+               if isinstance(current_slot, (list, tuple)) else
+               ([current_slot] if current_slot else []))
+        current_slot = own[0] if own else None
         self.chosen = current_slot   # default = keep current
+        self.adding = False
         used = (dict(used_slots) if isinstance(used_slots, dict)
                 else {slot: None for slot in used_slots or ()})
 
@@ -220,7 +233,7 @@ class RemotePickerDialog(QDialog):
         label = self.keys.label
         states = {}
         for key in self.keys.keys():
-            if key == current_slot:
+            if key in own:
                 states[key] = (ASSIGNED, f"{label(key)}: {command or 'this command'}")
             elif key in used:
                 states[key] = (CHANGED, f"{label(key)}: " + (used[key] or "another command"))
@@ -234,6 +247,10 @@ class RemotePickerDialog(QDialog):
         outer.addSpacing(6)
         outer.addWidget(legend([(ASSIGNED, "This command"), (CHANGED, "Another command"),
                                 (FREE, "Free")]))
+        self.keep = QCheckBox("Keep its other keys: put it on the key clicked as well")
+        self.keep.setToolTip("Leave this unticked to move the command to the key clicked.")
+        self.keep.setVisible(bool(also and own))
+        outer.addWidget(self.keep)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         clear = buttons.addButton("No key", QDialogButtonBox.ButtonRole.ResetRole)
@@ -246,6 +263,7 @@ class RemotePickerDialog(QDialog):
 
     def _pick(self, slot):
         self.chosen = slot
+        self.adding = bool(slot) and not self.keep.isHidden() and self.keep.isChecked()
         self.accept()
 
 

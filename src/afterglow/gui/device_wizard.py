@@ -1297,8 +1297,7 @@ class CommandsPage(QWizardPage):
             self._open_picker(row)
 
     def _open_picker(self, row):
-        btn = self.table.cellWidget(row, 4)
-        current = btn.property("hardslot") if btn else None
+        current = self._hard_slots(row)
         # The keys other rows hold, and which command holds each
         used = {}
         for r in range(self.table.rowCount()):
@@ -1306,7 +1305,7 @@ class CommandsPage(QWizardPage):
                 for slot in self._hard_slots(r):
                     used.setdefault(slot, self._row_name(r))
         dlg = RemotePickerDialog(current, used, self, remote=self._remote,
-                                 command=self._row_name(row))
+                                 command=self._row_name(row), also=True)
         if dlg.exec():
             # A key holds one command: taken from the row that had it.
             for other in range(self.table.rowCount()):
@@ -1315,7 +1314,11 @@ class CommandsPage(QWizardPage):
                     self._set_hard_key_btn(
                         other, [s for s in slots if s != dlg.chosen] or None,
                         keep_extra=False)
-            self._set_hard_key_btn(row, dlg.chosen)
+            if dlg.adding:
+                if dlg.chosen not in current:
+                    self._set_hard_key_btn(row, current + [dlg.chosen], keep_extra=False)
+            else:
+                self._set_hard_key_btn(row, dlg.chosen)
             self._check_duplicates()
             self.refresh_picture()
 
