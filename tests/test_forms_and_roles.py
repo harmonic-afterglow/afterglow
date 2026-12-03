@@ -10,38 +10,66 @@ from __future__ import annotations
 import pytest
 
 
-@pytest.fixture
-def grown(qapp_or_skip):
-    from afterglow.qt.QtWidgets import QApplication, QStyleFactory
-
-    from afterglow.gui.ui_helpers import let_form_fields_grow
-    app = QApplication.instance()
-    style = app.style()
-    name = style.name() if hasattr(style, "name") else style.objectName()  # Qt 5
-    let_form_fields_grow(app)
-    yield app
-    app.setStyle(QStyleFactory.create(name))
+# Neither test swaps the application's style: that repolishes every widget earlier tests
+# left alive, and on Windows one of them was already freed (an access violation in CI).
+# The app installs the style once, at start-up, before any widget exists.
 
 
-def test_a_forms_fields_take_the_width_they_are_given(grown):
-    from afterglow.qt.QtWidgets import QComboBox, QFormLayout, QWidget
+def _form_with_one_choice(style):
+    from afterglow.qt.QtWidgets import QApplication, QComboBox, QFormLayout, QWidget
     page = QWidget()
-    form = QFormLayout(page)
+    page.setStyle(style)
+    form = QFormLayout(page)                  # a form asks its widget's style
     combo = QComboBox()
     combo.addItem("TV")
     form.addRow("Display:", combo)
     page.resize(700, 100)
     page.show()
-    grown.processEvents()
+    QApplication.instance().processEvents()
+    return page, form, combo
+
+
+def test_a_forms_fields_take_the_width_they_are_given(qapp_or_skip):
+    from afterglow.qt.QtWidgets import QFormLayout, QProxyStyle, QStyle
+
+    from afterglow.gui.ui_helpers import _FormsGrow
+
+    class SizeHint(QProxyStyle):              # as Breeze and macOS ask
+        def styleHint(self, hint, option=None, widget=None, return_data=None):
+            if hint == QStyle.StyleHint.SH_FormLayoutFieldGrowthPolicy:
+                stay = QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint
+                return getattr(stay, "value", stay)
+            return super().styleHint(hint, option, widget, return_data)
+
+    page, _form, combo = _form_with_one_choice(SizeHint("Fusion"))
+    assert combo.width() == combo.sizeHint().width()
+    page.close()
+    page, form, combo = _form_with_one_choice(_FormsGrow(SizeHint("Fusion")))
     assert form.fieldGrowthPolicy() == QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
     assert combo.width() > 3 * combo.sizeHint().width()
+    page.close()
 
 
-def test_installing_it_twice_wraps_the_style_once(grown):
+def test_installing_it_twice_wraps_the_style_once(qapp_or_skip):
+    from afterglow.qt.QtWidgets import QStyleFactory
+
     from afterglow.gui.ui_helpers import _FormsGrow, let_form_fields_grow
-    let_form_fields_grow(grown)
-    assert isinstance(grown.style(), _FormsGrow)
-    assert not isinstance(grown.style().baseStyle(), _FormsGrow)
+
+    class App:                                # only what let_form_fields_grow uses
+        def __init__(self):
+            self._style = QStyleFactory.create("Fusion")
+
+        def style(self):
+            return self._style
+
+        def setStyle(self, style):
+            self._style = style
+
+    app = App()
+    let_form_fields_grow(app)
+    let_form_fields_grow(app)
+    assert isinstance(app.style(), _FormsGrow)
+    assert not isinstance(app.style().baseStyle(), _FormsGrow)
 
 
 DEVICES = [{"id": "1", "label": "TV", "type": "Television"},
