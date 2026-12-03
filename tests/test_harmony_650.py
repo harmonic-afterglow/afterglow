@@ -1226,6 +1226,51 @@ def test_favourite_channels_build_and_come_back(tmp_path):
     assert [button[0] for button in watch["soft_buttons"]] == ["Netflix", "Menu"]
 
 
+
+def test_a_sub_channel_dials_the_devices_dot(tmp_path):
+    """An ATSC sub-channel, "9.1": the dot is the TV's command named ".", as a Sony TV
+    from a Harmony 900 has it. The digit lookup knew only 0-9 and stopped the build with
+    a bare KeyError '.'."""
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    tv = project["devices"][0]
+    for name, code in [(str(digit), 40 + digit) for digit in range(10)] + [(".", 60)]:
+        tv["signals"][name] = _nec(4, code)
+        tv["commands"].append([name, "", "", "", None])
+    # on the TV's own screen, as his is: the 650 keeps the names of those
+    tv["screen_buttons"] = [[".", "."]]
+    project["activities"][0]["image_buttons"] = [["CBS", "channel", "9.1", None]]
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    assert built["skipped"] == []
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    watch = backend.import_project(str(tmp_path), remotes.get("harmony-650"),
+                                   {"name": "t"}).project["activities"][0]
+    assert watch["image_buttons"] == [["CBS", "channel", "9.1", None]]
+
+
+def test_a_sub_channel_on_a_device_without_a_dot_says_so():
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    tv = project["devices"][0]
+    for digit in range(10):
+        tv["signals"][str(digit)] = _nec(4, 40 + digit)
+        tv["commands"].append([str(digit), "", "", "", None])
+    project["activities"][0]["image_buttons"] = [["CBS", "channel", "9.1", None]]
+    with pytest.raises(ValueError, match=r"dials 9\.1 .* which has no \. key"):
+        compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+
+
+@pytest.mark.parametrize("backend_name", ["harmony_one", "harmony_650", "harmony_800",
+                                          "harmony_555"])
+def test_every_remote_finds_a_channels_dot_by_its_name(backend_name):
+    import importlib
+    activities = importlib.import_module(f"afterglow.backends.{backend_name}.activities")
+    spec = {"commands": [["Number9", "", "", "", "Number9"], [".", "", "", "", None]]}
+    assert activities._digit_command(spec, "9") == "Number9"
+    assert activities._digit_command(spec, ".") == "."
+    assert activities._digit_command(spec, "-") is None
+
+
 FAVOURITES_650 = ROOT / "configs" / "650" / "650-favourites-backup.ezhex"
 
 

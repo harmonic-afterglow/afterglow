@@ -1971,7 +1971,8 @@ class Activities:
                 for key in entry[4] or ():
                     if key in DIGIT_KEYS:
                         return DIGIT_KEYS[key]
-        return name if len(name) == 1 and name.isdigit() else None
+        # a sub-channel's "." ("9.1") or "-" is dialled as the command named after it
+        return name if len(name) == 1 and (name.isdigit() or name in ".-") else None
 
 
 def _wide(name: str) -> str:

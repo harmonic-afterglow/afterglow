@@ -140,6 +140,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A favourite channel with a dot, such as "9.1", builds.** On a Harmony One,
+  600 / 650 / 665, 700, 800 or 5xx the build stopped with a bare "'.'". The dot is
+  now sent as the device's command named ".", as the Harmony 900 already did, and
+  a device without one is named in the error.
 - **Sony devices from a Harmony 900 or 1100 work on every remote.** A Sony device read
   from a 900 or 1100 configuration kept its commands as the 900's own codes, and building
   it for a Harmony One, 600 / 650 / 665, 700, 800 or 5xx stopped at its first command with
