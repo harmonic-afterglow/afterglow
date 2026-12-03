@@ -462,7 +462,8 @@ class MainWindow(QMainWindow):
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
             self.status.showMessage(f"Could not reopen {Path(path).name}: {exc}", 15000)
             return False
-        self.status.showMessage(f"Reopened {path}", 5000)
+        if not self.status.currentMessage():     # what opening it said comes first
+            self.status.showMessage(f"Reopened {path}", 5000)
         return True
 
     def show_backups(self):

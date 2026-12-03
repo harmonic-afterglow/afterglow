@@ -51,7 +51,7 @@ def skeleton(*, buttons: int = HOUSEHOLD_BUTTONS, stamp: bytes | None = None,
              softkey_fonts: dict | None = None, options: dict | None = None,
              system: dict | None = None, words=None, activities: dict | None = None,
              light: int = idle_machine.OFF_DURATION, hours: int = 12,
-             skin: int | None = None) -> bytes:
+             sounds: bool = True, skin: int | None = None) -> bytes:
     """Lay out a whole image from what a build has prepared.
 
     With nothing given it is the smallest configuration this backend can build: no
@@ -85,7 +85,7 @@ def skeleton(*, buttons: int = HOUSEHOLD_BUTTONS, stamp: bytes | None = None,
     # The charging screens are the idle layer's, so only an image with it has them.
     charging_pictures = (charging.roles(pictures) if hub and options
                          and isinstance(pictures, dict) else [])
-    model = (idle_machine.attach(options, system, len(charging_pictures), light)
+    model = (idle_machine.attach(options, system, len(charging_pictures), light, sounds)
              if hub and options else None)
     numbers = ordinals.hub(platform=platform.count, hub=hub,
                            carried_modes=len(model["modes"]) if model else None,
@@ -445,15 +445,17 @@ def build_stamp(now=None) -> tuple:
 
 def preferences(project: dict) -> dict:
     """The remote's own settings a project chooses (the profile's `preferences`, the keys
-    the Harmony 1100's are under): how long the screen stays lit after the last key, and
-    a 12- or 24-hour clock. A project that chooses neither gets Logitech's: 10 seconds
-    and twelve hours."""
+    the Harmony 1100's are under): how long the screen stays lit after the last key, a
+    12- or 24-hour clock, and whether the screen sounds start on (`sound`, the Harmony
+    900's key). A project that chooses none gets Logitech's: 10 seconds, twelve hours and
+    sounds on."""
     settings = project.get("settings") or {}
     light = str(settings.get("backlight_timeout") or idle_machine.OFF_DURATION)
     if not light.isdigit() or not 1 <= int(light) <= LIGHT_LIMIT:
         raise ValueError(f"the screen stays lit 1 to {LIGHT_LIMIT} seconds, not {light!r}")
     return {"light": int(light),
-            "hours": 24 if settings.get("time_format") == "Military" else 12}
+            "hours": 24 if settings.get("time_format") == "Military" else 12,
+            "sounds": str(settings.get("sound", "1")) != "0"}
 
 
 # The longest the profile offers: five minutes.

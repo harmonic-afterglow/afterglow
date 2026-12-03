@@ -10,7 +10,7 @@ from ..qt.QtWidgets import (
     QMenu, QMessageBox, QAbstractItemView, QHeaderView, QWizardPage
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QCursor
+from ..qt.QtGui import QColor, QCursor
 
 from . import background
 from .ui_helpers import FilterCombo
@@ -731,10 +731,46 @@ def _protocol_name(protocol, device) -> str:
     "logitech-476-379492f53de8", which said nothing on the Device page."""
     protocol = protocol or ""
     definition = ((device or {}).get("portable_protocol_definitions") or {}).get(protocol)
+    if protocol.startswith("structural-"):
+        return _read_from_remote(protocol, definition, device)
+    if protocol.startswith("irp-") and (definition or {}).get("name"):
+        return definition["name"]                    # a typed or Flipper code: "Sony20 (IRP)"
     if not protocol.startswith("logitech-"):
         return protocol
     name = ((definition or {}).get("provenance") or {}).get("source_name")
     return f"{name} (Logitech database)" if name else "Logitech database"
+
+
+def _read_from_remote(protocol, definition, device) -> str:
+    """Codes a 900 or 1100 import read off the remote's own config: their protocol is
+    rebuilt from the timings ("structural-a0bd3b0376bc"), which said nothing on the
+    Device page. Named after the protocol every one of them renders back as ("NEC1 (read
+    from the remote)"), or by their carrier when not all of them are one Afterglow knows."""
+    from .. import ir_protocol, ir_recognise, ir_signal
+    try:
+        spec = ir_protocol.Protocol(definition or {})
+        carrier = spec.carrier_hz
+    except (ValueError, TypeError, KeyError):
+        return "Read from the remote"
+    names = set()
+    catalog = ir_protocol.catalog()
+    for signal in ((device or {}).get("signals") or {}).values():
+        if signal.get("protocol") != protocol:
+            continue
+        try:
+            press, _state = spec.transmission(signal.get("parameters") or {}, "press",
+                                              sequence=signal.get("transmission"))
+            known = ir_recognise.recognise(ir_signal.waveform(press, carrier_hz=carrier))
+        except (ValueError, TypeError, KeyError):
+            known = None
+        if known is None:
+            names = set()
+            break
+        names.add((catalog.get(known["protocol"]) or {}).get("name") or known["protocol"])
+    if names:
+        return " / ".join(sorted(names)) + " (read from the remote)"
+    return f"Read from the remote ({round(carrier / 1000)} kHz)" if carrier else \
+        "Read from the remote"
 
 
 class IdentityPage(QWizardPage):
@@ -830,7 +866,7 @@ class IdentityPage(QWizardPage):
         if waveforms:
             parts.append(f"{waveforms} recorded waveform(s)")
         if opaque:
-            parts.append(f"{opaque} undecoded imported command(s)")
+            parts.append(f"{opaque} command(s) in a Harmony 900 or 1100's own code")
         return ", ".join(parts) if parts else "Choose a device or learn a command."
 
     def _has_recorded_codes(self) -> bool:
@@ -952,6 +988,8 @@ def _cannot_save(parent, problem) -> None:
 
 # Where a command row keeps the name it was loaded with (CommandsPage.renames).
 ORIGINAL_NAME = Qt.ItemDataRole.UserRole + 1
+# a command the project's remote cannot send, which a build leaves out
+UNSENDABLE_COLOUR = "#b03a2e"
 
 
 class CommandsPage(QWizardPage):
@@ -969,6 +1007,8 @@ class CommandsPage(QWizardPage):
         # the stored code and never looks at them - so showing them as editable 00s
         # invited people to type values that could not possibly do anything.
         self._signals = dict((existing or {}).get("signals") or {})
+        self._definitions = dict((existing or {}).get("portable_protocol_definitions")
+                                 or {})
         self.setTitle("Commands")
         # Where the device's own page is arranged: its Screen page, or - on a remote
         # with none (the 600, 650, 665 and 700) - this list, whose labels it shows in
@@ -1020,7 +1060,17 @@ class CommandsPage(QWizardPage):
                                  "with its code")
         self.copy_btn.setVisible(bool(self._others))
         self.copy_btn.clicked.connect(self._copy_command)
-        for b in (self.add_btn, self.copy_btn, self.remove_btn, self.learn_btn):
+        # A code written down, or a Flipper remote file: any device, any remote, no
+        # remote to learn from needed.
+        self.code_btn = QPushButton("Add a code")
+        self.code_btn.setToolTip("Type a code in any protocol, or bring in the commands "
+                                 "of a Flipper .ir file")
+        code_menu = QMenu(self.code_btn)
+        code_menu.addAction("Type a code...", self._type_code)
+        code_menu.addAction("From a Flipper .ir file...", self._flipper_file)
+        self.code_btn.setMenu(code_menu)
+        for b in (self.add_btn, self.copy_btn, self.remove_btn, self.learn_btn,
+                  self.code_btn):
             btn_row.addWidget(b)
         # Only where Afterglow can learn on this remote: the button stood on the One,
         # which has no learning yet, and answered every press with "unknown error".
@@ -1028,9 +1078,10 @@ class CommandsPage(QWizardPage):
         btn_row.addStretch()
         # The address and command bytes mean something only to someone typing in a
         # code by hand; for everyone else they were two columns of "captured".
+        # Under the table it shows the columns of (see below): in the toolbar it pushed
+        # Picture/List off the editor once Add a code joined it.
         self.show_codes = QCheckBox("Show codes")
         self.show_codes.toggled.connect(self._show_code_columns)
-        btn_row.addWidget(self.show_codes)
         self.view_choice = KeysViewChoice()
         btn_row.addWidget(self.view_choice)
         layout.addLayout(btn_row)
@@ -1083,6 +1134,7 @@ class CommandsPage(QWizardPage):
         self.table.cellClicked.connect(self._on_cell_clicked)
         self.table.itemChanged.connect(self._name_edited)
         layout.addWidget(self.table)
+        layout.addWidget(self.show_codes)
         self._show_code_columns(False)
         self.view_choice.changed.connect(self._show_picture)
 
@@ -1187,6 +1239,7 @@ class CommandsPage(QWizardPage):
     def load_template(self, t):
         self.table.setRowCount(0)
         self._signals = dict(t.get("signals") or {})
+        self._definitions = dict(t.get("portable_protocol_definitions") or {})
         for cmd in t.get("commands", []):
             self._add_row(*self._with_signal_fields(cmd))
         self._refresh_pwr_combo(t.get("power_cmd"), on=t.get("power_on_cmd"),
@@ -1219,13 +1272,20 @@ class CommandsPage(QWizardPage):
         # show what will actually be sent, and keep the stored values out of sight so
         # nothing is lost on the way back out.
         signal = self._signals.get(str(name)) or {}
-        captured = signal.get("kind") in ("waveform", "backend-opaque")
+        # A code read from a remote and made portable is a protocol with its whole
+        # transmission fixed and no parameter to edit: captured, as far as these go.
+        fixed = signal.get("kind") == "protocol" and not signal.get("parameters")
+        captured = signal.get("kind") in ("waveform", "backend-opaque") or fixed
+        cannot = self._cannot_send(signal)
         for col, val in enumerate([str(name), str(label), str(addr), str(cmd)]):
             item = QTableWidgetItem(val)
             if col == 0 and str(name) in self._signals:
                 # the name it came with, which its code is kept under: a rename keeps
                 # the code and is followed everywhere the command is named (renames)
                 item.setData(ORIGINAL_NAME, str(name))
+            if cannot and col in (0, 1):
+                item.setForeground(QColor(UNSENDABLE_COLOUR))
+                item.setToolTip(cannot)
             if captured and col in (2, 3):
                 item.setData(Qt.ItemDataRole.UserRole, val)      # keep the real value
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -1236,12 +1296,34 @@ class CommandsPage(QWizardPage):
                                     "and command bytes are not used.")
                 else:
                     kind = signal.get("kind", "captured")
-                    item.setText(kind)
-                    item.setToolTip(
-                        "This signal has no editable address/command parameter.")
+                    item.setText(
+                        "900 code" if kind == "backend-opaque"
+                        else _protocol_name(signal.get("protocol"), {
+                            "portable_protocol_definitions": self._definitions})
+                        if fixed else kind)
+                    item.setToolTip(cannot or
+                                    "This signal has no editable address/command "
+                                    "parameter.")
             self.table.setItem(r, col, item)
         # Hard key column: a button showing the current mapping
         self._set_hard_key_btn(r, hardslot)
+
+    def _cannot_send(self, signal: dict) -> str:
+        """Why this project's remote cannot send a command, or "" when it can.
+
+        Only a remote's own Code is asked about: a Harmony 900's, read from its
+        configuration, which another remote has no way to play. Such a command is left
+        out of a build (`migrate.without_unsendable`), so its row says so first."""
+        if signal.get("kind") != "backend-opaque" or self._remote is None:
+            return ""
+        from .. import migrate
+        probe = {"devices": [{"signals": {"Probe": signal}}]}
+        if not migrate.unsendable(probe, self._remote):
+            return ""
+        return (f"{self._remote.model} cannot send this command: it is a Harmony 900 "
+                "or 1100's own code, read from its configuration. It is left out when "
+                "the configuration is built. Delete the device and add it again with "
+                "Find model, or learn the command from the original remote.")
 
     def _set_hard_key_btn(self, row, slot, keep_extra=True):
         """Place or replace the hard-key button in column 4 for the given row.
@@ -1297,8 +1379,7 @@ class CommandsPage(QWizardPage):
             self._open_picker(row)
 
     def _open_picker(self, row):
-        btn = self.table.cellWidget(row, 4)
-        current = btn.property("hardslot") if btn else None
+        current = self._hard_slots(row)
         # The keys other rows hold, and which command holds each
         used = {}
         for r in range(self.table.rowCount()):
@@ -1306,7 +1387,7 @@ class CommandsPage(QWizardPage):
                 for slot in self._hard_slots(r):
                     used.setdefault(slot, self._row_name(r))
         dlg = RemotePickerDialog(current, used, self, remote=self._remote,
-                                 command=self._row_name(row))
+                                 command=self._row_name(row), also=True)
         if dlg.exec():
             # A key holds one command: taken from the row that had it.
             for other in range(self.table.rowCount()):
@@ -1315,7 +1396,11 @@ class CommandsPage(QWizardPage):
                     self._set_hard_key_btn(
                         other, [s for s in slots if s != dlg.chosen] or None,
                         keep_extra=False)
-            self._set_hard_key_btn(row, dlg.chosen)
+            if dlg.adding:
+                if dlg.chosen not in current:
+                    self._set_hard_key_btn(row, current + [dlg.chosen], keep_extra=False)
+            else:
+                self._set_hard_key_btn(row, dlg.chosen)
             self._check_duplicates()
             self.refresh_picture()
 
@@ -1457,25 +1542,109 @@ class CommandsPage(QWizardPage):
                 return
 
         signal = learned_signal(capture)
-        self._learned = getattr(self, "_learned", {})
-        self._learned[name] = signal
-        if row is None:
-            self._add_row(name, name, "", "", None)
-        else:
-            for col, text in ((2, "learned"), (3, signal.get("kind", "learned"))):
-                item = QTableWidgetItem(text)
-                item.setData(Qt.ItemDataRole.UserRole, "")
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                item.setForeground(Qt.GlobalColor.gray)
-                item.setToolTip("Learned from the original remote: it sends what was "
-                                "captured.")
-                self.table.setItem(row, col, item)
-        self._refresh_pwr_combo()
-        self.learned.emit()
+        self._put_code(name, signal, "learned",
+                       "Learned from the original remote: it sends what was captured.")
         # One word on how it is kept; the pairs and the carrier are in the log.
         kind = "protocol" if signal.get("kind") == "protocol" else "waveform"
         QMessageBox.information(self, "Learned",
                                 f"Learning was successful. Saved as {kind}.")
+
+    def _row_of(self, name: str) -> int | None:
+        """The row of a command by its name, whatever its case."""
+        return next((r for r in range(self.table.rowCount())
+                     if (self.table.item(r, 0) or QTableWidgetItem("")).text().strip()
+                     .casefold() == name.casefold()), None)
+
+    def _put_code(self, name: str, signal: dict, source: str, tooltip: str,
+                  refresh: bool = True) -> None:
+        """A code this dialog brought in - learned, typed or from a file - as the
+        command's: a new row, or the code of the row that has the name already, its keys
+        and activities kept."""
+        self._learned = getattr(self, "_learned", {})
+        row = self._row_of(name)
+        if row is not None:
+            name = self.table.item(row, 0).text().strip()
+        self._learned[name] = signal
+        if row is None:
+            self._add_row(name, name, "", "", None)
+        else:
+            for col, text in ((2, source), (3, signal.get("kind", source))):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.ItemDataRole.UserRole, "")
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                item.setForeground(Qt.GlobalColor.gray)
+                item.setToolTip(tooltip)
+                self.table.setItem(row, col, item)
+        if refresh:
+            self._refresh_pwr_combo()
+            self.learned.emit()
+
+    def _type_code(self):
+        """A code typed by hand, in any protocol the IRP definitions describe."""
+        from ..qt.QtWidgets import QMessageBox
+        from .code_entry import CodeEntryDialog
+
+        dialog = CodeEntryDialog(self)
+        if not dialog.exec() or not dialog.result:
+            return
+        name, signal = dialog.result
+        row = self._row_of(name)
+        if row is not None and QMessageBox.question(
+                self, "Type a code",
+                f"This device already has '{self.table.item(row, 0).text().strip()}'. "
+                "The code typed replaces its code; its keys and the activities that use "
+                "it stay as they are.\n\nReplace it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self._put_code(name, signal, "typed", "Typed by hand: "
+                       + str((signal.get("provenance") or {}).get("protocol", "")))
+
+    def _flipper_file(self):
+        """Every command of a Flipper ``.ir`` file the owner has, read as the online
+        Flipper-IRDB's are. One that cannot be sent is left out and named."""
+        from ..qt.QtWidgets import QFileDialog, QMessageBox
+        from .. import public_ir_sources
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, "A Flipper .ir file", "", "Flipper IR files (*.ir);;All files (*)")
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                commands = public_ir_sources.flipper_file(handle.read())
+        except OSError as error:
+            QMessageBox.warning(self, "A Flipper .ir file", f"It could not be read: {error}")
+            return
+        usable = [entry for entry in commands if entry["signal"] is not None]
+        left_out = [entry for entry in commands if entry["signal"] is None]
+        if not usable:
+            QMessageBox.warning(self, "A Flipper .ir file",
+                                "It has no command Afterglow can send."
+                                + _left_out_text(left_out))
+            return
+        clashes = [entry["name"] for entry in usable if self._row_of(entry["name"]) is not None]
+        if clashes:
+            answer = QMessageBox.question(
+                self, "A Flipper .ir file",
+                f"This device already has {len(clashes)} of its commands "
+                f"({', '.join(clashes[:5])}{', ...' if len(clashes) > 5 else ''}). Take "
+                "the file's codes for those too? Their keys and the activities that use "
+                "them stay as they are.\n\nNo keeps the device's own codes for them.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                | QMessageBox.StandardButton.Cancel)
+            if answer == QMessageBox.StandardButton.Cancel:
+                return
+            if answer == QMessageBox.StandardButton.No:
+                usable = [entry for entry in usable if entry["name"] not in clashes]
+        for entry in usable:
+            self._put_code(entry["name"], entry["signal"], "flipper",
+                           "From a Flipper .ir file", refresh=False)
+        self._refresh_pwr_combo()
+        self.learned.emit()
+        QMessageBox.information(self, "A Flipper .ir file",
+                                f"{len(usable)} command(s) brought in."
+                                + _left_out_text(left_out))
 
     def learned_captures(self) -> dict:
         """Codes learned in this dialog, for the device spec."""
@@ -1801,13 +1970,31 @@ def _carry(base: dict) -> dict:
 
 
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
-    """Fold learned portable waveforms into the device's signal map."""
+    """Fold the codes this dialog brought in - learned, typed, from a file - into the
+    device's signal map, with the definitions of any protocol only an IRP defines."""
     if not learned:
         return
+    from .. import irp_portable
+
     signals = dict(spec.get("signals") or existing.get("signals") or {})
     for name, capture in learned.items():
         signals[name] = capture
     spec["signals"] = signals
+    carried = irp_portable.definitions_for(learned.values())
+    if carried:
+        spec["portable_protocol_definitions"] = {
+            **(spec.get("portable_protocol_definitions")
+               or existing.get("portable_protocol_definitions") or {}), **carried}
+
+
+def _left_out_text(left_out: list[dict]) -> str:
+    """The commands a file had that cannot be sent, and why - a few, then a count."""
+    if not left_out:
+        return ""
+    lines = [f"- {entry['name']}: {entry['reason']}" for entry in left_out[:6]]
+    if len(left_out) > 6:
+        lines.append(f"- and {len(left_out) - 6} more")
+    return f"\n\nLeft out, as they cannot be sent ({len(left_out)}):\n" + "\n".join(lines)
 
 
 # The editor's sections, in the order they are listed, by the names a profile's

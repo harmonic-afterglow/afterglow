@@ -286,6 +286,86 @@ def test_a_row_with_no_icon_leaves_no_room_for_one(qapp_or_skip, monkeypatch):
                 or label.minimumWidth() == 42]
 
 
+def test_a_step_says_how_long_its_code_is_held(qapp_or_skip, devices, monkeypatch):
+    """A Hold step had no length, so it went out as one short press: an Apple TV opens
+    Control Center only on a long Home. The length is the step's fifth item, and changing
+    the step keeps it unless it is changed too."""
+    from afterglow.gui import macro
+    editor = macro.MacroEditorWidget(devices)
+
+    def hold(self):
+        self.cmd_combo.select_data("PowerOn")
+        self.mod_combo.setCurrentIndex(self.mod_combo.findData("Hold"))
+        self.held.setValue(1500)
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", hold)
+    editor._add_cmd()
+    assert editor.get_macro() == [("command", "1", "PowerOn", "Hold", 1500)]
+    assert "held 1500 ms" in editor.table.item(0, 2).text()
+
+    def keep(self):
+        assert self.held.value() == 1500                    # opened on the step's own
+        self.dev_combo.select_data("2")
+        self.cmd_combo.select_data("VolumeUp")
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", keep)
+    editor._edit(0)
+    assert editor.get_macro() == [("command", "2", "VolumeUp", "Hold", 1500)]
+
+    def release(self):
+        self.held.setValue(0)                               # "not held"
+        macro.CommandPicker.accept(self)
+        return True
+    monkeypatch.setattr(macro.CommandPicker, "exec", release)
+    editor._edit(0)
+    assert editor.get_macro() == [("command", "2", "VolumeUp", "Hold")]
+
+
+def test_a_new_command_step_starts_on_the_device_of_the_step_before(qapp_or_skip,
+                                                                    devices, monkeypatch):
+    """A tester chose the TV again for every step of a long macro."""
+    from afterglow.gui import macro
+    editor = macro.MacroEditorWidget(devices, [["command", "2", "VolumeUp", "Press"]])
+    seen = []
+
+    def look(self):
+        seen.append(self.dev_combo.currentData())
+        return False
+    monkeypatch.setattr(macro.CommandPicker, "exec", look)
+    editor._add_cmd()
+    assert seen == ["2"]
+    assert macro.CommandPicker(devices).dev_combo.currentData() == "1"   # none before
+
+
+def test_steps_are_copied_and_pasted_into_another_macro(qapp_or_skip, devices):
+    """Every button's macro began with the same six or eight steps, made again each
+    time."""
+    from afterglow.gui import macro
+    source = macro.MacroEditorWidget(devices, [
+        ["command", "1", "PowerOn", "Press"], ["delay", "1", 500],
+        ["command", "2", "VolumeUp", "Hold", 1500], ["command", "1", "-", "Press"]])
+    source.table.selectRow(0)
+    source.table.selectionModel().select(
+        source.table.model().index(2, 0),
+        source.table.selectionModel().SelectionFlag.Select
+        | source.table.selectionModel().SelectionFlag.Rows)
+    source.copy_steps()
+    target = macro.MacroEditorWidget(devices, [["command", "1", "-", "Press"],
+                                               ["delay", "2", 300]])
+    target.table.selectRow(0)
+    target.paste_steps()                                # after the step picked
+    assert [list(step) for step in target.get_macro()] == [
+        ["command", "1", "-", "Press"], ["command", "1", "PowerOn", "Press"],
+        ["command", "2", "VolumeUp", "Hold", 1500], ["delay", "2", 300]]
+    target.table.clearSelection()
+    target.paste_steps()                                # nothing picked: at the end
+    assert len(target.get_macro()) == 6
+    assert [list(step) for step in target.get_macro()][-2:] == [
+        ["command", "1", "PowerOn", "Press"], ["command", "2", "VolumeUp", "Hold", 1500]]
+
+
 def test_another_device_keeps_the_command_it_also_has(qapp_or_skip):
     """A step moved from the receiver's Mute to the TV's had to have Mute found again
     among sixty commands."""

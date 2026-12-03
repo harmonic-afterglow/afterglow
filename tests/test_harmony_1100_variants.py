@@ -109,3 +109,12 @@ def test_the_older_1100_boards_take_a_write(tmp_path, board):
     assert concord.Remote._verify_intended_for(path, live, allow_experimental=True).id \
         == "harmony-1100"
 
+
+
+def test_a_remote_no_profile_builds_for_is_named_by_its_skin():
+    """libconcord has no name for a 620 (skin 58) and no profile builds for one yet, so
+    a tester's came up as "Unknown"; Logitech's catalogue names it."""
+    identity = {"model": "Unknown", "arch": 7, "skin": 58, "software_type": 0,
+                "flash": "0x01:0x4c", "board": "3.0.0"}
+    assert concord._model_name(identity) == "Harmony 620"
+    assert concord._model_name({**identity, "skin": 250}) == "Unknown"

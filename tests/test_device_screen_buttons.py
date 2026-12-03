@@ -213,6 +213,20 @@ def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(
     assert len(page.entries()) == 3
 
 
+def test_the_rest_leaves_out_the_commands_a_key_sends_already(qapp_or_skip):
+    """The digits were on the Xbox 360's number keys, and Add the rest gave them a
+    button each as well: a command on a physical key has its place."""
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = [["Menu", "Menu", "", "", None], ["1", "", "", "", "1"],
+            ["2", "", "", "", ["2", "Info"]], ["Guide", "", "", "", None]]
+    page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
+    page.rest_btn.click()
+    assert page.entries() == [["Menu", "Menu"], ["Guide", "Guide"]]
+    # Every command still means every one
+    page.every_btn.click()
+    assert [entry[0] for entry in page.entries()] == ["Menu", "1", "2", "Guide"]
+
+
 def test_the_screen_page_keeps_an_imported_page_and_its_icons(qapp_or_skip):
     from afterglow.gui.device_screen import DeviceScreenPage
     rows = [["PowerOn", "PowerOn", "", "", None], ["Menu", "Menu", "", "", None]]
@@ -344,6 +358,8 @@ def test_a_device_page_moved_to_the_650_loses_its_gaps_and_icons():
     ("harmony-one", (2, 3), (2, 3), True),       # pages.BUTTON_POSITIONS
     ("harmony-650", (2, 2), (2, 2), False),      # four corners, filled in turn
     ("harmony-700", (2, 2), (2, 2), False),
+    ("harmony-525", (2, 2), (2, 2), True),       # four corners, one left empty
+    ("harmony-555", (2, 2), (2, 2), True),
 ])
 def test_each_remote_says_how_its_pages_are_laid_out(remote, device, activity, gaps):
     from afterglow import backends, remotes

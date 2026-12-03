@@ -426,6 +426,19 @@ ROLE_QUESTIONS = {"display": "you watch on", "volume": "volume goes to",
 ROLE_NAMES = {"display": "Watch on", "volume": "Volume", "control": "Play and menus"}
 
 
+def in_off_order(project: dict, items: list, key=lambda item: item) -> list:
+    """``items`` - devices, ids, indices - in the order Off switches them off: the
+    project's `power_off_order` (device ids, chosen on the Activities tab), then those it
+    does not name, in their own order. It orders only: which devices Off switches off
+    stays each remote's own rule. A soundbar the TV turns off over HDMI-CEC needs its
+    own Off before the TV's."""
+    rank = {str(did): number
+            for number, did in enumerate(project.get("power_off_order") or [])}
+    placed = sorted(enumerate(items),
+                    key=lambda pair: (rank.get(str(key(pair[1])), len(rank)), pair[0]))
+    return [item for _position, item in placed]
+
+
 def remove_device(project: dict, device_id) -> list[str]:
     """Take a device out of a project with everything that points at it, and say what
     went: one line per activity that used it.
@@ -437,8 +450,9 @@ def remove_device(project: dict, device_id) -> list[str]:
     ours = str(device_id)
     project["devices"] = [d for d in project.get("devices") or []
                           if str(d.get("id")) != ours]
-    if project.get("power_off_all") is not None:
-        project["power_off_all"] = [d for d in project["power_off_all"] if str(d) != ours]
+    for field in ("power_off_all", "power_off_order"):
+        if project.get(field) is not None:
+            project[field] = [d for d in project[field] if str(d) != ours]
     lines = []
     for activity in project.get("activities") or []:
         what = []
@@ -519,6 +533,14 @@ def remove_device(project: dict, device_id) -> list[str]:
             activity["image_buttons"] = favourites
         if lost:
             what.append(f"{lost} favourite(s)")
+        # a Sound or Picture layout given to it goes back to the activity's default
+        layouts = activity.get("layouts") or {}
+        for kind in [k for k, layout in layouts.items()
+                     if str((layout or {}).get("device")) == ours]:
+            del layouts[kind]
+            what.append(f"its {kind.capitalize()} layout (back to the default)")
+        if "layouts" in activity and not layouts:
+            del activity["layouts"]
         confirm = activity.get("channel_confirm")
         if isinstance(confirm, (list, tuple)) and confirm and str(confirm[0]) == ours:
             del activity["channel_confirm"]

@@ -440,7 +440,14 @@ class _HarmonyPkImport:
         # XML back from the block (`builder.assemble._toggle_declarations`). Kept native,
         # every RC6 command (Xbox, Media Center) could be rebuilt for a 900 and nothing
         # else: the 1100 and the One need pulses, which only a portable protocol gives.
-        from . import native_portable
+        from . import native_portable, native_registry
+        from .backend import _decode_protocol_code
+        # A block byte for byte one Afterglow generates is recognised as that and has no
+        # reconstructed definition; its Codes are promoted with the generated program, so
+        # one Logitech framed its own way (a Sony 15 sent once per press) still arrives
+        # portable. Codes the protocol's own decoder reads are left to it.
+        generated = native_registry.catalog()
+        programs = dict(self._imported_protocols)
         codes_by_block = {}
         for command in self._root.findall("Device/Commands/Command"):
             proto_text = command.findtext("Data/Protocol")
@@ -454,11 +461,14 @@ class _HarmonyPkImport:
             block_id = self._ir_proto_map.get(proto_index)
             if block_id in self._imported_protocols:
                 codes_by_block.setdefault(block_id, []).append(code)
+            elif block_id in generated and _decode_protocol_code(block_id, code) is None:
+                programs.setdefault(block_id, generated[block_id])
+                codes_by_block.setdefault(block_id, []).append(code)
         self._promoted_protocols = {}
         for block_id, codes in codes_by_block.items():
             try:
                 self._promoted_protocols[block_id] = native_portable.promote(
-                    self._imported_protocols[block_id], codes)
+                    programs[block_id], codes)
             except native_portable.PromotionError as exc:
                 self.rejects[block_id] = (str(exc), len(codes))
         _report_unpromotable(self.rejects)

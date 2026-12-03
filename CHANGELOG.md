@@ -23,6 +23,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     (Samsung's 36-bit, the Flirc), RC6 and Foxtel's - a Samsung BD-F6500, a Flirc and
     a Foxtel that matched nothing now find their model.
 
+- **New: the Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox 360, experimental.**
+  Afterglow reads every 5xx configuration and builds and writes new ones from a project,
+  with what these remotes do:
+  - Logitech's own layout: the Activities menu, the Devices list, each device's commands
+    four to a page, Starting and Stopping Activity, the battery warning, and Help asking
+    about each device and input as Logitech's does. MyHarmony's backlight time is kept.
+  - Sound and Picture on the 550 and 555: each activity has its own Sound and Picture
+    layouts, and a device's own screen opens its own. The Activities tab lists an
+    activity's two under it; each opens in a window of its own, with the device it is
+    for (any device of the project, or none), the keys it takes over and its screen
+    buttons. Left alone, they are what Logitech's software made.
+  - Editor pages for devices and activities, with each model's keys drawn from
+    Logitech's user guides and photos of the remotes. A device's own page is arranged on
+    its Screen page: which commands, in what order, under what text, a corner left
+    empty. A page Logitech laid out with an empty corner or a command twice reads back
+    as it was laid out.
+  - The 510 is the 515 under its own model number: a build for one keeps its number.
+  - Themes: a 5xx's backdrops, the line under its titles and its typeface can be
+    changed, as any PNG and a BDF font, in a theme picked under Remote Settings. The
+    screen has one colour, so a picture is drawn in black and white. A 5xx's
+    configuration holds no logo or other picture to change.
+  - Learn from remote: a 5xx learns a key off the original remote, as the One does, and
+    a learned key is built into the configuration and read back as it was learned.
+    Not yet tried on a remote.
+  - A configuration read back builds again with the same devices, activities, keys and
+    Help.
+  - Every word they show comes from one translatable catalogue, English for now: a remote
+    set to another language shows its own menus in English after a write, while device
+    and activity names stay as they are.
+  - The 520 builds on the same ground as the 525, 550 and 555, whose builds have run on
+    the remotes, but no build has run on a 520 yet. On the Xbox 360 a key test has run,
+    and every key is where Afterglow puts it.
+  - A device's own Sound and Picture screens show its sound or picture settings, most
+    often none, as Logitech's do.
 - **Every IR protocol IRDB and Flipper-IRDB use.** A command in a protocol Afterglow
   had no definition for was left out of the device, and IRDB's most common protocol,
   plain "NEC", was one of them: only half of IRDB's commands could be added. Afterglow
@@ -54,14 +88,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   to the original; a copied device is sent where the original is, and the off button
   turns it off too. Cancel makes no copy.
 
+- **Type a code, or bring in a Flipper .ir file.** A device's Commands page has Add a
+  code: Type a code... takes any protocol Afterglow has a definition for (Sony 20-bit,
+  NEC, RC5 and some two hundred more) and its own numbers, each with its range; From a
+  Flipper .ir file... brings in the commands of a file you have. A command that cannot be
+  sent is left out and named, and one the device has already keeps its code unless you
+  say otherwise.
+- **The order Off switches devices off.** Off button on the Activities tab lists the
+  devices Off switches off and lets you reorder them - a soundbar the TV switches off
+  over HDMI-CEC goes first. Which devices Off switches off is unchanged.
+- **A command on two keys from the Key column.** The key picker has "Keep its other
+  keys", which puts the command on the key clicked as well instead of moving it there.
+- **Copy and paste macro steps.** Copy (Ctrl+C) and Paste (Ctrl+V) take the steps picked
+  to another place in the macro or to another macro of the project, and a new command
+  step starts on the device of the step before.
+- **A command step says how long it is held.** "Held for" in a macro's command step
+  sends the code for that long, as a key held down: an Apple TV opens Control Center only
+  on a long Home. Without it a Hold went out as one short press.
+
 ### Changed
 
 - **A device's inputs say what an imported one does.** An input chosen in several steps
   reads "Screen: HDMI2" or "Source, Down, OK" instead of "(kept as imported)", and the
   App column is "Is an app", explained under the table.
 - **Screen page: Add the rest.** Commands already on a device's page are grey in the
-  list, and Add the rest gives a button to each one that has none, at the end - to
-  start from a few buttons instead of clearing a full page.
+  list, and Add the rest gives a button to each one that has none and is on no key, at
+  the end - to start from a few buttons instead of clearing a full page.
 
 - **Device and activity rows have two small buttons: a pencil to edit, and a menu.**
   Delete, Duplicate, and Find model where a device has no model, are in the row's
@@ -88,16 +140,55 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Sony devices from a Harmony 900 or 1100 work on every remote.** A Sony device read
+  from a 900 or 1100 configuration kept its commands as the 900's own codes, and building
+  it for a Harmony One, 600 / 650 / 665, 700, 800 or 5xx stopped at its first command with
+  "an opaque command has no portable IR meaning to lower". Its commands now come in as
+  Sony codes, and projects that already have such a device are converted when opened.
+  - A command a remote still cannot send is left out of the build, and the build log
+    names the device and the command. One the device needs - its power, an input - stops
+    the build and says which.
+  - On a device's Commands page, such a command is shown in red, and says how to get it
+    back: add the device again with Find model, or learn the command.
+
+- **Harmony 900 and 1100: a device's codes read from the remote are named.** The Device
+  page's Codes line showed an internal name such as "structural-a0bd3b0376bc" for codes
+  an import read off the remote's own configuration. It now names the protocol they are,
+  "NEC1 (read from the remote)", or their carrier, "Read from the remote (38 kHz)", when
+  they are not one Afterglow knows.
+- **Status bar messages are shown in full.** A long one, such as "Converted 44
+  command(s) to portable protocols..." on opening a project, was cut off by the fields
+  beside it; it now has the bar to itself while it shows. Reopening the last project at
+  start-up no longer hides what opening it said behind "Reopened".
+- **Harmony 600, 650, 665 and 700: devices kept on when switching activities stay on.**
+  MyHarmony's "keep this device on when switching Activities" was imported as switched
+  off by every activity that does not use it, so a rebuild turned it off at every change
+  of activity. Each such activity now leaves it as it is; Off still turns it off.
+- **Harmony One: screen sounds turned off stay off.** Logitech's software built the
+  owner's Screen Sounds choice into the remote's start-up; Afterglow turned them back on
+  at every start-up and an import forgot the choice. Settings now has a Screen sounds
+  switch, an import of a One whose sounds were off sets it to Off, and start-up sets the
+  Options row's own flag, which it had missed.
+- **Harmony 900 and 1100: learning that hears nothing says so.** When no IR arrived the
+  remote's timeout was reported as "Invalid data received from remote". It now says
+  nothing was received, and that some newer remotes (Samsung's SolarCell among them)
+  send their keys over Bluetooth, which a Harmony cannot hear.
+- **A remote Afterglow does not support yet is called by its name**, such as Harmony
+  620, rather than "Unknown": the name Logitech gave its skin.
 - **Harmony 600, 650, 665 and 700: accents on capitals are kept in the large bold
   labels.** Ö was drawn as O, Ü as U and Ä as À on buttons, menu rows and answers: the
   accent stood above the font slot and was cut. A glyph taller than its slot now gives
   up a repeated row of its accent or its letter first, and the accent stays.
-- **Harmony 900: a favourite's logo fills its button, as Logitech's do.** A picked logo
-  was shrunk to a third of the button with a margin, so the button's blue showed round
-  it - even a logo taken from one of Logitech's own configurations. Every Logitech logo
-  for the 900 is 89x55 and fills the button edge to edge; one that size is now kept as
-  it is, and another picture is scaled to fill the button, an opaque one's sides painted
-  in its own background colour.
+- **Harmony 900, One and 800: a favourite's logo fills its button, as Logitech's do,
+  with the breathing room you choose.** A picked logo was shrunk to a third of the
+  button with a margin, so the button's colour showed round it - even a logo taken from
+  one of Logitech's own configurations. Every Logitech logo for the 900 is 89x55 and
+  fills the button edge to edge, and the One's and 800's fill a 73x42 box. A logo that
+  size is now kept as it is; another picture is scaled to fill the button, less a
+  little breathing room, an opaque one's sides painted in its own background colour.
+  The favourite's dialog has a Breathing room bar to drag, and its preview shows the
+  logo twice the size the remote draws it, pixel for pixel, the room round it hatched:
+  0 % for a logo the remote's own size, 10 % for any other picture.
 - **Learning a key a device already has replaces its code.** Learning Menu into a TV
   from the database added a second Menu, and Save then refused the device, saying only
   that nothing was changed. Learn from remote now asks, and learns it over the old code.
