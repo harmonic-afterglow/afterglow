@@ -140,6 +140,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A Harmony One or 800 whose receiver picks inputs by type builds.** Read from a
+  remote, such a receiver's inputs each set its `InputType`, and writing back stopped
+  with "too many values to unpack (expected 2)". Help's "No" for that input now sets
+  it again, as the Harmony 650 and 700 already did.
 - **A favourite channel with a dot, such as "9.1", builds.** On a Harmony One,
   600 / 650 / 665, 700, 800 or 5xx the build stopped with a bare "'.'". The dot is
   now sent as the device's command named ".", as the Harmony 900 already did, and

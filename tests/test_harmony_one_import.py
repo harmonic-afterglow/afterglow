@@ -466,6 +466,21 @@ def test_a_devices_other_states_build_and_come_back(tmp_path):
     assert read["control_states"] == tv["control_states"]
 
 
+def _state_activity(nec):
+    """The two-level television in an activity, so that Help asks about its input."""
+    return {"devices": [_state_tv(nec)], "activities": [{
+        "id": "1", "label": "Watch TV", "power_on_devices": ["tv"],
+        "input": ["tv", "Input 2"], "display": "tv", "control": "tv"}]}
+
+
+def test_help_fixes_an_input_that_sets_the_devices_other_states():
+    """An input that only sets other states (a receiver's `InputType`, as a real One's
+    imports) builds: Help's No writes those states' variables, as the 650's does. The
+    build stopped with "too many values to unpack"."""
+    from test_harmony_one_activities import _nec
+    assert generate.build(_state_activity(_nec))["image"]
+
+
 def test_a_logitech_favourite_dials_its_channel_through_the_number_sender():
     """Logitech's favourite writes a channel variable whose transition loads the number
     (`7A`) and hands it to the number sender (`1F F3`), which sends a digit from a table

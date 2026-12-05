@@ -681,6 +681,12 @@ def test_a_devices_other_states_build_and_come_back(tmp_path):
         assert read[field] == tv[field], field
 
 
+def test_help_fixes_an_input_that_sets_the_devices_other_states():
+    """Help's No for an input that only sets other states writes them, as the One's."""
+    from test_harmony_one_import import _state_activity
+    assert generate.build(_state_activity(_nec))["image"]
+
+
 def test_a_menu_input_builds_and_comes_back(tmp_path):
     """Source, Up or Down, OK - a Soniq's menu inputs - as the One builds and reads them."""
     from afterglow import remotes
