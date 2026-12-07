@@ -94,6 +94,13 @@ class Image:
             index for index, record in enumerate(self.engine)
             if any(item["category"] == OBJECT and self._dials(item["operand"])
                    for item in record["transitions"])}
+        # MyHarmony's own favourite on a 650 dials without the number sender: its button
+        # writes `<Activity>_Channel_<n>`, whose transition sends the digits and then
+        # writes `<Activity>_DiscreteChannel_<n>`; neither is a state a project says
+        self.channel_variables |= {
+            index for index, name in self.names.items()
+            if re.search(r"_(Discrete)?Channel_\d+$", name or "")
+            and 0 <= index < len(self.engine)}
 
     def steps(self, index: int, depth: int = 12) -> list[tuple]:
         """What running object ``index`` always does, its nested objects followed:
@@ -1653,7 +1660,7 @@ class Activities:
         if button:
             out["activity_button"] = button
         out["display"] = self._display(on, inputs) or out["control"]
-        out.update(self.screens(label))
+        out.update(self.screens(label, shown[-1] if shown else None))
         # favourites dial on the activity's control device: one that names none takes the
         # device its favourites dial (a Polish 600's TV)
         dialled = out.pop("channel_device", None)
@@ -1745,10 +1752,16 @@ class Activities:
                 out.setdefault(key, (device, name))
         return out
 
-    def screens(self, label: str) -> dict:
+    def screens(self, label: str, home: int | None = None) -> dict:
         """An activity's on-screen buttons and favourites: the pages titled with its name
-        whose buttons send and do nothing else."""
+        whose buttons send and do nothing else. A page the activity's own (``home``)
+        opens is its Favorite Channels, every button there a favourite."""
         buttons, favourites = [], []
+        opened = set()
+        if home is not None and 0 <= home < len(self.image.screens):
+            opened = {step[1] for slot in self.image.screens[home]["slots"]
+                      for entry in slot["entries"] for step in self.image.row(entry)
+                      if step[0] == MODE and step[1] != home}
         if not hasattr(self, "_titles"):
             self._titles = {item["text"] for screen in self.image.screens
                             for slot in screen["slots"]
@@ -1799,7 +1812,7 @@ class Activities:
                     text = self.image.join(lines) if lines else None
                     # a button that dials a channel is a favourite, named or with a logo;
                     # one with a logo and no name is too
-                    if self._channel(macro) or text is None:
+                    if self._channel(macro) or text is None or ordinal in opened:
                         logo = None if text else self._logo(slot, position)
                         favourites.append((text, macro, logo))
                     else:

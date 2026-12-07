@@ -46,15 +46,17 @@ def _project(device, remote="harmony-650"):
 
 def test_a_sony_code_that_frames_back_exactly_is_that_protocol():
     device = _tv()
-    assert backend.promote_native_signals(device) == 3
+    # three read back exactly; the once-per-press Sony 15 is converted with Afterglow's
+    # program of its block, then read as Sony 15 too (one more change)
+    assert backend.promote_native_signals(device) == 4
     power = device["signals"]["PowerToggle"]
     assert (power["kind"], power["protocol"], power["parameters"]) == (
         "protocol", "sony12", {"code": 0xA90})
-    # Logitech's once-per-press Sony 15 is not Afterglow's framing: it keeps its own,
-    # converted with Afterglow's program of that block
+    # Logitech framed it once per press, which a Sony set ignores sent alone (a 650
+    # favourite's "."): it is sent as Sony 15 is, repeated
     wide = device["signals"]["Wide"]
-    assert wide["kind"] == "protocol" and wide["protocol"] != "sony15"
-    assert wide["protocol"] in device["portable_protocol_definitions"]
+    assert (wide["kind"], wide["protocol"]) == ("protocol", "sony15")
+    assert not device.get("portable_protocol_definitions")
 
 
 @pytest.mark.parametrize("codec", ["sony12", "sony15", "sony20", "jvc16", "rc5-13"])

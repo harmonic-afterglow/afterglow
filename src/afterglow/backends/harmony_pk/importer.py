@@ -774,6 +774,9 @@ class _HarmonyPkImport:
                 dev["signals"] = signals
             if portable_definitions:
                 dev["portable_protocol_definitions"] = portable_definitions
+                # a Sony code framed once per press sends as Sony does, repeated
+                from .backend import sony_codes_repeated
+                sony_codes_repeated(dev)
         
             # Nothing above this line escapes the importer.  ``dev`` mirrors the native XML
             # while it is being decoded; the self._project receives only the portable command

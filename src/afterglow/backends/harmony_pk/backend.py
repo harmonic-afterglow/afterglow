@@ -118,6 +118,75 @@ def _decode_one_value(block_id: str, raw: bytes, code: str, name: str) -> dict |
         provenance={"kind": "decoded-native", "backend": NAME})
 
 
+_SONY = ("sony12", "sony15", "sony20")
+
+
+def sony_from_structural(signal: dict, definitions: dict) -> dict | None:
+    """A code read structurally whose frame is a Sony one, as that Sony protocol.
+
+    A Sony 15 Code Logitech framed once per press (a Sony TV's ".", which its 650
+    database names NumberPlus) was kept as it was framed, and a favourite channel's
+    "9.1" sent the dot as one frame: a Sony set takes a code only repeated, so the "."
+    did nothing, though its key - repeating while held - worked. Logitech's own build
+    of the same command sends the frame four times. Kept only where one frame of the
+    Sony protocol, for the code the press carries, is exactly the frame read.
+    """
+    from ... import ir_protocol
+    if signal.get("kind") != "protocol" or signal.get("parameters"):
+        return None
+    definition = definitions.get(signal.get("protocol"))
+    sequence = signal.get("transmission") or {}
+    press = sequence.get("press") or []
+    if definition is None or not press or sequence.get("release"):
+        return None
+    payloads = {tuple(sorted((item.get("arguments") or {}).items())) for item in
+                press + (sequence.get("hold") or [])}
+    if len(payloads) != 1:
+        return None
+    (arguments,) = payloads
+    if len(arguments) != 1 or not isinstance(arguments[0][1], int):
+        return None
+    library = {**ir_protocol.catalog(), signal["protocol"]: definition}
+    try:
+        read, _ = ir_protocol.render_transmission(
+            {**signal, "transmission": {"press": press[:1], "hold": [], "release": []}},
+            phase="press", library=library)
+    except (KeyError, ValueError):
+        return None
+    for codec in _SONY:
+        candidate = ir_signal.protocol_signal(
+            codec, {"code": arguments[0][1]}, name=signal.get("name"),
+            provenance={"kind": "decoded-native", "backend": NAME})
+        try:
+            frame, _ = ir_protocol.render_transmission(candidate, phase="hold")
+        except ValueError:
+            continue
+        if read and frame and read["pulses_us"] == frame["pulses_us"] \
+                and read.get("carrier_hz") == frame.get("carrier_hz"):
+            return candidate
+    return None
+
+
+def sony_codes_repeated(device: dict) -> int:
+    """`sony_from_structural` over a device's commands, in place; how many changed. A
+    definition no command uses any more is dropped."""
+    definitions = device.get("portable_protocol_definitions") or {}
+    signals = device.get("signals") or {}
+    changed = 0
+    for name, signal in list(signals.items()):
+        sony = sony_from_structural(signal, definitions)
+        if sony is not None:
+            signals[name] = sony
+            changed += 1
+    if changed:
+        used = {signal.get("protocol") for signal in signals.values()}
+        for protocol_id in [key for key in definitions if key not in used]:
+            del definitions[protocol_id]
+        if not definitions:
+            device.pop("portable_protocol_definitions", None)
+    return changed
+
+
 def native_program(native: dict) -> dict | None:
     """The protocol program a native Code runs: the one it carries, else Afterglow's own
     of that block id.
@@ -398,7 +467,7 @@ def promote_native_signals(device: dict) -> int:
                 provenance={"kind": "structural-native-import", "backend": NAME})
         device.setdefault("portable_protocol_definitions", {})[definition["id"]] = definition
         changed += len(names)
-    return changed
+    return changed + sony_codes_repeated(device)
 
 
 def _same_device_key(device: dict) -> tuple:

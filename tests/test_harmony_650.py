@@ -1288,6 +1288,27 @@ def test_logitechs_favourite_channels_read_as_the_channels_they_dial(tmp_path):
         ["Channel 002", "channel", "002"], ["3", "channel", "003"], ["101", "channel", "101"]]
 
 
+DIRECT_FAVOURITE_650 = ROOT / "configs" / "650" / "650-g-direct-favourite-backup.ezhex"
+
+
+@pytest.mark.skipif(not DIRECT_FAVOURITE_650.exists(),
+                    reason="the direct favourite dump (650-g)")
+def test_a_favourite_myharmony_dials_without_the_number_sender_comes_in(tmp_path):
+    """A tester's 650 from MyHarmony whose favourite dials its digits itself: its button
+    writes `Watch_TV_Channel_1`, whose transition sends 9, the Sony's NumberPlus and 1,
+    then writes `Watch_TV_DiscreteChannel_1`. The import found no favourite at all and
+    said it left out a write to that variable."""
+    payloads.get("blob").unpack(_payload(DIRECT_FAVOURITE_650), str(tmp_path))
+    result = backend.import_project(str(tmp_path), remotes.get("harmony-650"),
+                                    {"name": "t"})
+    [watch] = [item for item in result.project["activities"] if item["label"] == "Watch TV"]
+    [(label, kind, steps, _logo)] = watch["image_buttons"]
+    assert (label, kind) == ("Favourite 1", "macro")
+    assert [step[2] for step in steps] == [
+        "Number9 (press)", "NumberPlus (press)", "Number1 (press)"]
+    assert not any("DiscreteChannel" in note for note in result.warnings)
+
+
 def test_a_devices_inter_key_delay_holds_the_codes_help_sends(tmp_path):
     """MyHarmony's inter-key delay is how long each code Help's answers send to fix a
     device is held: a tester's Soniq dumped at 200, 100 and 0 ms holds them 2, 1 and

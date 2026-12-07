@@ -145,6 +145,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   has no input 'InputDvd'"), so the activity never switched. The command now becomes
   the device's input, under the name a person reads ("DVD"), when the activity is
   saved, when the project is opened and when it is built.
+- **Harmony 600 / 650 / 665 and 700: favourites MyHarmony dials digit by digit are
+  imported.** Some MyHarmony favourites send their digits themselves instead of through
+  the remote's number sender; such a favourite was not imported at all. It now comes in
+  as the favourite it is, sending the same commands. A named favourite that runs a macro
+  also comes back as a favourite after a rebuild, not as a screen button.
 - **A Harmony One or 800 whose receiver picks inputs by type builds.** Read from a
   remote, such a receiver's inputs each set its `InputType`, and writing back stopped
   with "too many values to unpack (expected 2)". Help's "No" for that input now sets
@@ -163,6 +168,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     the build and says which.
   - On a device's Commands page, such a command is shown in red, and says how to get it
     back: add the device again with Find model, or learn the command.
+  - A Sony code the 900 sent once per press - a Sony TV's "." - is now sent three times,
+    as Logitech's own Harmony 650 sends it. Sent once, a favourite channel such as "9.1"
+    never got its dot to the TV, though the "." key, repeating while held, did.
 
 - **Harmony 900 and 1100: a device's codes read from the remote are named.** The Device
   page's Codes line showed an internal name such as "structural-a0bd3b0376bc" for codes
