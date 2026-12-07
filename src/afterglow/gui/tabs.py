@@ -497,6 +497,7 @@ class ActivitiesTab(QWidget):
         if wiz.exec() and wiz.result_spec:
             self.project["activities"].append(wiz.result_spec)
             one_activity_a_button(self.project["activities"], wiz.result_spec)
+            project_devices.inputs_from_commands(self.project)
             self._keep_assets(wiz)
             self.refresh()
             self.changed.emit()
@@ -526,6 +527,7 @@ class ActivitiesTab(QWidget):
         if editor.exec() and editor.result_spec:
             self.project["activities"][idx] = editor.result_spec
             one_activity_a_button(self.project["activities"], editor.result_spec)
+            project_devices.inputs_from_commands(self.project)
             self._keep_assets(editor)
             self.refresh()
             self.changed.emit()
@@ -546,6 +548,7 @@ class ActivitiesTab(QWidget):
             at = next((i for i, a in enumerate(activities) if a is original), idx)
             activities.insert(at + 1, editor.result_spec)
             one_activity_a_button(activities, editor.result_spec)
+            project_devices.inputs_from_commands(self.project)
             self._keep_assets(editor)
             self.refresh()
             self.changed.emit()

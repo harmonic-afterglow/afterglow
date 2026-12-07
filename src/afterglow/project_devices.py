@@ -161,6 +161,56 @@ def input_names(device: dict) -> list[str]:
     return names
 
 
+def inputs_from_commands(project: dict) -> list[str]:
+    """Make an input of each command an activity switches a device "to" when the
+    device has no inputs at all, and say which.
+
+    The input picker offers such a device's commands instead, and every remote's build
+    skipped what was picked there ("'AVR-235' has no input 'InputDvd'"): the activity
+    never switched. Each becomes an input sent by that command, under the name a person
+    reads (`InputDvd` is "DVD"), and the steps say that name. A device with inputs of
+    its own - listed, stepped through or read off a remote - is left as it is.
+    """
+    by_id = {device.get("id"): device for device in project.get("devices") or []}
+    added = []
+
+    def adopt(device_id, name):
+        device = by_id.get(device_id)
+        if device is None or not isinstance(name, str):
+            return name
+        inputs = device.get("inputs") or []
+        for entry in inputs:
+            label, *command = entry if isinstance(entry, (list, tuple)) else [entry]
+            if name in (label, *command):
+                return label
+        commands = {row[0] for row in device.get("commands") or [] if row}
+        if input_names(device) or name not in commands | set(device.get("signals") or {}):
+            return name
+        label = input_label(name)
+        device["inputs"] = [*inputs, [label, name]]
+        added.append(f"{device.get('label', device_id)!r}: {name} is now its input "
+                     f"{label!r}")
+        return label
+
+    def walk(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            if len(node) == 3 and node[0] == "input" and isinstance(node[1], str):
+                node[2] = adopt(node[1], node[2])
+            else:
+                for item in node:
+                    walk(item)
+
+    for activity in project.get("activities") or []:
+        pair = activity.get("input")
+        if isinstance(pair, list) and len(pair) == 2:
+            pair[1] = adopt(pair[0], pair[1])
+        walk(activity)
+    return added
+
+
 # What Logitech's own Harmony 900 configurations put on the transport skip keys when the
 # device has no command of the key's own name, most common first (measured over the
 # donors: NextTrack 12, ChapterNext 10, Replay 10, ...). A device whose skip is called
@@ -617,6 +667,7 @@ def normalise_project(project: dict) -> dict:
                         else backend.migrate_legacy_device(device))
     project["devices"] = migrated
     _promote_native_signals(migrated)
+    inputs_from_commands(project)
     return project
 
 

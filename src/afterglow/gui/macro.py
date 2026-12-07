@@ -273,7 +273,7 @@ class InputPicker(QDialog):
             self.value.set_items([(n, n) for n in names])
         else:
             self.value.lineEdit().setPlaceholderText(
-                "no inputs known for this device - showing all commands")
+                "no inputs yet - the command picked becomes one")
             self.value.set_items([(c[0], c[0]) for c in device.get("commands", [])])
 
     def accept(self):

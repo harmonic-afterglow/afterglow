@@ -56,7 +56,13 @@ class ConfigBuildService:
             find_scaffold=find_scaffold,
             find_theme=themes.path,
         )
-        from . import migrate
+        from . import migrate, project_devices
+        # a command picked as an input for a device with none is that input (a project
+        # loaded or edited does this already; a copy, so the caller's is untouched)
+        from copy import deepcopy
+        project = deepcopy(project)
+        for line in project_devices.inputs_from_commands(project):
+            self.log(f"NOTE: {line}")
         project, left_out = migrate.without_unsendable(project, profile)
         for line in left_out:
             self.log(f"WARNING: left out - {line}")

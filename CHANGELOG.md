@@ -140,6 +140,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An activity switches a device that had no inputs set up.** For such a device the
+  input picker offers its commands, and the build skipped the one picked ("'AVR-235'
+  has no input 'InputDvd'"), so the activity never switched. The command now becomes
+  the device's input, under the name a person reads ("DVD"), when the activity is
+  saved, when the project is opened and when it is built.
 - **A Harmony One or 800 whose receiver picks inputs by type builds.** Read from a
   remote, such a receiver's inputs each set its `InputType`, and writing back stopped
   with "too many values to unpack (expected 2)". Help's "No" for that input now sets
