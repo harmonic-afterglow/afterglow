@@ -321,22 +321,36 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
     def name(value):
         return renames.get(value, value) if isinstance(value, str) else value
 
+    def sequence(value):
+        """A command, or device-local steps: names and ``{"command"}`` steps renamed."""
+        if not isinstance(value, list):
+            return name(value)
+        return [name(step) if isinstance(step, str)
+                else {**step, "command": name(step["command"])}
+                if isinstance(step, dict) and "command" in step else step
+                for step in value]
+
     for field in POWER_FIELDS:
         if device.get(field):
             device[field] = name(device[field])
+    if device.get("power_off_steps"):
+        device["power_off_steps"] = sequence(device["power_off_steps"])
     if device.get("inputs"):
-        device["inputs"] = [[entry[0], name(entry[1]), *entry[2:]] if len(entry) > 1
+        device["inputs"] = [[entry[0], sequence(entry[1]), *entry[2:]] if len(entry) > 1
                             else list(entry) for entry in device["inputs"]]
+    # the device's other states: the steps to each value, and around and between them
+    for state in device.get("control_states") or []:
+        for route in (state.get("select") or {}).values():
+            if isinstance(route, dict) and isinstance(route.get("steps"), list):
+                route["steps"] = sequence(route["steps"])
+        for key in ("next", "previous", "start", "finish"):
+            if isinstance(state.get(key), list):
+                state[key] = sequence(state[key])
     cycle = device.get("input_cycle")
     if isinstance(cycle, dict):
         for key in ("next", "previous", "start", "finish"):
-            if isinstance(cycle.get(key), list):
-                cycle[key] = [name(step) if isinstance(step, str)
-                              else {**step, "command": name(step["command"])}
-                              if isinstance(step, dict) and "command" in step else step
-                              for step in cycle[key]]
-            elif cycle.get(key):
-                cycle[key] = name(cycle[key])
+            if cycle.get(key):
+                cycle[key] = sequence(cycle[key])
     numeric = device.get("numeric")
     if isinstance(numeric, dict):
         if numeric.get("finish"):
@@ -397,6 +411,73 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
         if isinstance(confirm, (list, tuple)) and len(confirm) >= 2 \
                 and str(confirm[0]) == ours:
             activity["channel_confirm"] = [confirm[0], name(confirm[1]), *confirm[2:]]
+
+
+def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
+    """Rename the values of one of the device's own states - {old: new} - in its list,
+    its routes and every ``{"set": state_id, "to": ...}`` step the device takes. A
+    value's place in the list is what the remote stores, so the order is kept."""
+    renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
+    if not renames:
+        return
+    for state in device.get("control_states") or []:
+        if state.get("id") != state_id:
+            continue
+        state["values"] = [renames.get(value, value) for value in state.get("values") or []]
+        if isinstance(state.get("select"), dict):
+            state["select"] = {renames.get(value, value): route
+                               for value, route in state["select"].items()}
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("set") == state_id and node.get("to") in renames:
+                node["to"] = renames[node["to"]]
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    for field in ("inputs", "control_states", "input_cycle", "power_off_steps"):
+        walk(device.get(field))
+
+
+def rename_inputs(device: dict, renames: dict, activities=()) -> None:
+    """Follow inputs renamed - {old: new} - everywhere the device and the project's
+    activities name them: its inputs, online inputs and input cycle, and each activity's
+    ``["input", device, name]`` steps, so every activity still switches to the same one."""
+    renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
+    if not renames:
+        return
+    if device.get("inputs"):
+        device["inputs"] = [[renames.get(entry[0], entry[0]), *entry[1:]]
+                            if isinstance(entry, (list, tuple)) and entry else entry
+                            for entry in device["inputs"]]
+    if device.get("online_inputs"):
+        device["online_inputs"] = [renames.get(name, name) for name in device["online_inputs"]]
+    cycle = device.get("input_cycle")
+    if isinstance(cycle, dict) and cycle.get("values"):
+        cycle["values"] = [renames.get(name, name) for name in cycle["values"]]
+    ours = str(device.get("id"))
+
+    def walk(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            if len(node) == 3 and node[0] == "input" and str(node[1]) == ours \
+                    and isinstance(node[2], str):
+                node[2] = renames.get(node[2], node[2])
+            else:
+                for item in node:
+                    walk(item)
+
+    for activity in activities or []:
+        pair = activity.get("input")
+        if isinstance(pair, list) and len(pair) == 2 and str(pair[0]) == ours \
+                and isinstance(pair[1], str):
+            pair[1] = renames.get(pair[1], pair[1])
+        walk(activity)
 
 
 def command_rows(device: dict) -> list[list]:

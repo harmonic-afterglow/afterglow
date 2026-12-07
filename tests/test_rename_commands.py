@@ -86,3 +86,20 @@ def test_a_command_is_copied_from_another_device_with_its_code(qapp_or_skip):
     spec = editor._collect()
     assert spec["signals"]["Picture"]["pulses_us"] == WAVE["pulses_us"]
     assert "Power (2)" in spec["signals"] and spec["signals"]["Power"] == WAVE
+
+
+def test_a_renamed_command_is_followed_into_sequences_and_states():
+    """An import's sequences - an input chosen in several steps, a state's route to a
+    value - named the old command after a model was matched, and the build stopped."""
+    from afterglow import project_devices
+    device = _device()
+    device["inputs"] = [["Input 1", ["Command 1F", {"delay_ms": 300},
+                                     {"set": "Screen", "to": "1"}]]]
+    device["control_states"] = [{"id": "Screen", "values": ["1"],
+                                 "select": {"1": {"steps": ["Command 1F"]}},
+                                 "next": [{"command": "Command 1F", "hold_ms": None}]}]
+    project_devices.rename_commands(device, {"Command 1F": "Wide"})
+    assert device["inputs"] == [["Input 1", ["Wide", {"delay_ms": 300},
+                                             {"set": "Screen", "to": "1"}]]]
+    assert device["control_states"][0]["select"] == {"1": {"steps": ["Wide"]}}
+    assert device["control_states"][0]["next"] == [{"command": "Wide", "hold_ms": None}]

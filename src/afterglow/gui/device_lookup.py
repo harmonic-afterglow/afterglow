@@ -7,6 +7,8 @@ name point at one model is set, and where many models send the same codes - one 
 set is 459 models - the person picks from all of them, with a search. Find model... on a
 device's menu opens the same window for one device. A remote whose configuration keeps
 every device's model (the 900, the 1100: capability "device_models") is never asked.
+A model picked is read from the database too, so the inputs the import numbered take its
+names (device_match.name_inputs).
 """
 from __future__ import annotations
 
@@ -245,13 +247,15 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         if not accepted:
             return False
 
-    lines, named = [], 0
-    for (device, _found, _preset), pick in zip(rows, chosen):
-        if pick is None:
-            continue
-        suggestion, model = pick
-        named += len(device_match.apply(device, suggestion, model,
-                                        project.get("activities") or []))
+    picked = [(device, pick) for (device, _found, _preset), pick in zip(rows, chosen)
+              if pick is not None]
+    records = _records(parent, archive, [model for _device, (_s, model) in picked])
+    lines, named, inputs = [], 0, 0
+    activities = project.get("activities") or []
+    for (device, (suggestion, model)), record in zip(picked, records):
+        named += len(device_match.apply(device, suggestion, model, activities))
+        # its inputs and states as the model names them, once its commands are
+        inputs += len(device_match.name_inputs(device, record, activities))
         lines.append(f"- {device.get('label') or 'Device'}: {_model_name(model)}")
     if not lines and not missing and not failed:
         return False
@@ -261,6 +265,9 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     if named:
         parts.append(f"{named} command(s) the remote could not name are now called what "
                      "their model calls them.")
+    if inputs:
+        parts.append(f"{inputs} input(s) are now called what their model calls them; "
+                     "activities still switch to the same ones.")
     if missing:
         parts.append("No model in the database sends the codes of: "
                      + ", ".join(missing) + ".")
@@ -268,6 +275,32 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         parts.append(unread)
     QMessageBox.information(parent, TITLE, "\n\n".join(parts))
     return bool(lines)
+
+
+def _records(parent, archive, models: list[dict]) -> list:
+    """Each picked model's record in the database - its inputs and states - or None
+    where it cannot be read: the model is set all the same, its inputs left as they
+    are."""
+    from . import background
+
+    if not models or not hasattr(archive, "device_record"):
+        return [None] * len(models)
+
+    def work(model):
+        try:
+            return archive.device_record(model["id"])
+        except Exception as exc:                   # offline, or the archive is down
+            logging.getLogger(__name__).warning("reading %s: %s", _model_name(model), exc)
+            return None
+
+    try:
+        found = background.each(
+            parent, models, work,
+            lambda index, model: f"Reading {_model_name(model)}'s inputs "
+                                 f"({index + 1} of {len(models)})...", title=TITLE)
+    except background.Cancelled:
+        found = []
+    return list(found) + [None] * (len(models) - len(found))
 
 
 def offer_after_import(parent, project: dict) -> bool:

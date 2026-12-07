@@ -22,6 +22,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Codes the database could not key before are found too: bits split by a pause
     (Samsung's 36-bit, the Flirc), RC6 and Foxtel's - a Samsung BD-F6500, a Flirc and
     a Foxtel that matched nothing now find their model.
+  - A device's inputs are named as its model names them. A receiver choosing its input
+    by type, such as a Sony STR-DG910, came in as "Input 1" to "Input 12"; once its
+    model is set, they are "Video 1", "DVD", "SA-CD/CD", "FM" and so on, and the values
+    its input steps set are named the same way. Only inputs named by their place or by
+    their own command are renamed; activities still switch to the same inputs.
+  - A command the remote could not name, once named by its model, is renamed inside an
+    input's steps and the device's other states too. Before, the build stopped on the
+    old name.
 
 - **New: the Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox 360, experimental.**
   Afterglow reads every 5xx configuration and builds and writes new ones from a project,

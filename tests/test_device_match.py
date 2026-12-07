@@ -287,3 +287,155 @@ def test_a_code_the_first_rules_read_keeps_the_key_an_older_index_has():
     # the archive's index built before pairs were keyed still answers these
     assert not ir_recognise.fingerprint(_nec(8)).startswith("g")
     assert ir_recognise.fingerprint([500, -500] * 3 + [500, -50000]) is None
+
+
+# A receiver choosing its input by type, as a Harmony One's import leaves it (a Sony
+# STR-DG910's, abridged): each input sets `InputType` to a numbered value, the tuner's
+# also `TunerInput`, and an activity switches to "Input 2".
+def _receiver() -> dict:
+    return {
+        "schema": project_devices.SCHEMA, "id": "harmony-one-2", "label": "AV Receiver",
+        "type": "Receiver", "manufacturer": "", "model": "",
+        "commands": [[name, name, "", "", None] for name in
+                     ("InputVideo1 (press)", "InputDVD (press)", "InputTuner (press)",
+                      "InputHdmi1")],
+        "inputs": [["Input 1", [{"set": "InputType", "to": "1"}]],
+                   ["Input 2", [{"set": "InputType", "to": "2"}]],
+                   ["Input 3", [{"set": "InputType", "to": "3"}, {"set": "TunerInput", "to": "1"}]],
+                   ["Input 4", [{"set": "InputType", "to": "3"}, {"set": "TunerInput", "to": "3"}]],
+                   ["Games", [{"set": "InputType", "to": "1"}]],
+                   ["InputHdmi1", "InputHdmi1"]],
+        "online_inputs": ["Input 2"],
+        "control_states": [
+            {"id": "InputType", "values": ["1", "2", "3"],
+             "select": {"1": {"steps": ["InputVideo1 (press)"]},
+                        "2": {"steps": ["InputDVD (press)"]},
+                        "3": {"steps": ["InputTuner (press)"]}}},
+            {"id": "TunerInput", "values": ["1", "2", "3"], "next": ["InputTuner (press)"]}]}
+
+
+# The model's record in the archive (harmony_archive.project_device): XM is a tuner
+# value but not one of its listed inputs.
+RECORD = {
+    "inputs": {"list": [
+        {"name": "Video 1", "commands": [{"set": "InputType", "to": "Video 1"}]},
+        {"name": "DVD", "commands": [{"set": "InputType", "to": "DVD"}]},
+        {"name": "FM", "commands": [{"set": "InputType", "to": "Tuner"},
+                                    {"set": "TunerInput", "to": "FM"}]},
+        {"name": "HDMI 1", "commands": ["InputHdmi1"]}]},
+    "states": {
+        "InputType": {"values": [{"name": "Video 1", "select": [{"commands": ["InputVideo1"]}]},
+                                 {"name": "DVD", "select": [{"commands": ["InputDvd"]}]},
+                                 {"name": "Tuner", "select": [{"commands": ["InputTuner"]}]}]},
+        "TunerInput": {"values": [{"name": "FM"}, {"name": "AM"}, {"name": "XM"}],
+                       "next": ["InputTuner"]}}}
+
+
+def _watch() -> dict:
+    return {"id": "8", "label": "Watch a DVD",
+            "enter": [["input", "harmony-one-2", "Input 2"], ["input", "harmony-one-0", "Input 2"]],
+            "soft_buttons": [{"label": "Radio",
+                              "macro": [["input", "harmony-one-2", "Input 3"]]}]}
+
+
+def test_a_matched_model_names_inputs_an_import_numbered_and_activities_follow():
+    device, activity = _receiver(), _watch()
+    renames = device_match.name_inputs(device, RECORD, [activity])
+    assert renames == {"Input 1": "Video 1", "Input 2": "DVD", "Input 3": "FM",
+                       "Input 4": "XM", "InputHdmi1": "HDMI 1"}
+    assert [entry[0] for entry in device["inputs"]] == [
+        "Video 1", "DVD", "FM", "XM", "Games", "HDMI 1"]
+    # the states' values are the model's, in the same places, and the steps say them
+    assert device["control_states"][0]["values"] == ["Video 1", "DVD", "Tuner"]
+    assert set(device["control_states"][0]["select"]) == {"Video 1", "DVD", "Tuner"}
+    assert device["control_states"][1]["values"] == ["FM", "AM", "XM"]
+    assert device["inputs"][3][1] == [{"set": "InputType", "to": "Tuner"},
+                                      {"set": "TunerInput", "to": "XM"}]
+    # an input someone named keeps its name; it still sets the same value
+    assert device["inputs"][4] == ["Games", [{"set": "InputType", "to": "Video 1"}]]
+    assert device["online_inputs"] == ["DVD"]
+    # this device's activity steps follow; another device's "Input 2" is not this one
+    assert activity["enter"] == [["input", "harmony-one-2", "DVD"],
+                                 ["input", "harmony-one-0", "Input 2"]]
+    assert activity["soft_buttons"][0]["macro"] == [["input", "harmony-one-2", "FM"]]
+
+
+def test_named_inputs_build_to_the_same_values_on_every_remote_that_imports_them():
+    import importlib
+
+    device = _receiver()
+    ids = {name: number for number, (name, *_rest) in enumerate(device["commands"])}
+    named = _receiver()
+    device_match.name_inputs(named, RECORD, [])
+    for backend in ("harmony_one", "harmony_650", "harmony_800", "harmony_555"):
+        states = importlib.import_module(f"afterglow.backends.{backend}.devices").device_states
+        before, after = states(device, ids), states(named, ids)
+        assert after["inputs"]["direct"] == before["inputs"]["direct"], backend
+        # the same values in the same places; a remote keeping their names (the 5xx)
+        # keeps the model's
+        unnamed = [{k: v for k, v in state.items() if k != "values"}
+                   for state in after["states"]]
+        assert unnamed == [{k: v for k, v in state.items() if k != "values"}
+                           for state in before["states"]], backend
+        for state in after["states"]:
+            assert state.get("values", ["Video 1", "DVD", "Tuner"])[0] in ("Video 1", "FM")
+        assert after["inputs"]["values"] == [entry[0] for entry in named["inputs"]]
+
+
+def test_a_model_that_disagrees_leaves_the_inputs_as_they_are():
+    # its InputType sends other commands: the numbers may not be its values
+    record = {**RECORD, "states": {**RECORD["states"], "InputType": {"values": [
+        {"name": "Video 1", "select": [{"commands": ["InputDvd"]}]},
+        {"name": "DVD", "select": [{"commands": ["InputVideo1"]}]},
+        {"name": "Tuner", "select": [{"commands": ["InputTuner"]}]}]}}}
+    device = _receiver()
+    renames = device_match.name_inputs(device, record, [])
+    assert "Input 1" not in renames and "Input 2" not in renames
+    assert device["control_states"][0]["values"] == ["1", "2", "3"]
+    # a state with another number of values is not the same state
+    record = {**RECORD, "states": {"InputType": {"values": [{"name": "Video 1"}]}}}
+    device = _receiver()
+    assert set(device_match.name_inputs(device, record, [])) == {"InputHdmi1"}
+    # no record, nothing changes
+    assert device_match.name_inputs(_receiver(), None, []) == {}
+
+
+def test_a_cycling_device_s_inputs_take_the_model_s_names_in_order():
+    device = {"id": "5", "input_cycle": {"next": "InputNext", "values": ["Input 1", "Input 2"]}}
+    activity = {"enter": [["input", "5", "Input 2"]]}
+    record = {"inputs": {"list": [{"name": "VCR/AUX"}, {"name": "TV"}]}}
+    assert device_match.name_inputs(device, record, [activity]) == {
+        "Input 1": "VCR/AUX", "Input 2": "TV"}
+    assert device["input_cycle"]["values"] == ["VCR/AUX", "TV"]
+    assert activity["enter"] == [["input", "5", "TV"]]
+
+
+def test_find_model_names_the_inputs_from_the_model_s_record(qapp_or_skip, monkeypatch):
+    from afterglow.gui import device_lookup
+    from afterglow.qt.QtWidgets import QMessageBox
+
+    class WithRecords(Archive):
+        def device_record(self, device_id):
+            assert device_id == 7
+            return RECORD
+    receiver = _receiver()
+    keyed = _many("Sony AV Receiver")
+    receiver["commands"] += keyed["commands"]
+    receiver["signals"] = keyed["signals"]
+    commands = [{"Name": f"Key{code}", "pronto": _pronto(_nec(code))} for code in range(8)]
+    _no_waiting(monkeypatch, WithRecords(
+        {"s0": commands}, {"s0": [{"id": 7, "manufacturer": "Sony", "model": "STR-DG910",
+                                   "type": "StereoReceiver"}]}))
+    told = []
+    monkeypatch.setattr(QMessageBox, "information",
+                        staticmethod(lambda *args: told.append(args[2])))
+    monkeypatch.setattr(device_lookup.MatchReview, "exec", lambda review: (
+        review.models.setCurrentRow(1), True)[1])
+    activity = _watch()
+    project = {"devices": [receiver], "activities": [activity],
+               "settings": {"remote": "harmony-one"}}
+    assert device_lookup.look_up(None, project, [0], ask=False)
+    assert receiver["model"] == "STR-DG910"
+    assert [entry[0] for entry in receiver["inputs"]][:4] == ["Video 1", "DVD", "FM", "XM"]
+    assert activity["enter"][0] == ["input", "harmony-one-2", "DVD"]
+    assert "5 input(s) are now called what their model calls them" in told[-1]
