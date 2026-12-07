@@ -20,6 +20,13 @@ does not apply to them, and Galmuri draws a capital O and a zero alike. A shape 
 drawing two characters is read by its neighbours: a zero among digits, a letter among
 letters, a capital starting a word. Those reads are counted too (``inferred``).
 
+A Cyrillic letter that looks like a Latin one - а and a, В and B, З and 3 - is one shape
+with both characters. Which a code is, is settled before its neighbours are asked: in a
+Logitech image by the words that code is drawn in anywhere (a Russian 550 gives the two a
+code each, and "Ракурс" has no letter only Cyrillic draws, but its к is the к of
+"Аккумулятор"); in a build by its place, since a build numbers a font's characters in
+code-point order and Cyrillic comes after every Latin letter.
+
 A letter with an accent no known configuration draws - the living room's Finnish ä and ö - is the
 image's own unaccented letter with a mark above it: a glyph whose pixels are exactly a
 letter the image has read, with ink only above that letter's own, is that letter with the
@@ -31,6 +38,7 @@ Format reference: docs/harmony_650_700/gspm.md, docs/harmony_one/README.md
 from __future__ import annotations
 
 import json
+import struct
 import unicodedata
 from collections import Counter, defaultdict
 from functools import lru_cache
@@ -45,9 +53,12 @@ SHAPES_SCHEMA = "afterglow-arch9-glyph-shapes/1"
 # right later. Which texts have one is kept (`Text.unread`), since a "?" may be real.
 UNKNOWN = "?"
 # What this backend's own fonts are asked to draw, to know their shapes: printable ASCII,
-# Latin-1's and Latin Extended-A's letters, and the quotes and dashes names may hold.
+# Latin-1's and Latin Extended-A's letters, the Russian alphabet (a Russian 550's names
+# build as they were read), and the quotes and dashes names may hold.
 OWN_CHARACTERS = "".join(chr(code) for code in range(0x20, 0x7F)) + "".join(
-    chr(code) for code in range(0xC0, 0x180)) + "\u2013\u2014\u2018\u2019\u201c\u201d\u201e"
+    chr(code) for code in range(0xC0, 0x180)) + "".join(
+    chr(code) for code in range(0x410, 0x450)) + "\u0401\u0451" + (
+    "\u2013\u2014\u2018\u2019\u201c\u201d\u201e")
 
 
 def shape(body: bytes) -> str:
@@ -125,10 +136,13 @@ class Text:
         # Logitech numbers characters across the whole image, so a code read alone in one
         # font settles it in all; a build numbers each font's from 1, so it settles nothing.
         self.fonts, self.shared = read_fonts(self.candidates, image_wide=self.logitech)
-        for font, read in zip(fonts, self.fonts):
-            _read_accents(payload, font, read)
+        for font, read, table in zip(fonts, self.fonts, self.candidates):
+            if not self.logitech:
+                _read_by_order(read, table)
+            _read_accents(payload, font, read, table)
         layout = glyph_codec.inspect(payload) if self.logitech else {"error": "per font"}
         self.layout = {} if layout.get("error") else dict(layout["code_to_character"])
+        self.scripts = self._settle_scripts(drawn_lines(payload))
         self.unknown = 0
         self.unread: set[str] = set()
         self.inferred = 0
@@ -139,8 +153,51 @@ class Text:
         text = cls.__new__(cls)
         text.candidates, text.fonts, text.shared, text.layout = [], [], {}, {}
         text.logitech, text.unknown, text.inferred = False, 0, 0
+        text.scripts = {}
         text.unread = set()
         return text
+
+    def _key(self, code: int, attribute: int | None):
+        """A code as the image numbers it: once across a Logitech image, per font in a build."""
+        return code if self.logitech else (attribute, code)
+
+    def _settle_scripts(self, lines: list[tuple[int | None, list[int]]]) -> dict:
+        """The script of each code whose shape is a letter of two scripts - a Latin a and a
+        Cyrillic a - by the words the image draws it in. Logitech's Russian 550 gives the
+        two a code each, and "Ракурс" has no letter only Cyrillic draws, but its Р is the
+        Р of "Работа" and its к the к of "Аккумулятор". A word votes for the script of
+        its letters that read one way, or that an earlier round settled."""
+        words = []
+        for attribute, codes in lines:
+            word = []
+            for code in [*codes, None]:
+                characters = "" if code is None else self._read(code, attribute)
+                if any(character.isalpha() for character in characters):
+                    word.append((self._key(code, attribute), characters))
+                elif word:
+                    words.append(word)
+                    word = []
+        settled = {}
+        while True:
+            votes = defaultdict(Counter)
+            for word in words:
+                found = Counter(settled.get(key) or _one_script(characters)
+                                for key, characters in word)
+                found.pop("", None)
+                top = found.most_common(2)
+                if not top or (len(top) == 2 and top[0][1] == top[1][1]):
+                    continue
+                for key, characters in word:
+                    if key not in settled and len(_letter_scripts(characters)) > 1:
+                        votes[key][top[0][0]] += 1
+            new = {}
+            for key, counter in votes.items():
+                top = counter.most_common(2)
+                if len(top) == 1 or top[0][1] > top[1][1]:
+                    new[key] = top[0][0]
+            if not new:
+                return settled
+            settled.update(new)
 
     def _read(self, code: int, attribute: int | None) -> str:
         """A character, or the characters it may be, or "" when nothing reads it."""
@@ -159,8 +216,12 @@ class Text:
         return shaped
 
     def decode(self, glyphs: bytes, attribute: int | None) -> str:
-        read = [self._read(code, attribute) for code in drawing.glyph_codes(bytes(glyphs))]
-        # a Cyrillic a is a Latin a's shape: the word's own script says which
+        codes = list(drawing.glyph_codes(bytes(glyphs)))
+        # a Cyrillic a is a Latin a's shape: the words its code is drawn in say which,
+        # and failing them this word's own script
+        read = [_in_script(self._read(code, attribute),
+                           self.scripts.get(self._key(code, attribute), ""))
+                for code in codes]
         read = [_in_script(characters, script)
                 for characters, script in zip(read, _scripts(read))]
         out = []
@@ -183,6 +244,18 @@ class Text:
 def _script(character: str) -> str:
     """A letter's script, as Unicode names it: LATIN, CYRILLIC, GREEK."""
     return unicodedata.name(character, "").split(" ", 1)[0]
+
+
+def _letter_scripts(characters: str) -> set[str]:
+    return {_script(character) for character in characters if character.isalpha()}
+
+
+def _one_script(characters: str) -> str:
+    """The script of a glyph that can only be letters of one script; "" otherwise."""
+    scripts = _letter_scripts(characters)
+    if len(scripts) != 1 or not all(character.isalpha() for character in characters):
+        return ""
+    return scripts.pop()
 
 
 def _in_script(characters: str, script: str) -> str:
@@ -306,27 +379,48 @@ def read_fonts(candidates: list[dict[int, str]], *, image_wide: bool = True
 DIAERESIS, RING, ACUTE, GRAVE, CIRCUMFLEX = "\u0308", "\u030a", "\u0301", "\u0300", "\u0302"
 
 
-def _read_accents(payload: bytes, font: dict, read: dict[int, str]):
+def _read_by_order(read: dict[int, str], candidates: dict[int, str]):
+    """Settle in ``read`` which of look-alike characters each code of a build's font is, by
+    its place: a build numbers a font's characters from 1 in code-point order
+    (generate.py, ``_codes``), so a code stands for a character between those of the
+    nearest codes read one way. "ТВ"'s В comes after the font's Latin letters, a B before
+    them."""
+    known = sorted((code, character) for code, character in read.items()
+                   if len(character) == 1)
+    for code, characters in candidates.items():
+        if code in read or len(characters) < 2:
+            continue
+        lower = max((c for at, c in known if at < code), default="")
+        upper = min((c for at, c in known if at > code), default="\U0010ffff")
+        left = [c for c in characters if lower < c < upper]
+        if len(left) == 1:
+            read[code] = left[0]
+
+
+def _read_accents(payload: bytes, font: dict, read: dict[int, str], candidates: dict[int, str]):
     """Add to ``read`` each glyph of ``font`` that is a letter it has read with a mark
-    above: the same pixels from the letter's own top row down, and ink above it only."""
+    above: the same pixels from the letter's own top row down, and ink above it only. A
+    letter of two scripts - a Latin or a Cyrillic a - is the base of each, and the accented
+    letters there are both read as candidates, for the words they are in to settle."""
     masks = {}
 
     def mask(code):
         if code not in masks:
             masks[code] = ui_index.glyph_mask(payload, font["glyphs"][code]["offset"])[0]
         return masks[code]
-    bases = [(code, character) for code, character in read.items()
-             if character.isalpha() and len(character) == 1]
+    bases = [(code, character) for code, characters in {**candidates, **read}.items()
+             for character in characters if character.isalpha()]
     for code in font["glyphs"]:
-        if code in read:
+        if code in read or code in candidates:
             continue
         found = set()
         for base_code, character in bases:
             accented = _accented(mask(code), mask(base_code), character)
             if accented:
                 found.add(accented)
-        if len(found) == 1:
-            read[code] = found.pop()
+        # one letter, or the same letter in two scripts: Latin ä and Cyrillic ӓ
+        if len(found) == 1 or (found and len({_script(c) for c in found}) == len(found)):
+            read[code] = "".join(sorted(found))
 
 
 def _accented(glyph: list[bytes], base: list[bytes], character: str) -> str | None:
@@ -409,7 +503,14 @@ def screen_text(payload: bytes, program: int, text: Text, *, depth: int = 6) -> 
     prologue it calls - and the font attribute carries across them as the drawing VM's
     does. A switch is not followed: what it draws depends on state, such as the
     "Current Activity" softkey."""
-    out: list[dict] = []
+    return [{"x": item["x"], "y": item["y"], "attribute": attribute,
+             "text": text.decode(bytes.fromhex(item["glyphs"]), attribute)}
+            for item, attribute in _text_items(payload, program, depth)]
+
+
+def _text_items(payload: bytes, program: int, depth: int = 6) -> list[tuple[dict, int | None]]:
+    """A page program's text instructions, each with the font attribute it is drawn in."""
+    out: list[tuple[dict, int | None]] = []
     state = {"attribute": None}
 
     def walk(offset, level):
@@ -420,13 +521,31 @@ def screen_text(payload: bytes, program: int, text: Text, *, depth: int = 6) -> 
             if opcode == "attribute":
                 state["attribute"] = item["value"]
             elif opcode in ("text", "inline_text"):
-                out.append({"x": item["x"], "y": item["y"], "attribute": state["attribute"],
-                            "text": text.decode(bytes.fromhex(item["glyphs"]),
-                                                state["attribute"])})
+                out.append((item, state["attribute"]))
             elif opcode == "jump":
                 walk(item["target"], level + 1)
                 return
     walk(program, 0)
+    return out
+
+
+def drawn_lines(payload: bytes) -> list[tuple[int | None, list[int]]]:
+    """Every line the image's pages draw, as its font attribute and glyph codes; a page
+    that cannot be read is left out."""
+    try:
+        screens = ui_index.screen_slots(payload)
+    except (ValueError, IndexError, struct.error):
+        return []
+    programs = dict.fromkeys(slot["program_offset"] for screen in screens
+                             for slot in screen["slots"])
+    out = []
+    for program in programs:
+        try:
+            items = _text_items(payload, program)
+        except (ValueError, IndexError, struct.error):
+            continue
+        out += [(attribute, list(drawing.glyph_codes(bytes.fromhex(item["glyphs"]))))
+                for item, attribute in items]
     return out
 
 

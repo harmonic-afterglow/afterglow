@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Every word they show comes from one translatable catalogue, English for now: a remote
     set to another language shows its own menus in English after a write, while device
     and activity names stay as they are.
+  - A configuration in Russian reads in Cyrillic. A Russian 550's button names, such as
+    "Звук" and "НастрВверх", came in with "?" for some letters and Latin look-alikes
+    for others. A build draws them back as they were read.
   - The 520 builds on the same ground as the 525, 550 and 555, whose builds have run on
     the remotes, but no build has run on a 520 yet. On the Xbox 360 a key test has run,
     and every key is where Afterglow puts it.

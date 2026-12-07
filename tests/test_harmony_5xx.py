@@ -1211,3 +1211,70 @@ def test_an_input_known_by_its_number_is_named_after_the_states_it_sets():
     _name_from_help(device, {})
     assert [entry[0] for entry in device["inputs"]] == [
         "Antenna 1", "Input 4", "HDMI2", "InputHdmi1"]
+
+
+# A Russian 550's glyphs, as its first font draws them ("|" between rows): Д, к, й, а.
+RUSSIAN_550_GLYPHS = {
+    "Д": "........|........|...####.|...#..#.|...#..#.|...#..#.|...#..#.|..#...#."
+         "|.#######|.#.....#|.#.....#",
+    "к": ".....|.....|.....|.....|.#.#.|.##..|.##..|.##..|.#.#.|.....|.....",
+    "й": "......|..#.#.|..###.|......|.#..#.|.#.##.|.##.#.|.##.#.|.#..#.|......|......",
+    "а": "......|......|......|......|..###.|....#.|..###.|.#..#.|.####.|......|......",
+}
+
+
+def test_a_russian_550s_letters_read_by_their_shapes():
+    import hashlib
+
+    from afterglow.backends.harmony_555 import labels
+
+    shapes = labels.known_shapes()
+    for character, art in RUSSIAN_550_GLYPHS.items():
+        rows = art.split("|")
+        shape = hashlib.sha256(bytes([len(rows[0]), len(rows)]) + b"".join(
+            bytes(pixel == "#" for pixel in row) for row in rows)).hexdigest()
+        # Д was once taken for a Т; а is a Latin a's shape too, and к Galmuri's kra
+        assert character in shapes[shape], character
+        assert "Т" not in shapes[shape]
+
+
+def test_a_look_alike_letters_script_is_its_codes_across_the_image():
+    from afterglow.backends.harmony_555 import labels
+
+    # The Russian 550's own codes: Logitech gives a Cyrillic а (0x39) and a Latin a
+    # (0x05) a code each, though they are one shape. "Ракурс" has no letter that reads
+    # one way only; its Р is the Р of "Работа", its к the к of "Аккумулятор".
+    text = labels.Text.empty()
+    text.logitech = True
+    text.candidates = [{0x16: "PР", 0x39: "aа", 0x3c: "ĸк", 0x2b: "yу", 0x3a: "pр",
+                        0x2c: "cс", 0x22: "б", 0x24: "oо", 0x35: "т", 0x4d: "AА",
+                        0x3b: "м", 0x26: "л", 0x34: "я", 0x5a: "W", 0x05: "aа",
+                        0x0c: "t", 0x55: "cс", 0x5b: "h"}]
+    text.fonts, text.shared = labels.read_fonts(text.candidates)
+    words = {"Ракурс": [0x16, 0x39, 0x3c, 0x2b, 0x3a, 0x2c],
+             "Работа": [0x16, 0x39, 0x22, 0x24, 0x35, 0x39],
+             "Аккумулятор": [0x4d, 0x3c, 0x3c, 0x2b, 0x3b, 0x2b, 0x26, 0x34, 0x35, 0x24, 0x3a],
+             "Watch": [0x5a, 0x05, 0x0c, 0x55, 0x5b]}
+    text.scripts = text._settle_scripts([(0, codes) for codes in words.values()])
+    assert {word: text.decode(bytes(codes), 0) for word, codes in words.items()} == {
+        word: word for word in words}
+    assert not text.unknown
+    # alone, nothing in it says which: it would read as the Latin it looks like
+    text.scripts = text._settle_scripts([(0, words["Ракурс"])])
+    assert text.decode(bytes(words["Ракурс"]), 0) == "Paĸypc"
+
+
+def test_a_russian_device_and_its_buttons_build_and_read_back_in_cyrillic(tmp_path):
+    names = ["PowerToggle", "Ракурс", "НастрВверх", "Звук"]
+    tv = _device("ТВ", 0x20, names)
+    tv.update(power_cmd="PowerToggle", power_delay=1000)
+    image = _built(_project([tv, _device("Receiver", 0x40, ["PowerOn", "PowerOff"])]))
+    read = importing.Image(image)
+    drawn = {item["text"] for screen in read.screens for slot in screen["slots"]
+             for item in read.page_text(slot["program_offset"])}
+    # a build numbers its letters in code-point order: its В comes after every B
+    assert {"ТВ", "Ракурс", "Звук"} <= drawn
+    assert not read.text.unread
+    back = _imported(image, tmp_path)
+    assert back["devices"][0]["label"] == "ТВ"
+    assert set(names[1:]) <= {row[0] for row in back["devices"][0]["commands"]}
