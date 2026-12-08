@@ -107,12 +107,16 @@ CURRENT_MODE, CURRENT_SCREEN = 0xFE, 0xFD
 ENTER, RESELECT = 1, 5
 
 # keys
-OFF_KEY, ACTIVITIES_KEY, MORE_KEY = 0xBE, 0x8E, 0x99
-HELP_EVENT = 0x7D            # Help let go before it is held: an activity asks its questions
+# the 688's; a keypad's own are keys.Keypad's
+OFF_KEY, ACTIVITIES_KEY, MORE_KEY = keys.H688.off, keys.H688.activities, keys.H688.more
 EXIT = 2
-HELD = 0x40                  # a key's code + this: it is held
-NAVIGATION = {0xB7: 0xFFD0, 0xAB: 0xFFD1, 0xB1: 0xFFD2, 0x8D: 0xFFD4, 0x93: 0xFFD5,
-              0x94: 0xFFD6}
+HELD = keys.HELD
+SCREEN_KEY_TARGETS = (0xFFD0, 0xFFD1, 0xFFD2, 0xFFD4, 0xFFD5, 0xFFD6)
+
+
+def navigation(keypad: keys.Keypad) -> dict[int, int]:
+    """Each screen key and the item it selects."""
+    return dict(zip(keypad.screen_keys, SCREEN_KEY_TARGETS))
 
 OFF_MODE = 3                 # modes 1 and 2 are empty in every configuration seen
 FIRST_ACTIVITY_MODE = 4      # then a mode for each activity
@@ -133,6 +137,11 @@ IR_PRESS, IR_END, QUIET = 0x7D, 0x7C, 0x07
 KEY_GAP = 1
 LONGEST_ROUTINE = 16         # instructions; a longer routine goes on in another
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
+# a list of favorites, as the 659's favourite channels (type 10): flags 0 and 1, a label
+# (1), a two-byte value (4), keys to the selected item first (6), paging round (7)
+FAVORITES, FAVORITE_FLAGS, FAVORITE_SIZE, NO_VALUE = 10, 0xD3, 8, 0xFFFF
+NEXT_PAGE, PREVIOUS_PAGE = 0xFFA1, 0xFFA0
+BACK_KEYS = ("Exit", "Info", "Menu", "Guide")   # on the list: send, then the page again
 TOUR_FLAGS = 0xA9            # a picture whose pages each have a key table of their own
 
 
@@ -399,6 +408,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     powered = [n for n, device in enumerate(plan) if device["powered"]]
     following = dict(zip(powered, powered[1:]))
     screens: list[str] = []
+    # an activity whose favorites Media lists: its favorites' numbers on the list, and
+    # the number entry - its own, in order - of those that are channels
+    listing: dict[int, list[int]] = {}
     for n in powered:
         screens += [f"now off {n}", f"is off {n}", f"fixed {n}"]
     screens += [f"asked {n}" for n in powered]
@@ -420,6 +432,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         screens.append(f"activity devices {a}")
         if keypad.media is not None and len(act["page"]) > act["favorites"]:
             screens.append(f"favorites {a}")
+            listing[a] = list(range(len(act["page"]) - act["favorites"]))
     screens.append("activities")
     tours = (["off"] if welcome else []) + ([str(a) for a in range(len(acts))] if welcome else [])
     for t in tours:
@@ -457,6 +470,17 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                                            if m.startswith(f"macro {a} "))]
         for c, _check in enumerate(checks[a]):
             routines += [f"no, now {a} {c}", f"no, is {a} {c}"]
+    entry_of: dict[int, int] = {}
+    for a, favorites in listing.items():
+        numbers = acts[a].get("channels") or []
+        routines += [f"show favorites {a}", *(f"pick {a} {i}" for i in favorites)]
+        if any(numbers):
+            entry_of[a] = len(entry_of)
+            routines += [f"entered {a} {i}" for i in favorites
+                         if i < len(numbers) and numbers[i]]
+            routines += [f"digit {a} {d}" for d in range(10)
+                         if f"Number{d}" in acts[a]["keys"]]
+        routines += [f"back {a} {key}" for key in BACK_KEYS if key in acts[a]["keys"]]
     routines += [f"quietly off {n}" for n in powered]
     routines += [f"quietly on {n}" for n in powered]
     inputs_set = sorted({(n, value) for act in acts for n, value in act["inputs"]})
@@ -488,6 +512,30 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             variables.append((f"{device['name']}::Input_{len(device['inputs'])}", 0,
                               len(device["inputs"]), handlers))
 
+    # a listed activity's channel picked, and the one the list sets it to - as the 659's
+    # Watch TV::Channel and SurfFavoriteChannels; the number of favorites until one is
+    # Two bytes of the 64 the variables have (limits.py) each: an activity they do not
+    # fit lists its favorites all the same, each sending itself, and the list does not
+    # keep the one picked
+    channel_variable, surf_variable = {}, {}
+    room = limits.VARIABLE_BYTES - len(variables) - (1 if welcome else 0)
+    for a, favorites in listing.items():
+        if room < 2:
+            if skipped is not None:
+                skipped.append(f"activity {acts[a]['name']!r}: no room left in the remote's "
+                               "memory for its favorites list to remember the one picked")
+            continue
+        room -= 2
+        count = len(favorites)
+        channel_variable[a] = len(variables)
+        variables.append((f"{acts[a]['name']}::Channel_{count}", count, count,
+                          b"".join(_handler(0xFFFE, i, op(CALL, routine[f"pick {a} {i}"]))
+                                   for i in favorites)))
+        surf_variable[a] = len(variables)
+        variables.append((f"{acts[a]['name']}::SurfFavoriteChannels_Channel_{count}", count,
+                          count, b"".join(_handler(0xFFFE, i, op(0x80 + channel_variable[a], i))
+                                          for i in favorites)))
+
     if welcome:
         # 0 until an activity has started, then 1; 2 once hidden; the name Logitech gave it
         tour_variable = len(variables)
@@ -514,7 +562,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         return labels[value]
 
     bodies: dict[str, tuple] = {}         # screen -> (header, items, keys, pictures)
-    help_key = [(keys.HELP, op(CALL, routine["show off"]))]
+    help_key = [(keypad.help, op(CALL, routine["show off"]))]
     for n in powered:
         device = plan[n]
         after = op(SHOW, screen[f"asked {following[n]}"]) if n in following \
@@ -551,7 +599,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             [(op(SHOW, page), None) for _p in pictures], [], pictures)
         page_keys = [(code, op(CALL, routine[f"send {n} {bound[key_name]}"]))
                      for code, _b, key_name in keypad.device_keys if key_name in bound]
-        page_keys.append((keys.MAP, op(SHOW, screen[f"key map {n}"])))
+        page_keys.append((keypad.map, op(SHOW, screen[f"key map {n}"])))
         mode_keys = {"sound": keypad.sound, "picture": keypad.picture}
         # Sound and Picture switch to the mode pages and back, as Logitech's did; a mode
         # page keeps the page's keys, and its key map is the page's
@@ -575,13 +623,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         bodies["devices"] = (bytes((len(plan), 0, LIST, 6, LIST_FLAGS, 0x01, 0, 0, 0)),
                              [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
                               for n, device in enumerate(plan)],
-                             [(keys.DEVICES, op(CALL, routine["show off"]))], [])
+                             [(keypad.devices, op(CALL, routine["show off"]))], [])
     off_pages = _off_pictures(face, drawn.logo, words)
     picture_head = bytes((1, 0, PICTURE, 6, PICTURE_FLAGS, 0, 0, 0, 0))
     bodies["off"] = (picture_head, [(op(0), None)],
-                     [(key, op(SHOW, screen["more"])) for key in [*NAVIGATION, MORE_KEY]],
+                     [(key, op(SHOW, screen["more"])) for key in [*navigation(keypad), keypad.more]],
                      off_pages[:1])
-    bodies["more"] = (picture_head, [(op(0), None)], [(MORE_KEY, op(SHOW, screen["off"]))],
+    bodies["more"] = (picture_head, [(op(0), None)], [(keypad.more, op(SHOW, screen["off"]))],
                       off_pages[1:])
     for a, act in enumerate(acts):
         show = op(CALL, routine[f"show activity {a}"])
@@ -605,7 +653,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             [(op(SHOW, screen[f"activity {a}"]), None) for _p in pictures], [], pictures)
         page_keys = [(code, press(key_name, act["keys"][key_name]))
                      for code, _b, key_name in keypad.device_keys if key_name in act["keys"]]
-        page_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
+        page_keys.append((keypad.map, op(SHOW, screen[f"activity key map {a}"])))
         # Sound and Picture (activity_layouts): the activity's keys with those its layout
         # binds over them, under a title, then the layout's buttons; key map the page's
         mode_keys = {kind: code for kind, code in (("sound", keypad.sound),
@@ -619,7 +667,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             layout_keys = [(code, press(f"{kind} {key_name}", layout["keys"][key_name]))
                            for code, _b, key_name in keypad.device_keys
                            if key_name in layout["keys"]]
-            layout_keys.append((keys.MAP, op(SHOW, screen[f"activity key map {a}"])))
+            layout_keys.append((keypad.map, op(SHOW, screen[f"activity key map {a}"])))
             here = [(code, show if other == kind
                      else op(SHOW, screen[f"activity {other} {a}"]))
                     for other, code in mode_keys.items()]
@@ -636,18 +684,43 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         bodies[f"activity {a}"] = (bytes((len(items), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 0)),
                                    items, page_keys + [(code, op(SHOW, screen[f"activity {kind} {a}"]))
                                                        for kind, code in mode_keys.items()], [])
-        # Media shows the activity's favorites - Logitech's "media listings" key - on a
-        # page drawn as Sound's and Picture's are: "Favorites", then "(<activity>)" small,
-        # then the favorites beside the screen keys, Next for more. The page's keys are
-        # kept, so volume and channels still work; Media again goes back
-        favorites = list(enumerate(act["page"]))[act["favorites"]:]
-        if keypad.media is not None and favorites:
+        # Media lists the activity's favorites as Logitech's 659 lists its favourite
+        # channels (screen type 10, its Media key): a heading, then the favorites, all
+        # from the left (firmware 0x01155C); each sets the list's variable to its number,
+        # which sets the channel picked, which sends it and selects it (75). Shown, it
+        # selects the channel picked last. Up and Down both turn its pages, Left and Right
+        # do nothing, Exit, Info, Menu and Guide send and go back to the page, a digit also
+        # goes to the number entry, Help held shows no key map, and Media again goes back
+        if a in listing:
+            numbers = act.get("channels") or []
+            heading = "favorites.channels" if numbers and all(numbers) else "favorites.title"
+            favorites = act["page"][act["favorites"]:]
+            items = [(op(0), text(line(heading)))]
+            items += [(op(0x80 + surf_variable[a], i) if a in surf_variable
+                       else op(CALL, routine[f"pick {a} {i}"]), text(name))
+                      for i, (name, _steps) in enumerate(favorites)]
+            turning = {keypad.code("DirectionUp"): op(NAVIGATE, NEXT_PAGE),
+                       keypad.code("DirectionDown"): op(NAVIGATE, NEXT_PAGE),
+                       keypad.code("DirectionLeft"): op(0),
+                       keypad.code("DirectionRight"): op(0)}
+            for key in BACK_KEYS:
+                if f"back {a} {key}" in routine:
+                    turning[keypad.code(key)] = op(CALL, routine[f"back {a} {key}"])
+            for d in range(10):
+                if f"digit {a} {d}" in routine:
+                    turning[keypad.code(f"Number{d}")] = op(CALL, routine[f"digit {a} {d}"])
+            list_keys = [(code, turning.pop(code, instruction))
+                         for code, instruction in page_keys if code != keypad.map]
+            list_keys += [(code, instruction) for code, instruction in turning.items()
+                          if code is not None]
             bodies[f"favorites {a}"] = (
-                bytes((2 + len(favorites), 0, PAGE, 6, LIST_FLAGS, 0x01, 0, 1, 1)),
-                [(op(0), text(line("favorites.title"))), (op(0), text(f"({act['name']})"))]
-                + [(press(f"page {i}", steps), text(name)) for i, (name, steps) in favorites],
-                page_keys + [(keypad.media, show)], [])
-        help_key = [(keys.HELP, show)]
+                bytes((len(items), 0, FAVORITES, FAVORITE_SIZE, FAVORITE_FLAGS, 0x01, 0x01,
+                       1, 0)),
+                items, list_keys + [(keypad.media, show)], [],
+                {"values": [NO_VALUE] + list(range(len(favorites))),
+                 "show": op(CALL, routine[f"show favorites {a}"]) if a in surf_variable
+                 else op(0)})
+        help_key = [(keypad.help, show)]
         last = len(checks[a]) - 1
         for c, (kind, n, value) in enumerate(checks[a]):
             name = plan[n]["name"]
@@ -674,13 +747,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             bytes((len(plan), 0, LIST, 6, LIST_FLAGS, 0x01, 0, 0, 0)),
             [(op(SHOW, screen[f"page {n}"]), text(device["name"]))
              for n, device in enumerate(plan)],
-            [(keys.DEVICES, show)], [])
+            [(keypad.devices, show)], [])
     bodies["activities"] = (bytes((2 + len(acts), 0, LIST, 6, LIST_FLAGS, 0x01, 0x01, 1, 1)),
                             [(op(0), text(line("activities.title"))),
                              (op(0), text(line("activities.more", bold=False)))]
                             + [(sub(MODE, FIRST_ACTIVITY_MODE + a), text(act["name"]))
                                for a, act in enumerate(acts)],
-                            [(ACTIVITIES_KEY, op(0x07, 0xFFFE))], [])
+                            [(keypad.activities, op(0x07, 0xFFFE))], [])
 
     if welcome:
         def page(key: str, said: catalogue.Words = words) -> bytes:
@@ -717,15 +790,15 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                 second = set_up
             bodies[f"tour {t} 0"] = (bytes(tour_head), [(op(0), None), (op(0), None)],
                                      own_keys, [first, second],
-                                     {"show": show_on, "items": [[], [(MORE_KEY, back)]]})
+                                     {"show": show_on, "items": [[], [(keypad.more, back)]]})
             bodies[f"tour {t} 1"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
                                      [second],
-                                     {"items": [[(MORE_KEY, op(SHOW, screen[f"hide {t}"]))]]})
+                                     {"items": [[(keypad.more, op(SHOW, screen[f"hide {t}"]))]]})
             bodies[f"hide {t}"] = _question(face, ask("tour.hide"),
                                             op(CALL, routine[f"hide tour {t}"]), back,
                                             own_keys, text, words)
             bodies[f"hidden {t}"] = (bytes((1, *tour_head[1:])), [(op(0), None)], own_keys,
-                                     [hidden], {"items": [[(MORE_KEY, back)]]})
+                                     [hidden], {"items": [[(keypad.more, back)]]})
 
     # the screens, each after its key table and what its items point at
     for number, name in enumerate(screens):
@@ -753,11 +826,17 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             body = b"".join(instruction + bytes(3) for instruction, _label in items)
             pointers.update({SCREEN_ITEMS + 6 * i + 3: f"bitmap {number} {i}"
                              for i in range(len(items))})
+        elif extra.get("values"):
+            # each item a label and a two-byte value (flag bit 4)
+            body = b"".join(instruction + bytes(3) + value.to_bytes(2, "little")
+                            for (instruction, _label), value in zip(items, extra["values"]))
+            pointers.update({SCREEN_ITEMS + FAVORITE_SIZE * i + 3: item_label
+                             for i, (_instruction, item_label) in enumerate(items)})
         else:
             body = b"".join(instruction + bytes(3) for instruction, _label in items)
             pointers.update({SCREEN_ITEMS + 6 * i + 3: item_label
                              for i, (_instruction, item_label) in enumerate(items)})
-        asm.place(f"screen {number}", head + bytes(9) + body, pointers)
+        asm.place(f"screen {number}", head + bytes(3) + shown + bytes(3) + body, pointers)
     names = [f"screen {n}" for n in range(len(screens))]
     # a u24 Logitech wrote as 1 in every configuration, then the count
     asm.table("screens", (1).to_bytes(3, "little") + len(names).to_bytes(3, "little"), names)
@@ -785,29 +864,30 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     asm.place("switches", b"\0")
 
     # the modes: 0 the keys every mode has, then 1 and 2 empty, then Off
-    global_keys = [(key, op(NAVIGATE, value)) for key, value in NAVIGATION.items()]
-    global_keys += [(OFF_KEY, sub(MODE, OFF_MODE)), (MORE_KEY, op(NAVIGATE, 0xFFA1)),
+    global_keys = [(key, op(NAVIGATE, value)) for key, value in navigation(keypad).items()]
+    global_keys += [(keypad.off, sub(MODE, OFF_MODE)), (keypad.more, op(NAVIGATE, 0xFFA1)),
                     (keypad.light, sub(BACKLIGHT, 0x80)),
                     (keypad.light + HELD, sub(BACKLIGHT, 30)),
-                    (ACTIVITIES_KEY, op(SHOW, screen["activities"]))]
+                    (keypad.activities, op(SHOW, screen["activities"]))]
     off_mode = [(ENTER, op(CALL, routine["off enter"])),
                 (RESELECT, op(CALL, routine["show off"]))]
     if powered:
-        off_mode.append((keys.HELP, op(SHOW, screen[f"asked {powered[0]}"])))
+        off_mode.append((keypad.help, op(SHOW, screen[f"asked {powered[0]}"])))
     if plan:
-        off_mode.append((keys.DEVICES, op(SHOW, screen["devices"])))
+        off_mode.append((keypad.devices, op(SHOW, screen["devices"])))
     for code, types in keypad.activity_keys:
         starts = next((a for a, act in enumerate(acts) if act["type"] in types), None)
         if starts is not None:
             global_keys.insert(-1, (code, sub(MODE, FIRST_ACTIVITY_MODE + starts)))
     modes = [events(global_keys), events([]), events([]), events(off_mode)]
     for a, _act in enumerate(acts):
+        stop = op(SET_SETTING, 0xC100 | entry_of[a]) if a in entry_of else op(0)
         mode = [(ENTER, op(CALL, routine[f"start {a}"])),
-                (RESELECT, op(CALL, routine[f"show activity {a}"])), (EXIT, op(0))]
+                (RESELECT, op(CALL, routine[f"show activity {a}"])), (EXIT, stop)]
         if checks[a]:
-            mode.append((HELP_EVENT, op(SHOW, screen[f"asked {a} 0"])))
+            mode.append((keypad.help_let_go, op(SHOW, screen[f"asked {a} 0"])))
         if plan:
-            mode.append((keys.DEVICES, op(SHOW, screen[f"activity devices {a}"])))
+            mode.append((keypad.devices, op(SHOW, screen[f"activity devices {a}"])))
         if f"favorites {a}" in screen:
             mode.append((keypad.media, op(SHOW, screen[f"favorites {a}"])))
         modes.append(events(mode))
@@ -819,7 +899,16 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     asm.place("boot", op(CALL, routine["boot"]))
     asm.place("journal", JOURNAL)
     asm.place("timestamp", b"\xde\xad" + bytes(clock) + b"\xbe\xef" + bytes(3))
-    asm.place("indexed", b"\0")
+    # the number entries (entry 16), as the 659's: no most digits, no wait, no instruction
+    # of its own, then each channel's digits in BCD and what it runs
+    for a, t in entry_of.items():
+        numbers = acts[a]["channels"]
+        pairs = [(int(numbers[i], 16), op(CALL, routine[f"entered {a} {i}"]))
+                 for i in listing[a] if i < len(numbers) and numbers[i]]
+        asm.place(f"number entry {t}", bytes(6) + len(pairs).to_bytes(3, "little")
+                  + b"".join(number.to_bytes(3, "little") + run for number, run in pairs))
+    asm.table("indexed", bytes((len(entry_of),)),
+              [f"number entry {t}" for t in range(len(entry_of))])
 
     code: dict[str, list[bytes]] = {
         "show off": [op(SHOW, screen["off"])],
@@ -861,6 +950,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                 code[f"sequence {n} {command}"] = [op(IR_PRESS, n << 8 | i),
                                                    op(IR_END, n << 8 | device["interkey"])]
 
+    def press_of(a, name, steps) -> bytes:
+        """What pressing a key or button of activity `a` runs, as its page has it."""
+        if f"macro {a} {name}" in routine:
+            return op(CALL, routine[f"macro {a} {name}"])
+        _kind, n, command = steps[0]
+        return op(CALL, routine[f"send {n} {command}"])
+
     def steps_code(steps) -> list[bytes]:
         out = []
         for step in steps:
@@ -887,6 +983,29 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         for name, steps in macros.items():
             if name.startswith(f"macro {a} "):
                 code[name] = steps_code(steps)
+        if a in listing:
+            first = act["favorites"]
+            code[f"show favorites {a}"] = [sub(0xEF, channel_variable[a]), sub(0xF7, 0x75)] \
+                if a in channel_variable else [op(0)]
+            for i in listing[a]:
+                code[f"pick {a} {i}"] = [press_of(a, f"page {first + i}",
+                                                  act["page"][first + i][1]), op(0x75, i)]
+                if f"entered {a} {i}" in routine:
+                    code[f"entered {a} {i}"] = ([op(QUIET, 0xFFFF),
+                                                 op(0x80 + channel_variable[a], i)]
+                                                if a in channel_variable else []) \
+                        + [op(0x75, i)]
+            for d in range(10):
+                if f"digit {a} {d}" in routine:
+                    code[f"digit {a} {d}"] = [
+                        press_of(a, f"Number{d}", act["keys"][f"Number{d}"]),
+                        op(0x74, entry_of[a] << 8 | d)]
+            for key in BACK_KEYS:
+                if f"back {a} {key}" in routine:
+                    code[f"back {a} {key}"] = [press_of(a, key, act["keys"][key]),
+                                               op(CALL, routine[f"show activity {a}"])]
+        if a in entry_of:
+            code[f"start {a}"].append(op(SET_SETTING, 0xC000 | entry_of[a]))
         for c, (kind, n, value) in enumerate(checks[a]):
             if kind == "on":
                 fix = [op(CALL, routine[f"power on {n}"]),
@@ -1091,7 +1210,8 @@ def _names(variables: list[str]) -> bytes:
     return b"\xed\xfe" + (5 + len(body)).to_bytes(2, "little") + b"\0" + body + b"\xef\xbe"
 
 
-def platform_pictures(layout: bmbm.Layout) -> tuple[bytes, bytes]:
+def platform_pictures(layout: bmbm.Layout, keypad: keys.Keypad = keys.H688
+                      ) -> tuple[bytes, bytes]:
     """The Off mode's two pictures in a configuration: the one its reselect shows, and
     the one the More key turns that to."""
     def instructions(routine: int) -> list[tuple[int, int]]:
@@ -1114,7 +1234,7 @@ def platform_pictures(layout: bmbm.Layout) -> tuple[bytes, bytes]:
     mode_at = layout.target(layout.target(5 + 4 * bmbm.MODES) + 1 + 3 * mode)
     code, routine = event(mode_at, RESELECT)
     shown = [operand for code, operand in instructions(routine) if code == SHOW][0]
-    code, other = event(layout.target(screen(shown) + 9), MORE_KEY)
+    code, other = event(layout.target(screen(shown) + 9), keypad.more)
     out = []
     for number in (shown, other):
         bitmap = layout.target(screen(number) + bmbm.SCREEN_HEAD + 3)

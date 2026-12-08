@@ -81,11 +81,20 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
     for entry in activity.get("soft_buttons") or []:
         if not entry:
             continue
-        name, macro = entry[0], [["command", entry[1], entry[2]]]
+        if isinstance(entry, dict):          # a button that runs a macro, as the One's
+            name = entry.get("label") or ""
+            macro = entry.get("macro") or [["command", entry.get("device"),
+                                            entry.get("command")]]
+        else:
+            name, macro = entry[0], [["command", entry[1], entry[2]]]
         page.append((name, _steps(macro, specs, devices, index_of,
                                   f"{where} button {name!r}", skipped)))
     favorites = len(page)                # where they start on it; Media lists them
-    page += _favourites(activity, specs, devices, index_of, where, skipped)
+    listed = _favourites(activity, specs, devices, index_of, where, skipped)
+    page += [(label, steps) for label, steps, _number in listed]
+    # each favorite's channel number, its digits, or None: Media's list keeps the channel
+    # picked and selects a channel typed, as the 659's own did
+    channels = [number for _label, _steps, number in listed]
     # its Sound and Picture pages, as the shared layouts give them: the activity's keys,
     # those a layout binds over them, and the layout's own buttons
     layouts = {}
@@ -94,6 +103,12 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             continue
         there = f"{where} {kind} layout"
         layout_keys = dict(bound)
+        # a key the stored layout leaves empty does nothing there, though the activity
+        # binds it; the resolved layout leaves such keys out
+        stored = ((activity.get("layouts") or {}).get(kind) or {}).get("hard_macros") or {}
+        for name, macro in stored.items():
+            if not macro:
+                layout_keys.pop(name, None)
         for name, macro in layout["hard_macros"].items():
             if name not in on_keypad:
                 continue
@@ -110,7 +125,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             "layouts": layouts,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
-            "page": page, "favorites": favorites}
+            "page": page, "favorites": favorites, "channels": channels}
 
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:
@@ -123,10 +138,13 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
     out = []
     for label, kind, payload, *_image in entries:
         here = f"{where} favourite {label!r}"
+        number = None
         if kind == "channel":
             target = _device(index_of, activity.get("control"), here)
             steps = _dial(activity, specs, devices, index_of, target, str(payload), here,
                           skipped)
+            digits = "".join(d for d in str(payload) if d.isdigit())
+            number = digits.lstrip("0") or digits or None
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
         elif kind == "macro":
@@ -135,7 +153,7 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
             skipped.append(f"{here}: a {kind!r} favourite is not one the 688 can send")
             continue
         if steps:
-            out.append((label, steps))
+            out.append((label, steps, number))
     return out
 
 

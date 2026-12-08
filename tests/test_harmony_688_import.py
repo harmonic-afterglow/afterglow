@@ -165,3 +165,37 @@ def test_a_command_from_logitechs_database_is_one_the_remote_can_send():
     opaque = {"schema": "afterglow-ir-signal/1", "kind": "backend-opaque",
               "backend": "harmony-pk", "payload_hex": "00"}
     assert not backend.capability(opaque, profile)["supported"]
+
+
+H659 = [name for name in CONFIGS_688 if skin(name) == 9]
+
+
+@pytest.mark.skipif(not H659, reason="no Harmony 659 configuration in configs/688")
+def test_a_659s_media_list_reads_as_channel_favourites_and_builds_back():
+    """The 659's Media list (screen type 10) picks a channel by setting a variable whose
+    handler sets the channel, whose handler dials it through a digit table; its activity
+    keys are its own, a recorder's activity on Watch a Movie."""
+    read, _notes = importing.read_project(payload(H659[0]), keys.H659)
+    by_name = {activity["label"]: activity for activity in read["activities"]}
+    assert by_name["Watch TV"]["image_buttons"] == [["CBC", "channel", "4"],
+                                                   ["TVO", "channel", "24"]]
+    assert by_name["Watch TV"]["type"] == "VirtualTelevisionN"
+    assert by_name["Watch PVR"]["type"] == "VirtualPvr"
+    assert by_name["Listen to Radio"]["type"] == "VirtualMusicServer"
+    # a macro on a page stays one of its buttons, in its place: the 659 lists its
+    # favorites on Media, so nothing on a page is one
+    assert by_name["Surround TV"]["soft_buttons"][2:] == [
+        {"label": "Cable", "macro": [["command", "1", "Input 2"], ["command", "5", "2"]]},
+        {"label": "HDTV", "macro": [["command", "1", "Input 1"], ["command", "5", "TV"]]}]
+    assert "image_buttons" not in by_name["Surround TV"]
+    assert [b if isinstance(b, list) else b["label"]
+            for b in by_name["Watch a DVD"]["soft_buttons"]][4:6] == ["SndOnly",
+                                                                      ["USB", "3", "USB"]]
+    built = generate.platform(BUILT, read["devices"], activities=read["activities"],
+                              keypad=keys.H659)
+    again, notes = importing.read_project(built, keys.H659)
+    assert notes == []
+    for before, after in zip(read["activities"], again["activities"]):
+        # a key a layout leaves empty stays empty: Surround TV's Select on its Picture page
+        assert before.get("layouts") == after.get("layouts")
+        assert set(before["bound_keys"]) == set(after["bound_keys"])

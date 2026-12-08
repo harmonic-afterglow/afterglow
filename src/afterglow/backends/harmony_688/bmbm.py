@@ -29,11 +29,32 @@ TIMESTAMP_SIZE = 13          # DE AD, six clock bytes, BE EF, a three-byte value
 JOURNAL_SIZE = 8             # u16 records, u24 first and u24 end address of the flash log
 GLYPH_CODES = 254
 DIGIT_TABLE_SIZE = 44        # flag, u24, byte, three instructions, ten digit instructions
+NUMBER_ENTRY_HEAD = 6        # flag, most digits, seconds, an instruction
+NUMBER_SIZE = 6              # u24 number in BCD, the instruction it runs
 SIGNAL_SIZE = 23             # lead flag, u16 carrier period, u16 on time, 2 x 3 frame pointers
 SCREEN_HEAD = 18
 # A screen item is an instruction and then, for each of flag bits 1-5 that is set, a
-# pointer: bit 1 its label (a string), 3 its bitmap, 5 its key table; 2 and 4 are unseen.
+# field: bit 1 its label (a pointer to a string), 3 its bitmap (a pointer), 5 its key
+# table (a pointer), 4 a two-byte value - each screen button's number on a 659's list of
+# an activity's screen buttons (type 10); 2 is unseen and taken to be a pointer.
 ITEM_FIELDS = (1, 2, 3, 4, 5)
+VALUE = 4
+
+
+def item_fields(flags: int) -> list[tuple[int, int, int]]:
+    """(bit, offset in the item, size) of each field an item of a screen with `flags`
+    has after its instruction."""
+    out, at = [], INSTRUCTION
+    for bit in ITEM_FIELDS:
+        if flags >> bit & 1:
+            size = 2 if bit == VALUE else INSTRUCTION
+            out.append((bit, at, size))
+            at += size
+    return out
+
+
+def item_size(flags: int) -> int:
+    return INSTRUCTION + sum(size for _bit, _at, size in item_fields(flags))
 
 
 class NotUnderstood(ValueError):
@@ -130,25 +151,27 @@ def _table(layout: Layout, at: int, count_size: int, kind: str, skip: int = 0
 
 
 def _screen(layout: Layout, at: int) -> None:
-    items, item_size, flags = layout.u16(at), layout.u8(at + 3), layout.u8(at + 4)
-    fields_set = [bit for bit in ITEM_FIELDS if flags >> bit & 1]
-    if item_size != INSTRUCTION * (1 + len(fields_set)):
-        raise NotUnderstood(f"screen at {at:#x}: {item_size}-byte items for flags {flags:#04x}")
-    if set(fields_set) - {1, 3, 5}:
-        raise NotUnderstood(f"screen at {at:#x} uses item fields {fields_set}")
+    items, item_size_, flags = layout.u16(at), layout.u8(at + 3), layout.u8(at + 4)
+    fields = item_fields(flags)
+    if item_size_ != item_size(flags):
+        raise NotUnderstood(f"screen at {at:#x}: {item_size_}-byte items for flags {flags:#04x}")
+    if {bit for bit, _at, _size in fields} - {1, 3, 4, 5}:
+        raise NotUnderstood(f"screen at {at:#x} uses item fields "
+                            f"{[bit for bit, _at, _size in fields]}")
+    pointed = [(bit, offset) for bit, offset, _size in fields if bit != VALUE]
     pointers = [at + 9]
     for item in range(items):
-        base = at + SCREEN_HEAD + item * item_size
-        pointers += [base + INSTRUCTION * (1 + n) for n in range(len(fields_set))]
-    if not layout.add(at, SCREEN_HEAD + items * item_size, "screen", pointers):
+        base = at + SCREEN_HEAD + item * item_size_
+        pointers += [base + offset for _bit, offset in pointed]
+    if not layout.add(at, SCREEN_HEAD + items * item_size_, "screen", pointers):
         return
     keys = layout.target(at + 9)
     if keys is not None:
         _events(layout, keys)
     for item in range(items):
-        base = at + SCREEN_HEAD + item * item_size
-        for n, bit in enumerate(fields_set):
-            target = layout.target(base + INSTRUCTION * (1 + n))
+        base = at + SCREEN_HEAD + item * item_size_
+        for bit, offset in pointed:
+            target = layout.target(base + offset)
             if target is None:
                 continue
             if bit == 1:
@@ -164,6 +187,18 @@ def _variable(layout: Layout, at: int) -> None:
     for _ in range(handlers):
         size += 11 if layout.u8(at + size) & 0x7F == 3 else 8
     layout.add(at, size, "variable")
+
+
+def _number_entry(layout: Layout, at: int) -> None:
+    """A number entry (`3F C0`-`C3`, `74`; firmware 0x01712e, 0x01719c): a flag, the most
+    digits (0: no limit), the seconds to wait for the next digit (0: no wait), an
+    instruction, then a u24 count and that many (u24 number, instruction) pairs, the number
+    as its digits in BCD. With flag bit 0 the firmware reads only the one instruction and
+    no pairs: unseen, refused."""
+    if layout.u8(at) & 1:
+        raise NotUnderstood(f"number entry at {at:#x} has flag bit 0 set")
+    count = layout.u24(at + NUMBER_ENTRY_HEAD)
+    layout.add(at, NUMBER_ENTRY_HEAD + 3 + NUMBER_SIZE * count, "number entry")
 
 
 def read(payload: bytes) -> Layout:
@@ -228,9 +263,10 @@ def read(payload: bytes) -> Layout:
         layout.add(digits, DIGIT_TABLE_SIZE, "digits")
     for mode in _table(layout, entry[MODES], 1, "modes"):
         _events(layout, mode, "mode")
-    for name in (SWITCHES, INDEXED):
-        if _table(layout, entry[name], 1, f"table {name}"):
-            raise NotUnderstood(f"header entry {name} is not empty")
+    if _table(layout, entry[SWITCHES], 1, f"table {SWITCHES}"):
+        raise NotUnderstood(f"header entry {SWITCHES} is not empty")
+    for record in _table(layout, entry[INDEXED], 1, "number entries"):
+        _number_entry(layout, record)
 
     _close(layout)
     return layout

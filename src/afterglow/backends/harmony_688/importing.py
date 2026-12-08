@@ -27,7 +27,7 @@ import re
 from collections import Counter
 
 from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal, project_devices
-from . import catalogue, generate, infrared, keys, reading
+from . import bmbm, catalogue, generate, infrared, keys, reading
 
 SCHEMA = "afterglow-project-device/1"
 ANY, OTHER = 0xFFFE, 0xFFFD
@@ -86,6 +86,40 @@ class Program:
                 out.append(["other", (code, operand)])
             quiet = False
         return [tuple(step) for step in out]
+
+    def followed(self, instruction: reading.Instruction, depth: int = 0) -> list[tuple]:
+        """`steps`, each variable set with its handlers run followed by what the handler
+        for its new value does: a 659's favourite channel sets a variable whose handler
+        sets the channel, whose handler dials it."""
+        if depth > 16:
+            raise ValueError("a Harmony 688 variable's handlers set it again")
+        out = []
+        for step in self.steps(instruction, depth):
+            out.append(step)
+            if step[0] == "set" and not step[3]:
+                variable = next((v for v in self.config.variables if v.number == step[1]),
+                                None)
+                for handler in variable.handlers if variable else []:
+                    if handler.kind == 0 and handler.after == step[2]:
+                        out += self.followed(handler.instruction, depth + 1)
+        return out
+
+    def dialled(self, steps: list[tuple]) -> str | None:
+        """The number steps dial through a digit table (`B := n`, then `1F F3 t`), as the
+        table sends it: its offset added, zeros in front to its least number of digits."""
+        b = None
+        for step in steps:
+            if step[0] != "other":
+                continue
+            code, operand = step[1]
+            if code == 0x7A:
+                b = operand
+            elif code == generate.SUB and operand >> 8 == 0xF3 and b is not None:
+                layout = self.config.layout
+                table = layout.target(layout.target(5 + 4 * bmbm.DIGITS) + 1
+                                      + 3 * (operand & 0xFF))
+                return str(b + layout.u24(table + 1)).zfill(layout.u8(table + 4))
+        return None
 
     def shown(self, instruction: reading.Instruction) -> int | None:
         """The screen an instruction shows, last."""
@@ -207,9 +241,9 @@ class Importer:
     def _device_rows(self) -> list[tuple[str, int]]:
         """(name, page screen) for each row of the Devices list."""
         off = self.config.modes[self.off_mode()]
-        if keys.DEVICES not in off:
+        if self.keypad.devices not in off:
             return []
-        listed = self.program.shown(off[keys.DEVICES])
+        listed = self.program.shown(off[self.keypad.devices])
         if listed is None:
             return []
         rows = []
@@ -231,7 +265,7 @@ class Importer:
     def _key_map_names(self, screen: reading.Screen) -> dict[str, str]:
         """{key: command} as a page's key map pictures say: "Button:" the key's name,
         "Action:" "IR: " and the command, in the configuration's own fonts."""
-        shown = self.program.shown(screen.keys.get(keys.MAP, (0, 0)))
+        shown = self.program.shown(screen.keys.get(self.keypad.map, (0, 0)))
         if shown is None or not self.config.fonts:
             return {}
         bold, regular = _reading_fonts(self.config, self.languages)
@@ -486,7 +520,7 @@ class Importer:
         return out
 
     def _activity_rows(self) -> list[tuple[str, int]]:
-        listed = self.program.shown(self.config.modes[0].get(generate.ACTIVITIES_KEY, (0, 0)))
+        listed = self.program.shown(self.config.modes[0].get(self.keypad.activities, (0, 0)))
         if listed is None:
             return []
         rows = []
@@ -518,7 +552,7 @@ class Importer:
                 own = {code: instruction for code, instruction in events.items()
                        if code >= 0x80}
                 self._page(activity, dataclasses.replace(page, keys={**own, **page.keys}),
-                           devices)
+                           devices, events.get(generate.ENTER, (0, 0)))
             out.append(activity)
         return out
 
@@ -550,7 +584,46 @@ class Importer:
                     out[key] = steps
         return out
 
-    def _page(self, activity: dict, page: reading.Screen, devices: list[dict]) -> None:
+    def _typed_numbers(self, enter) -> dict[int, str]:
+        """{value: number}: the channel each number of the number entry an activity starts
+        (`3F C0` t) selects on its favorites list (`75` value), as typing it would."""
+        out = {}
+        for step in self.program.steps(enter):
+            if step[0] != "other" or step[1][0] != generate.SET_SETTING \
+                    or step[1][1] >> 8 != 0xC0:
+                continue
+            table = step[1][1] & 0xFF
+            for number, instruction in (self.config.number_entries[table]
+                                        if table < len(self.config.number_entries) else []):
+                for later in self.program.steps(instruction)[::-1]:
+                    if later[0] == "other" and later[1][0] == 0x75:
+                        out.setdefault(later[1][1], number)
+                        break
+        return out
+
+    @property
+    def buttons_stay(self) -> bool:
+        """Whether every item on an activity's page is a screen button: in Afterglow's
+        configurations, whose favorites are on Media's list or after the buttons as
+        buttons too, and in the 659's and any with a favorites list (type 10), whose
+        favorites are on that list. Logitech's software for the 688, 676, 675 and 670 put
+        favorites on the page, after its single commands."""
+        if self.keypad is keys.H659 or any(s.kind == generate.FAVORITES
+                                           for s in self.config.screens):
+            return True
+        from .backend import afterglow_built
+        return afterglow_built(self.config.payload) is True
+
+    def _channel(self, item: reading.Item) -> str | None:
+        """The channel an item dials and does nothing else: a 659's favourite (its list of
+        an activity's screen buttons, screen type 10), Logitech's way."""
+        steps = self.program.followed(item.instruction)
+        if any(step[0] in ("send", "wait", "mode") for step in steps):
+            return None
+        return self.program.dialled(steps)
+
+    def _page(self, activity: dict, page: reading.Screen, devices: list[dict],
+              enter: reading.Instruction = (0, 0)) -> None:
         by_id = {device["id"]: device for device in devices}
         bound = self._keys(page, devices)
         single = {key: steps[0] for key, steps in bound.items()
@@ -575,25 +648,45 @@ class Importer:
         activity["hard_macros"] = {key: steps for key, steps in bound.items()
                                    if key not in activity["bound_keys"]}
         soft, favourites = [], []
+        stay = self.buttons_stay
         for item in page.choices:
             steps = self._project_steps(self.program.steps(item.instruction), devices)
+            channel = None if steps else self._channel(item)
+            if channel and item.label:
+                favourites.append([item.label, "channel", channel])
             if not steps or not item.label:
                 continue
-            if len(steps) == 1 and steps[0][0] == "command" and not favourites:
+            if stay and not (len(steps) == 1 and steps[0][0] == "command"):
+                soft.append({"label": item.label, "macro": steps})
+            elif len(steps) == 1 and steps[0][0] == "command" and (stay or not favourites):
                 soft.append([item.label, steps[0][1], steps[0][2]])
             elif len(steps) == 1 and steps[0][0] == "command":
                 favourites.append([item.label, "command", steps[0][1:]])
             else:
                 favourites.append([item.label, "macro", steps])
-        # favourites Media shows on a page of their own (a generated configuration's) are
-        # all its items; else they are the page's from the first that is no single command
+        # favourites Media lists (type 10, the 659's and a generated configuration's) are
+        # all its items; else, in Logitech's for the 688, 676, 675 and 670, they are the
+        # page's from the first that is no single command
         media = self.keypad.media
         shown = self.program.shown(page.keys.get(media, (0, 0))) if media is not None \
             else None
         if shown is not None:
             favourites = []
+            typed = self._typed_numbers(enter)
             for item in self.config.screens[shown].choices:
-                steps = self._project_steps(self.program.steps(item.instruction), devices)
+                # an item sets the list's variable, whose handlers send it (generate.py);
+                # a channel's number is the one a number entry selects it by
+                followed = self.program.followed(item.instruction)
+                steps = self._project_steps(followed, devices)
+                channel = typed.get(item.value) if steps and \
+                    all(step[0] == "command" for step in steps) else None
+                channel = channel or (None if steps else self._channel(item))
+                if channel and steps:
+                    if item.label:
+                        favourites.append([item.label, "channel", channel])
+                    continue
+                if channel and item.label:
+                    favourites.append([item.label, "channel", channel])
                 if not steps or not item.label:
                     continue
                 if len(steps) == 1 and steps[0][0] == "command":

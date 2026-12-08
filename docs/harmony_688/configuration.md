@@ -35,7 +35,7 @@ Offsets `0x54`-`0x57` are zero, and `JHJH` follows at `0x58`.
 | 13 | 12 | Digit tables, for sending a number as digits ([program.md](program.md)) |
 | 14 | 13 | The mode table |
 | 15 | 14 | The boot instruction |
-| 16 | 15 | Number-entry tables: a count, 0 in every configuration seen ([program.md](program.md)) |
+| 16 | 15 | Number-entry tables ([program.md](program.md)); empty but in the 659's |
 | 2, 8, 10, 17-19 | | Zero |
 
 A table of pointers is a count and then the pointers. The count is a `u8`, but for the
@@ -67,11 +67,14 @@ Read by `0x011746`, drawn by `0x010C36`.
 | 15 | 3 | Instruction run when the screen is left for another (`0x011746`); zero in every configuration seen |
 | 18 | | Items |
 
-An item is an instruction, then one pointer for each of flag bits 1-5 that is set, in that
-order, so the item size is 3 × (1 + those bits). Bit 1 points at its label (a string),
-bit 3 at its bitmap, bit 5 at its own key table (an event list); bit 4 at a value that
-instruction `75` looks items up by, and bit 2 at a field not worked out. Bits 2 and 4 are
-set in no configuration seen. A screen with bit 3 is drawn as a picture whatever its type.
+An item is an instruction, then a field for each of flag bits 1-5 that is set, in that
+order. Bit 1 is a pointer to its label (a string), bit 3 to its bitmap, bit 5 to its own
+key table (an event list); bit 4 is a two-byte value that instruction `75` looks items up
+by, and bit 2 a field not worked out, taken to be a pointer. Bit 2 is set in no
+configuration seen; bit 4 only in the 659's one type-10 screen (flags `D3`, 8-byte items),
+the list Media shows on Watch TV: a heading (value `FFFF`), then a favourite channel per
+item, each item setting a variable to its value, whose handler sets the channel, whose
+handler dials it through a digit table and scrolls the list to it (`75`). A screen with bit 3 is drawn as a picture whatever its type.
 Bit 6 has a key reach the selected item's own key table before the screen's, and bit 7
 has paging past the last item start again at the first ([program.md](program.md)); bit 0
 is a drawing attribute. The first

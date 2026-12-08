@@ -243,6 +243,39 @@ Every other key is the 676's. With no Sound or Picture key, a 675's devices and
 activities have no Sound or Picture pages, and with no Page keys a project's Page Up and
 Page Down are left off it, as the 670's + and E are.
 
+### The 659's keys
+
+The 659 (skin 9), read from a tester's configuration: its key-map pictures name each key
+and its command, and its global key table the rest. Help is `A8` (held `E8`, let go
+before it is held `68`), Devices `8B`, Off `9E`, More Activities `A2` (the Activities
+list), Next `8A`, Glow `8E`, Media `8C`, Sound `85`, Picture `84`, and the screen keys
+`9D` `97` `91` down the left and `9C` `96` `90` down the right. Its activity keys, left to
+right, are Watch a Movie `A3`, Watch TV `98` and Listen to Music `92`; Logitech's put
+Watch PVR on the Movie key, so a recorder's activity goes there. It has no Skip or Page
+keys.
+
+| Key | 659 | Key | 659 |
+| --- | --- | --- | --- |
+| Up, Down, Left, Right | `86` `88` `83` `81` | OK | `82` |
+| Exit, Info, Menu, Guide | `89` `87` `8F` `8D` | Prev | `94` |
+| Volume Up, Down, Mute | `95` `9B` `9A` | Channel Up, Down | `93` `99` |
+| 0-9 | `B2` `A1` `A0` `9F` `A7` `A6` `A5` `AD` `AC` `AB` | + *, Enter | `B3` `B1` |
+| Rewind, Play, Fast Forward | `B9` `B8` `B7` | Record, Pause, Stop | `BF` `BE` `BD` |
+
+Its Media key shows Logitech's favourite channels (screen type 10, configuration.md);
+Afterglow reads them as the activity's channel favourites, and on every remote with Media
+builds an activity's favorites as such a list.
+
+### The 620's keys
+
+The 620 (skin 58), read from a tester's remote with the key probe
+(`tools/harmony_688_key_probe.py`): every key has the 670's code, and two more, Clear `A6`
+and E `AA`. Logitech's 620 configuration of 2009 names E on its key-map pictures and never
+binds Clear; Clear is bound as + is, as the 650 and 700 bind theirs. Help, Devices, Off,
+More Activities, Next, Glow, Sound, Picture, the screen keys and the activity keys (Watch a
+Movie `81`, Watch TV `82`, Listen to Music `88`) are the 688's and 670's. It has no Media
+key.
+
 A key table is in the order of the first table, then Play, Pause, Rewind, Fast Forward,
 Stop, Record, Skip Back, Skip Forward, Page Up, Page Down, + *, Enter, Red, Green, Yellow,
 Blue. The key map's pictures are in another: Mute, 0-9, Up, Down,
@@ -265,7 +298,7 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
 | 2, exit | None |
 | 125 (`7D`, Help let go) | Its Help: the first of its "Is the ...?" questions |
 | `AC` (Devices) | Its own devices list, whose Devices key shows its page again |
-| Media (`89` on the 688, `B2` on the 676) | Its favorites page, in a generated one with favorites; the 670 has no Media key |
+| Media (`89` on the 688, `B2` on the 676, `8C` on the 659) | Its favorites list, in a generated one with favorites; the 670 has no Media key |
 
 - **Starting it** shows its page, then sets each device it needs to on (power variable
   0), each input it uses, and every other device with power commands to off - the
@@ -278,14 +311,24 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   device's for every other key it has a command on, or the key's own steps where the
   activity gives them; then `FD`, Help held, shows its key map. Steps, and commands an input or
   power change sends, wait the device's gap between keys.
-- **Its favorites page**, type 6, in a generated configuration only - Afterglow's own,
-  not a copy of anything Logitech drew. Drawn as its Sound and Picture pages are:
-  "Favorites", then "(<activity>)", then the activity's favorites, each beside a screen
-  key. On a remote with Media they are only here; on the 670, which has none, they stay
-  at the end of the activity's page. Import reads them back from whichever it finds. It keeps the
-  page's key table, so volume and channels still work, and Media shows the page again.
-  The 688's manual calls Media the key for "media listings", Logitech's paid program
-  guide and CD jukebox listings; no configuration of Logitech's seen binds it.
+- **Its favorites list**, type 10, built as Logitech's 659 builds its favourite channels
+  on its Media key: "Fav. Channels:" ("Favorites:" when some favorite is no channel),
+  then the favorites, all from the left ([screens.md](screens.md)), each item's value its
+  number. Two variables, as the 659's `<activity>::Channel_n` and
+  `<activity>::SurfFavoriteChannels_Channel_n`, start at n, none picked. An item sets the
+  second to its number; its handler sets the first, whose handler sends the favorite and
+  selects it (`75`). Shown, the list selects the one picked last (`1F EF` v, `1F F7 75`).
+  Up and Down both turn its pages (`FFA1`), Left and Right do nothing, Exit, Info, Menu and
+  Guide send and show the page again, Help held shows no key map, and Media shows the page
+  again; its other keys are the page's. Where favorites are channels, the activity starts
+  a number entry when it starts (`3F C0` t) and stops it on its exit event (`3F C1` t); a
+  digit on the list also enters its digit (`74`), and each channel's number quietly sets
+  the channel picked and selects it. As the 659's, it waits for no digit count and no
+  time; by `0x017116` it then never takes a number, but it is built as Logitech built it.
+  The 659's own dials a channel through a digit table; a generated one runs the
+  favorite's steps. On a remote with Media the favorites are only here; on the 670,
+  which has none, they stay at the end of the activity's page. Import reads them back
+  from whichever it finds, a channel by the number its number entry selects it by.
 - **Its Sound and Picture pages**, type 6, from Sound and Picture (mode keys in
   Logitech's, page keys in a generated one): "Sound" or "Picture", then "(<activity>)",
   then the layout's buttons. Each has the page's key table; its own key shows the page

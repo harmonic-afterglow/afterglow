@@ -8,14 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **New: the Harmony 688, 676, 675 and 670, experimental.** Afterglow reads their
+- **New: the Harmony 688, 676, 675, 670, 659 and 620, experimental.** Afterglow reads their
   configurations and builds and writes new ones from a project, in the layout Logitech's
   software wrote:
   - Each device's and activity's page, key map and Help, the Activities list and the
     Devices list; Help asks whether each device is on and on the right input, and fixes it.
   - The activity keys and the screen keys beside the screen, which hold an activity's
-    screen buttons; on the 688 and 676 an activity's favourites are on a page of their own,
-    which the Media key shows - an Afterglow addition, since Logitech left Media unused.
+    screen buttons; on the 688, 676, 675 and 659 the Media key lists an activity's
+    favourites the way the 659's own software listed its favourite channels.
   - Sound and Picture switch a page to its Sound or Picture keys.
   - Remote settings: how long the backlight stays on and which keys light it, and a
     welcome that shows Logitech's help until it is hidden.
@@ -32,6 +32,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - The 675 is the 676 with red, green, yellow and blue keys in place of Sound, Picture
     and the Page keys; its colour keys can be given commands like any other key. Its
     codes are taken from the 676's, as no 675 has been tested yet.
+  - The 659 has its own keypad, read from a tester's configuration; it has no Skip or Page
+    keys. Logitech's favourite channels on its Media key come in as the activity's
+    channel favourites. Its own picture for choosing keys is still to come.
+  - The 620 has the 670's keys and codes plus Clear and E, read from a tester's remote;
+    it is shown with the 688's picture until it has its own.
 
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
   700 or 800 keeps a device's commands but not its maker or model. After importing

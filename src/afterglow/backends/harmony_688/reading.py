@@ -22,6 +22,7 @@ class Item:
     label: str | None = None
     bitmap: list[list[int]] | None = None
     keys: dict[int, Instruction] | None = None
+    value: int | None = None           # flag bit 4: what `75` selects it by
 
 
 @dataclass
@@ -97,6 +98,8 @@ class Config:
     boot: Instruction
     clock: tuple[int, ...]             # s, m, h, day - 1, month - 1, year - 2000
     start_screen: int
+    # each number entry's numbers, as the digits typed, and what each runs
+    number_entries: list[list[tuple[str, Instruction]]] = field(default_factory=list)
 
 
 def _instruction(layout: bmbm.Layout, at: int) -> Instruction:
@@ -135,13 +138,15 @@ def _table(layout: bmbm.Layout, at: int, count_size: int, skip: int = 0) -> list
 def _screen(layout: bmbm.Layout, number: int, at: int) -> Screen:
     count, flags = layout.u16(at), layout.u8(at + 4)
     size = layout.u8(at + 3)
-    fields = [bit for bit in bmbm.ITEM_FIELDS if flags >> bit & 1]
     items = []
     for i in range(count):
         base = at + bmbm.SCREEN_HEAD + i * size
         item = Item(_instruction(layout, base))
-        for n, bit in enumerate(fields):
-            target = layout.target(base + 3 * (1 + n))
+        for bit, offset, _size in bmbm.item_fields(flags):
+            if bit == bmbm.VALUE:
+                item.value = layout.u16(base + offset)
+                continue
+            target = layout.target(base + offset)
             if target is None:
                 continue
             if bit == 1:
@@ -219,10 +224,17 @@ def read(payload: bytes) -> Config:
             if glyph is not None:
                 glyphs[code] = payload[glyph + 1:glyph + 1 + layout.u8(glyph)]
         fonts.append(glyphs)
+    number_entries = []
+    for at in _table(layout, entry(bmbm.INDEXED), 1):
+        first = at + bmbm.NUMBER_ENTRY_HEAD + 3
+        number_entries.append([
+            (f"{layout.u24(first + bmbm.NUMBER_SIZE * i):x}",
+             _instruction(layout, first + bmbm.NUMBER_SIZE * i + 3))
+            for i in range(layout.u24(at + bmbm.NUMBER_ENTRY_HEAD))])
     stamp = entry(bmbm.TIMESTAMP)
     return Config(payload, layout, screens, routines, modes, variables, banks, fonts,
                   _instruction(layout, entry(bmbm.BOOT)), tuple(payload[stamp + 2:stamp + 8]),
-                  layout.u24(table))
+                  layout.u24(table), number_entries)
 
 
 def text_in(pages: list[list[int]], page: int, glyphs: dict[int, bytes],

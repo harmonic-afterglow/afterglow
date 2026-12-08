@@ -10,7 +10,7 @@ from __future__ import annotations
 from . import bmbm, drawing
 
 WIDTH, ROWS = drawing.WIDTH, 6
-PICTURE, LIST, PAGE, QUESTION = 3, 4, 6, 9
+PICTURE, LIST, PAGE, QUESTION, FAVORITES = 3, 4, 6, 9, 10
 HALF = 41                    # a two-column item's left half ends here, its right starts at 43
 
 
@@ -67,11 +67,10 @@ def render(layout: bmbm.Layout, number: int, first: int = 0, selected: int | Non
     size, flags = layout.u8(screen + 3), layout.u8(screen + 4)
     fonts, item_font = layout.u8(screen + 5), layout.u8(screen + 6)
     top, bottom = layout.u8(screen + 7), layout.u8(screen + 8)
-    fields = [bit for bit in bmbm.ITEM_FIELDS if flags >> bit & 1]
+    offsets = {bit: offset for bit, offset, _size in bmbm.item_fields(flags)}
 
     def field(item: int, bit: int) -> int | None:
-        return layout.target(screen + bmbm.SCREEN_HEAD + item * size
-                             + bmbm.INSTRUCTION * (1 + fields.index(bit)))
+        return layout.target(screen + bmbm.SCREEN_HEAD + item * size + offsets[bit])
 
     def label(item: int) -> bytes:
         at = field(item, 1)
@@ -83,6 +82,9 @@ def render(layout: bmbm.Layout, number: int, first: int = 0, selected: int | Non
     if kind in (PAGE, QUESTION):
         return _two_columns(layout, kind, count, fonts, item_font, top, bottom, label,
                             first, selected)
+    if kind == FAVORITES:
+        return _from_the_left(layout, count, fonts, item_font, top, bottom, label, first,
+                              selected)
     if kind != LIST:
         raise bmbm.NotUnderstood(f"screen {number} is of type {kind}, not drawn here yet")
 
@@ -139,4 +141,41 @@ def _two_columns(layout, kind, count, fonts, item_font, top, bottom, label, firs
                 page[left:right] = [c ^ 0xFF for c in page[left:right]]
             pages.append(page)
         item += 2
+    return pages[:ROWS]
+
+
+def _from_the_left(layout, count, fonts, item_font, top, bottom, label, first, selected):
+    """Type 10 (0x010C76, 0x01155C): each text line on a page of its own, then the items,
+    every line from the left edge (a selected one a column in). Where the items start on
+    an odd page, the first is a line on that page, selected inverted across the page; the
+    rest are drawn four rows down across two pages, selected inverted only from the row
+    above the letters to the row below them (masks F8 and 0F). Past the last item the
+    pages are blank."""
+    def placed(item):
+        lit = item - top - bottom == selected
+        font = _font(layout, item_font & 0xF)
+        return _placed(_columns(layout, font, label(item)), 0, WIDTH, 1, lit), lit
+
+    pages = []
+    for line in range(top + bottom):
+        font = _font(layout, fonts >> 4 if line < top else fonts & 0xF)
+        pages.append(_placed(_columns(layout, font, label(line)), 0, WIDTH, 1, False))
+    item = top + bottom + first
+    tight = len(pages) % 2 == 1
+    if tight:
+        if item < count:
+            band, lit = placed(item)
+            pages.append([c ^ 0xFF for c in band] if lit else band)
+        else:
+            pages.append([0] * WIDTH)
+        item += 1
+    while len(pages) < ROWS:
+        if item >= count:
+            pages += [[0] * WIDTH, [0] * WIDTH]
+        else:
+            band, lit = placed(item)
+            upper, lower = (0xF8, 0x0F) if tight else (0xFF, 0xFF)
+            pages.append([(c << 4 & 0xFF) ^ (upper if lit else 0) for c in band])
+            pages.append([(c >> 4) ^ (lower if lit else 0) for c in band])
+        item += 1
     return pages[:ROWS]

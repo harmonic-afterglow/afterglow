@@ -68,10 +68,15 @@ msgctxt "activities.more"
 msgid "(\"Next\" for more)"
 msgstr "(\"Next\" за още)"
 
-#. An activity's Favorites page, which Media shows: its title, above the activity's name, as Sound's and Picture's; 84 pixels
+#. An activity's Favorites list, which Media shows: its heading, from the left, when some favorite is not a channel; 84 pixels
 msgctxt "favorites.title"
-msgid "Favorites"
-msgstr "Любими"
+msgid "Favorites:"
+msgstr "Любими:"
+
+#. An activity's Favorites list, which Media shows: its heading, from the left, when every favorite is a channel - the 659's own words; 84 pixels
+msgctxt "favorites.channels"
+msgid "Fav. Channels:"
+msgstr "Любими канали:"
 
 #. A device's Sound page, under its name; 84 pixels
 msgctxt "page.sound-mode"
@@ -318,6 +323,11 @@ msgstr "+"
 msgctxt "key.E"
 msgid "E"
 msgstr "E"
+
+#. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
+msgctxt "key.Clear"
+msgid "Clear"
+msgstr "Изчисти"
 
 #. A key's name on a key map, under 'Button:'; drawn in a picture, 84 pixels a line
 msgctxt "key.Back"

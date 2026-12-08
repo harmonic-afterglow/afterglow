@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PIXELS_AND_TIMINGS = {"bitmap", "glyph", "frames", "string", "names"}
 # every field known from the firmware, none of them a pointer: an event list is a count
 # and (event, instruction) pairs, a variable its values and handlers
-FIELDS_KNOWN = {"events", "mode", "variable"}
+FIELDS_KNOWN = {"events", "mode", "variable", "number entry"}
 
 
 @pytest.fixture(scope="module", params=CONFIGS_688, ids=lambda name: Path(name).stem)
@@ -50,6 +50,17 @@ def test_blocks_moved_anywhere_make_the_same_configuration(payload, seed):
     assert bmbm.canonical(bmbm.read(moved)) == bmbm.canonical(layout)
 
 
+def _screen_cells(layout, at):
+    """A screen's key table pointer and each item's instruction and three-byte fields."""
+    count, size, flags = layout.u16(at), layout.u8(at + 3), layout.u8(at + 4)
+    cells = [at + 9]
+    for item in range(count):
+        base = at + bmbm.SCREEN_HEAD + item * size
+        cells += [base] + [base + offset for _bit, offset, width in bmbm.item_fields(flags)
+                           if width == 3]
+    return cells
+
+
 def test_no_pointer_is_left_unknown(payload):
     """A pointer the reader does not know is copied as it is and moves nowhere, which the
     test above cannot see: so no three bytes outside the known pointers may spell the
@@ -67,7 +78,7 @@ def test_no_pointer_is_left_unknown(payload):
         if block.kind in FIELDS_KNOWN:
             continue
         cells = (range(block.start + 1, block.end, bmbm.INSTRUCTION) if block.kind == "routine"
-                 else range(block.start + 9, block.end - 2, 3) if block.kind == "screen"
+                 else _screen_cells(layout, block.start) if block.kind == "screen"
                  else range(block.start, block.end - 2))
         for at in cells:
             if known & {at, at + 1, at + 2}:
@@ -82,5 +93,16 @@ def test_a_part_of_the_format_never_seen_used_is_refused(payload):
     switches = layout.target(5 + 4 * bmbm.SWITCHES)
     changed = bytearray(payload)
     changed[switches] = 1
+    with pytest.raises(bmbm.NotUnderstood):
+        bmbm.read(bytes(changed))
+
+
+def test_a_number_entry_of_the_unseen_kind_is_refused(payload):
+    layout = bmbm.read(payload)
+    records = [block.start for block in layout.blocks.values() if block.kind == "number entry"]
+    if not records:
+        pytest.skip("no number entry in this configuration")
+    changed = bytearray(payload)
+    changed[records[0]] |= 1
     with pytest.raises(bmbm.NotUnderstood):
         bmbm.read(bytes(changed))

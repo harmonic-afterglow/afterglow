@@ -1,17 +1,20 @@
 {
   "id": "harmony-688",
-  "model": "Harmony 688 / 676 / 675 / 670",
+  "model": "Harmony 688 / 676 / 675 / 670 / 659 / 620",
   "identity": {
     "arch": 7,
     "skin": 10,
     "other_skins": [
+      9,
       12,
       16,
-      50
+      50,
+      58
     ],
     "flash": "0x01:0x4C",
     "board": "0.5.0",
     "other_boards": [
+      "0.4.0",
       "0.6.0",
       "3.0.0"
     ],
@@ -29,7 +32,7 @@
     "waveform": "timed-pulses",
     "notes": "Every command is lowered to the 688's own timed-pulse signals (backends/harmony_688/infrared.py)."
   },
-  "notes": "The Harmony 688 (skin 10), 676 (skin 12), 675 (skin 16) and 670 (skin 50): architecture 7, a 1-bit screen with six keys beside it, no favourites screen. Configurations are generated from the project alone (backends/harmony_688/generate.py) in the layout Logitech's software wrote: each device's page, key map and Help, each activity's mode, page, key map and Help, the Activities list and the Devices list. Each remote's keys are its own keypad (keys.py). Favourites come in as the activity page's screen buttons. Sound and Picture switch a device's page and an activity's to their Sound and Picture pages (activity_layouts); the 675 has no such keys, and has red, green, yellow and blue keys instead. Remote settings: the backlight time and which keys light it, and the welcome (Logitech's help until hidden). A configuration reads back as a project (backends/harmony_688/importing.py), Logitech's and ours.",
+  "notes": "The Harmony 688 (skin 10), 676 (skin 12), 675 (skin 16), 670 (skin 50), 659 (skin 9) and 620 (skin 58): architecture 7, a 1-bit screen with six keys beside it. Configurations are generated from the project alone (backends/harmony_688/generate.py) in the layout Logitech's software wrote: each device's page, key map and Help, each activity's mode, page, key map and Help, the Activities list and the Devices list. Each remote's keys are its own keypad (keys.py). Media lists an activity's favourites as the 659's own software listed its favourite channels (screen type 10); the 670, without Media, shows them after the page's screen buttons. Sound and Picture switch a device's page and an activity's to their Sound and Picture pages (activity_layouts); the 675 has no such keys, and has red, green, yellow and blue keys instead. The 659 has no Skip or Page keys. The 620 has the 670's keys and codes plus Clear and E, and is drawn as the 688 until it has its own picture. Remote settings: the backlight time and which keys light it, and the welcome (Logitech's help until hidden). A configuration reads back as a project (backends/harmony_688/importing.py), Logitech's and ours.",
   "schema": "afterglow-remote/1",
   "vocabulary": {
     "_comment": "Device and activity types are Logitech's; on the 688 a type names nothing it draws but chooses the activity key. The keys are those a project binds a command to (backends/harmony_688/keys.py); the activity keys, Off, Help, Devices, More, Next, Glow and the keys beside the screen belong to the remote's own flow. A key whose code no configuration has shown on the 670 (its + and E) is left out of its build.",
@@ -254,7 +257,7 @@
   },
   "properties": {},
   "interface": {
-    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. No Favourites page: the 688 has no favourites screen, so favourites are the activity's screen buttons. Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it.",
+    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. No Favourites page yet: favourites come from an import or a project made elsewhere, and Media lists them. Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it.",
     "tabs": [
       "devices",
       "activities",

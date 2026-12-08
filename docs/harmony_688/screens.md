@@ -41,8 +41,27 @@ Across the whole width, every line centred:
 2. The items after them, two pages each, as halves 1 and 2, down to the last page. The
    list scrolls an item at a time, and pages past the last item are left blank.
 
+## Type 10: a list from the left
+
+Logitech's 659 lists its favourite channels this way (`0x010C76` for the text lines,
+`0x01155C` for the items); Afterglow lists an activity's favorites so on every remote with
+a Media key.
+
+1. Each text line on a page of its own from the top, from the left edge (mode `10`).
+2. If the text lines take an odd number of pages, the first item is a line on the next
+   page, from the left, selected inverted across the page.
+3. Every other item two pages, as halves 1 and 2, from the left. After an odd start their
+   mode has bit 7 set, so a selected one is inverted only from the row above its letters
+   to the row below them (`F8` on the upper page, `0F` on the lower); else across both
+   pages. Pages past the last item are left blank.
+
+A selected line starts a column in. A page holds 3 less half the text lines, rounded down,
+and the screen keys (`0x011D36`) pick by row: the item is the key's row (0-2) less half the
+text lines, rounded down, the left and right key of a row picking the same one. With one
+heading line, the top keys pick the item under it. `75` n selects the item whose value
+(field bit 4) is n and scrolls its page in; `76` n the item n.
+
 ## Other types
 
-Types 1, 2, 5-10 are drawn by the same routines with other placements: 6 and 9 split the
-width at columns 41 and 43, and 10 and 8 alternate items between halves. They are not
-written down here yet.
+Types 1, 2 and 8 draw their text lines as type 10 does; types 0, 5 and 7 have none. Their
+items, and those of types 5-9 not written above, are not written down here yet.

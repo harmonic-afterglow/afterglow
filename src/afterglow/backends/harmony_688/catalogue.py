@@ -70,9 +70,13 @@ def _messages() -> list[po.Message]:
                    f"The Activities list, its title, centred; {WIDTH}"),
         po.Message("activities.more", '("Next" for more)',
                    f"The Activities list, under its title: the Next key shows more; {WIDTH}"),
-        po.Message("favorites.title", "Favorites",
-                   f"An activity's Favorites page, which Media shows: its title, above "
-                   f"the activity's name, as Sound's and Picture's; {WIDTH}"),
+        po.Message("favorites.title", "Favorites:",
+                   f"An activity's Favorites list, which Media shows: its heading, from "
+                   f"the left, when some favorite is not a channel; {WIDTH}"),
+        po.Message("favorites.channels", "Fav. Channels:",
+                   f"An activity's Favorites list, which Media shows: its heading, from "
+                   f"the left, when every favorite is a channel - the 659's own words; "
+                   f"{WIDTH}"),
         po.Message("page.sound-mode", "(Sound Mode)",
                    f"A device's Sound page, under its name; {WIDTH}"),
         po.Message("page.picture-mode", "(Picture Mode)",

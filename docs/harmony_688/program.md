@@ -154,18 +154,25 @@ Going down (`1F F1`, `3F D7`/`E7`) wraps right only for a range that divides 652
 8, 10, 12, 15, 16, 17, ...): the firmware adds 256 − the step, then the range until the
 sum overflows (`0x015D46`). No Logitech configuration goes down.
 
-## Tables no Logitech configuration uses
+## Tables few Logitech configurations use
 
 - **Digit tables** (entry 13), for `1F F3`/`F5` (`0x0166C8`): a flag, a `u24` added to
   the number, the least number of digits (zeros in front), an instruction run first,
   one run last, one run before the digits when the number is at least 10 (flag bit 1) or
   100 (bit 2) - a "-/--" key - then an instruction for each digit 0-9. With flag bit 0
   that instruction counts as a digit. Logitech wrote one for each device with digit
-  keys, 2 or 3 digits, and never sent through one.
-- **Number entry** (entry 16), for `3F C0`-`C3` and `74`: a flag, the most digits, the
-  seconds to wait for the next, then numbers and the instruction each runs. When the
-  digits are all in, or the wait runs out with flag bit 1, the number entered runs its
-  instruction.
+  keys, 2 or 3 digits, and sent through one only in the 659's favourite channels.
+- **Number entry** (entry 16), for `3F C0`-`C3` and `74` (`0x01712E`, `0x01719C`): a
+  flag, the most digits (0: no limit), the seconds to wait for the next (0: no wait), an
+  instruction, then a `u24` count and that many pairs of a `u24` number - its digits in
+  BCD, as `74` shifts them in - and the instruction it runs. When the digits are all in,
+  or the wait runs out with flag bit 1, or on `3F C3`, the number entered runs its
+  instruction. With flag bit 0 the firmware reads only the one instruction and no pairs;
+  no configuration has it. The 659's one: its Watch TV starts entry 0 and leaves it, each
+  digit key on its Media list also enters its digit, and the numbers of its favourite
+  channels (4, 24) select them on the list. With no most digits and no wait, the firmware
+  never takes the number (`0x017116` stops the timer); a generated configuration builds
+  the same for each activity with favourite channels.
 - **Switch tables** (entry 11), for `1F F4`/`F6`, read at `0x017A38`: a count, then an
   instruction for each value; not worked out further.
 

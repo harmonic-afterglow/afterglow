@@ -51,7 +51,10 @@ def test_the_off_screens_logo_is_the_one_every_logitech_configuration_draws(layo
     """The Harmony logo, the Off screen's top four pages; the words under it are drawn
     in our own typeface, as the SST-768's are."""
     built = drawing.decode_bitmap(generate.platform_pictures(layout)[0], 0)
-    theirs = drawing.decode_bitmap(generate.platform_pictures(logitech(name))[0], 0)
+    from afterglow.backends.harmony_688 import keys
+    header = (ROOT / name).read_bytes()[:2000].decode("latin-1")
+    keypad = keys.SKINS[int(header.split("<SKIN>")[1].split("<")[0])]
+    theirs = drawing.decode_bitmap(generate.platform_pictures(logitech(name), keypad)[0], 0)
     assert built[:4] == theirs[:4]
 
 
@@ -264,7 +267,7 @@ def test_an_activity_starts_its_devices_then_their_inputs_and_its_type_s_key_sta
     sets = [routine(layout, number)[0] for opcode, number in start[1:]]
     # power variables 6 (television) and 8 (receiver) to on, then inputs 9 and 7
     assert sets == [(0x86, 0), (0x88, 0), (0x89, 1), (0x87, 1)]
-    assert generate.HELP_EVENT in mode[4]
+    assert keys.H688.help_let_go in mode[4]
     assert skipped == ["activity 'Watch': the 688 has no key 'Home' to bind"]
 
 

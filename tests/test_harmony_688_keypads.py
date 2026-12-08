@@ -1,4 +1,4 @@
-"""The 688's, 676's, 675's and 670's keypads: each its own codes for the same keys.
+"""The 688's, 676's, 675's, 670's and 659's keypads: each its own codes for the same keys.
 
 The comparisons with Logitech's own configurations run against configs/688/, which is not
 in the repository; without it they are skipped.
@@ -15,8 +15,11 @@ from conftest import CONFIGS_688
 from test_harmony_688_generate import BUILT, key_table, modes, television, watching, receiver
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORM_KEYS = {*generate.NAVIGATION, generate.OFF_KEY, generate.MORE_KEY,
-                 generate.ACTIVITIES_KEY, keys.HELP, keys.DEVICES}
+
+
+def platform_keys(keypad):
+    return {*keypad.screen_keys, keypad.off, keypad.more, keypad.activities, keypad.help,
+            keypad.devices}
 
 
 @pytest.mark.parametrize("keypad", keys.KEYPADS.values(), ids=lambda k: k.name)
@@ -26,23 +29,33 @@ def test_every_key_of_a_keypad_raises_a_code_of_its_own(keypad):
     every = [*codes, *activity, keypad.light,
              *(code for code in (keypad.sound, keypad.picture) if code is not None)]
     assert len(set(every)) == len(every)
-    assert not set(every) & PLATFORM_KEYS
-    assert all(0x80 <= code < 0xC0 for code in every)
+    platform = platform_keys(keypad)
+    assert len(platform) == 11 and not set(every) & platform
+    assert all(0x80 <= code < 0xC0 for code in [*every, *platform])
 
 
-@pytest.mark.parametrize("keypad", [keys.H676, keys.H675, keys.H670], ids=lambda k: k.name)
-def test_a_configuration_for_a_670_675_or_676_uses_its_keypad(keypad):
+@pytest.mark.parametrize("keypad", [keys.H676, keys.H675, keys.H670, keys.H659],
+                         ids=lambda k: k.name)
+def test_a_configuration_for_a_670_675_676_or_659_uses_its_keypad(keypad):
     layout = bmbm.read(generate.platform(BUILT, [television(), receiver()],
                                          activities=[watching()], keypad=keypad))
     mode = modes(layout)
     assert mode[0][keypad.light] == (generate.SUB, generate.BACKLIGHT << 8 | 0x80)
     assert mode[0][keypad.light + generate.HELD] == (generate.SUB, generate.BACKLIGHT << 8 | 30)
     assert keys.H688.light not in mode[0]
-    assert mode[0][0x82] == (generate.SUB, generate.MODE << 8 | 4)     # Watch TV
+    watch_tv = next(code for code, types in keypad.activity_keys
+                    if "VirtualTelevisionN" in types)
+    assert mode[0][watch_tv] == (generate.SUB, generate.MODE << 8 | 4)
+    # the platform keys are this keypad's: Off, the screen keys, Help and Devices
+    assert mode[0][keypad.off] == (generate.SUB, generate.MODE << 8 | generate.OFF_MODE)
+    assert {keypad.more, keypad.activities, *keypad.screen_keys} <= mode[0].keys()
+    if keypad.off != keys.H688.off:
+        assert not {keys.H688.off, *keys.H688.screen_keys} & mode[0].keys()
+    assert keypad.devices in mode[generate.OFF_MODE]
     # the television's page: its Mute and Volume Up from this keypad's keys
-    page = next(n for n in range(64) if keys.MAP in key_table(layout, n)
+    page = next(n for n in range(64) if keypad.map in key_table(layout, n)
                 and len(key_table(layout, n)) > 2)
-    bound = set(key_table(layout, page)) - {keys.MAP, keypad.sound, keypad.picture}
+    bound = set(key_table(layout, page)) - {keypad.map, keypad.sound, keypad.picture}
     assert keypad.code("VolumeMute") in bound and keypad.code("VolumeUp") in bound
     assert bound <= {code for code, _b, _k in keypad.device_keys}
 
@@ -180,13 +193,16 @@ def test_sound_and_picture_switch_a_page_to_its_mode_pages_and_back(keypad):
     assert keypad.picture not in tables[shown(tables[amp_page], keypad.sound)]
 
 
-@pytest.mark.parametrize("keypad", [keys.H688, keys.H676, keys.H670], ids=lambda k: k.name)
+@pytest.mark.parametrize("keypad", [keys.H688, keys.H676, keys.H670, keys.H659],
+                         ids=lambda k: k.name)
 def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
-    """Media - Logitech's "media listings" key - shows the activity's favorites on a page
-    drawn as Sound's and Picture's: its title, the activity's name, then the favorites
-    beside the screen keys; the 670 has no Media key, and its favorites stay on the
-    activity's page alone."""
-    from afterglow.backends.harmony_688 import reading
+    """Media lists the activity's favorites as the 659's Media key lists Logitech's
+    favourite channels: a list of screen type 10, "Fav. Channels:" and the favorites;
+    picking one sets the list's variable, whose handler sets the channel picked, whose
+    handler sends it and selects it; shown, the list selects the channel picked; Up and
+    Down both turn its pages; a number entry the activity starts and stops selects a
+    channel typed. The 670 has no Media key, and its favorites stay on the page."""
+    from afterglow.backends.harmony_688 import importing, preview, reading
     from test_harmony_688_generate import BUILT, receiver, television, watching
     # two digits each: a one-digit channel sends one command, which on the 670's page
     # reads back as a screen button - drawn the same, so it builds the same
@@ -194,23 +210,85 @@ def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
     built = generate.platform(BUILT, [television(), receiver()], activities=[activity],
                               keypad=keypad)
     config = reading.read(built)
-    lists = [[item.label for item in screen.items] for screen in config.screens
-             if screen.items and screen.items[0].label == "Favorites"
-             and screen.kind == generate.PAGE]
+    lists = [screen for screen in config.screens if screen.kind == generate.FAVORITES]
     page = next([item.label for item in screen.items] for screen in config.screens
                 if screen.items and screen.items[0].label == activity["label"]
                 and screen.kind == generate.PAGE)
     if keypad.media is None:
-        assert lists == []
+        assert lists == [] and config.number_entries == []
         assert page[-2:] == ["One", "Two"]                # on the page, as before
     else:
-        assert lists == [["Favorites", f"({activity['label']})", "One", "Two"]]
-        assert "One" not in page                          # on Media's page alone
-        assert any(keypad.media in mode for mode in config.modes)
-    # and import finds them wherever they are
-    from afterglow.backends.harmony_688 import importing
-    read, _notes = importing.read_project(built, keypad)
-    assert [f[0] for f in read["activities"][0]["image_buttons"]] == ["One", "Two"]
+        [favorites] = lists
+        assert [item.label for item in favorites.items] == ["Fav. Channels:", "One", "Two"]
+        assert (favorites.flags, favorites.top, favorites.bottom) == (0xD3, 1, 0)
+        layout = bmbm.read(built)
+        at = layout.target(layout.target(5 + 4 * bmbm.SCREENS) + 6 + 3 * favorites.number)
+        assert [layout.u16(at + bmbm.SCREEN_HEAD + 8 * i + 6) for i in range(3)] \
+            == [0xFFFF, 0, 1]
+        up, down = keypad.code("DirectionUp"), keypad.code("DirectionDown")
+        assert favorites.keys[up] == favorites.keys[down] == (generate.NAVIGATE, 0xFFA1)
+        assert keypad.media in favorites.keys                    # Media again goes back
+        assert "One" not in page                                 # on Media's list alone
+        program = importing.Program(config)
+        # Two: the list's variable, then the channel picked, then its digits and select 1
+        steps = program.followed(favorites.items[2].instruction)
+        surf, channel = [step[1] for step in steps if step[0] == "set"]
+        names = {v.number: v.name for v in config.variables}
+        assert names[surf].endswith("::SurfFavoriteChannels_Channel_2")
+        assert names[channel].endswith("::Channel_2")
+        assert [step[0] for step in steps].count("send") == 2
+        assert steps[-1] == ("other", (0x75, 1))
+        # shown, it selects the channel picked: B := it, then 75 with B
+        assert program.steps(favorites.shown) == [("other", (0x1F, 0xEF00 | channel)),
+                                                  ("other", (0x1F, 0xF775))]
+        # typing 12 selects Two quietly; the activity starts and stops its number entry
+        [[(number, run)]] = [[pair for pair in config.number_entries[0] if pair[0] == "12"]]
+        assert program.steps(run) == [("set", channel, 1, True), ("other", (0x75, 1))]
+        mode = modes(layout)[generate.FIRST_ACTIVITY_MODE]
+        assert mode[2] == (generate.SET_SETTING, 0xC100)
+        assert ("other", (generate.SET_SETTING, 0xC000)) in program.steps(mode[1])
+        digit = favorites.keys[keypad.code("Number1")]
+        assert program.steps(digit)[-1] == ("other", (0x74, 1))
+        # drawn from the left: the heading on page 0, One under it, Two on pages 2-3
+        pages = preview.render(layout, favorites.number, selected=1)
+        assert all(any(pages[n][:2]) for n in (0, 1))
+        assert pages[2][0] & 0xF8 == 0xF8 and pages[4] == [0] * preview.WIDTH
+        # and it reads back as the channels it was built from, building the same again
+        read, notes = importing.read_project(built, keypad)
+        assert notes == []
+        assert read["activities"][0]["image_buttons"] == [["One", "channel", "11"],
+                                                          ["Two", "channel", "12"]]
+        assert generate.platform(BUILT, read["devices"], activities=read["activities"],
+                                 keypad=keypad) == built
+    if keypad.media is None:
+        # on the page they are its buttons, and come back as buttons there, building
+        # the same again
+        read, notes = importing.read_project(built, keypad)
+        assert notes == [] and "image_buttons" not in read["activities"][0]
+        assert [b["label"] for b in read["activities"][0]["soft_buttons"]
+                if isinstance(b, dict)] == ["One", "Two"]
+        assert generate.platform(BUILT, read["devices"], activities=read["activities"],
+                                 keypad=keypad) == built
+
+
+def test_favorites_with_no_room_to_remember_are_listed_all_the_same():
+    """Each activity's list takes two of the variables' 64 bytes; one they do not fit
+    is listed all the same, each favorite sending itself, and the build says so."""
+    from afterglow.backends.harmony_688 import importing, reading
+    from test_harmony_688_generate import BUILT, receiver, television, watching
+    acts = [{**watching(), "id": str(n + 1), "label": f"Watch {n}",
+             "channels": [["One", "11", None], ["Two", "12", None]]} for n in range(30)]
+    skipped = []
+    built = generate.platform(BUILT, [television(), receiver()], activities=acts,
+                              keypad=keys.H688, skipped=skipped)
+    short = [note for note in skipped if "no room" in note]
+    assert short and len(short) < 30
+    config = reading.read(built)
+    lists = [s for s in config.screens if s.kind == generate.FAVORITES]
+    assert len(lists) == 30
+    read, _notes = importing.read_project(built, keys.H688)
+    assert all(a["image_buttons"] == [["One", "channel", "11"], ["Two", "channel", "12"]]
+               for a in read["activities"])
 
 
 def _colourful():
