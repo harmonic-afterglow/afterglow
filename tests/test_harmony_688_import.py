@@ -225,3 +225,21 @@ def test_look_alike_shapes_are_told_apart_by_their_neighbours():
     assert reading._told_apart([["P", "Р"], ["I", "l"], ["a", "а"], ["y", "у"]]) == "Play"
     assert reading._told_apart([["I", "l"], ["R"]]) == "IR"
     assert reading._told_apart([["P"], ["I", "l"], ["P"]]) == "PIP"
+
+
+@pytest.mark.parametrize("keypad", [keys.H688, keys.H659], ids=lambda k: k.name)
+def test_a_sub_channel_favourite_reads_back_as_its_channel(keypad):
+    """"9.1" is built as the device's 9, its "." command and 1: it reads back as the
+    channel, not a macro of three commands."""
+    tv = television()
+    tv["commands"].append([".", ".", "00", "", None])
+    tv["signals"]["."] = ir_signal.protocol_signal(
+        "samsung32", {"address": 7, "command": 60}, name=".")
+    activity = {**watching(), "hard_macros": {},
+                "channels": [["PBS", "9.1", None], ["NBC", "4", None]]}
+    read, notes = importing.read_project(
+        generate.platform(BUILT, [tv, receiver()], activities=[activity], keypad=keypad),
+        keypad)
+    assert notes == []
+    assert read["activities"][0]["image_buttons"] == [["PBS", "channel", "9.1"],
+                                                      ["NBC", "channel", "4"]]

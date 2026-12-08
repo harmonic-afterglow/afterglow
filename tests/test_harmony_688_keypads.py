@@ -123,6 +123,35 @@ def test_a_channel_is_dialled_as_the_control_devices_numeric_block_says():
                                ("send", 0, "Sleep")])]
 
 
+
+def test_a_sub_channel_is_dialled_with_its_dot_and_skipped_without_one():
+    """An ATSC sub-channel's "9.1" was dialled 9, 1 - channel 91. The "." is the control
+    device's command of that name, as the 900 dials it; its number is not padded, and
+    a device with no such command has the favourite skipped, with a note."""
+    from afterglow import ir_signal
+    tv = {**television(), "numeric": {"fixed": 3}}
+    tv["commands"].append([".", ".", "00", "", None])
+    tv["signals"]["."] = ir_signal.protocol_signal(
+        "samsung32", {"address": 7, "command": 60}, name=".")
+    favourites = {**watching(), "channels": [["PBS", "9.1", None], ["NBC", "4", None]]}
+    project = {"devices": [tv, receiver()], "activities": [favourites]}
+    devices = [generate._device_plan(d) for d in project["devices"]]
+    planned = activities.plan(project, devices)
+    act = planned["activities"][0]
+    assert act["page"] == [("PBS", [("send", 0, "9"), ("send", 0, "."), ("send", 0, "1")]),
+                           ("NBC", [("send", 0, "0"), ("send", 0, "0"), ("send", 0, "4")])]
+    # typing 91 on the keypad is not PBS's channel
+    assert act["channels"] == [None, "4"]
+    assert not [note for note in planned["skipped"] if "favourite" in note]
+    bmbm.read(generate.platform(BUILT, project["devices"], activities=project["activities"]))
+
+    project["devices"][0] = {**television(), "numeric": {"fixed": 3}}
+    devices = [generate._device_plan(d) for d in project["devices"]]
+    planned = activities.plan(project, devices)
+    assert [label for label, _steps in planned["activities"][0]["page"]] == ["NBC"]
+    assert [note for note in planned["skipped"] if "favourite" in note] == [
+        "activity 'Watch' favourite 'PBS': 'Television' has no '.' command to dial 9.1"]
+
 def test_the_welcome_is_logitechs_help_until_hidden():
     """With the welcome, Off and each activity show Logitech's help pictures first, by
     the variable Logitech named, and Yes to hiding it sets that variable to 2."""

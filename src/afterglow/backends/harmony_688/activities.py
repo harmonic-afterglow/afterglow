@@ -141,9 +141,17 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
         number = None
         if kind == "channel":
             target = _device(index_of, activity.get("control"), here)
+            missing = [c for c in dict.fromkeys(str(payload)) if c in SEPARATORS
+                       and c not in devices[target]["commands"]]
+            if missing:
+                skipped.append(f"{here}: {devices[target]['name']!r} has no "
+                               f"{missing[0]!r} command to dial {payload}")
+                continue
             steps = _dial(activity, specs, devices, index_of, target, str(payload), here,
                           skipped)
-            digits = "".join(d for d in str(payload) if d.isdigit())
+            # typed on the keypad to pick it from Media's list: a sub-channel's "9.1"
+            # cannot be, as 91 is another channel
+            digits = str(payload) if str(payload).isdigit() else ""
             number = digits.lstrip("0") or digits or None
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
@@ -157,11 +165,17 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
     return out
 
 
+# what a channel number holds besides digits: an ATSC sub-channel's "9.1", or "9-1"; each
+# is the device's command of that name, as the Harmony 900 dials it
+SEPARATORS = (".", "-")
+
+
 def _dial(activity, specs, devices, index_of, target, number, where, skipped) -> list[tuple]:
     """What dialling `number` on device `target` sends. The device's numeric block - from
     Logitech's database, as the 900's Numeric.lua reads it - says how: steps first, the
     number zero-padded to its fixed length, a prefix for a two-digit number or a longer
     one, each digit's own command, then the key that finishes it (a set-top box's OK).
+    A sub-channel's "." or "-" is sent in its place, and its number is not padded.
     An activity's `channel_confirm` names that last key itself, the way the One's and the
     800's software asks for it."""
     numeric = specs[target].get("numeric") or {}
@@ -190,15 +204,21 @@ def _dial(activity, specs, devices, index_of, target, number, where, skipped) ->
     table = {}
     for entry in (numeric.get("digits") or {}).get("FirstDigit") or []:
         table[str(entry.get("value"))] = entry.get("action")
-    digits = [d for d in number if d.isdigit()]
-    digits = ["0"] * max(0, int(numeric.get("fixed") or 0) - len(digits)) + digits
+    dialled = [c for c in number if c.isdigit() or c in SEPARATORS]
+    digits = [c for c in dialled if c.isdigit()]
+    if len(digits) == len(dialled):
+        dialled = ["0"] * max(0, int(numeric.get("fixed") or 0) - len(digits)) + digits
+        digits = dialled
     steps = sends(numeric.get("start"))
     if len(digits) == 2:
         steps += sends(numeric.get("greater_ten"))
     elif 3 <= len(digits) <= 6:
         steps += sends(numeric.get("greater_hundred"))
-    for digit in digits:
-        steps += sends(table[digit]) if table.get(digit) else sends(f"Number{digit}")
+    for c in dialled:
+        if c in SEPARATORS:
+            steps += sends(c)
+        else:
+            steps += sends(table[c]) if table.get(c) else sends(f"Number{c}")
     if isinstance(confirm, (list, tuple)):
         steps += _steps([["command", *confirm[:2]]], specs, devices, index_of, where, skipped)
     elif confirm:

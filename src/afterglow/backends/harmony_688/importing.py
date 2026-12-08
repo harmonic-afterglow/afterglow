@@ -614,6 +614,23 @@ class Importer:
         from .backend import afterglow_built
         return afterglow_built(self.config.payload) is True
 
+    @staticmethod
+    def _sub_channel(steps: list, by_id: dict) -> str | None:
+        """The sub-channel a favourite dials, "9.1": one device's digits with a "." or "-"
+        between them, which a build sends as the device's command of that name."""
+        if not steps or any(step[0] != "command" for step in steps) \
+                or len({step[1] for step in steps}) != 1:
+            return None
+        device = by_id.get(steps[0][1]) or {}
+        digit = {}
+        for row in device.get("commands") or []:
+            slots = row[4] if isinstance(row[4], list) else [row[4]]
+            for slot in slots:
+                if isinstance(slot, str) and slot.startswith("Number") and slot[6:].isdigit():
+                    digit.setdefault(row[0], slot[6:])
+        said = "".join(digit.get(step[2]) or step[2] for step in steps)
+        return said if re.fullmatch(r"\d+([.-]\d+)+", said) else None
+
     def _channel(self, item: reading.Item) -> str | None:
         """The channel an item dials and does nothing else: a 659's favourite (its list of
         an activity's screen buttons, screen type 10), Logitech's way."""
@@ -651,7 +668,10 @@ class Importer:
         stay = self.buttons_stay
         for item in page.choices:
             steps = self._project_steps(self.program.steps(item.instruction), devices)
-            channel = None if steps else self._channel(item)
+            channel = self._sub_channel(steps, by_id) if steps else self._channel(item)
+            if channel and steps and item.label:
+                favourites.append([item.label, "channel", channel])
+                continue
             if channel and item.label:
                 favourites.append([item.label, "channel", channel])
             if not steps or not item.label:
@@ -680,7 +700,8 @@ class Importer:
                 steps = self._project_steps(followed, devices)
                 channel = typed.get(item.value) if steps and \
                     all(step[0] == "command" for step in steps) else None
-                channel = channel or (None if steps else self._channel(item))
+                channel = channel or (self._sub_channel(steps, by_id) if steps
+                                      else self._channel(item))
                 if channel and steps:
                     if item.label:
                         favourites.append([item.label, "channel", channel])

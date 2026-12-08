@@ -330,7 +330,11 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   The 659's own dials a channel through a digit table; a generated one runs the
   favorite's steps. On a remote with Media the favorites are only here; on the 670,
   which has none, they stay at the end of the activity's page. Import reads them back
-  from whichever it finds, a channel by the number its number entry selects it by.
+  from whichever it finds, a channel by the number its number entry selects it by. A
+  sub-channel, "9.1" or "9-1", is dialled with the device's command named "." or "-"
+  (skipped, with a note, on a device that has none), is not padded, and has no number
+  entry, since 91 is another channel; import reads one device's digits around such a
+  command as that channel.
 - **Its Sound and Picture pages**, type 6, from Sound and Picture (mode keys in
   Logitech's, page keys in a generated one): "Sound" or "Picture", then "(<activity>)",
   then the layout's buttons. Each has the page's key table; its own key shows the page
