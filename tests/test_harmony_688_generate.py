@@ -347,3 +347,31 @@ def test_off_and_an_activity_switch_devices_off_in_the_projects_chosen_order():
                                   ["Television", "Player"])
     assert switched_off(["3", "2"]) == (["Receiver", "Player", "Television"],
                                         ["Player", "Television"])
+
+
+def test_power_and_input_commands_a_device_has_as_signals_alone_are_sent():
+    """inputs_from_commands makes an input of a command picked for a device with none,
+    which the device may hold as a signal only, no row of its commands: the build stopped
+    with a KeyError for its routine. Its power commands likewise."""
+    from afterglow import project_devices
+    from afterglow.backends.harmony_688 import importing, reading
+    avr = receiver()
+    avr["commands"] = [row for row in avr["commands"]
+                       if row[0] not in ("PowerToggle", "InputDvd", "InputCd")]
+    avr["inputs"] = []
+    project = {"devices": [avr], "activities": [
+        {"label": "Play", "type": "VirtualDvd", "volume": "3", "control": "3",
+         "power_on_devices": ["3"], "enter": [["input", "3", "InputDvd"]]}]}
+    project_devices.inputs_from_commands(project)
+    skipped = []
+    config = reading.read(generate.platform(BUILT, project["devices"],
+                                            activities=project["activities"],
+                                            skipped=skipped))
+    assert skipped == []
+    program = importing.Program(config)
+    power = next(v for v in config.variables if v.role == "Power")
+    inputs = next(v for v in config.variables if v.role == "Input")
+    assert [step[0] for h in power.handlers for step in program.steps(h.instruction)
+            ].count("send") == 2
+    assert [step[0] for h in inputs.handlers for step in program.steps(h.instruction)
+            ].count("send") == 1

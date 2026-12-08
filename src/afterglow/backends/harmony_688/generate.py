@@ -1187,10 +1187,14 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
     # the remote leaves it out of power and Help
     always_on = bool(device.get("always_on")) or not (
         on and off and on in signals and off in signals)
-    commands = list(dict.fromkeys([command for _key, command in on_keys]
-                                  + [name for name, _l in page]))
     inputs = [(name, command) for name, command in device.get("inputs") or []
               if command in signals]
+    # then its power and input commands, which a device may have as signals alone - an
+    # input made of a command picked for a device with none (inputs_from_commands)
+    commands = list(dict.fromkeys([command for _key, command in on_keys]
+                                  + [name for name, _l in page]
+                                  + ([] if always_on else [on, off])
+                                  + [command for _name, command in inputs]))
     digits = [bound_to.get(name) for name in keys.DIGITS]
     plan = {
         "name": device["label"],
