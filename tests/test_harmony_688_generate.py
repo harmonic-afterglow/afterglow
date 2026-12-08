@@ -318,3 +318,32 @@ def test_a_configuration_that_could_overflow_the_queue_is_refused(monkeypatch):
     with pytest.raises(ValueError, match="can queue"):
         generate.platform(BUILT, [television(), receiver()], activities=[long_start()],
                           skipped=[])
+
+
+def test_off_and_an_activity_switch_devices_off_in_the_projects_chosen_order():
+    """A soundbar the TV turns off over HDMI-CEC needs its own Off first: the project's
+    power_off_order orders the Off key's power-offs and those of an activity starting;
+    devices it does not name follow in the project's order."""
+    from afterglow.backends.harmony_688 import importing, reading
+    dvd = {**television(), "id": "2", "label": "Player"}
+    listen = {"label": "Listen", "type": "VirtualMusicServer", "display": "3",
+              "control": "3", "volume": "3", "power_on_devices": ["3"]}
+
+    def switched_off(off_order):
+        config = reading.read(generate.platform(
+            BUILT, [television(), dvd, receiver()], activities=[listen],
+            off_order=off_order))
+        program = importing.Program(config)
+        device = {v.number: v.device for v in config.variables if v.role == "Power"}
+
+        def offs(instruction):
+            return [device[step[1]] for step in program.steps(instruction)
+                    if step[0] == "set" and step[1] in device and step[2] == 1]
+        start = next(mode[generate.ENTER] for mode in config.modes[generate.OFF_MODE + 1:]
+                     if generate.ENTER in mode)
+        return offs(config.modes[generate.OFF_MODE][generate.ENTER]), offs(start)
+
+    assert switched_off(None) == (["Television", "Player", "Receiver"],
+                                  ["Television", "Player"])
+    assert switched_off(["3", "2"]) == (["Receiver", "Player", "Television"],
+                                        ["Player", "Television"])

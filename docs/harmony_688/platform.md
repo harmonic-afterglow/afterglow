@@ -145,7 +145,9 @@ A device brings, in Logitech's configurations and in a generated one:
 - **Power and inputs**: a variable `<Device>::Power_2`, 1 (off) to start with, whose
   handlers send its power-on command, then wait its power-on delay, going from 1 to 0,
   and its power-off command going from 0 to 1; and `<Device>::Input_N`, sending the input
-  command for each value. Entering Off sets each power variable to 1.
+  command for each value. Entering Off sets each power variable to 1, and an activity
+  starting those of the devices it does not use: Logitech's in the devices' order, ours
+  in the project's `power_off_order` first.
 - **Help**, from the Off mode's Help key (`BD`): "Is the <device> off?". No sends the
   power-off command, sets the power variable to 1 without its handlers, and asks again
   ("Now is the <device> off?", "Is the <device> off?") until "Did that Fix the Problem?".

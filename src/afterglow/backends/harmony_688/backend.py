@@ -157,6 +157,7 @@ def build_project(project, profile, context) -> BuildResult:
                                 activities=project.get("activities") or [],
                                 skipped=skipped, keypad=keypad, scaffold=directory,
                                 words=catalogue.for_project(project),
+                                off_order=project.get("power_off_order"),
                                 **build_options(settings))
     validation = validate_payload(payload, profile)
     output = Path(settings.get("out_file") or "home.ezhex")

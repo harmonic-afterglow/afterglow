@@ -20,7 +20,7 @@ from pathlib import Path
 import functools
 import json
 
-from ... import activity_layouts, bdf, ir_protocol, paths
+from ... import activity_layouts, bdf, ir_protocol, paths, project_devices
 from . import activities as activity_plans
 from . import bmbm, catalogue, drawing, infrared, keys, limits
 
@@ -357,7 +357,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
              scaffold: Path | None = None, activities: list[dict] = (),
              skipped: list[str] | None = None, keypad: keys.Keypad = keys.H688,
              backlight: int = SETTINGS[1], backlight_keys: int = SETTINGS[3],
-             welcome: bool = False, words: catalogue.Words = catalogue.ENGLISH) -> bytes:
+             welcome: bool = False, words: catalogue.Words = catalogue.ENGLISH,
+             off_order: list | None = None) -> bytes:
     """The configuration built at `built` for the project's `devices` and `activities`;
     with neither, the platform layer alone. `keypad` is the remote's: the 688's, the
     676's or the 670's. `backlight` is how many seconds the light stays on, and
@@ -366,7 +367,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     shows Logitech's help as an activity starts and the remote turns off, until it is
     hidden (docs/harmony_688/platform.md, The welcome). What an activity asks for
     that the remote cannot do is added to `skipped`. `words` are the words it draws, in
-    the project's language (catalogue.py)."""
+    the project's language (catalogue.py). `off_order` is the project's
+    `power_off_order`: the order Off, and an activity starting, switch devices off."""
     if not 1 <= backlight <= 0xFF:
         raise ValueError(f"the backlight stays on 1 to 255 seconds, not {backlight}")
     if backlight_keys not in (ALL_KEYS, FLOW_KEYS):
@@ -397,6 +399,13 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
     acts = planned["activities"]
+    # Off and an activity switch devices off in the project's chosen order; Help still
+    # asks after them in the project's own
+    ids = [device.get("id") for device in devices]
+
+    def in_off_order(numbers: list[int]) -> list[int]:
+        return project_devices.in_off_order({"power_off_order": off_order}, numbers,
+                                            key=lambda n: ids[n])
     if skipped is not None:
         skipped += planned["skipped"]
     year = built.year - 2000
@@ -913,7 +922,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     code: dict[str, list[bytes]] = {
         "show off": [op(SHOW, screen["off"])],
         "off enter": [op(CALL, routine["show off"])]
-        + [op(CALL, routine[f"set off {n}"]) for n in powered],
+        + [op(CALL, routine[f"set off {n}"]) for n in in_off_order(powered)],
         "boot": [*(op(SET_SETTING, (0xF0 | s) << 8 | v) for s, v in enumerate(settings)),
                  sub(PUSH, 0), sub(PUSH, CURRENT_MODE), sub(PUSH, CURRENT_SCREEN),
                  sub(MODE, OFF_MODE),
@@ -978,7 +987,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
              if welcome else [op(CALL, routine[f"show activity {a}"])])
             + [op(CALL, routine[f"set on {n}"]) for n in act["on"]]
             + [op(CALL, routine[f"set input {n} {value}"]) for n, value in act["inputs"]]
-            + [op(CALL, routine[f"set off {n}"]) for n in act["off"]]
+            + [op(CALL, routine[f"set off {n}"]) for n in in_off_order(act["off"])]
             + steps_code(act["enter"]))
         for name, steps in macros.items():
             if name.startswith(f"macro {a} "):
