@@ -22,8 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     and a BDF font.
   - Learn a key from the original remote, as on the One.
   - Configurations in Russian read in Cyrillic, and a build draws them back the same.
-  - Builds have run on the 525, 550 and 555, and a key test on the Xbox 360; none has
-    run on a 520 yet. The remote's own menus are in English for now.
+  - Builds have run on the 520, 525, 550 and 555, and a key test on the Xbox 360. The
+    remote's own menus are in English for now.
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
   700 or 800 keeps a device's commands but not its maker or model. After importing one,
   Afterglow offers to find each device's model from the codes it sends; where several
