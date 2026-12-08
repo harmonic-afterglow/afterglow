@@ -242,7 +242,7 @@ def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
         assert program.steps(favorites.shown) == [("other", (0x1F, 0xEF00 | channel)),
                                                   ("other", (0x1F, 0xF775))]
         # typing 12 selects Two quietly; the activity starts and stops its number entry
-        [[(number, run)]] = [[pair for pair in config.number_entries[0] if pair[0] == "12"]]
+        [[(_number, run)]] = [[pair for pair in config.number_entries[0] if pair[0] == "12"]]
         assert program.steps(run) == [("set", channel, 1, True), ("other", (0x75, 1))]
         mode = modes(layout)[generate.FIRST_ACTIVITY_MODE]
         assert mode[2] == (generate.SET_SETTING, 0xC100)
