@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0-beta.8] - 2026-12-08
+
 ### Added
 
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
