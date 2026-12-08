@@ -199,3 +199,29 @@ def test_a_659s_media_list_reads_as_channel_favourites_and_builds_back():
         # a key a layout leaves empty stays empty: Surround TV's Select on its Picture page
         assert before.get("layouts") == after.get("layouts")
         assert set(before["bound_keys"]) == set(after["bound_keys"])
+
+
+@pytest.mark.parametrize("keypad", [keys.H670, keys.H688], ids=lambda k: k.name)
+def test_a_command_named_with_look_alike_letters_reads_back_under_its_own_name(keypad):
+    """Our face draws O and 0 alike, I and l, and Latin letters and their Cyrillic twins:
+    a key map's "OK" was read "0K", so a command named OK on the OK key came back as
+    Select. The characters beside a shape tell which it is."""
+    tv = television()
+    extra = {"OK": "Select", "Play": "Play", "TV 0": "ChannelUp", "Info": "Info"}
+    for n, (name, key) in enumerate(extra.items()):
+        tv["commands"].append([name, name, "00", "", key])
+        tv["signals"][name] = ir_signal.protocol_signal(
+            "samsung32", {"address": 7, "command": 40 + n}, name=name)
+    read, _notes = importing.read_project(
+        generate.platform(BUILT, [tv], keypad=keypad), keypad)
+    named = {row[4]: row[0] for row in read["devices"][0]["commands"] if row[4]}
+    assert {key: named[key] for key in extra.values()} == {v: k for k, v in extra.items()}
+
+
+def test_look_alike_shapes_are_told_apart_by_their_neighbours():
+    read = [["0", "O"], ["K", "К"]]
+    assert reading._told_apart(read) == "OK"
+    assert reading._told_apart([["1"], ["0", "O"]]) == "10"
+    assert reading._told_apart([["P", "Р"], ["I", "l"], ["a", "а"], ["y", "у"]]) == "Play"
+    assert reading._told_apart([["I", "l"], ["R"]]) == "IR"
+    assert reading._told_apart([["P"], ["I", "l"], ["P"]]) == "PIP"

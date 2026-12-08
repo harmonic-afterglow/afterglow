@@ -22,8 +22,11 @@ skip their caller's next instruction, are left out together with what they skip.
 - **Commands on keys.** A page's key table names the key (`keys.py`); the command's name
   is what the key map picture for that key says it sends ("Action: IR: Mute"), read with
   the configuration's own fonts: bold for "Button:" and "Action:", regular for the rest.
-  Logitech's font draws I and l alike; one after a lower-case letter is read as l. Without
-  a picture, the command is named after its key.
+  Some shapes are several characters: Logitech's font draws I and l alike, and ours O
+  and 0 too, and each Latin letter its Cyrillic twin. Such a shape is a letter, not a
+  digit, beside a letter ("OK", not "0K"); lower case after a letter when a lower-case
+  letter is beside it ("Play"), else upper case ("IR", "PIP"); a Latin letter before its
+  twin. Without a picture, the command is named after its key.
 - **Commands on the page.** Each of the page's rows after the title, by its label.
 - **Copies.** Logitech stored a key's signal a second time for a sequence (a digit table's
   or an input's): the press alone, without the repeat. A copy is the command it copies.

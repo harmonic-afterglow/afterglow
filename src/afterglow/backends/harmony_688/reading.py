@@ -244,32 +244,59 @@ def text_in(pages: list[list[int]], page: int, glyphs: dict[int, bytes],
     columns between glyphs are spaces, and those before the first are not read. A
     column no glyph explains ends the text with "?"."""
     row = pages[page]
-    # one shape can be several characters - Logitech's I and l are one glyph - told
-    # apart by the letter before it: lower case after lower case, else upper case
+    # one shape can be several characters - Logitech's I and l are one glyph, and our
+    # face's O and 0 - told apart by the characters beside it, once the text is read
     chars: dict[bytes, list[str]] = {}
     for code, columns in sorted(glyphs.items()):
         if any(columns):
             chars.setdefault(bytes(columns), []).append(chr(code))
     shapes = sorted(chars, key=len, reverse=True)
     blank = len(glyphs.get(0x20, b"\0\0"))
-    out, x, spaces = [], start, 0
+    out: list[list[str]] = []
+    x, spaces, unread = start, 0, False
     while x < len(row):
         found = next((shape for shape in shapes
                       if bytes(row[x:x + len(shape)]) == shape
                       and (x + len(shape) >= len(row) or row[x + len(shape)] == 0)), None)
         if found is not None:
             if spaces and out:
-                out.append(" " * max(1, round(spaces / (blank + 1))))
-            options = chars[found]
-            before = out[-1][-1] if out and not spaces else ""
-            lower = [c for c in options if c.islower()]
-            upper = [c for c in options if not c.islower()]
-            out.append((lower if before.islower() and lower else upper or lower)[0])
+                out.append([" " * max(1, round(spaces / (blank + 1)))])
+            out.append(chars[found])
             x += len(found) + 1
             spaces = 0
         elif row[x] == 0:
             spaces += 1
             x += 1
         else:
-            return "".join(out) + "?"
+            unread = True
+            break
+    return _told_apart(out) + ("?" if unread else "")
+
+
+def _told_apart(read: list[list[str]]) -> str:
+    """The characters read, each shape that is several of them as the ones beside it say:
+    a letter, not a digit, beside a letter ("OK", not "0K"); lower case after a letter
+    when a lower-case letter is beside it ("Play", not "PIay"), else upper ("IR", "PIP")."""
+    # a neighbour is a letter, or lower case, when every character it can be is - K and
+    # Cyrillic К are one shape in our face, and both letters
+    def letter(j: int) -> bool:
+        return 0 <= j < len(read) and all(c.isalpha() for c in read[j])
+
+    def small(j: int) -> bool:
+        return letter(j) and all(c.islower() for c in read[j])
+
+    out = []
+    for i, options in enumerate(read):
+        if len(options) == 1:
+            out.append(options[0])
+            continue
+        near = (i - 1, i + 1)
+        letters = [c for c in options if c.isalpha()]
+        digits = [c for c in options if not c.isalpha()]
+        if letters and digits:
+            options = letters if any(letter(j) for j in near) else digits
+        lower = [c for c in options if c.islower()]
+        upper = [c for c in options if not c.islower()]
+        out.append((lower if letter(i - 1) and lower and any(small(j) for j in near)
+                    else upper or lower)[0])
     return "".join(out)
