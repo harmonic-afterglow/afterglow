@@ -5,7 +5,7 @@ from ..qt.QtWidgets import (
     QMenu, QRadioButton, QStackedWidget
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QIntValidator
+from ..qt.QtGui import QIntValidator, QKeySequence, QShortcut
 
 from .drag_rows import RowDragger, move_table_row
 from .ui_helpers import FilterCombo, order_by_participation
@@ -14,13 +14,20 @@ class CommandPicker(QDialog):
     """A device and one of its commands. Nothing is chosen for you: the device's first
     command was, and a television's first is "-", the dash of a channel like 7-1, which
     read as "no command" and was sent all the same. OK waits for a command. `preset`
-    (device, command, modifier) opens it on a step being changed."""
+    (device, command, modifier, held ms) opens it on a step being changed; `device`
+    alone opens it on that device - the one the step before acts on, as a tester
+    choosing the TV again for every step of a long macro asked.
 
-    def __init__(self, devices, parent=None, participating=None, preset=None):
+    How long the code is sent for is the step's fifth item, in ms. Without it a Hold went
+    out as one short press, and an Apple TV opens Control Center only on a long Home."""
+
+    def __init__(self, devices, parent=None, participating=None, preset=None,
+                 device=None):
         super().__init__(parent)
         self.setWindowTitle("Add Command" if preset is None else "Change Command")
         self.devices = devices
         self.result_cmd = None
+        self.result_held = None
 
         layout = QFormLayout(self)
         # Filterable and bounded: a device with seventy commands opened a list taller
@@ -41,6 +48,16 @@ class CommandPicker(QDialog):
         layout.addRow("Device:", self.dev_combo)
         layout.addRow("Command:", self.cmd_combo)
         layout.addRow("Send as:", self.mod_combo)
+        self.held = QSpinBox()
+        self.held.setRange(0, 30000)
+        self.held.setSingleStep(100)
+        self.held.setSuffix(" ms")
+        self.held.setSpecialValueText("not held")
+        self.held.setToolTip("How long the remote keeps sending the code, as if the key "
+                             "were held that long. A device that wants a long press "
+                             "(an Apple TV's Home for Control Center) needs about "
+                             "1500 ms.")
+        layout.addRow("Held for:", self.held)
         
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(self.accept)
@@ -52,12 +69,15 @@ class CommandPicker(QDialog):
         self.cmd_combo.currentIndexChanged.connect(self._ready)
         if preset is not None:
             self.dev_combo.select_data(preset[0])
+        elif device is not None:
+            self.dev_combo.select_data(device)
         if self.dev_combo.count() > 0:
             self._dev_changed()
         if preset is not None:
             self.cmd_combo.select_data(preset[1])
             index = self.mod_combo.findData(preset[2] if len(preset) > 2 else "Press")
             self.mod_combo.setCurrentIndex(max(index, 0))
+            self.held.setValue(int(preset[3] or 0) if len(preset) > 3 else 0)
         self._ready()
 
     def _dev_changed(self):
@@ -82,6 +102,7 @@ class CommandPicker(QDialog):
         if self.dev_combo.currentData() and self.cmd_combo.currentData():
             self.result_cmd = (self.dev_combo.currentData(), self.cmd_combo.currentData(),
                                self.mod_combo.currentData())
+            self.result_held = self.held.value() or None
             super().accept()
 
 
@@ -252,7 +273,7 @@ class InputPicker(QDialog):
             self.value.set_items([(n, n) for n in names])
         else:
             self.value.lineEdit().setPlaceholderText(
-                "no inputs known for this device - showing all commands")
+                "no inputs yet - the command picked becomes one")
             self.value.set_items([(c[0], c[0]) for c in device.get("commands", [])])
 
     def accept(self):
@@ -263,6 +284,11 @@ class InputPicker(QDialog):
             return
         self.result_data = (device_id, value)
         super().accept()
+
+
+# The steps last copied in any macro editor: a paste in another macro of the project
+# takes them from here.
+_COPIED: list[list] = []
 
 
 class MacroEditorWidget(QWidget):
@@ -292,12 +318,18 @@ class MacroEditorWidget(QWidget):
             menu.addAction(text, slot)
         self.add_btn.setMenu(menu)
         self.rem_btn = QPushButton("Remove")
-        for b in [self.add_btn, self.rem_btn]:
+        # Several buttons' macros began with the same six or eight steps, made again for
+        # each: the steps picked are copied, and pasted after the step picked here or in
+        # another macro of the project.
+        self.copy_btn = QPushButton("Copy")
+        self.copy_btn.setToolTip("Copy the steps picked (Ctrl+C), to paste here or into "
+                                 "another macro.")
+        self.paste_btn = QPushButton("Paste")
+        self.paste_btn.setToolTip("Paste the steps copied (Ctrl+V), after the step picked "
+                                  "or at the end.")
+        for b in [self.add_btn, self.rem_btn, self.copy_btn, self.paste_btn]:
             btn_row.addWidget(b)
         btn_row.addStretch()
-        hint = QLabel("Double-click a step to change it; drag its grip to move it.")
-        hint.setStyleSheet("color: gray;")
-        btn_row.addWidget(hint)
         layout.addLayout(btn_row)
 
         self.table = QTableWidget(0, 3)
@@ -309,10 +341,21 @@ class MacroEditorWidget(QWidget):
         self._replacing = None
         self.table.cellDoubleClicked.connect(self._edit)
         layout.addWidget(self.table)
+        # Under the table: beside Copy and Paste it made the editor wider than its page.
+        hint = QLabel("Double-click a step to change it; drag its grip to move it.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray;")
+        layout.addWidget(hint)
         # In the order they run: dragged by the grip in the row header.
         self.dragger = RowDragger(self.table, self._moved)
 
         self.rem_btn.clicked.connect(self._rem)
+        self.copy_btn.clicked.connect(self.copy_steps)
+        self.paste_btn.clicked.connect(self.paste_steps)
+        for keys, slot in (("Ctrl+C", self.copy_steps), ("Ctrl+V", self.paste_steps)):
+            shortcut = QShortcut(QKeySequence(keys), self.table)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(slot)
 
         if existing_macro:
             for m in existing_macro:
@@ -366,11 +409,12 @@ class MacroEditorWidget(QWidget):
             if step[0] == "command":
                 dialog = CommandPicker(self.devices, self, self._participating,
                                        preset=(step[1], step[2],
-                                               step[3] if len(step) > 3 else "Press"))
+                                               step[3] if len(step) > 3 else "Press",
+                                               step[4] if len(step) > 4 else None))
                 if dialog.exec() and dialog.result_cmd:
                     device, command, modifier = dialog.result_cmd
                     self._add_row("command", device, command, modifier,
-                                  step[4] if len(step) > 4 else None)
+                                  dialog.result_held)
             elif step[0] == "delay":
                 dialog = DelayPicker(self.devices, step[1], self, self._participating)
                 dialog.setWindowTitle("Change the delay")
@@ -408,10 +452,11 @@ class MacroEditorWidget(QWidget):
             self._add_row("input", *dialog.result_data)
 
     def _add_cmd(self):
-        dlg = CommandPicker(self.devices, self, self._participating)
+        dlg = CommandPicker(self.devices, self, self._participating,
+                            device=self._previous_device())
         if dlg.exec() and dlg.result_cmd:
             dev, cmd, modifier = dlg.result_cmd
-            self._add_row("command", dev, cmd, modifier)
+            self._add_row("command", dev, cmd, modifier, dlg.result_held)
 
     def _add_state(self):
         dlg = StatePicker(self.devices, self, self._participating)
@@ -470,6 +515,26 @@ class MacroEditorWidget(QWidget):
                 return step[1]
         return None
             
+    def copy_steps(self):
+        """The steps picked, in their order, kept for a paste here or in another macro."""
+        rows = sorted({item.row() for item in self.table.selectedItems()})
+        steps = [self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) for row in rows]
+        steps = [list(step) for step in steps if step]
+        if steps:
+            _COPIED[:] = steps
+
+    def paste_steps(self):
+        """The steps copied, after the last step picked, or at the end."""
+        if not _COPIED:
+            return
+        rows = sorted({item.row() for item in self.table.selectedItems()})
+        at = rows[-1] + 1 if rows else self.table.rowCount()
+        for offset, step in enumerate(_COPIED):
+            self._add_row(*step)
+            move_table_row(self.table, self.table.rowCount() - 1, at + offset)
+        self.table.clearSelection()
+        self.changed.emit()
+
     def _rem(self):
         for item in self.table.selectedItems():
             self.table.removeRow(item.row())

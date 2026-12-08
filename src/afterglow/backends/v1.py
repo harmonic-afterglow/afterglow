@@ -116,7 +116,8 @@ class Backend:
                 settings=settings, base_dir=str(scaffold),
                 protocol_meta_by_id=project.get("protocol_meta"),
                 power_off_all=project.get("power_off_all"),
-                power_off_label=project.get("power_off_label"))
+                power_off_label=project.get("power_off_label"),
+                power_off_order=project.get("power_off_order"))
 
             for asset in project.get("assets", []):
                 source = context.root / asset["source"]

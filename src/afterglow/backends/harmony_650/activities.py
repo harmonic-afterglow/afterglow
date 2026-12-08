@@ -16,6 +16,7 @@ Format reference: docs/harmony_650_700/gspm.md, docs/harmony_one/README.md
 """
 from __future__ import annotations
 
+from ... import project_devices
 from . import keys
 
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
@@ -40,6 +41,8 @@ def plan(project: dict, devices: list[dict]) -> dict:
         off = [index_of[did] for did in chosen if did in index_of]
     else:
         off = list(range(len(devices)))
+    ids = {position: did for did, position in index_of.items()}
+    off = project_devices.in_off_order(project, off, key=lambda index: ids.get(index))
     return {"activities": out,
             "all_off": {"off": [index for index in dict.fromkeys(off)
                                 if devices[index].get("power")
@@ -226,14 +229,17 @@ def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:
 
 
 def _digit_command(spec: dict, digit: str) -> str | None:
-    """The command a device calls a digit, by its key or by its name."""
+    """The command a device calls a digit, by its key or by its name. A channel's
+    "." (an ATSC sub-channel, "9.1") or "-" has no key of its own: it is the
+    command named after it, as the Harmony 900 dials it."""
+    key = DIGITS.get(digit)
     for entry in spec.get("commands") or []:
         slots = entry[4] if len(entry) > 4 else None
         slots = slots if isinstance(slots, list) else [slots]
-        if DIGITS[digit] in slots:
+        if key is not None and key in slots:
             return entry[0]
     names = {entry[0] for entry in spec.get("commands") or []}
-    for name in (DIGITS[digit], digit):
+    for name in (key, digit):
         if name in names:
             return name
     return None

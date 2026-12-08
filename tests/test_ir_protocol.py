@@ -585,11 +585,17 @@ def test_legacy_raw_commands_gain_backend_opaque_signal_evidence():
             "raw": "0x0000E80301010001020304010101020304",
         }],
     }
-    source["protocol"] = "e8f716b9ee19"
+    # a program Afterglow does not have: the Code is kept as the 900's own
+    source["protocol"] = "0123456789ab"
     built = device_json.to_project_device(source, "40009001")
     signal = built["signals"]["VolumeUp"]
     assert signal["kind"] == "backend-opaque"
     assert signal["native"]["harmony-pk"]["code"] == source["commands"][0]["raw"]
+    # Afterglow's own Samsung program: a Code its decoder refuses is still converted
+    # with that program, so other remotes send what the 900 sends
+    source["protocol"] = "e8f716b9ee19"
+    built = device_json.to_project_device(source, "40009001")
+    assert built["signals"]["VolumeUp"]["kind"] == "protocol"
 
 
 def test_describable_and_reproducible_are_separate_remote_capabilities():

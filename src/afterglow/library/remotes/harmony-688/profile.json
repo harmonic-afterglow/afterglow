@@ -275,6 +275,9 @@
     "favourite_logos": false,
     "screen_icons": false,
     "activity_layouts": true,
+    "skins_without_layouts": [
+      16
+    ],
     "activity_pages": [
       "identity",
       "roles",

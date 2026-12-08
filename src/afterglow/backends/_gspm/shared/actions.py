@@ -104,9 +104,15 @@ class Actions:
                 return []
             if isinstance(chosen, list):
                 out = []
-                for kind, item in chosen:
-                    out += ([(self.fixing(index, item), OBJECT_ATOM)] if kind == "send"
-                            else waits(index, item))
+                for kind, *item in chosen:
+                    if kind == "send":
+                        out.append((self.fixing(index, item[0]), OBJECT_ATOM))
+                    elif kind == "wait":
+                        out += waits(index, item[0])
+                    elif f"state:{item[0]}" in self.slots[index]:
+                        # another state set (a receiver's InputType): its variable
+                        # written, which sends its way there, as the Harmony 650's does
+                        out.append((item[1], 0x80 | self.slots[index][f"state:{item[0]}"]))
                 return out
             return [(self.fixing(index, chosen), OBJECT_ATOM)]
 

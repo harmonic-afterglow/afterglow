@@ -46,6 +46,26 @@ class ProjectStatusBar(QStatusBar):
                                (self.saved, self.saved_clicked)):
             button.clicked.connect(signal)
             self.addPermanentWidget(button)
+        self._fields = (self.contents, self.file, self.remote, self.saved)
+        self.messageChanged.connect(self._message_changed)
+
+    def showMessage(self, text: str, timeout: int = 0) -> None:
+        """A message that does not fit beside the fields has the strip to itself while it
+        shows, and the fields come back when it goes: the 900's "Converted 44 command(s)
+        to portable protocols..." on opening a project ended at "so they work on ever".
+        The whole message is in the tooltip as well, for one too long even for that."""
+        room = self.width() - sum(field.sizeHint().width() for field in self._fields) - 40
+        crowded = bool(text) and self.fontMetrics().horizontalAdvance(text) > room
+        for field in self._fields:
+            field.setHidden(crowded)
+        self.setToolTip(text)
+        super().showMessage(text, timeout)
+
+    def _message_changed(self, text: str) -> None:
+        if not text:
+            for field in self._fields:
+                field.setHidden(False)
+            self.setToolTip("")
 
     def show_project(self, project: dict, path, profile, dirty: bool) -> None:
         devices = len(project.get("devices") or [])

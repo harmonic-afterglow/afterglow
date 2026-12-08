@@ -41,29 +41,13 @@ def _does(macro, devices) -> str:
     return f"{len(macro)} steps"
 
 
-def screen_page(devices, existing, profile, layouts=None):
+def screen_page(devices, existing, profile):
     """The page for an activity's screen buttons: its tabs, on a remote whose activity
-    screen is a set of them (the 1100), or its one page of buttons - with the Sound and
-    Picture layouts' pages, where the activity has them."""
+    screen is a set of them (the 1100), or its one page of buttons."""
     if getattr(profile, "activity_screens", None):
         from .activity_screens import ActivityTabsPage
         return ActivityTabsPage(devices, existing, remote=profile)
-    return ScreenButtonsPage(devices, existing, remote=profile, layouts=layouts)
-
-
-def layouts_for(devices, existing, profile):
-    """The activity's Sound and Picture layouts, which its Physical buttons and Screen
-    buttons pages edit together, on a remote whose activities have them; else None."""
-    if not getattr(profile, "activity_layouts", False):
-        return None
-    from .layout_switch import Layouts
-    return Layouts(devices, existing)
-
-
-def share_roles(layouts, display, volume, taking_part) -> None:
-    """Tell the layouts which devices the activity's own Volume and Display are."""
-    if layouts is not None:
-        layouts.set_roles(display, volume, taking_part)
+    return ScreenButtonsPage(devices, existing, remote=profile)
 
 
 # "Custom / Other": what an activity without a type is shown as.
@@ -86,10 +70,8 @@ class ActivityWizard(StepWizard):
             e, remote=profile, holders=button_holders(activities, existing))
         self.roles = ActivityRolesPage(devices, e)
         self.favourites = FavouritesPage(devices, e, remote=profile)
-        self.layouts = layouts_for(devices, e, profile)
-        self.screen_buttons = screen_page(devices, e, profile, self.layouts)
-        self.hard_buttons = ActivityHardButtonsPage(devices, e, remote=profile,
-                                                    layouts=self.layouts)
+        self.screen_buttons = screen_page(devices, e, profile)
+        self.hard_buttons = ActivityHardButtonsPage(devices, e, remote=profile)
         self.startup = ActivityMacrosPage(devices, e)
         self.power_page = ActivityPowerPage(devices, e)
         self.advanced = PropertiesPage("activity", e.get("properties"),
@@ -127,8 +109,6 @@ class ActivityWizard(StepWizard):
             roles = self.roles
             page.set_roles(roles.disp_combo.currentData(), roles.vol_combo.currentData(),
                            roles.ctrl_combo.currentData())
-        share_roles(self.layouts, self.roles.disp_combo.currentData(),
-                    self.roles.vol_combo.currentData(), self._participating())
 
     def _participating(self):
         roles = self.roles
@@ -174,8 +154,6 @@ class ActivityWizard(StepWizard):
         # after the properties: an activity's tabs are switched on by properties of it
         p4.apply(spec)
         apply_plan(spec, self.power_page.get_plan(), self.power_page.leave())
-        if self.layouts is not None:
-            self.layouts.apply(spec)
         self._assets = p3.get_assets()
         return spec
 
@@ -516,17 +494,6 @@ class ActivityRolesPage(QWizardPage):
                 name, number = f"{row['name'] or PASSTHROUGH} {number}", number + 1
             roles[name] = dev
         return roles
-# The order a remote's keys are listed in when there is no drawing of them to follow:
-# by what they do, as the faces group them.
-LISTED_ORDER = (
-    "VolumeUp", "VolumeDown", "VolumeMute", "ChannelUp", "ChannelDown", "PrevChannel",
-    "Menu", "Guide", "Info", "Exit", "Back", "DirectionUp", "DirectionDown",
-    "DirectionLeft", "DirectionRight", "Select", "Play", "Pause", "Stop", "Rewind",
-    "FastForward", "SkipBack", "SkipForward", "Record", "Number1", "Number2", "Number3",
-    "Number4", "Number5", "Number6", "Number7", "Number8", "Number9", "Number0",
-    "NumberStar", "Clear", "NumberEnter", "Red", "Green", "Yellow", "Blue")
-
-
 class HardButtonMacroDialog(QDialog):
     def __init__(self, devices, slot_name, existing_macro, parent=None):
         super().__init__(parent)
@@ -544,31 +511,26 @@ class ActivityHardButtonsPage(QWizardPage):
     # when the one it had is clicked again; the identity page's Button follows it
     activity_key_chosen = pyqtSignal(object)
 
-    SUBTITLE = ("A key left at Default does what the activity's devices suggest: volume "
-                "and mute go to the volume device, the rest to the one that plays and "
-                "changes channels. Give a key something else to do only when that is "
-                "wrong.")
     LAYOUT_SUBTITLE = ("What the keys do after {title} is pressed in this activity, "
-                       "until it is pressed again: the keys of the {title} layout's "
-                       "device listed here, every other key what it does in the "
-                       "activity.")
+                       "until it is pressed again. {title} takes over the keys listed; "
+                       "every other key does what it does in the activity.")
 
-    def __init__(self, devices, existing, parent=None, remote=None, layouts=None):
+    def __init__(self, devices, existing, parent=None, remote=None, layout=None):
         super().__init__(parent)
-        self.setTitle("Physical buttons")
-        self.setSubTitle(self.SUBTITLE)
+        # (Layouts, "sound" or "picture"): the keys of that layout of the activity, in
+        # its own window (activity_layouts_dialog), not the activity's own
+        self.layouts, self.kind = layout if layout else (None, None)
+        title = activity_layouts.TITLES.get(self.kind)
+        self.setTitle(f"{title} keys" if title else "Physical buttons")
+        self.setSubTitle(self.LAYOUT_SUBTITLE.format(title=title) if title else
+                         "A key left at Default does what the activity's devices "
+                         "suggest: volume and mute go to the volume device, the rest "
+                         "to the one that plays and changes channels. Give a key "
+                         "something else to do only when that is wrong.")
         self.devices = devices
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        # Activity, Sound or Picture, on a remote whose activities have the layouts
-        self.layouts, self.kind = layouts, None
-        if layouts is not None:
-            from .layout_switch import LayoutSwitch
-            self.switch = LayoutSwitch(layouts)
-            self.switch.view_changed.connect(self._view)
-            layouts.changed.connect(self._layouts_changed)
-            top.addWidget(self.switch)
         top.addStretch()
         self.view_choice = KeysViewChoice()
         top.addWidget(self.view_choice)
@@ -582,17 +544,19 @@ class ActivityHardButtonsPage(QWizardPage):
         self.keys_view = RemoteKeys(remote)
         self.keys_view.key_clicked.connect(self._edit_slot)
         # the keys that start an activity, by the label the picture knows them by
-        self._activity_keys = dict(vocabulary.for_remote(remote).activity_buttons)
+        self._activity_keys = ({} if title else
+                               dict(vocabulary.for_remote(remote).activity_buttons))
         self._activity_key = None
         self.keys_view.fixed_clicked.connect(self._activity_key_clicked)
         picture.addWidget(self.keys_view, 3)
         side = QVBoxLayout()
-        side.addWidget(QLabel("<b>Changed in this activity</b>"))
+        side.addWidget(QLabel(f"<b>Taken over by {title}</b>" if title
+                              else "<b>Changed in this activity</b>"))
         self.changed_list = QListWidget()
         self.changed_list.itemDoubleClicked.connect(
             lambda item: self._edit_slot(item.data(Qt.ItemDataRole.UserRole)))
         side.addWidget(self.changed_list, 1)
-        back = self.back = QPushButton("Back to default")
+        back = QPushButton("Leave to the activity" if title else "Back to default")
         back.clicked.connect(self._reset_listed)
         side.addWidget(back)
         hint = QLabel("Click a key to change what it does. Hover over a key to see "
@@ -602,7 +566,8 @@ class ActivityHardButtonsPage(QWizardPage):
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         side.addWidget(hint)
-        side.addWidget(legend([(CHANGED, "Its own action"), (FREE, "Default")]
+        side.addWidget(legend([(CHANGED, f"{title}'s" if title else "Its own action"),
+                               (FREE, "The activity's" if title else "Default")]
                               + ([(ASSIGNED, "Starts this activity")]
                                  if self._activity_keys else [])))
         picture.addLayout(side, 2)
@@ -626,16 +591,12 @@ class ActivityHardButtonsPage(QWizardPage):
             control=existing.get("control"))
         self.slots = list(vocabulary.hard_keys(remote))
         self.slots += [key for key in self.macros if key not in self.slots]
-        # As they sit on the remote, top to bottom, when it has been drawn; else by what
-        # they do - a 5xx's profile lists them by scan code, "Number 3, Number 2, ..."
+        # As they sit on the remote, top to bottom, when it has been drawn.
         drawn = self.keys_view.keys()
-        if self.keys_view.has_picture():
-            self.slots.sort(key=lambda k: drawn.index(k) if k in drawn else len(drawn))
-        else:
-            self.slots.sort(key=lambda k: LISTED_ORDER.index(k) if k in LISTED_ORDER
-                            else len(LISTED_ORDER))
-        # the order the activity's own keys are listed in; a layout's come first in its
+        self.slots.sort(key=lambda k: drawn.index(k) if k in drawn else len(drawn))
         self._order = list(self.slots)
+        if self.layouts is not None:
+            self._take_layout()
         
         for slot in self.slots:
             r = self.table.rowCount()
@@ -647,7 +608,7 @@ class ActivityHardButtonsPage(QWizardPage):
         
         edit_btn = QPushButton("Change…")
         edit_btn.clicked.connect(self._edit_btn_clicked)
-        clear_btn = self.clear_btn = QPushButton("Back to default")
+        clear_btn = QPushButton("Leave to the activity" if title else "Back to default")
         clear_btn.clicked.connect(self._clear_btn_clicked)
         
         self.table_buttons = QWidget()
@@ -658,9 +619,46 @@ class ActivityHardButtonsPage(QWizardPage):
         row.addStretch()
         layout.addWidget(self.table_buttons)
         self.view_choice.changed.connect(self._show_picture)
-        # a remote with no drawing of its keys (the 5xx's) is listed only
-        self.view_choice.setVisible(self.keys_view.has_picture())
-        self._show_picture(self.view_choice.is_picture() and self.keys_view.has_picture())
+        self._show_picture(self.view_choice.is_picture())
+        if self.layouts is not None:
+            self.layouts.changed.connect(self._layout_changed)
+            self._enable()
+
+    # - A Sound or Picture layout's keys -----------------------------------------------
+    def _take_layout(self):
+        """The layout's keys, as the shared Layouts has them now; its own first."""
+        layout = self.layouts.layout(self.kind)
+        self.macros = dict(layout["hard_macros"]) if layout else {}
+        self.slots = sorted(self._order, key=lambda k: not self.macros.get(k))
+
+    def _enable(self):
+        """A layout no device has: nothing to change until one is chosen."""
+        on = self.layouts.layout(self.kind) is not None
+        for widget in (self.picture, self.table, self.table_buttons):
+            widget.setEnabled(on)
+
+    def _layout_changed(self):
+        """Another device, or Default: that device's keys."""
+        if self._storing:
+            return
+        self._take_layout()
+        for r, slot in enumerate(self.slots):
+            self.table.setItem(r, 0, self._key_item(slot))
+            self.table.setItem(r, 1, QTableWidgetItem(self._says(slot)))
+        self._enable()
+        self.refresh_picture()
+
+    _storing = False
+
+    def _changed(self):
+        """A key changed: a layout's goes to the shared Layouts."""
+        if self.layouts is None:
+            return
+        self._storing = True
+        try:
+            self.layouts.set_part(self.kind, "hard_macros", self.macros)
+        finally:
+            self._storing = False
 
     def _key_item(self, slot):
         """A key's row: its name as people say it, its configuration name behind."""
@@ -681,53 +679,15 @@ class ActivityHardButtonsPage(QWizardPage):
         return f"{DEFAULT_KEY}: {names.get(target[0], target[0])} - {target[1]}"
 
     def _says(self, slot) -> str:
-        """What a key does here; in a layout, a key it leaves alone is the activity's."""
         macro = self.macros.get(slot)
         if macro:
             return _does(macro, self.devices)
-        return self._default(slot) if self.kind is None else "The activity's"
-
-    def _view(self, kind):
-        """Show the activity's own keys (None) or a layout's."""
-        self.kind = kind
-        title = activity_layouts.TITLES.get(kind)
-        self.setSubTitle(self.LAYOUT_SUBTITLE.format(title=title) if title
-                         else self.SUBTITLE)
-        back = "Leave to the activity" if title else "Back to default"
-        self.back.setText(back)
-        self.clear_btn.setText(back)
-        self._load()
-
-    def _layouts_changed(self):
-        if self.kind is not None:
-            self._load()
-
-    def _load(self):
-        """The keys of the view shown, into the table and the picture: a layout's own
-        keys first, every other key after them."""
-        layout = None if self.kind is None else self.layouts.layout(self.kind)
-        if self.kind is None:
-            self.macros = self._own
-            self.slots = list(self._order)
-        else:
-            self.macros = layout["hard_macros"] if layout else {}
-            self.slots = sorted(self._order, key=lambda k: not self.macros.get(k))
-        # a layout no device has: nothing to change until one is chosen
-        for widget in (self.picture, self.table, self.table_buttons):
-            widget.setEnabled(self.kind is None or layout is not None)
-        current = self._slot(self.table.currentRow()) if self.table.currentRow() >= 0 \
-            else None
-        for r, slot in enumerate(self.slots):
-            self.table.setItem(r, 0, self._key_item(slot))
-            self.table.setItem(r, 1, QTableWidgetItem(self._says(slot)))
-        if current in self.slots:
-            self.table.selectRow(self.slots.index(current))
-        self.refresh_picture()
-
-    def _changed(self):
-        """A key changed in the view shown: a layout's goes to the shared layouts."""
-        if self.kind is not None:
-            self.layouts.set_part(self.kind, "hard_macros", self.macros)
+        if self.layouts is None:
+            return self._default(slot)
+        # a key the layout leaves alone does what it does in the activity
+        own = self._own.get(slot)
+        return "The activity's: " + (_does(own, self.devices) if own
+                                     else self._default(slot))
 
     def set_roles(self, display, volume, control):
         """The activity's devices, as its Devices page has them now: what each key left
@@ -790,7 +750,6 @@ class ActivityHardButtonsPage(QWizardPage):
         """Change what a key does, from the picture."""
         if slot not in self.slots:              # a key the profile does not list
             self.slots.append(slot)
-            self._order.append(slot)
             r = self.table.rowCount()
             self.table.insertRow(r)
             self.table.setItem(r, 0, self._key_item(slot))
@@ -820,6 +779,7 @@ class ActivityHardButtonsPage(QWizardPage):
             if slot in self.macros:
                 del self.macros[slot]
             self.table.setItem(r, 1, QTableWidgetItem(self._says(slot)))
+            self.refresh_picture()
             self._changed()
 
     def _edit_macro(self, item):
@@ -838,8 +798,7 @@ class ActivityHardButtonsPage(QWizardPage):
         self.refresh_picture()
 
     def get_hard_macros(self):
-        """The activity's own keys, whichever view is shown."""
-        return self._own
+        return self.macros
 class ActivityMacrosPage(QWizardPage):
     def __init__(self, devices, existing, parent=None):
         super().__init__(parent)
@@ -946,9 +905,8 @@ class ActivityEditor(SectionDialog):
             e, remote=profile, holders=button_holders(activities, existing))
         self.p1 = ActivityRolesPage(devices, e)
         self.p3 = FavouritesPage(devices, e, remote=profile)
-        self.layouts = layouts_for(devices, e, profile)
-        self.p3b = screen_page(devices, e, profile, self.layouts)
-        self.p4 = ActivityHardButtonsPage(devices, e, remote=profile, layouts=self.layouts)
+        self.p3b = screen_page(devices, e, profile)
+        self.p4 = ActivityHardButtonsPage(devices, e, remote=profile)
         self.p5 = ActivityMacrosPage(devices, e)
 
         self.power = ActivityPowerPage(devices, e)
@@ -986,8 +944,6 @@ class ActivityEditor(SectionDialog):
             main(self.p1.ctrl_combo.currentData())
         self.p4.set_roles(self.p1.disp_combo.currentData(), self.p1.vol_combo.currentData(),
                           self.p1.ctrl_combo.currentData())
-        share_roles(self.layouts, self.p1.disp_combo.currentData(),
-                    self.p1.vol_combo.currentData(), taking_part)
 
     def accept(self):
         self.result_spec = self._collect()
@@ -1024,7 +980,5 @@ class ActivityEditor(SectionDialog):
         # after the properties: an activity's tabs are switched on by properties of it
         screen.apply(spec)
         apply_plan(spec, self.power.get_plan(), self.power.leave())
-        if self.layouts is not None:
-            self.layouts.apply(spec)
         self._assets = p3.get_assets()
         return spec

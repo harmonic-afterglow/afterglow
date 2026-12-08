@@ -309,6 +309,12 @@ class ApiArchive(logitech_archive.Archive):
             raise ArchiveError(f"device {device_id} is not in the archive")
         return found
 
+    def device_record(self, device_id: int) -> dict:
+        """One model's record in the curated schema - its inputs, states, power and
+        timing - by its id, as a code set's users (`code_set_users`) give it."""
+        entry = self.raw_device(int(device_id))
+        return project_device(int(device_id), entry, f"codesets/{entry['codeset']}.json")
+
     # -- the reverse indexes (build_index.py in the archive)
 
     @property
@@ -352,9 +358,7 @@ class ApiArchive(logitech_archive.Archive):
             return [{"f": f"{item['id']}.json", "m": item.get("model"), "id": item["id"]}
                     for item in self._json(f"manufacturers/{parts[1]}.json")]
         if len(parts) == 3 and parts[0] == "devices":
-            device_id = int(PurePosixPath(parts[2]).stem)
-            entry = self.raw_device(device_id)
-            return project_device(device_id, entry, f"codesets/{entry['codeset']}.json")
+            return self.device_record(int(PurePosixPath(parts[2]).stem))
         if len(parts) == 2 and parts[0] == "codesets":
             codeset = PurePosixPath(parts[1]).stem
             commands = self._bucket(

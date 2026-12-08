@@ -8,258 +8,120 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **New: the Harmony 688, 676, 675, 670, 659 and 620, experimental.** Afterglow reads their
-  configurations and builds and writes new ones from a project, in the layout Logitech's
-  software wrote:
-  - Each device's and activity's page, key map and Help, the Activities list and the
-    Devices list; Help asks whether each device is on and on the right input, and fixes it.
-  - The activity keys and the screen keys beside the screen, which hold an activity's
-    screen buttons; on the 688, 676, 675 and 659 the Media key lists an activity's
-    favourites the way the 659's own software listed its favourite channels.
-  - Sound and Picture switch a page to its Sound or Picture keys.
-  - Remote settings: how long the backlight stays on and which keys light it, and a
-    welcome that shows Logitech's help until it is hidden.
-  - A configuration - Logitech's or Afterglow's - reads back as a project, its commands
-    named as the remote's key maps name them.
-  - Every word they show comes from one translatable catalogue, in English and Bulgarian;
-    a device's name can be in Cyrillic or Greek too.
-  - Inputs that Logitech's software switched one step at a time are left out of an import,
-    and the import says so.
-  - Themes, as for the Harmony One: a theme replaces the Harmony logo on the Off screen
-    with any picture, and the typeface every word is drawn in.
-  - Each has a picture of its own for choosing keys, without the screen. The 670's + and
-    E keys are not used yet, until a tester reads their codes.
-  - The 675 is the 676 with red, green, yellow and blue keys in place of Sound, Picture
-    and the Page keys; its colour keys can be given commands like any other key. Its
-    codes are taken from the 676's, as no 675 has been tested yet.
-  - The 659 has its own keypad, read from a tester's configuration; it has no Skip or Page
-    keys. Logitech's favourite channels on its Media key come in as the activity's
-    channel favourites. Its own picture for choosing keys is still to come.
-  - The 620 has the 670's keys and codes plus Clear and E, read from a tester's remote;
-    it is shown with the 688's picture until it has its own.
+- **New, experimental: the Harmony 688, 676, 675, 670, 659 and 620.** Afterglow reads
+  their configurations, and builds and writes new ones in the layout Logitech's software
+  wrote: each device's and activity's page, key map and Help, the Activities and Devices
+  lists, and Help asking whether each device is on and on the right input.
+  - The keys beside the screen hold an activity's screen buttons; on the 688, 676, 675
+    and 659 the Media key lists its favourites, as the 659's own software listed its
+    favourite channels.
+  - Sound and Picture layouts for each activity, each edited in a window of its own; the
+    675 has red, green, yellow and blue keys in their place.
+  - Remote settings: how long the backlight stays on, which keys light it, and a welcome
+    that shows Logitech's help until it is hidden.
+  - Themes: the picture on the Off screen and the typeface, as on the One.
+  - Every word the remote shows is translatable, in English and Bulgarian; a device's
+    name can be in Cyrillic or Greek too.
+  - A configuration, Logitech's or Afterglow's, reads back as a project.
+  - Each remote has its own keypad. The 670's + and E, and the 675's codes, wait for a
+    tester to read them; the 659 and 620 are drawn as the 688 until they have pictures
+    of their own.
 
+## [0.3.0-beta.8] - 2026-12-08
+
+### Added
+
+- **New, experimental: the Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox
+  360.** Afterglow reads every 5xx configuration, and builds and writes new ones with
+  Logitech's own layout: the Activities menu, the Devices list, Starting and Stopping
+  Activity, and Help asking about each device and input.
+  - Sound and Picture layouts for each activity on the 550 and 555, each edited in a
+    window of its own.
+  - A device's own page arranged on its Screen page: which commands, in what order,
+    under what text.
+  - Themes: the backdrops, the line under the titles and the typeface, from any PNG
+    and a BDF font.
+  - Learn a key from the original remote, as on the One.
+  - Configurations in Russian read in Cyrillic, and a build draws them back the same.
+  - Builds have run on the 520, 525, 550 and 555, and a key test on the Xbox 360. The
+    remote's own menus are in English for now.
 - **Imported devices looked up in the IR database.** A Harmony One, 600 / 650 / 665,
-  700 or 800 keeps a device's commands but not its maker or model. After importing
-  one, Afterglow asks whether to look its devices up by the codes they send (the 900
-  and 1100 keep each device's model, and are not asked).
-  - A device whose codes and name point at one model is set without asking.
-  - Where several models send the same codes - one Panasonic set is 459 models - a
-    window lists every one of them, with a search, and "Leave as it is".
-  - Devices with fewer than 8 commands are not looked up: two-command IR relays
-    "matched" a television. A set sending under half a device's codes is not offered.
-  - **Find model** on a device's menu opens the same window, with every model instead
-    of the first five.
-  - Codes the database could not key before are found too: bits split by a pause
-    (Samsung's 36-bit, the Flirc), RC6 and Foxtel's - a Samsung BD-F6500, a Flirc and
-    a Foxtel that matched nothing now find their model.
-
-- **Every IR protocol IRDB and Flipper-IRDB use.** A command in a protocol Afterglow
-  had no definition for was left out of the device, and IRDB's most common protocol,
-  plain "NEC", was one of them: only half of IRDB's commands could be added. Afterglow
-  now sends any protocol from its IRP definition (IrpTransmogrifier's, see
-  `src/afterglow/library/irp/NOTICE.md`), so 98.9% of IRDB's 114,154 commands come with
-  their device, and Flipper-IRDB's Kaseikyo (Panasonic, Denon), RC6, NEC42, RCA and
-  Pioneer codes too. The rest say why they cannot be sent: no protocol named, a value
-  missing, or no carrier. A code whose toggle changes with every press (RC6, RECS80,
-  the Xbox 360's MCE) or that sends a frame when the key is let go (Blaupunkt, Nokia)
-  keeps doing so on every remote: the Harmony 900 sends them as protocols, MCE with its
-  own RC6 element. On a 900, RC6 mode 0 and XMP are left out and say why: its protocol
-  element cannot play their shape, and a fixed recording would lose the toggle.
-  Every protocol name IRDB, Flipper-IRDB and Logitech's archive
-  use is listed in the tests with how it is sent, so one a source starts using is
-  caught when the lists are refreshed (`tools/ir_source_snapshot.py`).
-
-- **Arrange a device's own page on the Harmony 600, 650, 665 and 700.** Edit Device
-  has the Screen page the 900 and One have: which commands get a button on the device's
-  page, in what order, under what text, with a drawing of the remote's four corners. A
-  device left as it is keeps the page it had - its labelled commands in order. A device
-  page moved from a remote with gaps or icons comes over without them, and the review
-  of the move says so.
-
-- **Duplicate an activity or a device.** The row menu has Duplicate: a copy of an
-  activity that works - its devices, starting steps, keys, screen buttons and
-  favourites - or of a device with its commands and settings, opened in its editor to
-  change what differs, such as one input. It is named "Watch TV (2)" until renamed and
-  goes in under the original. A copied activity leaves the key that starts the original
-  to the original; a copied device is sent where the original is, and the off button
-  turns it off too. Cancel makes no copy.
+  700 or 800 keeps a device's commands but not its maker or model. After importing one,
+  Afterglow offers to find each device's model from the codes it sends; where several
+  models send the same codes, a window lists them all, with a search.
+  - Once the model is set, a receiver's inputs are named as the model names them
+    ("Video 1", "DVD") instead of "Input 1" to "Input 12".
+  - **Find model** on a device's menu does the same at any time.
+  - Samsung's 36-bit, Flirc, RC6 and Foxtel codes are found too.
+- **Every IR protocol IRDB and Flipper-IRDB use.** Commands in a protocol Afterglow had
+  no definition for were left out - IRDB's plain "NEC" among them, half its commands.
+  Afterglow now sends any protocol from its IRP definition, so 98.9% of IRDB's commands
+  come with their device, and Flipper-IRDB's Kaseikyo, RC6, NEC42, RCA and Pioneer
+  codes too. The rest say why they cannot be sent.
+- **Type a code, or bring in a Flipper .ir file.** A device's Commands page has Add a
+  code: any protocol Afterglow knows, with its own numbers, or the commands of a
+  Flipper .ir file.
+- **Arrange a device's own page on the Harmony 600, 650, 665 and 700**, as on the 900
+  and One.
+- **Duplicate an activity or a device** from its row menu, opened in its editor to
+  change what differs.
+- **The order Off switches devices off** can be changed under Off button on the
+  Activities tab - a soundbar the TV switches off over HDMI-CEC first.
+- **Macro steps:** copy and paste them (Ctrl+C, Ctrl+V), even into another macro, and
+  hold a command for a set time ("Held for"), as a long press.
+- **A command on two keys:** the key picker's "Keep its other keys".
 
 ### Changed
 
-- **A device's inputs say what an imported one does.** An input chosen in several steps
-  reads "Screen: HDMI2" or "Source, Down, OK" instead of "(kept as imported)", and the
-  App column is "Is an app", explained under the table.
-- **Screen page: Add the rest.** Commands already on a device's page are grey in the
-  list, and Add the rest gives a button to each one that has none, at the end - to
-  start from a few buttons instead of clearing a full page.
-
-- **Device and activity rows have two small buttons: a pencil to edit, and a menu.**
-  Delete, Duplicate, and Find model where a device has no model, are in the row's
-  menu, which a right-click on the row also opens. On a remote that draws no device or activity icons (the 650, 700 and
-  the 5xx), the rows no longer leave an empty space where one would be.
-- **Icons instead of "+" and arrows.** Add Device, Add Activity, the row menu, Delete,
-  Find model, the screen preview's page arrows and the drag handles draw Google's
-  Material Symbols (Apache 2.0, see `src/afterglow/symbols/NOTICE.md`) in the window's
-  text colour. Menu paths in messages read "Settings > Remote connection".
-- **Hyphens instead of centre dots** between the parts of a line: the status bar, the
-  remote picker, device rows and the device sources ("IRDB - Online").
-- **An activity's row names its devices as its Devices page asks for them:** "Watch on",
-  "Volume" and "Play and menus", not "Display" and "Control".
-- **Choosing a type, a maker and a remote is plainer.** Device and activity types are
-  listed A to Z by name ("Custom / Other" first), not in the order of Logitech's
-  identifiers, which put "Set-top box" forty rows down. A new activity takes the type its
-  name says - "Watch TV", "Movie night" is Watch a DVD - until one is picked. Typing a
-  maker lists the one that is exactly it first, so "Sony" no longer has "SONY STAR" above
-  it. "Verified" and "experimental" after a remote's name are explained where remotes are
-  chosen and on hover. Device rows name the maker once ("Apple TV (4K)", not "Apple
-  Apple TV (4K)"), and the Device page names a protocol from Logitech's database as
-  Logitech did ("Sharp 48 Bit 2"), not by its identifier. After a project is moved, the
-  question about the default remote says it is about the remote just moved to.
+- **Device and activity rows have a pencil to edit and a menu** (Delete, Duplicate,
+  Find model), also on right-click. Icons replace "+" and arrows.
+- **Types and makers are listed A to Z**, a new activity takes the type its name says,
+  and typing a maker lists the exact match first.
+- **A device's inputs say what an imported one does** ("Screen: HDMI2", "Source, Down,
+  OK") instead of "(kept as imported)".
+- **Change remote is in the File menu**, keeps the exact model you pick, and the
+  review of a move names keys and settings as the remote shows them.
+- **Every remote is listed by its own name, as Logitech lists them**: the European
+  models, the One+, the Monster AVL 300 and 305 models, and remotes not supported yet,
+  such as the Harmony 620, instead of "Unknown".
 
 ### Fixed
 
-- **Harmony 600, 650, 665 and 700: accents on capitals are kept in the large bold
-  labels.** Ö was drawn as O, Ü as U and Ä as À on buttons, menu rows and answers: the
-  accent stood above the font slot and was cut. A glyph taller than its slot now gives
-  up a repeated row of its accent or its letter first, and the accent stays.
-- **Harmony 900: a favourite's logo fills its button, as Logitech's do.** A picked logo
-  was shrunk to a third of the button with a margin, so the button's blue showed round
-  it - even a logo taken from one of Logitech's own configurations. Every Logitech logo
-  for the 900 is 89x55 and fills the button edge to edge; one that size is now kept as
-  it is, and another picture is scaled to fill the button, an opaque one's sides painted
-  in its own background colour.
-- **Learning a key a device already has replaces its code.** Learning Menu into a TV
-  from the database added a second Menu, and Save then refused the device, saying only
-  that nothing was changed. Learn from remote now asks, and learns it over the old code.
-- **Finding a device: the models show as you type.** What the online catalogue found for
-  the model typed was listed only after a click in the box. Enter takes the one model
-  found, or the one that is exactly what was typed, and a search that finds nothing says
-  why: models are listed by their number (K-65XR80M2), not a series name (Bravia).
-- **Harmony One, 800, 600, 650, 665 and 700: imported inputs keep their names.** An
-  input the remote reaches by stepping through its inputs, or in several steps, came in
-  as "Input 8", and a remote built from the import asked "Is the TV set to the Input 8
-  input?" where Logitech's had asked about "HDMI 3". The names are read back from the
-  remote's own Help, in English, German, French, Dutch or Bulgarian; an input no
-  activity uses keeps its number.
-- **An activity's Devices page names every device it switches on.** An imported
-  activity lists those in its power plan, so "Other devices" looked empty while the
-  remote did switch them on; they are named under the list now. Adding a device there
-  no longer asks for a "role name" - a row left without one was dropped on saving.
-- **The whole report of an import is in the log file**, not only in its window, which
-  shortens what was learned.
-
-- **Devices from IRDB and Flipper-IRDB get their type.** A set-top box, cable box or
-  satellite receiver came in as a recorder (PVR) and an air conditioner as a home
-  appliance; they are a set-top box, cable box, satellite receiver and climate control,
-  as Logitech's database has them.
-- **Harmony 1100: a device's Screen page fits the editor.** The drawing of its page, three
-  buttons across, ran off the right edge; a label too long for its button is cut with
-  "..", as the remote cuts it.
-- **A device from IRDB is named by its model.** It was named after IRDB's file - "Unknown
-  Xbox360 · 116,15" - and that went on the remote's screen. It is now "Xbox360"; the
-  list of models adds the code set ("Game Console - code set 116,15") only where a
-  model has more than one.
-- **JVC devices from IRDB and Flipper-IRDB send the right codes.** Each byte went out
-  with its bits the wrong way round, so no JVC command from either worked.
-- **Harmony 1100: recorded commands are no longer left out when a device is added.**
-  Add Device looked each one up as a protocol and listed learned codes, Flipper
-  captures and the archive's recordings as unsupported, though the 1100 plays them.
-- **Harmony One: every favourite comes back when a configuration is read.** A favourite
-  that dials with a separator ("8", Space, "3") or runs a macro was taken for one of the
-  activity's own screen buttons, so a One with 23 favourites came back with 16, on three
-  pages instead of four, and seven extra buttons. Favourites have a screen of their own,
-  and everything on it is now a favourite.
-- **Removing a device says where to choose another.** The warning said "its control
-  device (choose another)" and offered no choice; it now names the role as the
-  activity's Devices page asks it, where another is chosen.
-- **Harmony 900 and 1100: the first build of a new project no longer stops to ask for
-  your first and last name.** They are optional; the configuration says "Harmony User"
-  when they are left empty, as it already did.
-- **A step's command is no longer chosen for you.** Adding a command to a key or a
-  sequence picked the device's first one - on a TV the "-" of a channel like 7-1 -
-  and OK accepted it. Now OK waits until you choose, and changing a step's device
-  keeps its command where that device has one of the same name. A step can also be
-  changed by double-clicking it, in its place, rather than removed and added again at
-  the end.
-- **A new project is saved under its remote's name**, such as "Harmony 650.json",
-  instead of "project.json", which the window showed as "Projects".
-- **After Save As, the window names the file it saved.** The title and the status bar
-  still said "Untitled" and "Not saved yet" until the next save.
-- **Harmony One, 600, 650, 665, 700 and 800: a project whose Off list still named a
-  deleted device builds.** It stopped with "Off names device ..., which the project does
-  not have"; the device is passed over, as the 900 already did, and moving a project to
-  another remote takes it out of Off and says so.
-- **Change remote is in the File menu**, not only behind the remote's name in the
-  status bar. It says which remote the project is for now, chooses no remote for you,
-  and keeps the model you pick (a 650, not "600 / 650 / 665") in the moved project, in
-  its review and in the Flash log's "Building for". The moved project is saved as
-  "Harmony 650.json", not the old name with each remote added to it.
-- **The review of a move names keys and settings as the remote shows them** - "Page
-  up" and "Clock", not "UpArrow" and "time_format" - and no longer reports the model
-  changing ("skin 22 is not a ...'s"), which is what moving means.
-- **Every remote is listed by its own name, as Logitech lists them.** Remotes built the
-  same way were listed once: the European 1100 and the One+ appeared only as the 1100 and
-  the One, and the six Monster AVL 300 and 305 models as one. Now each is there, by
-  MyHarmony's catalogue - the One as "Harmony One / One+", the skin both share - and
-  the 1100i, 610, 620, 2000 Pro, Harmony for Xbox 360 and the
-  later hubs and remotes are listed too, and Europe's 600, 650, 700, 200 and 300 are
-  "(EMEA)", not "600i" and the like. A European 600, 650 or 700's welcome tour names it
-  as the remote does, "Harmony 650".
-- **An activity's row names where its volume goes** when that is not the display, and
-  the review of a move wraps a long line instead of cutting it off. A receiver an
-  activity turns up read as lost after a move: it was there, but nowhere on the row.
-- **The Flash log starts empty for another project.** After opening, importing or
-  moving one, it still showed the last project's build.
-- **The One's and 800's Screen page lists a device's commands by name**, to be found.
-- **Commands page: Picture and List are no longer cut off** at the right; "Copy from
-  another device" is "Copy from...".
-- **Harmony One: a translation longer than the English is no longer cut short.** Help's
-  questions, the Remote Assistant's notes, the firmware's notices, Screen Sensitivity's
-  confirmation and the Tutorial's pictured question take more lines where the screen has
-  room, instead of ending in "..". Help's questions, the Remote Assistant's notes and
-  Screen Sensitivity's confirmation stay centred where the English is, growing evenly
-  up and down rather than only downwards. The Harmony 800's Help, notes and Screen
-  Sensitivity confirmation do the same.
-- **Harmony One, 800, 600, 650, 665 and 700: Help no longer freezes after you answer
-  No.** Answering No to "Is the TV on?" sent the power and then waited the TV's whole
-  power-on delay - up to 20 seconds on some - before the next question. It now goes straight on, as Logitech's does.
-- **Harmony One, 800, 600, 650, 665 and 700: Help asks about devices and inputs you set by
-  hand.** A device with no power command, such as a game console, gets "Ensure the PS4 is
-  on." with OK, and on the One and 800 an input no command selects gets "Ensure the PC is
-  set to the Games input.", as Logitech's do; Help skipped them. Reading a configuration
-  back keeps them, where they were lost, so its activities still use them.
-- **Harmony One, 800, 600, 650, 665 and 700: a command named O reads back as O**, not 0.
-  The two letters are drawn alike, and reading a configuration Afterglow built named O as
-  the digit.
-- **A remote that only listens right after it is plugged in can be read and written.**
-  Some remotes - a Monster-branded Harmony 880, the AV-100, so far - ignore every request
-  that does not come the moment they appear on USB, where Afterglow used to fail after a
-  few seconds. Connecting now:
-  - waits for the remote the way Logitech's own software does, and says after 5 seconds
-    that it is still trying;
-  - when the remote does not answer, asks for it to be unplugged and plugged back in,
-    reminds you every 30 seconds with the time left, and connects the moment it is back
-    (for up to 3 minutes);
-  - can be stopped with **Cancel**, at the right of the Flash tab's buttons and in the
-    progress window, until the remote has answered - a read or a write that has started
-    runs to its end.
-- **An activity's Physical buttons say what a key left at Default sends**, such as
-  "Default: VU Duo2 - Rot". A key that does something else because its device's own
-  key does (a receiver whose Record sends Red) read just "Default", as if what was
-  read from the remote had been lost.
-- **Harmony One and 800: Activities on the Activities menu with nothing running opens
-  its first page**, as Logitech's configurations do; it did nothing. With an activity
-  running it goes back to that activity, as before.
-- **Harmony 600, 650 and 665: the Activities menu has its line between rows again.** A
-  configuration made in Afterglow drew the menu without it.
-- **Harmony 600, 650, 665 and 700: More Activities on the Activities menu goes back to
-  the running activity**, as Logitech's configurations do. It opened the menu's first page.
-  The menu's rows and an activity picked again also write what Logitech's write, in the
-  same order.
-- **Remotes sold in Europe are recognised.** The European Harmony 650 (skin 74), 700 (69),
-  900 (60), One (59) and 800 (87) report a model number of their own. Afterglow refused
-  them and their backups as unknown remotes. They now open as the remote they are, and a
-  build for one keeps its number.
+- **Harmony One and 800: writing back a configuration read from the remote** stopped
+  with "too many values to unpack" when a receiver picks its inputs by type.
+- **Sony devices read from a Harmony 900 or 1100 work on every remote.** Building them
+  for another remote stopped at the first command. A Sony code the 900 sent once per
+  press is now sent three times, so a favourite channel's "." reaches the TV.
+- **A favourite channel with a dot, such as "9.1", builds** on every remote.
+- **An activity switches a device that had no inputs set up.** A command picked as its
+  input was skipped ("has no input 'InputDvd'"); it now becomes the device's input.
+- **Help no longer freezes after you answer No**, waiting out a power-on delay of up
+  to 20 seconds, and asks about devices and inputs you set by hand ("Ensure the PS4 is
+  on."), as Logitech's does.
+- **A remote that only listens right after it is plugged in can be read and written**
+  (a Monster-branded Harmony 880, the AV-100): Afterglow asks you to replug it, waits
+  up to 3 minutes, and can be cancelled.
+- **Remotes sold in Europe are recognised**: the European 650, 700, 900, One and 800.
+- **Harmony 900, One and 800: a favourite's logo fills its button**, as Logitech's do,
+  with a breathing room you choose.
+- **Harmony 600, 650, 665 and 700:**
+  - devices kept on when switching activities stay on;
+  - accents on capitals (Ö, Ü) are kept in the large bold labels;
+  - MyHarmony favourites that dial digit by digit are imported;
+  - More Activities goes back to the running activity.
+- **Harmony One:**
+  - screen sounds turned off stay off;
+  - every favourite comes back when a configuration is read;
+  - a translation longer than the English is no longer cut short.
+- **Imported inputs keep their names** from the remote's own Help, instead of "Input 8".
+- **Devices from IRDB and Flipper-IRDB** get their type and are named by their model,
+  and JVC devices from them send the right codes.
+- **Harmony 1100: recorded commands are no longer left out** when a device is added.
+- **Learning a key a device already has replaces its code**, and learning that hears
+  nothing says so on the 900 and 1100.
+- **A step's command is no longer chosen for you** when adding it to a key or a macro.
+- **A project whose Off list still named a deleted device builds.**
+- **Harmony 900 and 1100: the first build no longer asks for your name.**
 
 ## [0.3.0-beta.7.1] - 2026-11-16
 

@@ -161,6 +161,56 @@ def input_names(device: dict) -> list[str]:
     return names
 
 
+def inputs_from_commands(project: dict) -> list[str]:
+    """Make an input of each command an activity switches a device "to" when the
+    device has no inputs at all, and say which.
+
+    The input picker offers such a device's commands instead, and every remote's build
+    skipped what was picked there ("'AVR-235' has no input 'InputDvd'"): the activity
+    never switched. Each becomes an input sent by that command, under the name a person
+    reads (`InputDvd` is "DVD"), and the steps say that name. A device with inputs of
+    its own - listed, stepped through or read off a remote - is left as it is.
+    """
+    by_id = {device.get("id"): device for device in project.get("devices") or []}
+    added = []
+
+    def adopt(device_id, name):
+        device = by_id.get(device_id)
+        if device is None or not isinstance(name, str):
+            return name
+        inputs = device.get("inputs") or []
+        for entry in inputs:
+            label, *command = entry if isinstance(entry, (list, tuple)) else [entry]
+            if name in (label, *command):
+                return label
+        commands = {row[0] for row in device.get("commands") or [] if row}
+        if input_names(device) or name not in commands | set(device.get("signals") or {}):
+            return name
+        label = input_label(name)
+        device["inputs"] = [*inputs, [label, name]]
+        added.append(f"{device.get('label', device_id)!r}: {name} is now its input "
+                     f"{label!r}")
+        return label
+
+    def walk(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            if len(node) == 3 and node[0] == "input" and isinstance(node[1], str):
+                node[2] = adopt(node[1], node[2])
+            else:
+                for item in node:
+                    walk(item)
+
+    for activity in project.get("activities") or []:
+        pair = activity.get("input")
+        if isinstance(pair, list) and len(pair) == 2:
+            pair[1] = adopt(pair[0], pair[1])
+        walk(activity)
+    return added
+
+
 # What Logitech's own Harmony 900 configurations put on the transport skip keys when the
 # device has no command of the key's own name, most common first (measured over the
 # donors: NextTrack 12, ChapterNext 10, Replay 10, ...). A device whose skip is called
@@ -271,22 +321,36 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
     def name(value):
         return renames.get(value, value) if isinstance(value, str) else value
 
+    def sequence(value):
+        """A command, or device-local steps: names and ``{"command"}`` steps renamed."""
+        if not isinstance(value, list):
+            return name(value)
+        return [name(step) if isinstance(step, str)
+                else {**step, "command": name(step["command"])}
+                if isinstance(step, dict) and "command" in step else step
+                for step in value]
+
     for field in POWER_FIELDS:
         if device.get(field):
             device[field] = name(device[field])
+    if device.get("power_off_steps"):
+        device["power_off_steps"] = sequence(device["power_off_steps"])
     if device.get("inputs"):
-        device["inputs"] = [[entry[0], name(entry[1]), *entry[2:]] if len(entry) > 1
+        device["inputs"] = [[entry[0], sequence(entry[1]), *entry[2:]] if len(entry) > 1
                             else list(entry) for entry in device["inputs"]]
+    # the device's other states: the steps to each value, and around and between them
+    for state in device.get("control_states") or []:
+        for route in (state.get("select") or {}).values():
+            if isinstance(route, dict) and isinstance(route.get("steps"), list):
+                route["steps"] = sequence(route["steps"])
+        for key in ("next", "previous", "start", "finish"):
+            if isinstance(state.get(key), list):
+                state[key] = sequence(state[key])
     cycle = device.get("input_cycle")
     if isinstance(cycle, dict):
         for key in ("next", "previous", "start", "finish"):
-            if isinstance(cycle.get(key), list):
-                cycle[key] = [name(step) if isinstance(step, str)
-                              else {**step, "command": name(step["command"])}
-                              if isinstance(step, dict) and "command" in step else step
-                              for step in cycle[key]]
-            elif cycle.get(key):
-                cycle[key] = name(cycle[key])
+            if cycle.get(key):
+                cycle[key] = sequence(cycle[key])
     numeric = device.get("numeric")
     if isinstance(numeric, dict):
         if numeric.get("finish"):
@@ -347,6 +411,73 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
         if isinstance(confirm, (list, tuple)) and len(confirm) >= 2 \
                 and str(confirm[0]) == ours:
             activity["channel_confirm"] = [confirm[0], name(confirm[1]), *confirm[2:]]
+
+
+def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
+    """Rename the values of one of the device's own states - {old: new} - in its list,
+    its routes and every ``{"set": state_id, "to": ...}`` step the device takes. A
+    value's place in the list is what the remote stores, so the order is kept."""
+    renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
+    if not renames:
+        return
+    for state in device.get("control_states") or []:
+        if state.get("id") != state_id:
+            continue
+        state["values"] = [renames.get(value, value) for value in state.get("values") or []]
+        if isinstance(state.get("select"), dict):
+            state["select"] = {renames.get(value, value): route
+                               for value, route in state["select"].items()}
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("set") == state_id and node.get("to") in renames:
+                node["to"] = renames[node["to"]]
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    for field in ("inputs", "control_states", "input_cycle", "power_off_steps"):
+        walk(device.get(field))
+
+
+def rename_inputs(device: dict, renames: dict, activities=()) -> None:
+    """Follow inputs renamed - {old: new} - everywhere the device and the project's
+    activities name them: its inputs, online inputs and input cycle, and each activity's
+    ``["input", device, name]`` steps, so every activity still switches to the same one."""
+    renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
+    if not renames:
+        return
+    if device.get("inputs"):
+        device["inputs"] = [[renames.get(entry[0], entry[0]), *entry[1:]]
+                            if isinstance(entry, (list, tuple)) and entry else entry
+                            for entry in device["inputs"]]
+    if device.get("online_inputs"):
+        device["online_inputs"] = [renames.get(name, name) for name in device["online_inputs"]]
+    cycle = device.get("input_cycle")
+    if isinstance(cycle, dict) and cycle.get("values"):
+        cycle["values"] = [renames.get(name, name) for name in cycle["values"]]
+    ours = str(device.get("id"))
+
+    def walk(node):
+        if isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            if len(node) == 3 and node[0] == "input" and str(node[1]) == ours \
+                    and isinstance(node[2], str):
+                node[2] = renames.get(node[2], node[2])
+            else:
+                for item in node:
+                    walk(item)
+
+    for activity in activities or []:
+        pair = activity.get("input")
+        if isinstance(pair, list) and len(pair) == 2 and str(pair[0]) == ours \
+                and isinstance(pair[1], str):
+            pair[1] = renames.get(pair[1], pair[1])
+        walk(activity)
 
 
 def command_rows(device: dict) -> list[list]:
@@ -426,6 +557,19 @@ ROLE_QUESTIONS = {"display": "you watch on", "volume": "volume goes to",
 ROLE_NAMES = {"display": "Watch on", "volume": "Volume", "control": "Play and menus"}
 
 
+def in_off_order(project: dict, items: list, key=lambda item: item) -> list:
+    """``items`` - devices, ids, indices - in the order Off switches them off: the
+    project's `power_off_order` (device ids, chosen on the Activities tab), then those it
+    does not name, in their own order. It orders only: which devices Off switches off
+    stays each remote's own rule. A soundbar the TV turns off over HDMI-CEC needs its
+    own Off before the TV's."""
+    rank = {str(did): number
+            for number, did in enumerate(project.get("power_off_order") or [])}
+    placed = sorted(enumerate(items),
+                    key=lambda pair: (rank.get(str(key(pair[1])), len(rank)), pair[0]))
+    return [item for _position, item in placed]
+
+
 def remove_device(project: dict, device_id) -> list[str]:
     """Take a device out of a project with everything that points at it, and say what
     went: one line per activity that used it.
@@ -437,8 +581,9 @@ def remove_device(project: dict, device_id) -> list[str]:
     ours = str(device_id)
     project["devices"] = [d for d in project.get("devices") or []
                           if str(d.get("id")) != ours]
-    if project.get("power_off_all") is not None:
-        project["power_off_all"] = [d for d in project["power_off_all"] if str(d) != ours]
+    for field in ("power_off_all", "power_off_order"):
+        if project.get(field) is not None:
+            project[field] = [d for d in project[field] if str(d) != ours]
     lines = []
     for activity in project.get("activities") or []:
         what = []
@@ -519,6 +664,14 @@ def remove_device(project: dict, device_id) -> list[str]:
             activity["image_buttons"] = favourites
         if lost:
             what.append(f"{lost} favourite(s)")
+        # a Sound or Picture layout given to it goes back to the activity's default
+        layouts = activity.get("layouts") or {}
+        for kind in [k for k, layout in layouts.items()
+                     if str((layout or {}).get("device")) == ours]:
+            del layouts[kind]
+            what.append(f"its {kind.capitalize()} layout (back to the default)")
+        if "layouts" in activity and not layouts:
+            del activity["layouts"]
         confirm = activity.get("channel_confirm")
         if isinstance(confirm, (list, tuple)) and confirm and str(confirm[0]) == ours:
             del activity["channel_confirm"]
@@ -595,6 +748,7 @@ def normalise_project(project: dict) -> dict:
                         else backend.migrate_legacy_device(device))
     project["devices"] = migrated
     _promote_native_signals(migrated)
+    inputs_from_commands(project)
     return project
 
 

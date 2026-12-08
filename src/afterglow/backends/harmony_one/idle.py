@@ -155,12 +155,14 @@ def _write(variable, value: int) -> list:
 
 
 def build(system: dict | None, sounds: dict | None = None, charging: int = 0,
-          light: int = OFF_DURATION) -> dict:
+          light: int = OFF_DURATION, sounds_on: bool = True) -> dict:
     """The machine as a model, with its entry points under ``"idle"``.
 
     ``system`` is the platform model (system-screens.json): the firmware's own screens,
     whose enter and leave handlers the machine extends. ``sounds`` is the Options model's
-    Screen Sounds switch, whose flag start-up clears as upstairs does. ``charging`` is how
+    Screen Sounds switch, whose flag and setting start-up writes as every Logitech compile
+    does: sounds on (flag 0, F301) unless ``sounds_on`` is False, as an owner who turned
+    them off in Logitech's software had compiled in (flag 1, F300). ``charging`` is how
     many charging screens the image has - the battery, then its photos - which it names
     ``{"exit": "charging-<n>"}``; none, and the remote shows nothing while it charges.
     ``light`` is how many seconds the screen and keys stay lit after the last key: the
@@ -184,7 +186,7 @@ def build(system: dict | None, sounds: dict | None = None, charging: int = 0,
             "events": {f"{code:#04x}": value for code, value in sorted(events.items())},
             "key_light": machine.wake,
             "key_rows": {f"{code:#04x}": value for code, value in sorted(key_rows.items())},
-            "startup": machine.startup(sounds),
+            "startup": machine.startup(sounds, sounds_on),
             # The charge contexts' rows, every one passed on down the stack: the normal
             # one and the low battery's choose again on the firmware's battery events, the
             # USB one stops the timers when charging finishes (0x1E).
@@ -434,7 +436,7 @@ class _Machine:
                     f"{REDRAW:#04x}": [0, 0]}
                 for index, timer in enumerate(self.frame_timers)}
 
-    def startup(self, sounds) -> dict:
+    def startup(self, sounds, sounds_on: bool = True) -> dict:
         """What start-up resets, then sets up: the charge context, the zone records, the
         lights, and the Screen Sounds flag with its setting."""
         m = self.m
@@ -444,7 +446,8 @@ class _Machine:
         setup = [self.charge, m.object([_write(flag, 0) for flag in self.zone_flags]),
                  self.wake]
         if sounds is not None:
-            setup.append(m.object([_write(sounds["variable"], 0), [0xF301, SETTING]]))
+            setup.append(m.object([_write(sounds["variable"], 0 if sounds_on else 1),
+                                   [0xF301 if sounds_on else 0xF300, SETTING]]))
         return {"resets": resets, "setup": setup}
 
 
@@ -465,13 +468,19 @@ def _shift(value, objects: int, timers: int, variables: int):
 
 
 def attach(options: dict, system: dict | None, charging: int = 0,
-           light: int = OFF_DURATION) -> dict:
+           light: int = OFF_DURATION, sounds_on: bool = True) -> dict:
     """The Options model with the idle machine appended in its namespace, and each of
     its ``{"zones": ...}`` references made a call of the machine's zone object."""
     model = copy.deepcopy(options)
-    sounds = model.get("sounds", {}).get("switch")
-    machine = build(system, sounds, charging, light)
     shift = (len(model["objects"]), len(model["timers"]), len(model["variables"]))
+    sounds = model.get("sounds", {}).get("switch")
+    if sounds is not None:
+        # The switch's flag is the Options model's own variable, and everything the
+        # machine refers to is moved past those below: so it is handed over moved back
+        # by as much. Start-up wrote three variables past the flag before this.
+        sounds = {**sounds, "variable": {
+            "variable": sounds["variable"]["variable"] - shift[2]}}
+    machine = build(system, sounds, charging, light, sounds_on)
 
     def zones(value):
         if isinstance(value, list):

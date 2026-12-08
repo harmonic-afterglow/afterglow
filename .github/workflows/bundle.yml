@@ -66,6 +66,7 @@ on:
     paths-ignore:
       - "README.md"
       - "CHANGELOG.md"
+      - "release-notes/**"
       - "CONTRIBUTING.md"
       - "AGENTS.md"
       - "LICENSE"
@@ -650,20 +651,28 @@ jobs:
           MACOS_LIBCONCORD: ${{ needs.macos.outputs.libconcord }}
         run: |
           set -euo pipefail
-          # The version's own section of CHANGELOG.md, then the checksums and the
+          # The release page is a short overview: release-notes/<version>.md, then a
+          # link to the version's full section of CHANGELOG.md, the checksums and the
           # libconcord each bundle was built from - nothing else. How to install, and
-          # what each platform needs, is the README's; a change there belongs in the
-          # changelog. A tag with no changelog section is not released.
+          # what each platform needs, is the README's. A tag with no overview, or no
+          # changelog section, is not released.
           version="${GITHUB_REF_NAME#v}"
-          awk -v head="## [${version}]" '
-            index($0, head) == 1 { found = 1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
+          overview="release-notes/${version}.md"
+          if [ ! -s "$overview" ]; then
+            echo "${overview} is missing: write the release page's short overview"; exit 1
+          fi
+          heading="$(grep -m1 -F "## [${version}]" CHANGELOG.md || true)"
+          if [ -z "$heading" ]; then
             echo "CHANGELOG.md has no section for ${version}"; exit 1
           fi
+          # GitHub's anchor for the heading: lower case, punctuation dropped, spaces
+          # to hyphens ("## [0.3.0-beta.8] - 2026-12-08" -> 030-beta8---2026-12-08)
+          anchor="$(printf '%s' "${heading#\#\# }" | tr '[:upper:]' '[:lower:]' \
+                    | tr -cd 'a-z0-9 -' | tr ' ' '-')"
           {
+            cat "$overview"
+            echo
+            echo "Every change is in the [changelog](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md#${anchor})."
             echo
             echo "### Checksums (SHA-256)"
             echo

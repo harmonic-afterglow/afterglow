@@ -392,6 +392,24 @@ def _household() -> dict:
     return project
 
 
+def test_a_device_an_activity_leaves_as_it_is_comes_back_left_as_it_is(tmp_path):
+    """MyHarmony's "keep this device on when switching Activities": its config writes
+    nothing for the device in an activity that does not use it, where every other device
+    is written on or off. The import read that as off, so a rebuild switched a tester's
+    DVRs off at every change of activity."""
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    project["activities"][0].update(power_on_devices=["tv"], power_leave_devices=["bd"])
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    read = backend.import_project(str(tmp_path), remotes.get("harmony-650"), {}).project
+    tv, player = (device["id"] for device in read["devices"])
+    watch, movie = read["activities"]
+    assert (watch["power_on_devices"], watch["power_leave_devices"]) == ([tv], [player])
+    # one that switches every device on or off leaves nothing, and says nothing
+    assert movie["power_on_devices"] == [tv, player] and "power_leave_devices" not in movie
+
+
 def test_activities_build_and_come_back_as_the_project_has_them(tmp_path):
     from afterglow.backends.harmony_650 import compose
     project = _household()
@@ -1208,6 +1226,51 @@ def test_favourite_channels_build_and_come_back(tmp_path):
     assert [button[0] for button in watch["soft_buttons"]] == ["Netflix", "Menu"]
 
 
+
+def test_a_sub_channel_dials_the_devices_dot(tmp_path):
+    """An ATSC sub-channel, "9.1": the dot is the TV's command named ".", as a Sony TV
+    from a Harmony 900 has it. The digit lookup knew only 0-9 and stopped the build with
+    a bare KeyError '.'."""
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    tv = project["devices"][0]
+    for name, code in [(str(digit), 40 + digit) for digit in range(10)] + [(".", 60)]:
+        tv["signals"][name] = _nec(4, code)
+        tv["commands"].append([name, "", "", "", None])
+    # on the TV's own screen, as his is: the 650 keeps the names of those
+    tv["screen_buttons"] = [[".", "."]]
+    project["activities"][0]["image_buttons"] = [["CBS", "channel", "9.1", None]]
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    assert built["skipped"] == []
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    watch = backend.import_project(str(tmp_path), remotes.get("harmony-650"),
+                                   {"name": "t"}).project["activities"][0]
+    assert watch["image_buttons"] == [["CBS", "channel", "9.1", None]]
+
+
+def test_a_sub_channel_on_a_device_without_a_dot_says_so():
+    from afterglow.backends.harmony_650 import compose
+    project = _household()
+    tv = project["devices"][0]
+    for digit in range(10):
+        tv["signals"][str(digit)] = _nec(4, 40 + digit)
+        tv["commands"].append([str(digit), "", "", "", None])
+    project["activities"][0]["image_buttons"] = [["CBS", "channel", "9.1", None]]
+    with pytest.raises(ValueError, match=r"dials 9\.1 .* which has no \. key"):
+        compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+
+
+@pytest.mark.parametrize("backend_name", ["harmony_one", "harmony_650", "harmony_800",
+                                          "harmony_555"])
+def test_every_remote_finds_a_channels_dot_by_its_name(backend_name):
+    import importlib
+    activities = importlib.import_module(f"afterglow.backends.{backend_name}.activities")
+    spec = {"commands": [["Number9", "", "", "", "Number9"], [".", "", "", "", None]]}
+    assert activities._digit_command(spec, "9") == "Number9"
+    assert activities._digit_command(spec, ".") == "."
+    assert activities._digit_command(spec, "-") is None
+
+
 FAVOURITES_650 = ROOT / "configs" / "650" / "650-favourites-backup.ezhex"
 
 
@@ -1223,6 +1286,27 @@ def test_logitechs_favourite_channels_read_as_the_channels_they_dial(tmp_path):
     assert [entry[:3] for entry in humax["image_buttons"]] == [
         ["Channel 0", "channel", "0"], ["one", "channel", "001"],
         ["Channel 002", "channel", "002"], ["3", "channel", "003"], ["101", "channel", "101"]]
+
+
+DIRECT_FAVOURITE_650 = ROOT / "configs" / "650" / "650-g-direct-favourite-backup.ezhex"
+
+
+@pytest.mark.skipif(not DIRECT_FAVOURITE_650.exists(),
+                    reason="the direct favourite dump (650-g)")
+def test_a_favourite_myharmony_dials_without_the_number_sender_comes_in(tmp_path):
+    """A tester's 650 from MyHarmony whose favourite dials its digits itself: its button
+    writes `Watch_TV_Channel_1`, whose transition sends 9, the Sony's NumberPlus and 1,
+    then writes `Watch_TV_DiscreteChannel_1`. The import found no favourite at all and
+    said it left out a write to that variable."""
+    payloads.get("blob").unpack(_payload(DIRECT_FAVOURITE_650), str(tmp_path))
+    result = backend.import_project(str(tmp_path), remotes.get("harmony-650"),
+                                    {"name": "t"})
+    [watch] = [item for item in result.project["activities"] if item["label"] == "Watch TV"]
+    [(label, kind, steps, _logo)] = watch["image_buttons"]
+    assert (label, kind) == ("Favourite 1", "macro")
+    assert [step[2] for step in steps] == [
+        "Number9 (press)", "NumberPlus (press)", "Number1 (press)"]
+    assert not any("DiscreteChannel" in note for note in result.warnings)
 
 
 def test_a_devices_inter_key_delay_holds_the_codes_help_sends(tmp_path):

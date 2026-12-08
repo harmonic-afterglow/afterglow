@@ -204,3 +204,127 @@ def apply(device: dict, suggestion: dict, model: dict, activities=()) -> dict:
                           for command in device.get("commands") or []]
     project_devices.rename_commands(device, renames, activities)
     return renames
+
+
+# An input an import could not name: "Input 3", its place in the device's list.
+UNNAMED_INPUT = re.compile(r"^Input \d+$")
+
+
+def _spelling(name) -> str:
+    """A command as the archive and a remote both spell it: `InputSa- Cd/Cd (press)`,
+    as a One keeps it, is the archive's `InputSa-Cd/Cd`."""
+    return re.sub(r"[^0-9a-z]", "", str(name or "").removesuffix(" (press)").casefold())
+
+
+def _route(steps) -> tuple | None:
+    """What a sequence does - its sends, held sends and states set - with its waits
+    left out, which a remote may store differently from the archive. None for a step
+    it cannot read."""
+    if isinstance(steps, str):
+        steps = [steps]
+    if not isinstance(steps, list):
+        return None
+    out = []
+    for step in steps:
+        if isinstance(step, str):
+            out.append(("send", _spelling(step)))
+        elif isinstance(step, dict) and ("command" in step or "hold" in step):
+            out.append(("send", _spelling(step.get("command") or step.get("hold"))))
+        elif isinstance(step, dict) and "set" in step:
+            out.append(("set", step["set"], step.get("to")))
+        elif not (isinstance(step, dict) and ("delay_ms" in step or "delayMs" in step)):
+            return None
+    return tuple(out)
+
+
+def _state_names(device: dict, states: dict) -> dict[str, dict[str, str]]:
+    """The model's names for the values of the device's states an import numbered:
+    ``{state: {"3": "Video 3"}}``. A state is named only when the model declares it with
+    as many values, and every value both route to sends the same command there."""
+    out = {}
+    for state in device.get("control_states") or []:
+        ours = state.get("values") or []
+        theirs = (states or {}).get(state.get("id"))
+        if not ours or ours != [str(number) for number in range(1, len(ours) + 1)] or \
+                not isinstance(theirs, dict):
+            continue
+        named = [value.get("name") for value in theirs.get("values") or []
+                 if isinstance(value, dict)]
+        if len(named) != len(ours) or not all(isinstance(name, str) and name
+                                              for name in named) \
+                or len(set(named)) != len(named):
+            continue
+        agree = True
+        for number, value in zip(ours, theirs["values"]):
+            route = ((state.get("select") or {}).get(number) or {}).get("steps")
+            selects = [_route(select.get("commands")) for select in value.get("select") or []
+                       if isinstance(select, dict)]
+            mine = _route(route) if route else None
+            if mine and selects and mine not in selects:
+                agree = False
+                break
+        if agree:
+            out[state["id"]] = dict(zip(ours, named))
+    return out
+
+
+def name_inputs(device: dict, record: dict, activities=()) -> dict:
+    """``device``'s inputs and states called what its model, as the archive's ``record``
+    of it (`harmony_archive.project_device`), calls them.
+
+    A One, 650, 800 or 5xx keeps no input's name. A receiver choosing its input by
+    setting an `InputType` state comes in as "Input 1" setting `InputType` to "1"; the
+    model says that value is "Video 1" and the input setting it "Video 1". Each state
+    value the import numbered gets the model's name, then each input named by its place
+    or by its own command gets the name of the model's input that does the same - or,
+    for one the model does not list, the name of the last value it sets. Inputs someone
+    named are left alone. Everything renamed is followed through ``activities``, so
+    each still switches to the same input. Returns ``{old input: new input}``."""
+    from . import project_devices
+
+    if not isinstance(record, dict):
+        return {}
+    named = _state_names(device, record.get("states") or {})
+    for state_id, renames in named.items():
+        project_devices.rename_state_values(device, state_id, renames)
+
+    listed = {}
+    entries = (record.get("inputs") or {}).get("list") or []
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str) and entry["name"]:
+            route = _route(entry.get("commands"))
+            if route:
+                listed.setdefault(route, entry["name"])
+
+    inputs = device.get("inputs") or []
+    taken = {entry[0] for entry in inputs if isinstance(entry, (list, tuple)) and entry}
+    renames = {}
+    for entry in inputs:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 2 or not entry[1]:
+            continue
+        label, chosen = entry[0], entry[1]
+        own = isinstance(chosen, str) and label == chosen.removesuffix(" (press)")
+        if not (UNNAMED_INPUT.match(str(label)) or own):
+            continue
+        route = _route(chosen)
+        new = listed.get(route) if route else None
+        if new is None and route and UNNAMED_INPUT.match(str(label)) \
+                and all(step[0] == "set" for step in route):
+            state, value = route[-1][1], route[-1][2]
+            if value in named.get(state, {}).values():
+                new = value
+        if new and new != label and new not in taken:
+            renames[label] = new
+            taken.discard(label)
+            taken.add(new)
+
+    cycle = device.get("input_cycle") or {}
+    values = cycle.get("values") or []
+    names = [entry.get("name") for entry in entries if isinstance(entry, dict)]
+    if values and all(UNNAMED_INPUT.match(str(value)) for value in values) \
+            and len(names) == len(values) and all(isinstance(n, str) and n for n in names) \
+            and len(set(names)) == len(names):
+        renames.update({old: new for old, new in zip(values, names) if old != new})
+
+    project_devices.rename_inputs(device, renames, activities)
+    return renames

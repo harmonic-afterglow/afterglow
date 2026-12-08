@@ -31,8 +31,8 @@ XBOX_360_OK = "0x08002C0100000100FFC02F8C00"       # fields the RC6-MCE decoder 
 MCE_KEYBOARD_BACK = "0x0800F40103000100FFC1EF7000"
 
 
-def _native(code, name="OK", definition=RC6_BLOCK):
-    native = {"format": "command-code", "code": code, "protocol_block_id": "6bd42e0eea79"}
+def _native(code, name="OK", definition=RC6_BLOCK, block="6bd42e0eea79"):
+    native = {"format": "command-code", "code": code, "protocol_block_id": block}
     if definition is not None:
         native["protocol_definition"] = definition
     return ir_signal.backend_opaque({"harmony-pk": native}, name=name)
@@ -73,8 +73,16 @@ def test_the_1100_plays_it_as_rc6_with_its_toggle(code):
     assert first != second, "the two presses differ in the toggle bit"
 
 
-def test_a_code_without_its_program_stays_native():
+def test_a_code_without_its_program_takes_afterglow_s_of_that_block():
+    """Its block id is Afterglow's own RC6 program: the import recognised the block as
+    that and kept no copy beside the Code."""
     device = _device(OK=_native(XBOX_360_OK, definition=None))
+    assert backend.promote_native_signals(device) == 1
+    assert device["signals"]["OK"]["kind"] == "protocol"
+
+
+def test_a_code_of_an_unknown_program_stays_native():
+    device = _device(OK=_native(XBOX_360_OK, definition=None, block="0123456789ab"))
     assert backend.promote_native_signals(device) == 0
     with pytest.raises(ValueError, match="nothing to play back"):
         ssir_sequence._renders(device["signals"]["OK"], None)

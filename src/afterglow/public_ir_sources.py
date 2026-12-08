@@ -204,6 +204,11 @@ def _by_irp(source: str, name: str, given: dict, provenance: dict) -> tuple[dict
         entry, values = irp.resolve(source, name, given)
     except irp.IrpError as exc:
         return None, f"{name!r} cannot be sent: {exc}"
+    return _from_irp(entry, values, provenance, name)
+
+
+def _from_irp(entry: dict, values: dict, provenance: dict,
+              name: str) -> tuple[dict | None, str]:
     # As a protocol where its definition compiles (irp_portable), so a remote that sends
     # protocols - the 900 - keeps its toggle and what it sends on release; else as the
     # recording of it every remote can play.
@@ -217,6 +222,62 @@ def _by_irp(source: str, name: str, given: dict, provenance: dict) -> tuple[dict
             f"rendered from its IRP ({entry['name']})"
     except irp.IrpError as exc:
         return None, f"{name!r} cannot be sent: {exc}"
+
+
+def typed_protocols() -> list[dict]:
+    """Every protocol a code can be typed in: its name, and each parameter as
+    ``(name, low, high, has_default)``, from the shipped IRP definitions."""
+    seen, out = set(), []
+    for entry in irp.definitions().values():
+        if entry["name"] in seen:
+            continue
+        seen.add(entry["name"])
+        try:
+            protocol = irp.parse(entry["irp"])
+        except irp.IrpError:
+            continue
+        parameters = []
+        for parameter, (low, high, default) in protocol.parameters.items():
+            try:
+                env = irp._Env(protocol, {})
+                low, high = int(env.eval(low)), int(env.eval(high))
+            except (irp.IrpError, TypeError, ValueError):
+                continue
+            parameters.append((parameter, low, high, default is not None))
+        out.append({"name": entry["name"], "parameters": parameters})
+    return sorted(out, key=lambda item: item["name"].casefold())
+
+
+def typed_signal(protocol: str, values: dict) -> dict:
+    """A command typed by hand: the protocol's IRP rendered with these values (a
+    parameter left out takes its default). ValueError, saying why, when it cannot be."""
+    entry = irp.definitions().get(protocol.casefold())
+    if entry is None:
+        raise ValueError(f"no protocol called {protocol!r}")
+    try:
+        irp.render(entry["irp"], values)            # names a missing or out-of-range value
+    except irp.IrpError as exc:
+        raise ValueError(str(exc)) from exc
+    signal, reason = _from_irp(entry, {k: int(v) for k, v in values.items()},
+                               {"kind": "typed", "protocol": entry["name"]}, protocol)
+    if signal is None:
+        raise ValueError(reason)
+    return signal
+
+
+def flipper_file(text: str) -> list[dict]:
+    """A Flipper ``.ir`` file's commands, as the online Flipper-IRDB's are read: each
+    ``{"name", "signal", "reason"}``, the signal None (and the reason why) for one that
+    cannot be sent, so a caller can say what it left out."""
+    out = []
+    for record in parse_ir_text(text):
+        signal, reason = _flipper_signal(record)
+        if signal is not None:
+            signal = dict(signal, provenance={**(signal.get("provenance") or {}),
+                                              "kind": "flipper-file"})
+        out.append({"name": str(record.get("name") or "Unnamed").strip(),
+                    "signal": signal, "reason": reason})
+    return out
 
 
 def _jvc(address: int, command: int, provenance: dict) -> dict:

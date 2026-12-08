@@ -46,7 +46,8 @@ def test_a_captured_command_does_not_offer_bytes_that_are_ignored(templates):
         assert not (item.flags() & Qt.ItemFlag.ItemIsEditable), \
             "a byte the builder never reads is still offered for editing"
     assert table.item(0, 2).text() == "captured"
-    assert table.item(0, 3).text() == "backend-opaque"
+    # an RC6 Code of Afterglow's own RC6 program: converted, its transmission fixed
+    assert table.item(0, 3).text().startswith("Read from the remote")
 
 
 def test_a_generated_command_stays_editable(templates):

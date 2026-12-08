@@ -94,6 +94,13 @@ class Image:
             index for index, record in enumerate(self.engine)
             if any(item["category"] == OBJECT and self._dials(item["operand"])
                    for item in record["transitions"])}
+        # MyHarmony's own favourite on a 650 dials without the number sender: its button
+        # writes `<Activity>_Channel_<n>`, whose transition sends the digits and then
+        # writes `<Activity>_DiscreteChannel_<n>`; neither is a state a project says
+        self.channel_variables |= {
+            index for index, name in self.names.items()
+            if re.search(r"_(Discrete)?Channel_\d+$", name or "")
+            and 0 <= index < len(self.engine)}
 
     def steps(self, index: int, depth: int = 12) -> list[tuple]:
         """What running object ``index`` always does, its nested objects followed:
@@ -1624,12 +1631,14 @@ class Activities:
     def activity(self, ordinal: int, label: str | None) -> dict:
         hooks = self.hooks(self.contexts[ordinal])
         enter = hooks.get(activity_index.ENTER, [])
-        on, inputs, steps = [], [], []
+        on, off, inputs, steps = [], set(), [], []
         for step in enter:
             if step[0] == WRITE and step[1] in self.variables:
                 device, kind = self.variables[step[1]]
                 if kind == "power" and step[2] == 1:
                     on.append(self.ids[device])
+                elif kind == "power" and step[2] == 0:
+                    off.add(self.ids[device])
                 elif kind == "input" and (self.devices[device].get("inputs")
                                           or self.devices[device].get("input_cycle")):
                     # a device whose inputs could not be read has none to set (its note
@@ -1642,6 +1651,7 @@ class Activities:
         on = self.ensured(shown[-1], list(dict.fromkeys(on))) if shown else on
         out = {"id": str(ordinal), "label": label, "type": None,
                "power_on_devices": list(dict.fromkeys(on)),
+               **self._left_alone(on, off),
                "enter": inputs + (self.macro(steps) or []),
                "leave": self.macro([step for step in hooks.get(activity_index.LEAVE, [])
                                     if step[0] in (SEND, WAIT)]) or []}
@@ -1650,13 +1660,26 @@ class Activities:
         if button:
             out["activity_button"] = button
         out["display"] = self._display(on, inputs) or out["control"]
-        out.update(self.screens(label))
+        out.update(self.screens(label, shown[-1] if shown else None))
         # favourites dial on the activity's control device: one that names none takes the
         # device its favourites dial (a Polish 600's TV)
         dialled = out.pop("channel_device", None)
         if dialled and not out.get("control"):
             out["control"] = dialled
         return out
+
+    def _left_alone(self, on: list[str], off: set[str]) -> dict:
+        """The devices an activity leaves as they are, as `power_leave_devices`: one with
+        power that its start neither switches on nor off. MyHarmony's "keep this device
+        on when switching Activities" writes nothing for it (a 650's DVRs), where every
+        other device is written 1 or 0; Off still turns it off. One kept always on is
+        that already, and an activity that leaves nothing says nothing."""
+        powered = {device for device, kind in self.variables.values()
+                   if kind == "power" and not self.devices[device].get("always_on")}
+        # in the project's order of devices, which a rebuild keeps and its variables not
+        left = [self.ids[device] for device in sorted(powered)
+                if self.ids[device] not in on and self.ids[device] not in off]
+        return {"power_leave_devices": left} if left else {}
 
     def activity_buttons(self) -> dict[int, str]:
         """The activity key that starts each activity, by its context: "Movie", "TV" or
@@ -1729,10 +1752,16 @@ class Activities:
                 out.setdefault(key, (device, name))
         return out
 
-    def screens(self, label: str) -> dict:
+    def screens(self, label: str, home: int | None = None) -> dict:
         """An activity's on-screen buttons and favourites: the pages titled with its name
-        whose buttons send and do nothing else."""
+        whose buttons send and do nothing else. A page the activity's own (``home``)
+        opens is its Favorite Channels, every button there a favourite."""
         buttons, favourites = [], []
+        opened = set()
+        if home is not None and 0 <= home < len(self.image.screens):
+            opened = {step[1] for slot in self.image.screens[home]["slots"]
+                      for entry in slot["entries"] for step in self.image.row(entry)
+                      if step[0] == MODE and step[1] != home}
         if not hasattr(self, "_titles"):
             self._titles = {item["text"] for screen in self.image.screens
                             for slot in screen["slots"]
@@ -1783,7 +1812,7 @@ class Activities:
                     text = self.image.join(lines) if lines else None
                     # a button that dials a channel is a favourite, named or with a logo;
                     # one with a logo and no name is too
-                    if self._channel(macro) or text is None:
+                    if self._channel(macro) or text is None or ordinal in opened:
                         logo = None if text else self._logo(slot, position)
                         favourites.append((text, macro, logo))
                     else:
@@ -1909,7 +1938,8 @@ class Activities:
                 for key in entry[4] or ():
                     if key in DIGIT_KEYS:
                         return DIGIT_KEYS[key]
-        return name if len(name) == 1 and name.isdigit() else None
+        # a sub-channel's "." ("9.1") or "-" is dialled as the command named after it
+        return name if len(name) == 1 and (name.isdigit() or name in ".-") else None
 
 
 # --- types, from the icons the menus draw
