@@ -2,6 +2,7 @@
   "_comment": "The remote as its user guide draws it (page 6, tools/remote_art.py). `view` is the part shown - the keys, from Activities down, edge to edge; `keys` where each key sits, x, y, width, height in the drawing's points, each lit by the outline drawn around it (the rockers, the d-pad and Play/Pause share one outline, cut here into their keys); `unassignable` keys the remote keeps for itself, shown dark. The guide prints the clear key's + off its key; `erase` leaves it out and a mark draws one in the key's middle.",
   "svg": "art.svg",
   "view": [96.6, 398.0, 106.0, 278.6],
+  "cropped": ["top"],
   "keys": {
     "UpArrow": [141.9, 419.1, 14.9, 13.9],
     "Menu": [106.1, 419.7, 27.6, 9.7],

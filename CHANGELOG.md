@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **The keys view fades out where the drawing leaves part of the remote out.** The
+  650's and 700's closed-up screen band, and the screens left off the One, 800, 900
+  and 5xx drawings, now fade into the background instead of ending in a hard edge. The
+  800 is drawn across its whole case, its chin included.
+
 ### Fixed
 
 - **Harmony 900: a configuration with an Xbox 360 and a Media Center PC builds again.**

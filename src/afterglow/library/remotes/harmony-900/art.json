@@ -2,6 +2,7 @@
   "_comment": "The remote as its user guide draws it (page 8, tools/remote_art.py), shown from Activities down; keys as on the Harmony One's, and the four colour keys. The mute key is printed *. The guide prints the clear key's + twice, one copy off its key; `erase` leaves it out and a mark draws one in the key's middle.",
   "svg": "art.svg",
   "view": [98.5, 396.5, 106.0, 282.4],
+  "cropped": ["top"],
   "keys": {
     "UpArrow": [143.8, 417.8, 15.0, 14.0],
     "Menu": [108.2, 418.4, 27.4, 9.7],
