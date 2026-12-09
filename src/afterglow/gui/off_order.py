@@ -35,13 +35,15 @@ class OffOrderDialog(QDialog):
 
     def __init__(self, project: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Off button")
+        self.setWindowTitle("Power-off order")
         self.project = project
         outer = QVBoxLayout(self)
-        intro = QLabel("Off switches these devices off from the top down. Put first a "
+        intro = QLabel("The remote's Off button switches off every device that is on, "
+                       "whatever the activity, from the top of this list down. Put first a "
                        "device another one switches off with it - a soundbar the TV turns "
                        "off over HDMI-CEC. A device marked Always on (in its Timing) is "
-                       "never switched off, and is not listed.")
+                       "never switched off, and is not listed. What an activity switches "
+                       "off when it ends is on its own Power page.")
         intro.setWordWrap(True)
         outer.addWidget(intro)
         self.list = QListWidget()

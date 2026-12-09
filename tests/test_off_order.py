@@ -1,4 +1,4 @@
-"""The order the Off button switches devices off, chosen on the Activities tab.
+"""The order the Off button switches devices off, chosen on the Devices tab.
 
 A tester's TV switched their soundbar off over HDMI-CEC as it went off itself, and Off
 then toggled the soundbar back on. Off went in the order of the Devices list, with no

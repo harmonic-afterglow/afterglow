@@ -81,11 +81,14 @@ def _numeric_device_ids(specs, activities, power_off_all):
     if not renamed:
         return specs, activities, power_off_all
 
+    # A tuple too: the editors hand steps and favourites over as tuples (an input step
+    # is ("input", device, value)), and only a project read back from its file has them
+    # as lists - a step edited since opening kept "harmony-one-2" until a restart.
     def follow(value):
         if isinstance(value, str):
             return renamed.get(value, value)
-        if isinstance(value, list):
-            return [follow(item) for item in value]
+        if isinstance(value, (list, tuple)):
+            return type(value)(follow(item) for item in value)
         if isinstance(value, dict):
             return {follow(key): follow(item) for key, item in value.items()}
         return value
