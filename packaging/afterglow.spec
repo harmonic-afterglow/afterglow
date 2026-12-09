@@ -217,7 +217,22 @@ else:
     # land in Contents/Frameworks (sys._MEIPASS), where `paths.root()` and
     # `concord._bundled_candidates()` already look.
     #
-    # The icon is converted from the .ico by PyInstaller (Pillow, from the `gui` extra).
+    # The icon is the macOS design from Icon Composer (packaging/macos/afterglow.icon),
+    # when packaging/macos/app-icon.sh has compiled it into AFTERGLOW_MACOS_APP_ICON:
+    # Assets.car for macOS 26 and later, named by CFBundleIconName, and afterglow.icns
+    # for older systems. Assets.car rides in as data, which PyInstaller places in
+    # Contents/Resources before it signs, so nothing is signed twice. Without that
+    # folder (a build on a Mac without Xcode 26) PyInstaller converts the .ico (Pillow,
+    # from the `gui` extra), and macOS 26 shows it in a grey frame.
+    icon = str(PACKAGE / "branding" / "afterglow.ico")
+    icon_plist = {}
+    app_datas = analysis.datas
+    compiled_icon = os.environ.get("AFTERGLOW_MACOS_APP_ICON")
+    if compiled_icon:
+        compiled_icon = Path(compiled_icon)
+        icon = str(compiled_icon / "afterglow.icns")
+        app_datas = analysis.datas + [("Assets.car", str(compiled_icon / "Assets.car"), "DATA")]
+        icon_plist = {"CFBundleIconName": "afterglow"}
     version = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]["version"]
     exe = EXE(                            # noqa: F821
         pyz,
@@ -234,7 +249,7 @@ else:
     collected = COLLECT(                  # noqa: F821
         exe,
         analysis.binaries,
-        analysis.datas,
+        app_datas,
         strip=False,
         upx=False,
         name="afterglow",
@@ -242,7 +257,7 @@ else:
     app = BUNDLE(                         # noqa: F821
         collected,
         name="Afterglow.app",
-        icon=str(PACKAGE / "branding" / "afterglow.ico"),
+        icon=icon,
         bundle_identifier="io.github.harmonic-afterglow.afterglow",
         version=os.environ.get("AFTERGLOW_VERSION", version),
         info_plist={
@@ -251,5 +266,6 @@ else:
             # What the build was made for: 11.0 for the regular builds, 10.13 for the
             # legacy Intel one. `minos.py` checks every binary in the app against it.
             "LSMinimumSystemVersion": os.environ.get("AFTERGLOW_MACOS_MIN", "11.0"),
+            **icon_plist,
         },
     )
