@@ -118,3 +118,15 @@ def test_a_remote_no_profile_builds_for_is_named_by_its_skin():
                 "flash": "0x01:0x4c", "board": "3.0.0"}
     assert concord._model_name(identity) == "Harmony 620"
     assert concord._model_name({**identity, "skin": 250}) == "Unknown"
+
+
+def test_a_remote_of_a_profile_for_several_models_is_named_as_itself():
+    """The 600 / 650 / 665 profile names all three; a 650 is a Harmony 650."""
+    identity = {"model": "Unknown", "arch": 9, "skin": 0, "software_type": 0,
+                "flash": "", "board": ""}
+    from afterglow import remotes
+    profile = remotes.get("harmony-650")
+    skin = next(s for s in profile.skins if remotes.models().get(str(s), {}).get("model")
+                == "Harmony 650")
+    identity.update(arch=profile.arch, skin=skin, flash=profile.flash)
+    assert concord._model_name(identity) == "Harmony 650"
