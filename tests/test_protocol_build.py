@@ -8,6 +8,8 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 from afterglow import paths
 from afterglow.backends.harmony_pk import builder as build_config
 from afterglow.backends.harmony_pk import donor_profiles, irproto
@@ -846,3 +848,18 @@ def test_nec1_and_extended_nec_devices_share_their_block(build):
         device("2", "nec-ext", {"address_low": 0x34, "address_high": 0x12,
                                 "command": 0x08})]})
     assert out.is_file()
+
+
+def test_one_block_with_its_pointer_fields_listed_in_another_order_is_one_block():
+    """A block imported as it stood lists its pointer fields as found, the same block
+    rendered from RC6 as written: each is moved on its own, so the order is no conflict.
+    It refused owners' configurations whose Xbox 360 and Media Center PC shared one."""
+    from afterglow.backends.harmony_pk.builder import assemble
+    found = {"id": "b", "body_hex": "00", "pointer_fields": [21, 19, 7], "name": "found"}
+    written = {**found, "pointer_fields": [7, 19, 21], "name": "RC6"}
+    assert set(assemble._block_definitions([{"protocol_definitions": {"b": found}},
+                                            {"protocol_definitions": {"b": written}}]))\
+        == {"b"}
+    with pytest.raises(ValueError, match="conflicting"):
+        assemble._block_definitions([{"protocol_definitions": {"b": found}},
+                                     {"protocol_definitions": {"b": {**found, "body_hex": "01"}}}])
