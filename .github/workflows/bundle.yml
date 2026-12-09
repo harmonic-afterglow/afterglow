@@ -513,8 +513,8 @@ jobs:
         run: |
           set -euxo pipefail
           python -m pip install --upgrade pip
-          # `.[gui]` brings Pillow too, which PyInstaller uses to turn the .ico into
-          # the app icon.
+          # `.[gui]` brings Pillow too, which PyInstaller uses to turn the .ico into the
+          # app icon if the compiled one is missing.
           pip install -e ${{ matrix.install }} pyinstaller
           pip list
 
@@ -525,9 +525,17 @@ jobs:
             > src/afterglow/_build.py
           cat src/afterglow/_build.py
 
+      # The Icon Composer icon needs Xcode 26's actool; the script picks it for this
+      # step only, and everything else keeps the runner's default Xcode.
+      - name: Compile the app icon
+        run: |
+          packaging/macos/app-icon.sh packaging/macos/afterglow.icon \
+            "${{ matrix.target }}" /tmp/app-icon
+
       - name: Build the app
         env:
           AFTERGLOW_BUNDLE_LIBCONCORD: /tmp/libconcord-out/libconcord.6.dylib
+          AFTERGLOW_MACOS_APP_ICON: /tmp/app-icon
           AFTERGLOW_MACOS_MIN: ${{ matrix.target }}
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target }}
         run: pyinstaller --noconfirm packaging/afterglow.spec
@@ -552,6 +560,11 @@ jobs:
           # Not grep -q: it stops reading at the first match, nm dies of SIGPIPE, and
           # pipefail fails a check that passed.
           nm -gU "$lib" | grep UsbNetLink_Open > /dev/null
+          # The macOS icon: Assets.car where macOS 26 looks, named by CFBundleIconName,
+          # and the .icns older systems use.
+          test -s "$app/Contents/Resources/Assets.car"
+          test -s "$app/Contents/Resources/afterglow.icns"
+          test "$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")" = afterglow
           # Nothing may still point into Homebrew or the build directory: those paths
           # do not exist on a user's Mac.
           if find "$app" \( -name '*.dylib' -o -name '*.so' \) -type f -print0 \
