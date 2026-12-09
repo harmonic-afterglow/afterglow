@@ -25,9 +25,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Every word the remote shows is translatable, in English and Bulgarian; a device's
     name can be in Cyrillic or Greek too.
   - A configuration, Logitech's or Afterglow's, reads back as a project.
-  - Each remote has its own keypad. The 670's + and E, and the 675's codes, wait for a
-    tester to read them; the 659 and 620 are drawn as the 688 until they have pictures
-    of their own.
+  - Each remote has its own keypad and its own drawing in the keys view; the 620 is
+    drawn as the 670, whose case it shares. The 670's + and E, and the 675's codes, wait
+    for a tester to read them.
 
 ### Fixed
 

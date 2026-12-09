@@ -1,0 +1,272 @@
+{
+  "_comment": "The Harmony 659 drawn from a photograph (afterglow-site/_sources/older/commons-Harmony_659.jpg, Wikimedia Commons, public domain), straightened and scaled to 112 points wide, by afterglow-research/688-tools/art659.py: the case's right side traced and mirrored, each key an ellipse fitted to its face, a left-hand key its right-hand twin mirrored, the printing set at each key's centre and angle. The screen, the keys beside it and Device, Media and Next are left out, being no keys a project binds, and the case closed up across them. `keys` where each key sits, x, y, width, height - a rocker's two halves.",
+  "svg": "art-659.svg",
+  "view": [
+    -0.49,
+    -0.49,
+    112.98,
+    303.23
+  ],
+  "keys": {
+    "Record": [
+      26.58,
+      255.37,
+      15.79,
+      10.38
+    ],
+    "Pause": [
+      48.17,
+      254.14,
+      15.65,
+      9.41
+    ],
+    "Play": [
+      48.11,
+      238.31,
+      15.77,
+      9.54
+    ],
+    "Stop": [
+      69.62,
+      255.37,
+      15.79,
+      10.38
+    ],
+    "Rewind": [
+      21.99,
+      238.99,
+      15.21,
+      10.38
+    ],
+    "FastForward": [
+      74.81,
+      238.99,
+      15.21,
+      10.38
+    ],
+    "Exit": [
+      17.77,
+      95.98,
+      14.1,
+      9.29
+    ],
+    "Info": [
+      80.13,
+      95.98,
+      14.1,
+      9.29
+    ],
+    "Menu": [
+      30.83,
+      108.24,
+      13.65,
+      9.23
+    ],
+    "Guide": [
+      67.51,
+      108.24,
+      13.65,
+      9.23
+    ],
+    "VolumeMute": [
+      48.6,
+      152.84,
+      14.79,
+      9.29
+    ],
+    "PrevChannel": [
+      48.42,
+      135.48,
+      15.16,
+      9.78
+    ],
+    "NumberPlus": [
+      18.08,
+      217.36,
+      18.13,
+      14.02
+    ],
+    "NumberEnter": [
+      75.79,
+      217.36,
+      18.13,
+      14.02
+    ],
+    "Select": [
+      47.44,
+      77.52,
+      17.12,
+      13.69
+    ],
+    "DirectionUp": [
+      46.4,
+      61.01,
+      19.2,
+      12.23
+    ],
+    "DirectionDown": [
+      46.65,
+      95.13,
+      18.71,
+      11.74
+    ],
+    "DirectionLeft": [
+      28.55,
+      74.03,
+      11.37,
+      20.42
+    ],
+    "DirectionRight": [
+      72.08,
+      74.03,
+      11.37,
+      20.42
+    ],
+    "Number0": [
+      46.34,
+      219.41,
+      19.32,
+      11.37
+    ],
+    "Number1": [
+      19.81,
+      168.41,
+      16.63,
+      11.9
+    ],
+    "Number2": [
+      46.52,
+      168.61,
+      18.95,
+      11.49
+    ],
+    "Number3": [
+      75.56,
+      168.41,
+      16.63,
+      11.9
+    ],
+    "Number4": [
+      17.47,
+      185.2,
+      16.9,
+      12.06
+    ],
+    "Number5": [
+      46.46,
+      185.73,
+      19.07,
+      11.25
+    ],
+    "Number6": [
+      77.63,
+      185.2,
+      16.9,
+      12.06
+    ],
+    "Number7": [
+      16.91,
+      201.48,
+      17.05,
+      12.77
+    ],
+    "Number8": [
+      46.22,
+      202.79,
+      19.56,
+      11.13
+    ],
+    "Number9": [
+      78.04,
+      201.48,
+      17.05,
+      12.77
+    ],
+    "VolumeUp": [
+      18.4,
+      122.03,
+      17.73,
+      19.56
+    ],
+    "VolumeDown": [
+      18.4,
+      141.59,
+      17.73,
+      19.56
+    ],
+    "ChannelUp": [
+      75.87,
+      122.03,
+      17.73,
+      19.56
+    ],
+    "ChannelDown": [
+      75.87,
+      141.59,
+      17.73,
+      19.56
+    ]
+  },
+  "unassignable": {
+    "Off": [
+      32.29,
+      11.58,
+      16.61,
+      8.88
+    ],
+    "Help": [
+      63.1,
+      11.58,
+      16.61,
+      8.88
+    ],
+    "Sound": [
+      20.14,
+      58.36,
+      15.47,
+      10.45
+    ],
+    "Picture": [
+      76.39,
+      58.36,
+      15.47,
+      10.45
+    ],
+    "Glow": [
+      48.54,
+      118.24,
+      14.92,
+      7.58
+    ],
+    "Watch a Movie": [
+      21.52,
+      29.34,
+      10.27,
+      10.27
+    ],
+    "Watch TV": [
+      40.1,
+      22.13,
+      10.27,
+      10.27
+    ],
+    "Listen to Music": [
+      61.62,
+      22.13,
+      10.27,
+      10.27
+    ],
+    "More Activities": [
+      80.21,
+      29.34,
+      10.27,
+      10.27
+    ]
+  },
+  "source": {
+    "photo": "afterglow-site/_sources/older/commons-Harmony_659.jpg",
+    "original": "https://commons.wikimedia.org/wiki/File:Harmony_659.jpg",
+    "licence": "public domain",
+    "tool": "afterglow-research/688-tools/art659.py"
+  }
+}

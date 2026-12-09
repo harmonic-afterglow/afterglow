@@ -592,8 +592,11 @@
     "tool": "afterglow-research/688-tools/art.py"
   },
   "skins": {
+    "9": "art-659.json",
     "12": "art-676.json",
     "16": "art-675.json",
-    "50": "art-670.json"
-  }
+    "50": "art-670.json",
+    "58": "art-670.json"
+  },
+  "_skins": "The 620 (58) is the 670's case with the 670's keys, in black: it is drawn as the 670."
 }
