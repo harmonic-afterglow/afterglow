@@ -584,11 +584,13 @@ class RemoteProfile:
     def hard_key_art(self) -> dict | None:
         """The remote's own picture and where each key sits on it, for the keys view:
         {"svg": path, "view": (x, y, w, h) shown, "keys": {key: (x, y, w, h)},
-        "unassignable": {name: (x, y, w, h)}, "cut": (top, bottom) or None} in the
-        drawing's units - a key cut from a ring is the corners of its wedge instead;
-        `cut` a band left out and closed up, the 650's screen between its activity keys
-        and Menu - or None for a remote nobody has drawn yet (the grid of
-        `hard_key_layout` then)."""
+        "unassignable": {name: (x, y, w, h)}, "cut": (top, bottom) or None,
+        "joins": (y, ...), "cropped": ("top", "bottom")} in the drawing's units - a key
+        cut from a ring is the corners of its wedge instead; `cut` a band left out and
+        closed up, the 650's screen between its activity keys and Menu; `joins` where the
+        drawing itself had such a band closed up, the 688's screen; `cropped` the ends of
+        the case its view leaves out - or None for a remote nobody has drawn yet (the
+        grid of `hard_key_layout` then)."""
         art = self.art
         if not art or self.folder is None:
             return None
@@ -597,7 +599,9 @@ class RemoteProfile:
                 "keys": {key: tuple(box) for key, box in art["keys"].items()},
                 "unassignable": {name: tuple(box) for name, box
                                  in (art.get("unassignable") or {}).items()},
-                "cut": tuple(art["cut"]) if art.get("cut") else None}
+                "cut": tuple(art["cut"]) if art.get("cut") else None,
+                "joins": tuple(art.get("joins") or ()),
+                "cropped": tuple(art.get("cropped") or ())}
 
     def key_label(self, key: str) -> str:
         """A key as people call it - "Volume +", "OK" - rather than as a configuration

@@ -137,3 +137,47 @@ def test_a_model_drawn_apart_is_shown_for_its_skin_and_only_for_it():
     assert "Red" not in remotes.for_project({"settings": {"remote": "harmony-688"}}).hard_keys
     assert drawing(50) == "art-670.svg"
     assert drawing(None) == drawing(10) == "art.svg"
+
+
+def _faded(widget):
+    """The rows where a fade hides the drawing wholly, in the drawing's units: the
+    middle fifth across each join, and the first fifth of an end's fade."""
+    view = widget._view
+    join, reach = view.width() * widget.JOIN, view.width() * widget.FADE * 2.5
+    rows = [(y - 0.2 * join, y + 0.2 * join) for y in widget._joins]
+    if "top" in widget._cropped:
+        rows.append((view.top(), view.top() + 0.2 * reach))
+    if "bottom" in widget._cropped:
+        rows.append((view.bottom() - 0.2 * reach, view.bottom()))
+    return rows
+
+
+def test_a_fade_where_something_is_left_out_hides_no_key(picture):
+    """Where a band is closed up or the view cuts the case off, the drawing fades into
+    the background - never over a key."""
+    profile, widget = picture
+    for top, bottom in _faded(widget):
+        for key, shape in widget._keys.items():
+            box = shape.boundingRect()
+            assert box.bottom() <= top or box.top() >= bottom, (profile.id, key)
+
+
+@pytest.mark.parametrize("remote, skin", [("harmony-650", None), ("harmony-one", None),
+                                          ("harmony-800", None), ("harmony-688", 50)])
+def test_the_picture_fades_out_where_part_of_the_remote_is_left_out(remote, skin,
+                                                                     qapp_or_skip):
+    """The 650's screen band closed up, the One's and the 800's screens cut off,
+    the 670's screen left out of its drawing: across each, a row of the background."""
+    from afterglow.gui.keys_view import RemoteKeys
+    widget = RemoteKeys(remotes.with_skin_art(remotes.get(remote), skin))
+    widget.resize(400, 800)
+    rows = _faded(widget)
+    assert rows
+    image = widget.grab().toImage()
+    ground = widget.palette().window().color().name()
+    transform = widget._transform()
+    left = round(transform.map(widget._view.topLeft()).x()) + 1
+    right = round(transform.map(widget._view.topRight()).x()) - 1
+    for top, bottom in rows:
+        y = round(transform.m22() * (top + bottom) / 2 + transform.dy())
+        assert {image.pixelColor(x, y).name() for x in range(left, right, 3)} == {ground}

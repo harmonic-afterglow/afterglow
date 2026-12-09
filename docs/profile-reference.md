@@ -70,10 +70,12 @@ Coordinates are the guide page's points, the same as `art.svg`'s.
 | Key | Meaning |
 |---|---|
 | `svg` | the drawing's file name, `art.svg` |
-| `view` | `[x, y, width, height]`: the part of the drawing shown. This is the whole case. |
+| `view` | `[x, y, width, height]`: the part of the drawing shown: the whole case, or the part with its keys (`cropped`). |
 | `keys` | `{key: [x, y, width, height]}`: where each hard key sits, by the profile's key names. Each key is lit in the shape of the outline drawn around it. Keys that share an outline (a rocker, the d-pad) are cut into their parts. |
 | `unassignable` | keys the remote keeps for itself (activity keys, Help, the screen's keys), shown dark |
 | `cut` | `[top, bottom, widen]`: a band left out of the editors' picture and closed up over, so the keys fit a smaller window. `widen` scales what is above it to meet the case below (the 650's screen). |
+| `joins` | `[y, ...]`: where the drawing itself had a band left out and closed up (the 688's screen). The picture fades into the background across each, as it does across `cut`, to show that something is left out there. |
+| `cropped` | `["top"]`, `["bottom"]` or both: the ends of the case `view` leaves out (the One's screen, the 800's chin). The picture fades out towards each, over what more of the drawing there is beyond it where it has some. |
 | `source` | the recipe `tools/remote_art.py` redraws `art.svg` from: `guide`, `page`, `region`, `drop` (callout colours to leave out), `erase` (rectangles), `recolour`, `screen` (a mock-up screen to empty), and `marks`. Marks are paths printed on the keys, such as the colour keys' colours and labels as letter outlines, so the drawing needs no font. |
 
 Run `python3 tools/remote_art.py --help` for how to redraw one.

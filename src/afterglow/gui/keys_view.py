@@ -17,8 +17,8 @@ import re
 import xml.etree.ElementTree as ET
 
 from ..qt.QtCore import QPointF, QRect, QRectF, QSettings, QSize, Qt, pyqtSignal
-from ..qt.QtGui import (QColor, QImage, QPainter, QPainterPath, QPen, QPolygonF, QRegion,
-                        QTransform)
+from ..qt.QtGui import (QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+                        QPolygonF, QRegion, QTransform)
 from ..qt.QtSvg import QSvgRenderer
 from ..qt.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QSizePolicy,
                              QToolButton, QToolTip, QWidget)
@@ -57,6 +57,10 @@ class RemoteKeys(QWidget):
         # the drawing's parts shown, each (its rectangle in the drawing, where it goes):
         # the whole view, or the parts above and below a cut band
         self._parts: list[tuple[QRectF, QTransform]] = []
+        # where something of the remote is left out, the drawing fades into the
+        # background: across a band closed up (its y), and at an end the view cuts off
+        self._joins: list[float] = []
+        self._cropped: tuple = ()
         self._choosable: dict[str, str] = {}
         self._chosen = None
         art = getattr(profile, "hard_key_art", None)
@@ -65,6 +69,10 @@ class RemoteKeys(QWidget):
             if renderer.isValid():
                 self._svg = renderer
                 self._view = QRectF(*art["view"]) if art["view"] else renderer.viewBoxF()
+                self._joins = list(art.get("joins") or ())
+                self._cropped = tuple(art.get("cropped") or ())
+                # before the shapes, so the case is filled in what is revealed too
+                self._reveal(renderer.viewBoxF())
                 self._body, self._keys, self._fixed = _shapes(renderer, art, self._view)
                 self._labels = {}
                 self._fold(art.get("cut"))
@@ -76,6 +84,18 @@ class RemoteKeys(QWidget):
                 radius = min(box.width(), box.height()) / 3
                 shape.addRoundedRect(box, radius, radius)
                 self._keys[key] = shape
+
+    def _reveal(self, drawn: QRectF) -> None:
+        """At an end the view cuts off, show as much more of the drawing as its fade
+        reaches, where the drawing has it: the fade then lies over what is left out,
+        not over the keys at the edge."""
+        view, reach = self._view, self._view.width() * self.FADE * 2.5
+        top, bottom = view.top(), view.bottom()
+        if "top" in self._cropped:
+            top -= max(0.0, min(reach, view.top() - drawn.top()))
+        if "bottom" in self._cropped:
+            bottom += max(0.0, min(reach, drawn.bottom() - view.bottom()))
+        self._view = QRectF(view.x(), top, view.width(), bottom - top)
 
     def _fold(self, cut) -> None:
         """Leave out the band ``cut`` - (top, bottom), or (top, bottom, widen) - and close
@@ -115,6 +135,7 @@ class RemoteKeys(QWidget):
                        if (shaped := moved(shape)) is not None}
         self._body = moved(self._body) or QPainterPath()
         self._view = QRectF(view.x(), view.y(), view.width(), view.height() - gap)
+        self._joins.append(top)
 
     # what each key does
     def set_states(self, states: dict[str, tuple[str, str]]):
@@ -183,6 +204,35 @@ class RemoteKeys(QWidget):
         return QSize(120, 240) if self._svg is not None else QSize(240, 160)
 
     # drawing
+    # a fade's reach, in the view's widths: at an end the view cuts off, and either side
+    # of a join, where the keys above and below sit closer
+    FADE = 0.06
+    JOIN = 0.035
+
+    def _fade(self, painter: QPainter) -> None:
+        """Fade the drawing into the background where part of the remote is left out:
+        across each join, and at each end of the case the view cuts off."""
+        view, reach = self._view, self._view.width() * self.FADE
+        ground = self.palette().window().color()
+        clear = QColor(ground)
+        clear.setAlpha(0)
+
+        def band(y0, y1, stops):
+            gradient = QLinearGradient(0, y0, 0, y1)
+            for at, solid in stops:
+                gradient.setColorAt(at, ground if solid else clear)
+            painter.fillRect(QRectF(view.x(), y0, view.width(), y1 - y0), gradient)
+        # a join a short gap the drawing fades into from both sides; an end faded out
+        # over two and a half reaches, the last fifth of them gone (_reveal)
+        join = view.width() * self.JOIN
+        for y in self._joins:
+            band(y - join, y + join, ((0, False), (0.4, True), (0.6, True), (1, False)))
+        if "top" in self._cropped:
+            band(view.top(), view.top() + 2.5 * reach, ((0, True), (0.2, True), (1, False)))
+        if "bottom" in self._cropped:
+            band(view.bottom() - 2.5 * reach, view.bottom(),
+                 ((0, False), (0.8, True), (1, True)))
+
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -201,6 +251,8 @@ class RemoteKeys(QWidget):
                 self._svg.setViewBox(part)
                 self._svg.render(painter, part)
                 painter.restore()
+            painter.setTransform(transform)
+            self._fade(painter)
             painter.restore()
         painter.setTransform(transform)
         pen_width = 2 / max(transform.m11(), 0.01)
