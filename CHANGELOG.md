@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Off button's order is now "Power-off order..." on the Devices tab.** It was
+  "Off button" beside Add Activity, which looked like something each activity has. The
+  remote's Off switches off every device that is on, whatever the activity; the window
+  now says so, and that what an activity switches off when it ends is on its Power page.
 - **The keys view fades out where the drawing leaves part of the remote out.** The
   650's and 700's closed-up screen band, and the screens left off the One, 800, 900
   and 5xx drawings, now fade into the background instead of ending in a hard edge. The
