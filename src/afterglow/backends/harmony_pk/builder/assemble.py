@@ -167,10 +167,16 @@ def _block_definitions(specs) -> dict:
     emit the same program and differ only in how a Code frames the address, so the block
     is one block. What has to agree is the program, not the name it was emitted under -
     comparing names refused an owner's configuration whose TV spoke NEC1 and whose
-    receiver spoke extended NEC.
+    receiver spoke extended NEC. Nor does the order its pointer fields are listed in:
+    each is moved on its own, and a block imported as it stood lists them as found where
+    the same block rendered from RC6 lists them as written - which refused owners'
+    configurations whose Xbox 360 and Media Center PC shared the block.
     """
     def _program(definition):
-        return {key: value for key, value in definition.items() if key != "name"}
+        program = {key: value for key, value in definition.items() if key != "name"}
+        if "pointer_fields" in program:
+            program["pointer_fields"] = sorted(program["pointer_fields"])
+        return program
 
     definitions = {}
     for spec in specs:
