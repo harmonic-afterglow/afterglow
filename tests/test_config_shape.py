@@ -166,6 +166,40 @@ def test_a_device_whose_id_is_not_a_number_is_built_with_one_and_followed(
     assert roles and set(roles) == {"40009001"}
 
 
+def test_a_step_edited_since_opening_follows_a_device_renumbered_from_a_one(
+        tmp_path, unpacked):
+    """The editors hand steps over as tuples - the startup editor's input step is
+    ("input", device, value) - and only a project read back from its file has them as
+    lists. The renumbering followed lists alone, so an edited step kept "harmony-one-0",
+    and Flash refused the project until a restart re-read it."""
+    import contextlib
+    import io
+
+    from conftest import ROOT
+    from afterglow.backends.harmony_pk.builder.assemble import _numeric_device_ids
+    from afterglow.build_service import ConfigBuildService
+
+    [_spec], [followed], _off = _numeric_device_ids(
+        [{"id": "harmony-one-0"}],
+        [{"id": "10000000", "enter": [("input", "harmony-one-0", "HDMI 1")]}], [])
+    assert followed["enter"] == [("input", "40009001", "HDMI 1")]
+
+    device = one_device() | {"id": "harmony-one-0"}
+    activity = {"id": "10000000", "label": "Watch TV", "type": "VirtualTelevisionN",
+                "power_on_devices": ["harmony-one-0"],
+                "enter": [("command", "harmony-one-0", "PowerOn")], "leave": [],
+                "control": "harmony-one-0", "volume": "harmony-one-0",
+                "display": "harmony-one-0"}
+    out = tmp_path / "harmony-900.ezhex"
+    project = {"devices": [device], "activities": [activity], "assets": [],
+               "power_off_all": ["harmony-one-0"],
+               "settings": {"out_file": str(out), "remote": "harmony-900"}}
+    with contextlib.redirect_stdout(io.StringIO()):
+        ConfigBuildService(ROOT, lambda _m: None).build(project)
+    config = (unpacked(out, "harmony-900") / "userconfig" / "UserConfiguration.xml")
+    assert "harmony-one-0" not in config.read_text()
+
+
 def test_the_two_new_device_signals_can_never_disagree(build, unpacked):
     """The invariant itself, whichever way round. A remote told to walk devices it
     cannot enumerate shows an empty power-on test and then offers to turn off

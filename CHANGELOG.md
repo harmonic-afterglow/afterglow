@@ -18,6 +18,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Harmony 900: a configuration with an Xbox 360 and a Media Center PC builds again.**
   It stopped with "conflicting definitions for protocol block" when both used the same
   RC6 protocol.
+- **Harmony 900 and 1100: Flash no longer refuses a project imported from a Harmony One
+  after one of its activities is edited.** It stopped with "names device
+  'harmony-one-2', which the project does not have" until Afterglow was restarted.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
