@@ -368,12 +368,17 @@ class Importer:
                 if key and len(sends) == 1 and sends[0][1] == bank:
                     command = name_for(sends[0][2], told.get(key, key))
                     key_rows.setdefault(command, [command, command, "00", "", []])[4].append(key)
+            shown: list[list] = []
             for item in page.choices:
                 sends = self._sends(item.instruction)
                 if len(sends) == 1 and sends[0][1] == bank and item.label:
                     command = name_for(sends[0][2], item.label)
+                    shown.append([command, item.label])
                     if command not in key_rows and all(r[0] != command for r in page_rows):
                         page_rows.append([command, command, "00", "", None])
+            # the page as it was: its rows in order, under their texts - a command on a
+            # key now and then shown too, or shown twice
+            device["screen_buttons"] = shown
             for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
                 if code is not None and code in page.keys and self.program.shown(page.keys[code]) is not None:
                     modes.append(kind)
@@ -391,9 +396,14 @@ class Importer:
             return command
 
         self._power_and_inputs(device, bank, name_of)
-        # a signal nothing above sends is its own command, or the one it copies
+        # a signal nothing above sends is its own command, or the one it copies. Such
+        # commands are numbered in turn, not by their place in the bank: a build puts
+        # the page's commands before them in an order of its own, and keeps theirs
+        unnamed = 0
         for i in range(len(signals)):
-            self.signal_name[(bank, i)] = name_of(i, f"Signal {i + 1}")
+            if i not in names and i not in aliases and copy_of(i) is None:
+                unnamed += 1
+            self.signal_name[(bank, i)] = name_of(i, f"Signal {unnamed}")
         device["commands"] = rows
         definitions: dict = {}
         device["signals"] = {names[i]: portable(signals[i], names[i], self.library,

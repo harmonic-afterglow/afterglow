@@ -243,3 +243,25 @@ def test_a_sub_channel_favourite_reads_back_as_its_channel(keypad):
     assert notes == []
     assert read["activities"][0]["image_buttons"] == [["PBS", "channel", "9.1"],
                                                       ["NBC", "channel", "4"]]
+
+
+def test_a_device_page_arranged_on_its_screen_page_builds_and_reads_back_as_arranged():
+    """The Screen page's buttons, in its order and under its texts: a command a key sends
+    shown too, one shown twice, a gap closed up as a list has none. An import keeps the
+    page as it was; a command only the page shows is named by its text, as on Logitech's,
+    and the project builds the same configuration again."""
+    tv = television()
+    tv["screen_buttons"] = [["Sleep", "Timer"], None, ["Mute", ""], ["PowerOn", "On"],
+                            ["Sleep", "Timer 2"]]
+    built = generate.platform(BUILT, [tv, receiver()])
+    read, notes = importing.read_project(built)
+    assert notes == []
+    assert read["devices"][0]["screen_buttons"] == [
+        ["Timer", "Timer"], ["Mute", "Mute"], ["On", "On"], ["Timer", "Timer 2"]]
+    assert rebuilt(built, keys.H688) == built
+
+
+def test_a_device_with_no_page_of_its_own_shows_each_command_no_key_sends():
+    read, _notes = importing.read_project(generate.platform(BUILT, [television()]))
+    assert [name for name, _text in read["devices"][0]["screen_buttons"]] == \
+        ["PowerOn", "PowerOff", "InputHdmi1", "InputTv", "Sleep"]

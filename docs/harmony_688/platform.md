@@ -153,7 +153,9 @@ A device brings, in Logitech's configurations and in a generated one:
   ("Now is the <device> off?", "Is the <device> off?") until "Did that Fix the Problem?".
   A question's words break a word at a time, each line after the first starting with a
   space, the device's name kept whole.
-- **A device page**, type 6: the device's name, then each command no key sends. Its key
+- **A device page**, type 6: the device's name, then the buttons its Screen page arranges
+  (`screen_buttons`), in their order, under their texts, a gap closed up - else each
+  command no key sends. Its key
   table sends the bound commands, in this order, then `FD`, Help held, shows the key map.
 - **Sound and Picture Mode pages**, type 6, from Sound and Picture (`8A` `A5` on the
   688): the device's name, then "(Sound Mode)" or "(Picture Mode)" as a second title

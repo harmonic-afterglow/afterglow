@@ -1169,7 +1169,6 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
     library = {**ir_protocol.catalog(), **(device.get("portable_protocol_definitions") or {}),
                **(library or {})}
     signals = device.get("signals") or {}
-    labels = dict((name, shown) for name, shown in device.get("screen_buttons") or [])
     bound_to = {}
     for entry in device.get("commands") or []:
         name, bound = entry[0], entry[4] if len(entry) > 4 else None
@@ -1179,8 +1178,15 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
     on_keys = [(key_name, bound_to[key_name]) for _code, _b, key_name in keypad.device_keys
                if key_name in bound_to]
     taken = {command for _key, command in on_keys}
-    page = [(name, labels.get(name, name)) for name in (e[0] for e in device["commands"])
-            if name in signals and name not in taken]
+    if device.get("screen_buttons") is not None:
+        # the page arranged on its Screen page: in its order, under its texts, a command
+        # on a key or twice where it is there so; a gap closes up, as a list has none
+        page = [(entry[0], entry[1] or entry[0])
+                for entry in project_devices.screen_buttons(device)
+                if entry is not None and entry[0] in signals]
+    else:
+        page = [(name, name) for name in (e[0] for e in device["commands"])
+                if name in signals and name not in taken]
     on = device.get("power_on_cmd") or device.get("power_cmd")
     off = device.get("power_off_cmd") or device.get("power_cmd")
     # a device with no power commands to send is switched by hand: like one always on,
@@ -1191,8 +1197,11 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
               if command in signals]
     # then its power and input commands, which a device may have as signals alone - an
     # input made of a command picked for a device with none (inputs_from_commands)
+    # and every other command it has a signal for, which an activity may send: a page
+    # arranged on the Screen page need not show them all
     commands = list(dict.fromkeys([command for _key, command in on_keys]
                                   + [name for name, _l in page]
+                                  + [e[0] for e in device["commands"] if e[0] in signals]
                                   + ([] if always_on else [on, off])
                                   + [command for _name, command in inputs]))
     digits = [bound_to.get(name) for name in keys.DIGITS]

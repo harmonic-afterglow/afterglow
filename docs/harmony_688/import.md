@@ -27,10 +27,12 @@ skip their caller's next instruction, are left out together with what they skip.
   digit, beside a letter ("OK", not "0K"); lower case after a letter when a lower-case
   letter is beside it ("Play"), else upper case ("IR", "PIP"); a Latin letter before its
   twin. Without a picture, the command is named after its key.
-- **Commands on the page.** Each of the page's rows after the title, by its label.
+- **Commands on the page.** Each of the page's rows after the title, by its label. The
+  rows in order, under their texts, are the device's Screen page (`screen_buttons`), so a
+  command a key sends that the page shows too stays on it.
 - **Copies.** Logitech stored a key's signal a second time for a sequence (a digit table's
   or an input's): the press alone, without the repeat. A copy is the command it copies.
-  A signal nothing reaches is its own command, `Signal n`.
+  A signal nothing reaches is its own command, `Signal n`, numbered in turn among them.
 - **Power.** The variable `Device::Power_2`: what its handler for 1 → 0 sends is the
   power-on command, and the wait after it the power-on delay; for 0 → 1 the power-off
   command, and the wait after it the gap between keys. Without one, the device is always

@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - The keys beside the screen hold an activity's screen buttons; on the 688, 676, 675
     and 659 the Media key lists its favourites, as the 659's own software listed its
     favourite channels.
+  - A device's page is arranged on its Screen page: which commands it lists, in what
+    order, under what text. A configuration reads back with its pages as they were.
   - Sound and Picture layouts for each activity, each edited in a window of its own; the
     675 has red, green, yellow and blue keys in their place.
   - Remote settings: how long the backlight stays on, which keys light it, and a welcome
