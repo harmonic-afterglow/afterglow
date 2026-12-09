@@ -593,22 +593,13 @@ class _Faces:
                         return None
         return area
 
-    def _path(self, pixels, clip: QPainterPath | None = None) -> QPainterPath:
-        """Pixels as a path in the drawing's units, each grown by one under the ink."""
-        rows: dict[int, list[int]] = {}
-        for x, y in pixels:
-            rows.setdefault(y, []).append(x)
-        region = QRegion()
-        for y, xs in rows.items():
-            xs.sort()
-            start = previous = xs[0]
-            for x in xs[1:] + [None]:
-                if x is not None and x == previous + 1:
-                    previous = x
-                    continue
-                region = region.united(QRegion(QRect(start - 1, y - 1, previous - start + 3, 3)))
-                if x is not None:
-                    start = previous = x
+    def _path(self, pixels, clip: QPainterPath | None = None,
+              others=()) -> QPainterPath:
+        """Pixels as a path in the drawing's units, each grown by one under the ink -
+        but not into ``others``, the pixels of keys sharing its outline."""
+        region = _region(pixels, 1)
+        if others:
+            region = region.subtracted(_region(others, 0))
         face = QPainterPath()
         face.addRegion(region)
         face = self._to_view.map(face).simplified()
@@ -672,8 +663,30 @@ class _Faces:
                       ].append((x, y))
             for name, pixels in parts.items():
                 if pixels:
-                    out[name] = self._path(pixels)
+                    others = [p for other, ps in parts.items() if other != name for p in ps]
+                    out[name] = self._path(pixels, others=others)
         return out
+
+
+def _region(pixels, grow: int) -> QRegion:
+    """Pixels (x, y) as a region, each grown by ``grow`` on every side."""
+    rows: dict[int, list[int]] = {}
+    for x, y in pixels:
+        rows.setdefault(y, []).append(x)
+    region = QRegion()
+    for y, xs in rows.items():
+        xs.sort()
+        start = previous = xs[0]
+        for x in xs[1:] + [None]:
+            if x is not None and x == previous + 1:
+                previous = x
+                continue
+            region = region.united(QRegion(QRect(start - grow, y - grow,
+                                                 previous - start + 1 + 2 * grow,
+                                                 1 + 2 * grow)))
+            if x is not None:
+                start = previous = x
+    return region
 
 
 def _distance(rect, x, y) -> float:
@@ -710,7 +723,7 @@ _SHAPES: dict = {}       # a drawing's case and key shapes, worked out once a se
 # Kept on disk as well: working them out flood-fills a large render of the drawing and
 # took a second on first use each session, on the interface thread. A cache file is
 # named by everything the shapes come from, so a redrawn remote is worked out afresh.
-_SHAPES_VERSION = 3
+_SHAPES_VERSION = 4
 _SHAPES_MAGIC = f"afterglow-remote-shapes/{_SHAPES_VERSION}"
 _MOST_KEYS = 500                 # far more than any remote has; a bigger count is garbage
 
