@@ -29,6 +29,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     tester to read them; the 659 and 620 are drawn as the 688 until they have pictures
     of their own.
 
+### Fixed
+
+- **Harmony 900: a configuration with an Xbox 360 and a Media Center PC builds again.**
+  It stopped with "conflicting definitions for protocol block" when both used the same
+  RC6 protocol.
+
 ## [0.3.0-beta.8] - 2026-12-08
 
 ### Added
