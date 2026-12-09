@@ -13,6 +13,8 @@ and the choice between them is remembered (`KeysViewChoice`).
 """
 from __future__ import annotations
 
+import math
+
 import re
 import xml.etree.ElementTree as ET
 
@@ -71,9 +73,13 @@ class RemoteKeys(QWidget):
                 self._view = QRectF(*art["view"]) if art["view"] else renderer.viewBoxF()
                 self._joins = list(art.get("joins") or ())
                 self._cropped = tuple(art.get("cropped") or ())
-                # before the shapes, so the case is filled in what is revealed too
+                view = self._view
+                self._body, self._keys, self._fixed = _shapes(renderer, art, view)
+                # the keys are found in the view alone, so they come out the same
+                # whatever is revealed; the case is filled in what is revealed too
                 self._reveal(renderer.viewBoxF())
-                self._body, self._keys, self._fixed = _shapes(renderer, art, self._view)
+                if self._view != view:
+                    self._body = _case(renderer, art["svg"], self._view)
                 self._labels = {}
                 self._fold(art.get("cut"))
         if self._svg is None:
@@ -491,6 +497,11 @@ class _Faces:
     LIGHT = 200            # a pixel this bright or brighter is the key's paper
 
     def __init__(self, renderer, view: QRectF):
+        # the pixels lie on the drawing's own grid, wherever the view starts, so a key's
+        # face comes out the same in any view that holds it
+        left = math.floor(view.left() * self.SCALE) / self.SCALE
+        top = math.floor(view.top() * self.SCALE) / self.SCALE
+        view = QRectF(left, top, view.right() - left, view.bottom() - top)
         self._view = view
         width = max(1, round(view.width() * self.SCALE))
         height = max(1, round(view.height() * self.SCALE))
@@ -699,7 +710,7 @@ _SHAPES: dict = {}       # a drawing's case and key shapes, worked out once a se
 # Kept on disk as well: working them out flood-fills a large render of the drawing and
 # took a second on first use each session, on the interface thread. A cache file is
 # named by everything the shapes come from, so a redrawn remote is worked out afresh.
-_SHAPES_VERSION = 2
+_SHAPES_VERSION = 3
 _SHAPES_MAGIC = f"afterglow-remote-shapes/{_SHAPES_VERSION}"
 _MOST_KEYS = 500                 # far more than any remote has; a bigger count is garbage
 
@@ -811,6 +822,17 @@ def _shapes(renderer, art: dict, view: QRectF):
     _SHAPES[known] = (body, keys, fixed)
     _write_shapes(cache, body, keys, fixed)
     return QPainterPath(body), dict(keys), dict(fixed)
+
+
+_CASES: dict = {}
+
+
+def _case(renderer, svg, view: QRectF) -> QPainterPath:
+    """The case of the drawing ``svg`` across ``view``, worked out once."""
+    known = (str(svg), svg.stat().st_mtime, view.getRect())
+    if known not in _CASES:
+        _CASES[known] = _Faces(renderer, view).case()
+    return QPainterPath(_CASES[known])
 
 
 def _without_inner(shapes: dict) -> dict:
