@@ -157,3 +157,19 @@ def test_a_card_says_only_what_is_known(qapp_or_skip):
                             {"1": {"label": "Tuner"}}, lambda *_: None, lambda *_: None)
     assert "Watch on" not in activity.findChildren(QLabel)[-1].text()
     assert "Play and menus: Tuner" in activity.findChildren(QLabel)[-1].text()
+
+
+def test_remove_takes_every_step_picked(qapp_or_skip):
+    """Remove took one of the steps picked, whatever the selection."""
+    from afterglow.qt.QtCore import QItemSelectionModel
+
+    from afterglow.gui.macro import MacroEditorWidget
+    devices = [{"id": "1", "label": "TV", "commands": [["PowerOn"], ["Input"], ["Menu"]]}]
+    steps = [["command", "1", "PowerOn"], ["command", "1", "Input"],
+             ["delay", None, 500], ["command", "1", "Menu"]]
+    editor = MacroEditorWidget(devices, steps)
+    rows = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    for row in (0, 2, 3):
+        editor.table.selectionModel().select(editor.table.model().index(row, 0), rows)
+    editor._rem()
+    assert [tuple(step) for step in editor.get_macro()] == [("command", "1", "Input")]

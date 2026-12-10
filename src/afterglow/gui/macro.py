@@ -536,9 +536,11 @@ class MacroEditorWidget(QWidget):
         self.changed.emit()
 
     def _rem(self):
-        for item in self.table.selectedItems():
-            self.table.removeRow(item.row())
-            break
+        """Remove every step picked, the last first so the rows above keep their place.
+        One went, whatever the selection."""
+        rows = {index.row() for index in self.table.selectionModel().selectedIndexes()}
+        for row in sorted(rows, reverse=True):
+            self.table.removeRow(row)
         self.changed.emit()
             
     def _moved(self, from_row, to_row):

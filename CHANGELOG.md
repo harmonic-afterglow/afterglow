@@ -93,6 +93,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Device editor: after removing a command, each key button still opens for its own
   command.** The buttons below kept their old row, so the key picker opened for the
   wrong command and the key could end up on none.
+- **Sequences: Remove takes every step picked,** not only one of them.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
