@@ -163,7 +163,7 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
     monkeypatch.setattr(flash_file.FlashFileDialog, "chosen", lambda self: (path, False))
     monkeypatch.setattr(QMessageBox, "warning",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda parent: None)
+    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda parent, **_k: None)
 
     def write(worker):
         worker._on_progress("Writing", 50, 100)

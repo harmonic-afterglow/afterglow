@@ -39,8 +39,25 @@ def _remotes() -> list[dict]:
         return []
 
 
-def _switch(parent, action: str) -> tuple[bool, str]:
-    """Run the elevated switch off the interface thread and report the result."""
+def _switch(parent, action: str, owner=None) -> tuple[bool, str]:
+    """Run the elevated switch off the interface thread and report the result. The
+    remote is held meanwhile (busy.py); `owner` is an operation about to start that
+    holds it already and asked for the switch first."""
+    from . import busy
+    own = owner if owner is not None else object()
+    try:
+        busy.take("driver", own)
+    except busy.Busy as exc:
+        busy.say_busy(parent, exc)
+        return False, str(exc)
+    try:
+        return _switch_held(parent, action)
+    finally:
+        if owner is None:
+            busy.give(own)
+
+
+def _switch_held(parent, action: str) -> tuple[bool, str]:
     dialog = QProgressDialog("Waiting for Windows to allow the change...", None, 0, 0, parent)
     dialog.setWindowTitle("Remote connection")
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -81,7 +98,7 @@ def _switch(parent, action: str) -> tuple[bool, str]:
     return ok, message
 
 
-def offer_before_operation(parent) -> None:
+def offer_before_operation(parent, owner=None) -> None:
     """Offer direct access if a remote is not using it. The operation goes ahead either
     way: Logitech's driver still works where it loads."""
     if not _relevant():
@@ -116,7 +133,7 @@ def offer_before_operation(parent) -> None:
         settings.setValue(USB_DRIVER_ASK_KEY, True)
         settings.sync()
     if box.clickedButton() is switch:
-        _switch(parent, windows_driver.INSTALL)
+        _switch(parent, windows_driver.INSTALL, owner=owner)
 
 
 def driver_dialog(parent) -> None:

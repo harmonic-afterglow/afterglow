@@ -121,6 +121,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   delay chosen in the device editor was not built, and a renamed command was still
   sent by its old name from the device's power and input states. A device nobody
   changed still builds exactly as before.
+- **One thing at a time on the remote.** Export during a flash turned Flash, Read and
+  Check back on part-way through the write; Learn from remote and Flash a
+  Configuration File could start beside a running write; opening another project
+  while a flash was still building wrote that project's file; and Cancel hid the
+  progress window while the work went on. Anything that reaches the remote now waits
+  its turn and says "the remote is busy" with what it is doing, and Cancel keeps the
+  window up until the work has stopped.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

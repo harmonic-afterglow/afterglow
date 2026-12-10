@@ -217,13 +217,15 @@ class MainWindow(QMainWindow):
         operation = self.update_tab.running_operation()
         if operation is None:
             return False
-        if operation == "write":
+        # the build before a write is part of the write: the file it makes is what goes
+        if operation in ("write", "build", "flash"):
             text = ("Afterglow is writing to the remote. Stopping part-way would leave "
                     "it without a working configuration until it is written again.\n\n"
                     "Wait for the write to finish; the Flash tab shows how far it has got.")
         else:
-            text = ("Afterglow is talking to the remote. Wait for it to finish; the "
-                    "Flash tab shows how far it has got.")
+            from .busy import describe
+            text = (f"Afterglow is {describe(operation)}. Wait for it to finish; the "
+                    "Flash tab or its own window shows how far it has got.")
         QMessageBox.information(self, "The remote is busy", text)
         return True
 

@@ -220,6 +220,16 @@ def _collect_between_tests():
         garbage.collect_if_due()
 
 
+@pytest.fixture(autouse=True)
+def _remote_free_between_tests():
+    """The remote is held window-wide (gui/busy.py); a test that takes it and never runs
+    its worker to the end must not leave the next test facing "the remote is busy"."""
+    yield
+    busy = sys.modules.get("afterglow.gui.busy")
+    if busy is not None and busy.holder() is not None:
+        busy.give(busy.holder())
+
+
 @pytest.fixture(scope="session")
 def synthetic_device_templates():
     """Private-library-shaped GUI fixtures containing no real household devices."""

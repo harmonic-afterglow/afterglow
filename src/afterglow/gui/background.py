@@ -7,7 +7,7 @@ nested event loop so the caller still reads as a straight line.
 """
 from __future__ import annotations
 
-from ..qt.QtCore import QEventLoop, QThread, Qt, pyqtSignal
+from ..qt.QtCore import QEventLoop, QThread, Qt, QTimer, pyqtSignal
 from .garbage import collect_on_gui_thread
 
 
@@ -127,6 +127,10 @@ def each(parent, items, work, message, *, title: str = "Please wait",
     def cancel():
         worker.stop = True
         dialog.setLabelText("Stopping after this one...")
+        # a progress dialog hides itself on Cancel, which unlocked the window while
+        # the worker finished its item: it stays up, without a button, until then
+        dialog.setCancelButton(None)
+        QTimer.singleShot(0, dialog.show)
 
     worker.step.connect(step)
     worker.finished_with.connect(done)

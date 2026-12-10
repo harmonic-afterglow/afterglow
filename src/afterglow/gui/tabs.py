@@ -1030,12 +1030,23 @@ class UpdateTab(QWidget):
             return False
         return True
 
-    def _build(self, out_path: Path, then, project: dict | None = None) -> None:
+    def _build(self, out_path: Path, then, project: dict | None = None,
+               operation: str = "export") -> None:
         """Build the project as it is now to `out_path`, then call `then()`.
 
         Flash and Export both come through here, so a write is always of the project
-        on screen - saved or not - and there is no separate step to forget."""
+        on screen - saved or not - and there is no separate step to forget. The remote is
+        held from here (busy.py): an Export during a flash re-enabled the buttons
+        part-way through the write, and a project opened during the build before a write
+        had its own file written."""
         import copy
+
+        from . import busy
+        try:
+            busy.take(operation, self)
+        except busy.Busy as exc:
+            busy.say_busy(self, exc)
+            return
         self.log_box.clear()
         self._busy(True)
         self._building_new_device_ids = new_device_ids(self.project)
@@ -1048,12 +1059,17 @@ class UpdateTab(QWidget):
         self.worker.start()
 
     def _on_built(self, then):
+        from . import busy
         self._built_new_device_ids = self._building_new_device_ids
         self._busy(False)
+        if busy.current() != "build":
+            busy.give(self)                    # an Export ends here; a flash goes on
         then()
 
     def _on_failure(self, msg):
+        from . import busy
         self._busy(False)
+        busy.give(self)
         self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
 
     def export_to(self, path: Path) -> None:
@@ -1076,21 +1092,39 @@ class UpdateTab(QWidget):
             self.cancel_btn.setEnabled(False)
 
     def running_operation(self) -> str | None:
-        """The remote operation under way - "write", "read", "identify"... - or None."""
+        """What holds the remote, window-wide - "write", "build", "read", "learn"... - or
+        None. It used to be this tab's worker alone, so the build before a write, and
+        anything a dialog was doing, counted as nothing."""
+        from . import busy
         worker = getattr(self, "_worker", None)
-        return worker.operation if worker is not None and worker.isRunning() else None
+        if worker is not None and worker.isRunning():
+            return worker.operation
+        return busy.current()
 
     def _run(self, operation, **kwargs):
-        """Start a remote operation on a worker thread and wire it to the log."""
+        """Start a remote operation on a worker thread and wire it to the log; None if
+        the remote is busy with something else (said in a box)."""
+        from . import busy
         from .remote_ops import RemoteWorker
         from .usb_driver import offer_before_operation
-        offer_before_operation(self)
+        if busy.holder() not in (None, self):
+            busy.say_busy(self, busy.Busy(busy.current()))
+            return None
+        offer_before_operation(self, owner=self)
+        try:
+            busy.take(operation, self)
+        except busy.Busy as exc:
+            busy.say_busy(self, exc)
+            return None
         self._warn_if_the_link_is_down()
         self._busy(True)
         # Connecting: the one stretch there is to cancel (not the build before a flash).
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
         self._worker = RemoteWorker(operation, self, **kwargs)
+        # Busy until the worker has really stopped, not when it says how it went.
+        self._worker.finished.connect(
+            lambda worker=self._worker: self._remote_finished(worker))
         self._worker.log.connect(self.log_box.append)
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
@@ -1155,7 +1189,9 @@ class UpdateTab(QWidget):
         if box.clickedButton() is yes:
             accept = {{"other": "accept_mismatched", "skin": "accept_unknown_skin"}.get(
                 kind, "accept_unconfirmed"): True}
-            self._run(operation, **{**kwargs, **accept}).start()
+            worker = self._run(operation, **{**kwargs, **accept})
+            if worker is not None:
+                worker.start()
 
     def _warn_if_the_link_is_down(self):
         """Say in the log that the Linux USB link is not up, then carry on regardless.
@@ -1187,9 +1223,15 @@ class UpdateTab(QWidget):
             self.progress.setRange(0, 0)
             self.progress.setFormat(stage)
 
+    def _remote_finished(self, worker):
+        """The worker has stopped: the remote is free, unless another has started."""
+        from . import busy
+        if worker is getattr(self, "_worker", None):
+            self._busy(False)
+            busy.give(self)
+
     def _on_remote_done(self, ok, message):
         operation = getattr(getattr(self, "_worker", None), "operation", None)
-        self._busy(False)
         self.progress.setRange(0, 0)
         self.progress.setFormat("")
         # Words, not glyphs. A tick and a cross differ by one character in a proportional
@@ -1204,7 +1246,9 @@ class UpdateTab(QWidget):
     def check_connection(self):
         """Identify the attached remote. Reads nothing and changes nothing."""
         self.log_box.clear()
-        self._run("identify").start()
+        worker = self._run("identify")
+        if worker is not None:
+            worker.start()
 
     def read_from_remote(self):
         """Save the configuration currently on the remote. This is the way back."""
@@ -1215,6 +1259,8 @@ class UpdateTab(QWidget):
             return
         self.log_box.clear()
         worker = self._run("read", path=path)
+        if worker is None:
+            return
         worker.result.connect(self._name_what_was_read)
         worker.start()
 
@@ -1282,8 +1328,14 @@ class UpdateTab(QWidget):
             build = welcome.resolved(copy.deepcopy(self.project), "never")
             build["settings"]["out_file"] = str(out_path)
             options.update(welcome_project=build, build_root=str(user_folder("generated")))
-        self._build(out_path, lambda: self._run(
-            "write", path=str(out_path), **options).start(), project=build)
+        def write():
+            worker = self._run("write", path=str(out_path), **options)
+            if worker is not None:
+                worker.start()
+            else:
+                from . import busy
+                busy.give(self)
+        self._build(out_path, write, project=build, operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.

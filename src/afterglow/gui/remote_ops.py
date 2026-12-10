@@ -305,11 +305,30 @@ def run_with_progress(parent, operation: str, title: str, message: str, **kwargs
     stays alive and the caller still reads as a straight line. Returns
     `(ok, message, result)`.
     """
-    from ..qt.QtCore import QEventLoop, Qt
+    from ..qt.QtCore import QEventLoop, Qt, QTimer
     from ..qt.QtWidgets import QProgressDialog
 
+    from . import busy
     from .usb_driver import offer_before_operation
+    if busy.current() is not None:
+        return False, f"{busy.Busy(busy.current())}. Nothing was started.", None
     offer_before_operation(parent)
+    # One session at a time, window-wide (busy.py): this one is held until the worker
+    # has really stopped, after the dialog is gone.
+    owner = object()
+    try:
+        busy.take(operation, owner)
+    except busy.Busy as exc:
+        return False, f"{exc}. Nothing was started.", None
+    try:
+        return _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
+                         QProgressDialog, **kwargs)
+    finally:
+        busy.give(owner)
+
+
+def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
+              QProgressDialog, **kwargs):
     dialog = QProgressDialog(message, "Cancel", 0, 0, parent)
     dialog.setWindowTitle(title)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -322,8 +341,14 @@ def run_with_progress(parent, operation: str, title: str, message: str, **kwargs
 
     worker = RemoteWorker(operation, parent, **kwargs)
     # Cancel stops the wait for the remote; once it has answered there is no stopping.
-    dialog.canceled.connect(worker.cancel)
-    dialog.canceled.connect(lambda: dialog.setLabelText(f"{message}\n\nCancelling..."))
+    # A progress dialog hides itself on Cancel, which unlocked the window while the
+    # worker ran on: it is shown again, saying so, until the worker has stopped.
+    def cancelled():
+        worker.cancel()
+        dialog.setCancelButton(None)
+        dialog.setLabelText(f"{message}\n\nCancelling...")
+        QTimer.singleShot(0, dialog.show)
+    dialog.canceled.connect(cancelled)
     worker.identified.connect(lambda: dialog.setCancelButton(None))
     worker.log.connect(lambda line: dialog.setLabelText(f"{message}\n\n{line}"))
 
