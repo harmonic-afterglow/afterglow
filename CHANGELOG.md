@@ -44,6 +44,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   where every command is one - commands were built with codes that played nothing, or
   the build stopped with "'H' format requires 0 <= number <= 65535". The build now
   stops naming the first command that does not fit.
+- **Add Device: a model the Logitech database lists without codes can be learned.**
+  Picking one ended at "has no commands" with Next greyed out. The wizard now says the
+  model has no codes and offers "Learn its commands", which goes on to learning with
+  the make, model and type kept.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

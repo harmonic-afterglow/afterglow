@@ -120,7 +120,8 @@ class DeviceWizard(StepWizard):
         self.page_identity.apply_template(t)
         self.page_cmds.load_template(t)
         self.page_timing.load_template(t)
-        self.page_identity.show_summary(_summary(t))
+        # A model listed without codes, going on to be learned, comes with nothing.
+        self.page_identity.show_summary(_summary(t) if t.get("commands") else "")
 
     def rf_token(self):
         """The IR output the user chose, applied by the caller once the id is known."""
@@ -315,6 +316,14 @@ class SearchPage(QWizardPage):
         self._status_lbl.setVisible(False)
         layout.addWidget(self._status_lbl)
 
+        # A catalogue model listed without any codes is still a make, model and type:
+        # this takes it to learning instead of leaving the user with a refusal.
+        self._learn_instead = None
+        self._learn_instead_btn = QPushButton("Learn its commands")
+        self._learn_instead_btn.clicked.connect(self._learn_listed_model)
+        self._learn_instead_btn.setVisible(False)
+        layout.addWidget(self._learn_instead_btn, 0, Qt.AlignmentFlag.AlignLeft)
+
         self._capabilities = QTableWidget(0, 3)
         self._capabilities.setHorizontalHeaderLabels(
             ["Command", "Source conversion", self._profile.model])
@@ -381,6 +390,7 @@ class SearchPage(QWizardPage):
         self._model_section.setVisible(not learning and self._model_section_wanted)
         self._learn_note.setVisible(learning)
         self._status_lbl.setVisible(False)
+        self._learn_instead_btn.setVisible(False)
         self._capabilities.setVisible(False)
         self._set_chosen(False)
         if archive:
@@ -673,6 +683,7 @@ class SearchPage(QWizardPage):
         self._model_section.setVisible(False)
 
     def _select_archive_model(self, model, catalog=None):
+        from ..corpus_provider import NoCodes
         cat = catalog or self._archive
         if not cat:
             return
@@ -681,6 +692,9 @@ class SearchPage(QWizardPage):
                                      lambda: cat.materialize(model))
             from .. import device_json
             template = device_json.to_project_device(result["template"], device_id="")
+        except NoCodes as exc:
+            self._offer_learning(model, exc.device)
+            return
         except Exception as exc:
             self._status_lbl.setText(f"Cannot use this device: {exc}")
             self._status_lbl.setStyleSheet("color: #b00020;")
@@ -697,6 +711,30 @@ class SearchPage(QWizardPage):
         self._status_lbl.setVisible(True)
         self._set_chosen(True)
         self.template_selected.emit(template)
+
+    def _offer_learning(self, model, device):
+        """A model the database lists without codes: learn them, or pick another."""
+        name = project_devices.make_and_model(model.manufacturer, model.name)
+        learnable = self.search_type.findData("learn") >= 0
+        self._status_lbl.setText(
+            f"{name} is in this database without any codes. "
+            + ("Click 'Learn its commands' to add it and learn them from its own "
+               "remote, or choose another model." if learnable
+               else "Choose another model."))
+        self._status_lbl.setStyleSheet("color: #b00020;")
+        self._status_lbl.setWordWrap(True)
+        self._status_lbl.setVisible(True)
+        self._capabilities.setVisible(False)
+        self._learn_instead = dict(device, _template_name=model.name)
+        self._learn_instead_btn.setVisible(learnable)
+
+    def _learn_listed_model(self):
+        """Go on as "Not listed - learn", keeping the listed make, model and type."""
+        device = self._learn_instead
+        if device is None:
+            return
+        self.search_type.setCurrentIndex(self.search_type.findData("learn"))
+        self.template_selected.emit(device)
 
     def _show_capabilities(self, result):
         rows = result["commands"]
