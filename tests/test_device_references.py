@@ -122,6 +122,34 @@ def test_the_dialogs_take_no_button_or_favourite_that_sends_nothing(qapp_or_skip
     assert favourite.result_data == ("BBC", "channel", "101", "")
 
 
+@pytest.mark.parametrize("stored, says", [
+    (("tv", "Gone"), "(missing) Gone"),
+    (("removed", "Play"), "(missing) removed"),
+])
+def test_a_button_naming_what_is_gone_shows_it_missing_and_is_not_re_aimed(
+        qapp_or_skip, monkeypatch, stored, says):
+    """Editing a button whose command (or device) was deleted used to select the list's
+    first entry, so OK - even only to change the label - made it send that. It is now
+    shown as missing and OK refuses it until a real one is chosen."""
+    from afterglow.gui import activity_buttons
+    warned = []
+    monkeypatch.setattr(activity_buttons.QMessageBox, "warning",
+                        lambda _parent, title, text: warned.append(text))
+    tv = {"id": "tv", "label": "TV", "commands": [["PowerToggle"], ["Play"]]}
+    dialog = activity_buttons.ScreenButtonDialog(
+        [tv], existing={"label": "Go", "device": stored[0], "command": stored[1]})
+    shown = (dialog.action.command if stored[0] == "tv" else dialog.action.device)
+    assert shown.currentText() == says
+    dialog.accept()
+    assert getattr(dialog, "result_data", None) is None
+    assert warned and "any more" in warned[0]
+    dialog.action.device.select_data("tv")
+    dialog.action._device_changed()
+    dialog.action.command.select_data("Play")
+    dialog.accept()
+    assert dialog.result_data["command"] == "Play"
+
+
 def test_a_delay_written_as_text_is_read_as_a_number():
     device = _device("tv", "TV", "PowerToggle")
     device.update(power_delay="500", input_delay=250.0)

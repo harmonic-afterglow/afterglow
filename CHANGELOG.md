@@ -76,6 +76,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Start-up wrote the wrong variable, as the Harmony One's did before its fix, and
   ignored the project's Screen sounds setting. It now writes the switch's own flag,
   and Settings offers Screen sounds On or Off as on the One.
+- **A favourite or screen button whose command was removed shows it as missing.**
+  Editing one selected the device's first command in its place, so pressing OK -
+  even only to change the label - made it send that. It now shows "(missing)
+  <name>" and OK asks for a real command first.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
