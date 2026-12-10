@@ -2170,10 +2170,10 @@ class DeviceEditor(SectionDialog):
         # commands that had no code at all.
         self._loaded_tpl = t
         # The type decides which properties are worth offering, so it has to reach the
-        # Advanced page before the values do.
+        # Advanced page before the values do. A model without properties clears the old
+        # model's: its disc count stayed with a player that has none.
         self.page_props.set_kind(t.get("type"))
-        if t.get("properties"):
-            self.page_props.set_values(t["properties"])
+        self.page_props.set_values(t.get("properties") or {})
         self.page_identity.apply_template(t, keep_name=True)
         self.page_cmds.load_template(t)
         self.page_screen.load(t)

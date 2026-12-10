@@ -185,3 +185,16 @@ def test_switching_model_keeps_the_device_s_name(templates):
                           project={"devices": [device], "settings": {}})
     editor._on_template_selected(model(templates, "Captured Receiver"))
     assert editor._collect()["label"] == "Living Room TV"
+
+
+def test_switching_to_a_model_without_properties_drops_the_old_ones(templates):
+    """Change model kept the old model's Advanced properties when the new one has none:
+    a disc count stayed with a player that has no changer."""
+    from afterglow.gui.device_wizard import DeviceEditor
+    device = dict(made(templates, "Captured Controller"), properties={"NumDiscs": "5"})
+    editor = DeviceEditor(templates, existing=device,
+                          project={"devices": [device], "settings": {}})
+    new = dict(model(templates, "Captured Receiver"))
+    new.pop("properties", None)
+    editor._on_template_selected(new)
+    assert "NumDiscs" not in (editor._collect().get("properties") or {})
