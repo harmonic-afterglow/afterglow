@@ -922,6 +922,9 @@ class ActivityEditor(SectionDialog):
         link_activity_key(self.p0, self.p4)
         link_favourites_button(self.p3, self.p3b, profile)
         self._share_participation()
+        # the devices the activity was opened with: one chosen after this joins its
+        # power plan (ActivityPowerPage.set_baseline)
+        self.power.set_baseline(self._participating())
 
     def section_shown(self, _name):
         self._share_participation()
@@ -979,6 +982,8 @@ class ActivityEditor(SectionDialog):
         spec["properties"] = p6.values()
         # after the properties: an activity's tabs are switched on by properties of it
         screen.apply(spec)
+        # the roles as they are now, even when the Power page was never opened
+        self.power.set_participating(self._participating())
         apply_plan(spec, self.power.get_plan(), self.power.leave())
         self._assets = p3.get_assets()
         return spec

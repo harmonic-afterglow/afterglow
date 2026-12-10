@@ -36,6 +36,10 @@ class ActivityPowerPage(QWizardPage):
                          "start - which it switches off, and which it leaves as they are.")
         self.devices = {str(d["id"]): d for d in devices}
         self._participating: list[str] = []
+        # The devices the activity used when it was opened, and those since added to
+        # its plan for being chosen (set_baseline, set_participating).
+        self._baseline: set[str] | None = None
+        self._joined: set[str] = set()
         # The order an imported plan switches things off in is kept as it was.
         self._off_order = [str(d) for d in existing.get("power_off_devices") or []]
         # Until someone changes something here, the plan is handed back exactly as it
@@ -87,10 +91,32 @@ class ActivityPowerPage(QWizardPage):
         self._follow_toggled(self.follow.isChecked())
 
     # what the roles imply
+    def set_baseline(self, ids):
+        """The devices the activity used when opened. A plan of its own (an imported or
+        duplicated activity has one) is otherwise handed back as it came, so a display,
+        volume, control or extra device chosen afterwards was switched OFF when the
+        activity started - though the Devices page says it is switched on."""
+        self._baseline = {str(i) for i in ids if i}
+
     def set_participating(self, ids):
         self._participating = [str(i) for i in ids if i]
         if self.follow.isChecked():
             self._fill(self._from_roles())
+            return
+        if self._baseline is None:
+            return
+        # A device newly chosen for the activity is switched on with it, once: what is
+        # chosen for it here afterwards stands.
+        new = [i for i in self._participating
+               if i in self.devices and i not in self._baseline and i not in self._joined]
+        if not new:
+            return
+        self._joined.update(new)
+        rows = self._rows()
+        on = [device_id for device_id, state in rows if state == ON]
+        self._leave -= set(new)
+        self._touched = True
+        self._fill(on + [i for i in new if i not in on])
 
     def _from_roles(self):
         return [i for i in self._participating if i in self.devices]

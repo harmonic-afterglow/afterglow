@@ -112,6 +112,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   command's code; a chain of renames moved power and other references one step too
   far; and a learned, typed or Flipper code was lost when its row was renamed, after
   which Save refused the device.
+- **Edit Activity: a device newly chosen for an imported or duplicated activity is
+  switched on with it.** Such an activity keeps its own power plan, so choosing
+  another TV to watch on left that TV in the off list, and starting the activity
+  switched it off.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
