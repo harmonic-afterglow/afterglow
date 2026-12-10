@@ -1042,6 +1042,7 @@ class Remote:
     def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
+        _validate_payload(path)
 
         kind = ctypes.c_int()
         with staged_file("config.ezhex") as staged:
@@ -1282,3 +1283,29 @@ def needs_driver() -> bool:
     if sys.platform in ("darwin", "win32") and has_usb_link():
         return False
     return sys.platform in NEEDS_DRIVER
+
+
+def _validate_payload(path: Path) -> None:
+    """Refuse a configuration its remote's backend does not accept, before any write.
+
+    The backend's validator is the one check that knows a format's limits - the 5xx
+    configuration region's size above all, since libconcord erases as much flash as the
+    file is long. It ran at build and in the first-write tool, but not on the way to the
+    remote, so a file built elsewhere or edited after the build went straight through.
+    A file no profile names (no header, an unknown skin) has no validator; libconcord's
+    own parse is then all there is, as with `concordance -C`.
+    """
+    from . import backends, ezhex, remotes
+    try:
+        header, payload, _declared, _outside = ezhex.read(path.read_bytes())
+        profile = remotes.identify(header)
+        validator = getattr(backends.for_profile(profile), "validate_payload", None)
+    except (OSError, ValueError, LookupError):
+        return
+    if not callable(validator):
+        return
+    try:
+        validator(payload, profile)
+    except (TypeError, ValueError) as exc:
+        raise RemoteError(f"{path.name} is not a configuration a {profile.model} can take "
+                          f"({exc}). Nothing was written.") from exc

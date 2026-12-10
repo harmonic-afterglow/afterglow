@@ -54,6 +54,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   configuration.** It skipped the is-it-a-configuration check as well as the
   which-remote one, so a firmware or learned-IR file could be written into the
   configuration region. Force now skips only the which-remote check.
+- **Every write checks the file against its remote's format first.** The checks a
+  build makes - above all the Harmony 5xx's configuration size - did not run when a
+  file was written, so an oversized 5xx file from elsewhere could erase flash past
+  the configuration region. A file the remote's format refuses is now not written.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
