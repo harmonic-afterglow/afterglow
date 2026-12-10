@@ -94,6 +94,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   command.** The buttons below kept their old row, so the key picker opened for the
   wrong command and the key could end up on none.
 - **Sequences: Remove takes every step picked,** not only one of them.
+- **Button icon picker: OK without choosing keeps the icon there was.** An icon not
+  among those shown (an imported one the artwork lacks) was removed.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

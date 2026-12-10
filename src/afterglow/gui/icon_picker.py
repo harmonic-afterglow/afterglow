@@ -31,7 +31,7 @@ class IconPicker(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Button icon")
         self.setModal(True)
-        self.chosen = current
+        self.chosen = self._current = current
         self._cleared = False
 
         layout = QVBoxLayout(self)
@@ -64,7 +64,7 @@ class IconPicker(QDialog):
             item.setToolTip(name)
             item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
             self.list.addItem(item)
-            if name == current:
+            if current and name.lower() == current.lower():
                 self.list.setCurrentItem(item)
         self.list.itemDoubleClicked.connect(lambda _i: self.accept())
         layout.addWidget(self.list)
@@ -92,8 +92,12 @@ class IconPicker(QDialog):
 
     def accept(self):
         if not self._cleared:
+            # OK with nothing picked keeps the icon there was - one not among the
+            # artwork shown (a file the set lacks, a place's smaller set) was cleared.
             item = self.list.currentItem() if hasattr(self, "list") else None
-            self.chosen = item.text() if item else None
+            same = item is not None and self._current and \
+                item.text().lower() == self._current.lower()
+            self.chosen = self._current if item is None or same else item.text()
         else:
             self.chosen = None
         super().accept()
