@@ -80,6 +80,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Editing one selected the device's first command in its place, so pressing OK -
   even only to change the label - made it send that. It now shows "(missing)
   <name>" and OK asks for a real command first.
+- **Installing with pip carries the code the Harmony One, 600/650/665/700, 800 and
+  5xx share.** It is listed in the package data, and CI now installs the built wheel
+  on its own and imports every remote's code.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

@@ -174,3 +174,31 @@ jobs:
           assert not native, f"native protocol definitions leaked into wheel: {native}"
           print(f"{wheel}: {len(names)} entries, package data present")
           PY
+      # The wheel installed alone, in a fresh venv and away from the checkout, must import
+      # every backend module. The GSPM family's shared modules are files, not a package
+      # (backends/_gspm/__init__.py, share()), so a wheel without them listed it fine and
+      # failed on a One, 650/700, 800 or 5xx project with FileNotFoundError.
+      - name: The installed wheel imports every backend
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          "$RUNNER_TEMP/wheel-env/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/wheel-env/bin/python" - <<'PY'
+          import importlib, pkgutil
+          import afterglow
+          import afterglow.backends as backends
+          assert "site-packages" in afterglow.__file__, f"not the wheel: {afterglow.__file__}"
+          failed = []
+          for module in pkgutil.walk_packages(backends.__path__, "afterglow.backends."):
+              try:
+                  importlib.import_module(module.name)
+              except Exception as exc:
+                  failed.append(f"{module.name}: {type(exc).__name__}: {exc}")
+          for name in backends.installed():
+              try:
+                  backends.get(name)
+              except Exception as exc:
+                  failed.append(f"backend {name}: {type(exc).__name__}: {exc}")
+          assert not failed, "\n".join(failed)
+          print(f"every module of {len(backends.installed())} backends imports from the wheel")
+          PY
