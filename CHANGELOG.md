@@ -50,6 +50,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the make, model and type kept.
 - **Harmony Xbox 360: commands on the Clear key stay on Clear.** Opening a project
   moved them to the "* clear" key, so Clear sent nothing.
+- **Flash a Configuration File: Force no longer writes a file that is not a
+  configuration.** It skipped the is-it-a-configuration check as well as the
+  which-remote one, so a firmware or learned-IR file could be written into the
+  configuration region. Force now skips only the which-remote check.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

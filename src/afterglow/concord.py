@@ -989,8 +989,10 @@ class Remote:
     def flash_file(self, path, on_progress=None, force=False) -> None:
         """Write any configuration file, such as a backup, as `concordance -C` would.
 
-        Refuses a file made for a different remote, or one libconcord does not take for
-        a configuration, unless `force`. Forcing skips only those two checks.
+        Refuses a file made for a different remote unless `force`. Forcing skips only
+        that identity check: a file libconcord does not take for a configuration - a
+        firmware image, a learned-IR file - is refused whatever, since writing it into
+        the configuration region leaves the remote unable to start.
         """
         path = Path(path)
         if not path.is_file():
@@ -1005,7 +1007,7 @@ class Remote:
                 raise RemoteError(
                     f"{path.name} was not made for this {identity.get('model') or 'remote'}"
                     f" ({'; '.join(problems)}). Nothing was written.")
-        self._apply_config(path, on_progress=on_progress, force=force)
+        self._apply_config(path, on_progress=on_progress)
 
     def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
         """Repeat every read-only first-write check on the current connection.
@@ -1037,7 +1039,7 @@ class Remote:
         if not identity["can_write"]:
             raise RemoteError(f"{identity['model']} does not support configuration updates")
 
-    def _apply_config(self, path, on_progress=None, reset=True, force=False) -> None:
+    def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
 
@@ -1047,7 +1049,7 @@ class Remote:
             self._check(self.lib.read_and_parse_file(native_path(staged),
                                                      ctypes.byref(kind)),
                         f"reading {path.name}")
-        if kind.value != LC_FILE_TYPE_CONFIGURATION and not force:
+        if kind.value != LC_FILE_TYPE_CONFIGURATION:
             self.lib.delete_opfile_obj()
             raise RemoteError(f"{path.name} is not a configuration file. Nothing was "
                               "written.")
