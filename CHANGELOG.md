@@ -90,6 +90,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Opening a project for a remote other than the 900 with an older device in it no
   longer crashes,** and a device whose input is several steps no longer stops the
   build with "cannot use 'list' as a set element".
+- **Device editor: after removing a command, each key button still opens for its own
+  command.** The buttons below kept their old row, so the key picker opened for the
+  wrong command and the key could end up on none.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

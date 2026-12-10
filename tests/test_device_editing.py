@@ -158,3 +158,20 @@ def test_saving_a_device_adds_no_timing_its_remote_does_not_have(qapp_or_skip):
     assert set(values) <= set(fields) | {"power_delay", "hold_interkey"}
     assert values["hold_interkey"] == 80                  # what it had, kept
     assert set(TimingPage({}, fields=None).values()) >= {"press_presilence", "hold_interkey"}
+
+
+def test_a_key_button_opens_its_own_row_after_a_row_above_is_removed(
+        qapp_or_skip, monkeypatch):
+    """Each key button kept the row number it was made with; after Remove every later
+    button opened the picker for the wrong row, and the key went to another command."""
+    from afterglow.gui.device_wizard import CommandsPage
+
+    page = CommandsPage({"commands": [["A", "A", "", "", None], ["B", "B", "", "", None],
+                                      ["C", "C", "", "", None]], "signals": {}})
+    opened = []
+    monkeypatch.setattr(page, "_open_picker", opened.append)
+    page.table.selectRow(0)
+    page._remove_selected()
+    page.table.cellWidget(1, 4).click()
+    page.table.cellWidget(0, 4).click()
+    assert [page._row_name(row) for row in opened] == ["C", "B"]

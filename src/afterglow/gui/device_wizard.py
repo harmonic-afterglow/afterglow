@@ -1390,8 +1390,15 @@ class CommandsPage(QWizardPage):
         btn.setProperty("hardslots", slots)
         btn.setProperty("hardslot", primary)
         btn.setFlat(False)
-        btn.clicked.connect(lambda _, r=row: self._open_picker(r))
+        # The row is looked up when clicked: one fixed here went stale when a row above
+        # was removed, and the picker then opened for - and moved the key to - another.
+        btn.clicked.connect(lambda _, b=btn: self._open_picker(self._row_of_key_button(b)))
         self.table.setCellWidget(row, 4, btn)
+
+    def _row_of_key_button(self, button) -> int:
+        """The row whose key button `button` is, now."""
+        return next((r for r in range(self.table.rowCount())
+                     if self.table.cellWidget(r, 4) is button), -1)
 
     def _hard_slots(self, row):
         """Every key this row's command sits on, in order."""
@@ -1417,6 +1424,8 @@ class CommandsPage(QWizardPage):
             self._open_picker(row)
 
     def _open_picker(self, row):
+        if row < 0:
+            return
         current = self._hard_slots(row)
         # The keys other rows hold, and which command holds each
         used = {}
