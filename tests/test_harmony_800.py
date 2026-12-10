@@ -765,12 +765,32 @@ def test_the_screen_stays_lit_as_long_as_the_project_says():
     15 seconds turned the backlight off between 12 and 16 seconds after the last touch."""
     from afterglow.backends.harmony_800 import idle
 
-    assert generate.preferences(PROJECT) == {"light": 10, "hours": 12}
+    assert generate.preferences(PROJECT) == {"light": 10, "hours": 12, "sounds": True}
     assert generate.preferences({"settings": {"backlight_timeout": "60"}})["light"] == 60
     assert idle.build(None, light=60)["timers"][0]["duration"] == 60
     for wrong in ("0", "301", "ten"):
         with pytest.raises(ValueError):
             generate.preferences({"settings": {"backlight_timeout": wrong}})
+
+
+def test_start_up_writes_the_screen_sounds_switch_s_own_flag_as_the_project_says():
+    """Start-up writes the Screen Sounds switch's flag and the firmware setting, as the
+    One's does since it was fixed there: flag 0 and F301, or flag 1 and F300 for an owner
+    who turned the sounds off (`sound` "0"). The 800's wrote a variable past the flag,
+    one of the idle machine's own, and dropped the project's `sound` setting."""
+    from afterglow.backends.harmony_800 import idle, options
+
+    flag = {"variable": 2}
+    model = {"objects": [[]], "timers": [], "variables": [0, 0, 0], "modes": [],
+             "blocks": [], "sounds": {"switch": {"group": 0, "variable": flag}}}
+    for on in (True, False):
+        carried = idle.attach(model, None, sounds_on=on)
+        setup = carried["idle"]["startup"]["setup"][-1]
+        assert carried["objects"][setup[0]["object"]] == [
+            [0 if on else 1, {"write": flag}],
+            [options.SOUNDS_ON if on else options.SOUNDS_OFF, idle.SETTING]]
+    assert generate.preferences({"settings": {"sound": "0"}})["sounds"] is False
+    assert generate.preferences({"settings": {"sound": "1"}})["sounds"] is True
 
 
 def test_a_24_hour_clock_draws_00_to_23_and_has_no_time_of_day_picker():

@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   One, 600/650/665/700, 800 and 5xx: "20" sent 0x14. It is now stored as the number
   it shows. Opening a project saved with such text converts it once and says so;
   on those remotes a value typed only in digits 0-9 now sends what the cell showed.
+- **Harmony 800: start-up sets the Screen Sounds switch, and the choice is kept.**
+  Start-up wrote the wrong variable, as the Harmony One's did before its fix, and
+  ignored the project's Screen sounds setting. It now writes the switch's own flag,
+  and Settings offers Screen sounds On or Off as on the One.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
