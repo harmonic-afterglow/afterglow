@@ -126,6 +126,11 @@ instead: the press begins with 77 of them (49.4 ms), the hold with 149 (95.5 ms)
 signal without a hold with 781 (0.5 s, the device's gap between keys, which its routines
 then no longer wait). Signals are stored as recorded, every repeat written out.
 
+A signal is fixed: nothing in it changes from one press to the next. A protocol with a
+toggle bit (RC6, Microsoft's MCE, RECS80) is built with the toggle of its first press on
+every press, and its hold repeats that press. Sending a toggle that turns over would take
+two signals and a state variable per command; nothing generated does it yet.
+
 The carrier period and on time are in units of 10 ns; the firmware divides them by 100
 for the PWM's period and duty in microseconds (PR2 = period − 1, timer 2 unscaled).
 

@@ -57,6 +57,13 @@ def _trailing_space(pulses: list[int]) -> tuple[list[int], int]:
     return pulses, 0
 
 
+def fixed_toggle(signal: dict, library=None) -> bool:
+    """Whether a signal's protocol has a toggle the 688 sends fixed (lower())."""
+    if signal.get("kind") != "protocol":
+        return False
+    return bool(ir_protocol.protocol(signal["protocol"], library).get("state"))
+
+
 def lower(signal: dict, library=None) -> Signal:
     ir_signal.validate(signal)
     if signal["kind"] == "waveform":
@@ -69,9 +76,15 @@ def lower(signal: dict, library=None) -> Signal:
         hold = pulses[intro:intro + repeat] or None
     elif signal["kind"] == "protocol":
         definition = ir_protocol.protocol(signal["protocol"], library)
-        if definition.get("state"):
-            raise ValueError(f"protocol {signal['protocol']!r} keeps sender state, which "
-                             "a Harmony 688 signal cannot follow")
+        # A toggle (RC6, MCE, RECS80) is sent fixed at the protocol's first press, as the
+        # 688 sent these before they kept their toggle: a signal is one fixed press and
+        # hold, and nothing in it turns over between presses. Any other state is refused.
+        # The design for a toggle that turns: harmony-688.md, "RC6 toggle".
+        state = definition.get("state") or {}
+        if any(entry.get("kind") != "toggle" or entry.get("advance", "press") != "press"
+               for entry in state.values()):
+            raise ValueError(f"protocol {signal['protocol']!r} keeps sender state other "
+                             "than a toggle, which a Harmony 688 signal cannot follow")
         if definition["modulation"]["kind"] != "carrier":
             raise ValueError(f"protocol {signal['protocol']!r} is unmodulated")
         carrier = definition["modulation"]["carrier_hz"]

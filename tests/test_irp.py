@@ -219,6 +219,10 @@ def test_every_remote_plays_a_recording():
 # with a gap between them. Neither may be frozen into one recording, which would lose
 # the toggle (RC6) or the repeat (XMP).
 NOT_ON_THE_900 = {"RC6", "XMP-1"}
+# what the 688 family takes with its toggle fixed at the first press: a 688 signal is one
+# fixed press and hold. A toggle that turns over is designed, not built (harmony-688.md
+# in afterglow-research, "RC6 toggle").
+TOGGLE_FIXED_ON = {"harmony-688": {"MCE", "RECS80", "RC6"}}
 
 
 def test_every_remote_takes_what_irp_compiles():
@@ -249,7 +253,28 @@ def test_every_remote_takes_what_irp_compiles():
             expected = not (profile.id == "harmony-900" and name in NOT_ON_THE_900)
             if bool(answer.get("supported")) != expected:
                 refused[(profile.id, name)] = answer.get("reason")
+            fixed = name in TOGGLE_FIXED_ON.get(profile.id, ())
+            if fixed != ("toggle is fixed" in str(answer.get("reason"))):
+                refused[(profile.id, name)] = answer.get("reason")
     assert not refused
+
+
+def test_the_688_sends_a_toggle_as_its_first_press():
+    """RC6 on a 688: every press is the protocol's first press, its hold that press's
+    repeat - the toggle never turns over."""
+    from afterglow import ir_protocol
+    from afterglow.backends.harmony_688 import infrared
+    signal = _flipper_signal({"type": "parsed", "protocol": "RC6",
+                              "address": "00 00 00 00", "command": "0C 00 00 00"})[0]
+    library = _library(signal)
+    first, state = ir_protocol.render_transmission(signal, phase="press", library=library)
+    second, _state = ir_protocol.render_transmission(signal, phase="press", state=state,
+                                                     library=library)
+    assert first["pulses_us"] != second["pulses_us"]
+    lowered = infrared.lower(signal, library)
+    assert lowered == infrared.lower(signal, library)
+    press, gap = infrared._trailing_space(list(first["pulses_us"]))
+    assert lowered.press == infrared.words([-infrared.LEAD_US] + press)
 
 
 def test_the_900_keeps_a_toggle_and_a_release_through_a_build(tmp_path):

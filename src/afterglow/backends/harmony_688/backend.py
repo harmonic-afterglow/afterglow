@@ -106,8 +106,10 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     except (LookupError, ValueError) as exc:
         return {"supported": False, "strategy": "unavailable", "reason": str(exc)}
     strategy = "waveform" if signal["kind"] == "waveform" else "protocol"
-    return {"supported": True, "strategy": strategy,
-            "reason": "lowered to the remote's own timed pulses"}
+    reason = "lowered to the remote's own timed pulses"
+    if infrared.fixed_toggle(signal, library):
+        reason += "; its toggle is fixed, so every press sends the same frame"
+    return {"supported": True, "strategy": strategy, "reason": reason}
 
 
 def translations() -> list[str]:
