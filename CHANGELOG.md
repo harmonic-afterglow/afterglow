@@ -35,6 +35,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   amplifier with 130 commands sent none of them, and one with 214 lost some, once a
   project was flashed: a device's recordings past the remote's 255 per table are now
   written on into the next table, as Logitech's configurations do.
+- **Harmony One: a favourite's logo of other proportions than its button no longer shows
+  a border.** A 75x44 or 150x88 picture used as it is was drawn 72x42, and the button
+  showed down one side of it whatever the breathing room. An opaque logo's own edge
+  colour now fills the rest, as the favourite's dialog does.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
