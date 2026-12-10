@@ -48,6 +48,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Picking one ended at "has no commands" with Next greyed out. The wizard now says the
   model has no codes and offers "Learn its commands", which goes on to learning with
   the make, model and type kept.
+- **Harmony Xbox 360: commands on the Clear key stay on Clear.** Opening a project
+  moved them to the "* clear" key, so Clear sent nothing.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

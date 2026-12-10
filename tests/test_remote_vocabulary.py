@@ -354,3 +354,12 @@ def test_the_page_keys_by_their_printed_names_bind_on_the_900():
     assert project_devices.rename_hard_keys(
         project, remotes.get("harmony-900").hard_key_aliases) == 2
     assert set(project["activities"][0]["hard_macros"]) == {"UpArrow", "DownArrow"}
+
+
+@pytest.mark.parametrize("profile", remotes.load_all(), ids=lambda p: p.id)
+def test_no_alias_moves_a_key_the_remote_itself_has(profile):
+    """An alias renames a key another remote has and this one lacks. Aliasing a key
+    the case has - the Xbox 360's Clear to NumberStar - moved every command on Clear
+    to the other key on load, without a word."""
+    own = set(profile.hard_keys)
+    assert not own & set(profile.hard_key_aliases), profile.id
