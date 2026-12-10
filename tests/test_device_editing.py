@@ -198,3 +198,18 @@ def test_switching_to_a_model_without_properties_drops_the_old_ones(templates):
     new.pop("properties", None)
     editor._on_template_selected(new)
     assert "NumDiscs" not in (editor._collect().get("properties") or {})
+
+
+def test_a_model_s_inter_key_delay_is_kept_when_it_is_added(templates):
+    """TimingPage.load_template loaded the power and input delays but not the inter-key
+    delay (nor the press and hold silences), so _collect wrote the box's 500 ms over a
+    Logitech database device's 800."""
+    from afterglow.gui.device_wizard import DeviceWizard
+    template = dict(model(templates, "Captured Controller"), press_interkey=800,
+                    press_presilence=1200, hold_presilence=60, hold_interkey=120)
+    wizard = DeviceWizard(templates, project={"devices": [], "settings": {}})
+    wizard._on_template_selected(template)
+    timing = wizard.page_timing
+    assert (timing.inter_key.value(), timing.pre_sil.value(), timing.hold_sil.value(),
+            timing.hold_key.value()) == (800, 1200, 60, 120)
+    assert wizard._collect()["press_interkey"] == 800

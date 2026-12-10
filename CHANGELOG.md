@@ -100,6 +100,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   renamed to the new model.
 - **Edit Device: Change model to one without Advanced settings drops the old model's,**
   such as a disc count on a player that has no changer.
+- **Add Device and Change model keep the model's inter-key delay.** A Logitech
+  database device's own pause between commands (800 ms, say) was saved as 500 ms, so
+  a slower device missed digits.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

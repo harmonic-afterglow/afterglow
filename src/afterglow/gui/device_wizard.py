@@ -1951,11 +1951,16 @@ class TimingPage(QWizardPage):
         return {key: value for key, value in values.items() if key in self._kept}
 
     def load_template(self, t):
-        """A device that is always on, or needs a long warm-up, says so itself."""
+        """A device that is always on, or needs a long warm-up, says so itself - and
+        every other timing the model brings: the database's inter-key delay was left at
+        the box's 500 ms, so digits a slower device needs 800 ms between were missed."""
         self.always_on.setChecked(bool(t.get("always_on")))
-        if t.get("power_delay") is not None:
-            self.pwr_delay.setValue(int(t["power_delay"]))
-        for key, widget in (("input_delay", self.input_delay),
+        for key, widget in (("power_delay", self.pwr_delay),
+                            ("press_presilence", self.pre_sil),
+                            ("press_interkey", self.inter_key),
+                            ("hold_presilence", self.hold_sil),
+                            ("hold_interkey", self.hold_key),
+                            ("input_delay", self.input_delay),
                             ("app_power_delay", self.app_delay),
                             ("inter_device_delay", self.inter_device)):
             if t.get(key) is not None:
