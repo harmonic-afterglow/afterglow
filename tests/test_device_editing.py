@@ -175,3 +175,13 @@ def test_a_key_button_opens_its_own_row_after_a_row_above_is_removed(
     page.table.cellWidget(1, 4).click()
     page.table.cellWidget(0, 4).click()
     assert [page._row_name(row) for row in opened] == ["C", "B"]
+
+
+def test_switching_model_keeps_the_device_s_name(templates):
+    """The page says the device keeps its name; Change model renamed it to the model."""
+    from afterglow.gui.device_wizard import DeviceEditor
+    device = dict(made(templates, "Captured Controller"), label="Living Room TV")
+    editor = DeviceEditor(templates, existing=device,
+                          project={"devices": [device], "settings": {}})
+    editor._on_template_selected(model(templates, "Captured Receiver"))
+    assert editor._collect()["label"] == "Living Room TV"

@@ -96,6 +96,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Sequences: Remove takes every step picked,** not only one of them.
 - **Button icon picker: OK without choosing keeps the icon there was.** An icon not
   among those shown (an imported one the artwork lacks) was removed.
+- **Edit Device: Change model keeps the device's name,** as the page says. It was
+  renamed to the new model.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

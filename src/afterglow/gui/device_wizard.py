@@ -941,9 +941,12 @@ class IdentityPage(QWizardPage):
                 "No blaster is paired. Pair one on the Remote Settings tab, or import "
                 "a configuration that already has one.")
 
-    def apply_template(self, t):
-        """Called by DeviceWizard when SearchPage fires template_selected."""
-        if t.get("label"):  self.label_edit.setText(t["label"])
+    def apply_template(self, t, keep_name: bool = False):
+        """Called by DeviceWizard when SearchPage fires template_selected. `keep_name`:
+        Change model in the editor, where the page says the device keeps its name - it
+        was renamed to the new model's."""
+        if t.get("label") and not keep_name:
+            self.label_edit.setText(t["label"])
         if t.get("type") and t["type"] in self._types:
             index = self.type_combo.findData(t["type"])
             if index >= 0:
@@ -2171,7 +2174,7 @@ class DeviceEditor(SectionDialog):
         self.page_props.set_kind(t.get("type"))
         if t.get("properties"):
             self.page_props.set_values(t["properties"])
-        self.page_identity.apply_template(t)
+        self.page_identity.apply_template(t, keep_name=True)
         self.page_cmds.load_template(t)
         self.page_screen.load(t)
         self.page_timing.load_template(t)
