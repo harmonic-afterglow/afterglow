@@ -745,11 +745,28 @@ def normalise_project(project: dict) -> dict:
     migrated = []
     for device in project.get("devices") or []:
         migrated.append(clean(device) if is_portable(device)
-                        else backend.migrate_legacy_device(device))
+                        else _migrated(device, backend))
     project["devices"] = migrated
     _promote_native_signals(migrated)
     inputs_from_commands(project)
     return project
+
+
+def _migrated(device: dict, backend) -> dict:
+    """A device that is not a valid portable one, made one by the backend that reads its
+    older format. Only the 900's backend has one (`migrate_legacy_device`); calling it on
+    any other remote's raised AttributeError, so the backend whose format the record is
+    (`backends.for_legacy_device`) is asked instead, and a device no backend claims is
+    refused with what is wrong with it."""
+    from . import backends
+    migrate = getattr(backend, "migrate_legacy_device", None)
+    if migrate is None:
+        try:
+            migrate = getattr(backends.for_legacy_device(device), "migrate_legacy_device")
+        except (LookupError, AttributeError):
+            validate(device)                  # raises, naming what the device lacks
+            return clean(device)
+    return migrate(device)
 
 
 def typed_values_as_numbers(project: dict) -> int:

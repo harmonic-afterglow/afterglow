@@ -87,6 +87,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   it could not read.** A device whose power or input change sent such a command
   stopped the whole import with an error (KeyError). The step is now left out and
   the import notes say so, as activities already did.
+- **Opening a project for a remote other than the 900 with an older device in it no
+  longer crashes,** and a device whose input is several steps no longer stops the
+  build with "cannot use 'list' as a set element".
 
 ## [0.3.0-beta.8] - 2026-12-08
 

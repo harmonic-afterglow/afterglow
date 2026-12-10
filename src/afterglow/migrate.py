@@ -315,8 +315,20 @@ def _vital(device: dict, names: set[str]) -> list[str]:
     """Which of these commands a device cannot do without: its power commands, the ones
     that switch its inputs, and the one that finishes a channel number."""
     vital = {device.get(key) for key in ("power_cmd", "power_on_cmd", "power_off_cmd")}
-    vital |= {entry[1] for entry in device.get("inputs") or []
-              if isinstance(entry, (list, tuple)) and len(entry) > 1}
+    # An input is its command, or a list of steps (a catalogue's or an import's
+    # multi-step input): each command among the steps, never the list itself, which
+    # could not go in the set and crashed every build of such a device.
+    for entry in device.get("inputs") or []:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+            continue
+        chosen = entry[1]
+        if isinstance(chosen, str):
+            vital.add(chosen)
+        elif isinstance(chosen, (list, tuple)):
+            vital |= {step for step in chosen if isinstance(step, str)}
+            vital |= {step[2] for step in chosen
+                      if isinstance(step, (list, tuple)) and len(step) > 2
+                      and step[0] == "command" and isinstance(step[2], str)}
     numeric = device.get("numeric")
     vital |= {value for value in (numeric.values() if isinstance(numeric, dict) else ())
               if isinstance(value, str)}
