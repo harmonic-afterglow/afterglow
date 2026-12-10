@@ -102,8 +102,12 @@ def _signal_reference(spec: dict, command: dict, library: Path | None) -> dict:
 
     reference = command["signal"]
     if isinstance(reference, dict):
+        reference = dict(reference)
+        if isinstance(reference.get("parameters"), dict):
+            reference["parameters"] = dict(reference["parameters"])
+            ir_signal.typed_parameters(reference)
         ir_signal.validate(reference)
-        return dict(reference)
+        return reference
     root = Path(library).resolve() if library is not None else None
     if root is None and spec.get("_source_file"):
         root = Path(spec["_source_file"]).resolve().parent.parent
@@ -172,21 +176,10 @@ def integer_parameters(device: dict) -> int:
     """Turn a device's protocol parameters saved as typed text into the numbers the
     editor showed them as (hexadecimal); returns how many changed. Older projects keep
     the text the editor wrote; text that is no number is left for validation to name."""
-    changed = 0
-    for signal in (device.get("signals") or {}).values():
-        if not isinstance(signal, dict) or signal.get("kind") != "protocol":
-            continue
-        parameters = signal.get("parameters")
-        if not isinstance(parameters, dict):
-            continue
-        for key, value in list(parameters.items()):
-            if isinstance(value, str):
-                try:
-                    parameters[key] = hex_cell(value)
-                except ValueError:
-                    continue
-                changed += 1
-    return changed
+    from . import ir_signal
+    return sum(ir_signal.typed_parameters(signal)
+               for signal in (device.get("signals") or {}).values()
+               if isinstance(signal, dict))
 
 
 def update_signal_fields(signals: dict, commands: list) -> dict:

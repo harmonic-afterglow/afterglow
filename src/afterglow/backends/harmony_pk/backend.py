@@ -609,6 +609,9 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
                 address = (encoding.get("address") or [row[2]])[0]
                 parameters = {"address": address, "command": value}
                 protocol_id = "samsung32" if codec == "samsung" else "nec1"
+            # an old record's address and command cells are the hexadecimal text its
+            # editor showed and its builder read (builder.codes._b)
+            ir_signal.typed_parameters({"kind": "protocol", "parameters": parameters})
             signal = ir_signal.protocol_signal(
                 protocol_id, parameters, name=name,
                 provenance={"kind": "legacy-device", "backend": NAME})

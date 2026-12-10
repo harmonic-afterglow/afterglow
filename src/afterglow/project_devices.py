@@ -744,6 +744,11 @@ def normalise_project(project: dict) -> dict:
         name_keys(project)
     migrated = []
     for device in project.get("devices") or []:
+        # typed text first: a device with it is not yet valid, and is otherwise sent to
+        # the legacy migration as if it were an old 900 record
+        if isinstance(device, dict):
+            from . import device_json
+            device_json.integer_parameters(device)
         migrated.append(clean(device) if is_portable(device)
                         else _migrated(device, backend))
     project["devices"] = migrated

@@ -54,4 +54,8 @@ def import_file(path, name=None):
             target = kept / Path(asset["name"]).name
             shutil.copy2(source, target)
             asset["source"] = str(target)
+    # An image that carries the project it was built from (the 800's mark) hands back
+    # what an older build saved, typed values as text included.
+    from . import project_devices
+    project_devices.typed_values_as_numbers(result.project)
     return result

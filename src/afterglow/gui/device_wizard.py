@@ -162,7 +162,9 @@ class DeviceWizard(StepWizard):
         self.page_inputs.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
-        from .. import project_devices
+        from .. import device_json, project_devices
+        # a model from a library an older build saved may still carry typed text
+        device_json.integer_parameters(spec)
         project_devices.validate(spec)
         return spec
 def _summary(device: dict) -> str:
@@ -2288,8 +2290,9 @@ class DeviceEditor(SectionDialog):
             self.page_screen.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
-        from .. import project_devices
+        from .. import device_json, project_devices
         # and whatever else on the device still names a command by what it was called
         project_devices.rename_commands(spec, renames)
+        device_json.integer_parameters(spec)
         project_devices.validate(spec)
         return spec

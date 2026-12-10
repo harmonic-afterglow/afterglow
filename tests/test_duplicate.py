@@ -6,11 +6,20 @@ import pytest
 from afterglow import project_devices
 
 
+def _device(device_id, label, kind, *names, **more):
+    from afterglow import ir_signal
+    return {"schema": "afterglow-project-device/1", "id": device_id, "label": label,
+            "type": kind, "mfr": more.get("mfr", ""), "model": more.get("model", ""),
+            "commands": [[name, name, "", "", None] for name in names],
+            "signals": {name: ir_signal.protocol_signal(
+                "nec1", {"address": 4, "command": number})
+                for number, name in enumerate(names)}}
+
+
 def _project():
-    tv = {"id": "40000001", "label": "TV", "mfr": "Sony", "model": "KD-55",
-          "type": "Television", "commands": [["PowerOn"], ["InputHdmi1"]]}
-    amp = {"id": "40000002", "label": "AVR", "type": "Amplifier",
-           "commands": [["InputSat"], ["InputDvd"]]}
+    tv = _device("40000001", "TV", "Television", "PowerOn", "InputHdmi1",
+                 mfr="Sony", model="KD-55")
+    amp = _device("40000002", "AVR", "Amplifier", "InputSat", "InputDvd")
     watch = {"id": "10000001", "label": "Watch TV", "type": "VirtualTelevisionN",
              "display": tv["id"], "volume": amp["id"], "control": tv["id"],
              "input": [amp["id"], "InputSat"], "activity_button": "Watch",
