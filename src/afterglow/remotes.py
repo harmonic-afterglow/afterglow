@@ -940,6 +940,32 @@ def models(library: Path | str = LIBRARY) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))["models"] if path.is_file() else {}
 
 
+def listed_as_other_model(profile: RemoteProfile, skin) -> str | None:
+    """The model models.json names `skin` as, when that is a remote other than
+    `profile`'s - "Harmony 1000" for skin 49 against the 1100 - else None.
+
+    A skin no profile has is asked about as probably the same remote under another
+    number, which is right only when nothing says otherwise: the catalogue names most
+    skins, and one it names as a different model is that model. A European or
+    `on_remote` variant of the profile's own model is the same remote."""
+    def base(entry):
+        name = (entry or {}).get("on_remote") or (entry or {}).get("model") or ""
+        return name.removesuffix(" (EMEA)").strip()
+
+    listed = models()
+    try:
+        named = base(listed.get(str(int(skin))))
+    except (TypeError, ValueError):
+        return None
+    if not named or named.isdigit():
+        return None
+    own = {base(listed.get(str(int(each)))) for each in profile.skins}
+    own |= {name.strip() for name in profile.model.split(" / ")}
+    if named in own:
+        return None
+    return (listed.get(str(int(skin))) or {}).get("model") or named
+
+
 def model_name(profile: RemoteProfile, skin=None) -> str:
     """What the remote is called, by the model its skin names - "Harmony 600" for a
     project made for one - rather than the profile's shared "Harmony 600 / 650 / 665"."""

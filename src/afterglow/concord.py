@@ -1158,6 +1158,12 @@ class Remote:
             remotes.comparable("skin", skin) in known_skins else \
             [problem for problem in remote_problems + disagreements
              if problem.split(" ", 1)[0] == "skin"]
+        # A skin no profile has but the catalogue names as another model is that model:
+        # an 1100 build on a Harmony 1000 is not "the same remote under another number".
+        other = remotes.listed_as_other_model(profile, skin) if unknown_skin else None
+        if other:
+            problems = problems + [f"skin {skin} is a {other}"]
+            unknown_skin = []
         refusals = [problem for problem in problems
                     if problem not in cautions and problem not in unknown_skin]
         if refusals and not accept_mismatched:

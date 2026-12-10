@@ -58,6 +58,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   build makes - above all the Harmony 5xx's configuration size - did not run when a
   file was written, so an oversized 5xx file from elsewhere could erase flash past
   the configuration region. A file the remote's format refuses is now not written.
+- **A remote Afterglow has no profile for, but knows as another model, is asked about
+  as another remote.** A Harmony 1000 plugged in for an 1100 build was asked about as
+  "probably the same remote under another skin number", so one "Write anyway" wrote
+  the 1100 file to it. A European or "i" variant of the same model still is asked as
+  before.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
