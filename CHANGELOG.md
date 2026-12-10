@@ -25,6 +25,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Harmony 900 and 1100: Flash no longer refuses a project imported from a Harmony One
   after one of its activities is edited.** It stopped with "names device
   'harmony-one-2', which the project does not have" until Afterglow was restarted.
+- **A shared project from a Harmony 900 or 1100 opens on another computer again.**
+  Opening it stopped with "no IR protocol definitions are installed, so 'sony12' cannot
+  be resolved" when that computer had no protocol library.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

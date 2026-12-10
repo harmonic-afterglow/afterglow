@@ -130,6 +130,12 @@ def sony_from_structural(signal: dict, definitions: dict) -> dict | None:
     did nothing, though its key - repeating while held - worked. Logitech's own build
     of the same command sends the frame four times. Kept only where one frame of the
     Sony protocol, for the code the press carries, is exactly the frame read.
+
+    Declines, as `_decode_protocol_code` does, a Sony protocol that neither the installed
+    library nor the device's own definitions hold: a project opened on a computer with
+    no protocols installed (a shared bundle) runs this again, and rendering the Sony
+    candidate against the empty library stopped the open with "no IR protocol
+    definitions are installed, so 'sony12' cannot be resolved".
     """
     from ... import ir_protocol
     if signal.get("kind") != "protocol" or signal.get("parameters"):
@@ -146,20 +152,23 @@ def sony_from_structural(signal: dict, definitions: dict) -> dict | None:
     (arguments,) = payloads
     if len(arguments) != 1 or not isinstance(arguments[0][1], int):
         return None
-    library = {**ir_protocol.catalog(), signal["protocol"]: definition}
+    library = {**ir_protocol.catalog(), **definitions, signal["protocol"]: definition}
     try:
         read, _ = ir_protocol.render_transmission(
             {**signal, "transmission": {"press": press[:1], "hold": [], "release": []}},
             phase="press", library=library)
-    except (KeyError, ValueError):
+    except (LookupError, ValueError):
         return None
     for codec in _SONY:
+        if codec not in library:
+            continue
         candidate = ir_signal.protocol_signal(
             codec, {"code": arguments[0][1]}, name=signal.get("name"),
             provenance={"kind": "decoded-native", "backend": NAME})
         try:
-            frame, _ = ir_protocol.render_transmission(candidate, phase="hold")
-        except ValueError:
+            frame, _ = ir_protocol.render_transmission(candidate, phase="hold",
+                                                       library=library)
+        except (LookupError, ValueError):
             continue
         if read and frame and read["pulses_us"] == frame["pulses_us"] \
                 and read.get("carrier_hz") == frame.get("carrier_hz"):
