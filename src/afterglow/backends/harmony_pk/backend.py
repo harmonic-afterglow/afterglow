@@ -599,8 +599,11 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
                 signal = ir_signal.backend_opaque(
                     {NAME: native}, name=name,
                     provenance={"kind": "legacy-device", "backend": NAME})
-        elif value is not None and codec in ("nec", "necext", "samsung"):
-            if codec == "necext":
+        elif str(value or "").strip() and codec in ("nec", "necext", "samsung"):
+            # The first builder sent NEC-extended whenever the record had `necext_addr`,
+            # whatever its codec said (an Apple TV saved as codec "nec" with E5 87 and
+            # empty address cells); taking the codec alone made an address of "".
+            if codec == "necext" or source.get("necext_addr"):
                 address = encoding.get("address") or source.get("necext_addr") or []
                 parameters = {"address_low": address[0], "address_high": address[1],
                               "command": value}
@@ -616,7 +619,10 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
                 protocol_id, parameters, name=name,
                 provenance={"kind": "legacy-device", "backend": NAME})
         else:
-            raise ValueError(f"command {name!r} has no portable signal or native evidence")
+            raise ValueError(
+                f"{source.get('label') or source.get('model') or device_id or 'a device'}: "
+                f"command {name!r} has no code - no address and command, no recorded or "
+                "native code. Remove it, or add the device again from its model")
 
         from ... import device_json
         address, command = device_json.command_fields(signal)

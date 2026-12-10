@@ -91,3 +91,24 @@ def test_a_project_s_typed_device_is_converted_not_taken_for_an_old_record():
 def test_a_signal_made_in_code_from_typed_text_is_numbers():
     signal = ir_signal.protocol_signal("nec1", {"address": "7A", "command": "1F"})
     assert signal["parameters"] == {"address": 0x7A, "command": 0x1F}
+
+
+def test_an_old_record_with_necext_addr_is_nec_extended_whatever_its_codec():
+    """The first builder sent NEC-extended whenever a record had `necext_addr`; an old
+    900 project's Apple TV said codec "nec" with E5 87 and empty address cells, and was
+    migrated as NEC with an address of "" - refused since typed text became numbers."""
+    legacy = {"label": "Apple TV", "codec": "nec", "protocol": "a7b8a0e6c639",
+              "necext_addr": ["E5", "87"], "type": "MediaCenterPC",
+              "commands": [["PowerOn", "Power On", "", "2C", None]]}
+    device = device_json.to_project_device(legacy, "1")
+    signal = device["signals"]["PowerOn"]
+    assert signal["protocol"] == "nec-ext"
+    assert signal["parameters"] == {"address_low": 0xE5, "address_high": 0x87,
+                                    "command": 0x2C}
+
+
+def test_an_old_row_with_no_code_at_all_is_refused_by_name_not_made_up():
+    legacy = {"label": "Lamp", "codec": "nec", "type": "Misc",
+              "commands": [["PowerOn", "Power On", "", "", None]]}
+    with pytest.raises(ValueError, match="Lamp: command 'PowerOn' has no code"):
+        device_json.to_project_device(legacy, "1")

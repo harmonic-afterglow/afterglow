@@ -103,6 +103,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Add Device and Change model keep the model's inter-key delay.** A Logitech
   database device's own pause between commands (800 ms, say) was saved as 500 ms, so
   a slower device missed digits.
+- **Projects saved by Afterglow's first releases keep their NEC-extended devices.** A
+  device saved with an extended NEC address but marked plain NEC (an Apple TV, for
+  one) was read back as plain NEC with no address, and its commands could not be
+  built.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
