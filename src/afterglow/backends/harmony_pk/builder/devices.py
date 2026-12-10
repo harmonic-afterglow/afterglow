@@ -59,10 +59,10 @@ def _gen_device(spec):
     if sequence_refs is not None:
         cmd_xml = "".join(
             f"<Command><Name>{esc(n)}</Name><Data><ControllerId>0</ControllerId>"
-            f"<Press><DeviceIndex>{sequence_refs[n][0]}</DeviceIndex>"
-            f"<SequenceIndex>{sequence_refs[n][1]}</SequenceIndex></Press>"
-            f"<Hold><DeviceIndex>{sequence_refs[n][0]}</DeviceIndex>"
-            f"<SequenceIndex>{sequence_refs[n][2]}</SequenceIndex></Hold></Data></Command>"
+            f"<Press><DeviceIndex>{sequence_refs[n][0][0]}</DeviceIndex>"
+            f"<SequenceIndex>{sequence_refs[n][0][1]}</SequenceIndex></Press>"
+            f"<Hold><DeviceIndex>{sequence_refs[n][1][0]}</DeviceIndex>"
+            f"<SequenceIndex>{sequence_refs[n][1][1]}</SequenceIndex></Hold></Data></Command>"
             for n, *_rest in cmds)
     else:
         cmd_xml = "".join(

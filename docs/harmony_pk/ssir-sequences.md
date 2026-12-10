@@ -23,6 +23,11 @@ mode 6 frames. The firmware compared against is 63.7.7 (skin 63), byte-identical
 ```
 
 `DeviceIndex` is a position in this file's device directory, not the device's `<Id>`.
+A device table holds at most 255 sequences. A device with more goes on in the next
+table: in a Logitech configuration a receiver with 130 commands has presses 0-129 and
+holds 130-254 in its table and its last five holds at 0-4 of the next, and every later
+device's `DeviceIndex` moves down by one; one of 214 commands is 255 + 173. Afterglow
+wrote one table of 260 once, and the remote played none of that device's commands.
 `<Press>` and `<Hold>` are separate sequences. `Device.lua` also reads an optional
 `<Type>` in `<Data>` and an optional `<Duration>` beside each index; neither appears in
 the configuration examined. Each device carries `<ControllerId>0</ControllerId>`, which

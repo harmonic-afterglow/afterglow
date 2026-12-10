@@ -26,6 +26,11 @@ from .devices import _gen_device
 # the Harmony 900's scaffold, which would have built any other PK remote on a 900's
 # calibration and persisted settings without saying so.
 
+# Sequences in one SsIr.bin device table. Logitech's 1100 configurations never put more
+# in one: a device with more continues in the next table (255 + 5 for a receiver with
+# 130 commands). Written past it, the remote played none of that device's commands.
+SEQUENCES_PER_TABLE = 255
+
 
 @dataclass(frozen=True)
 class BuildRequest:
@@ -246,16 +251,24 @@ def build(specs, work, request: BuildRequest | None = None):
     # A remote that plays recorded sequences (the Harmony 1100) has no protocol table:
     # lowering gave every command a press and a hold sequence, which are numbered here -
     # presses 0..n-1, then holds n..2n-1, as Logitech's are - and written to SsIr.bin.
+    # A table holds at most SEQUENCES_PER_TABLE; a device with more goes on in the next
+    # table, as Logitech's do (docs/harmony_pk/ssir-sequences.md).
     playback = any("_sequences" in spec for spec in specs)
     device_sequences = []
     if playback:
-        for index, spec in enumerate(specs):
+        for spec in specs:
             names = [command[0] for command in spec["commands"]]
-            presses = [spec["_sequences"][name][0] for name in names]
-            holds = [spec["_sequences"][name][1] for name in names]
-            spec["_sequence_refs"] = {name: (index, i, len(names) + i)
+            ordered = ([spec["_sequences"][name][0] for name in names]
+                       + [spec["_sequences"][name][1] for name in names])
+            first = len(device_sequences)
+            for start in range(0, len(ordered) or 1, SEQUENCES_PER_TABLE):
+                device_sequences.append(ordered[start:start + SEQUENCES_PER_TABLE])
+
+            def place(number, first=first):
+                table, index = divmod(number, SEQUENCES_PER_TABLE)
+                return first + table, index
+            spec["_sequence_refs"] = {name: (place(i), place(len(names) + i))
                                       for i, name in enumerate(names)}
-            device_sequences.append(presses + holds)
         raw_entries, block_order, protocol_entries = [], [], ""
     else:
         # Recorded waveforms: carry only the ones the devices actually use, renumbered

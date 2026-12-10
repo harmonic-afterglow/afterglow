@@ -31,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Afterglow no longer crashes now and then while it waits on a download, a build or
   the remote.** Windows already closed could be cleaned up on the thread doing that
   work, which Qt does not allow; it crashed at random, most often on macOS.
+- **Harmony 1100: a device with more than 127 commands works again after a build.** An
+  amplifier with 130 commands sent none of them, and one with 214 lost some, once a
+  project was flashed: a device's recordings past the remote's 255 per table are now
+  written on into the next table, as Logitech's configurations do.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
