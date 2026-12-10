@@ -211,3 +211,38 @@ def test_collect_renumbers_and_deduplicates():
     assert len(entries) == 2, "the same waveform was stored twice"
     assert remap[("1", "A")] == remap[("1", "C")]
     assert {ssir.raw_index(c) for c in remap.values()} == {0, 1}
+
+
+def _recorded_devices(devices, per_device, size):
+    """Devices whose commands are each a recording of `size` bytes, all different."""
+    specs, number = [], 0
+    for device in range(devices):
+        raw_codes, raw_ir = {}, {}
+        for index in range(per_device):
+            raw_codes[f"Key{index}"] = ssir.make_code(index)
+            raw_ir[str(index)] = number.to_bytes(4, "big").hex() + "00" * (size - 4)
+            number += 1
+        specs.append({"id": str(device), "label": f"Device {device}",
+                      "raw_codes": raw_codes, "raw_ir": raw_ir})
+    return specs
+
+
+def test_a_900_takes_256_recordings_and_names_the_first_it_cannot_take():
+    # A recording's number is one byte of its command's code: a 257th built as
+    # 0xFFFF10000, a code naming no recording, and the build said nothing.
+    entries, remap = ssir.collect(_recorded_devices(2, 128, 8))
+    assert len(entries) == 256 and all(len(code) == 10 for code in remap.values())
+    assert ssir.parse(ssir.build(entries)) == entries
+    with pytest.raises(ValueError, match="Device 1: Key127 is past that"):
+        ssir.collect(_recorded_devices(2, 129, 8))
+
+
+def test_recordings_past_the_table_s_offsets_are_named_not_a_struct_error():
+    # The table finds an entry by a two-byte offset: 100 recordings of 1 KB built with
+    # "'H' format requires 0 <= number <= 65535" and nothing to say which device.
+    entries, _ = ssir.collect(_recorded_devices(1, 63, 1024))
+    assert ssir.parse(ssir.build(entries)) == entries
+    with pytest.raises(ValueError, match="Device 0: Key64 is past that"):
+        ssir.collect(_recorded_devices(1, 100, 1024))
+    with pytest.raises(ValueError, match="at most"):
+        ssir.build([bytes(1024)] * 100)

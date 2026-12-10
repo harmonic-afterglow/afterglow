@@ -12,6 +12,10 @@ from ... import ir_signal
 from . import BACKEND_NAMES, NAME
 
 PREFIX = bytes.fromhex("010105000001")
+# A command names its waveform by one byte of its <Code> (make_code), and the table
+# finds an entry by a two-byte offset (build): the limits of what one file can hold.
+MAX_ENTRIES = 0x100
+MAX_OFFSET = 0xFFFF
 ENTRY_BIAS = 5                      # an entry starts at (stored offset + 5)
 BACKEND = NAME
 
@@ -31,6 +35,8 @@ def raw_index(code: str) -> int | None:
 
 def make_code(index: int) -> str:
     """The `<Code>` that selects raw entry `index`."""
+    if not 0 <= index < MAX_ENTRIES:
+        raise ValueError(f"a recorded code's index is one byte, not {index}")
     return f"0xFFFF{index:02X}00"
 
 
@@ -50,10 +56,15 @@ def parse(payload: bytes) -> list[bytes]:
 def build(entries: list[bytes]) -> bytes:
     """Entries -> a payload. Order is the index order the codes refer to."""
     count = len(entries)
+    if count > MAX_ENTRIES:
+        raise ValueError(f"SsIr.bin holds at most {MAX_ENTRIES} recorded codes, not {count}")
     out = bytearray(PREFIX + struct.pack("<H", count))
     position = 8 + 2 * count
     offsets = []
     for entry in entries:
+        if position - ENTRY_BIAS > MAX_OFFSET:
+            raise ValueError(f"SsIr.bin holds at most {MAX_OFFSET + ENTRY_BIAS} bytes of "
+                             "recorded codes")
         offsets.append(position - ENTRY_BIAS)
         position += len(entry)
     for offset in offsets:
@@ -83,6 +94,7 @@ def collect(specs) -> tuple[list[bytes], dict]:
     """
     entries: list[bytes] = []
     remap: dict = {}
+    stored = 0                                # bytes of the entries kept so far
     for spec in specs:
         raw_ir = spec.get("raw_ir") or {}
         if not raw_ir:
@@ -103,8 +115,21 @@ def collect(specs) -> tuple[list[bytes], dict]:
             if blob in entries:
                 new_index = entries.index(blob)
             else:
+                # Past either limit the commands would build with codes that name no
+                # recording, or not build at all with no word of why: said here instead,
+                # naming the first command that does not fit.
                 new_index = len(entries)
+                start = 8 + 2 * (new_index + 1) + stored - ENTRY_BIAS   # as build() has it
+                if new_index >= MAX_ENTRIES or start > MAX_OFFSET:
+                    raise ValueError(
+                        f"too many recorded codes for this remote: it holds "
+                        f"{MAX_ENTRIES} recordings in at most "
+                        f"{(MAX_OFFSET + ENTRY_BIAS) // 1024} KB, and "
+                        f"{spec.get('label') or spec['id']}: {name} is past that. "
+                        "Replace recorded commands with database codes, or remove "
+                        "devices that use them")
                 entries.append(blob)
+                stored += len(blob)
             remap[(spec["id"], name)] = make_code(new_index)
     return entries, remap
 

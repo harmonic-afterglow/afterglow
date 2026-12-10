@@ -39,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   a border.** A 75x44 or 150x88 picture used as it is was drawn 72x42, and the button
   showed down one side of it whatever the breathing room. An opaque logo's own edge
   colour now fills the rest, as the favourite's dialog does.
+- **Harmony 900: a project with more recorded codes than the remote holds is refused by
+  name.** Past 256 recordings, or 64 KB of them - a project moved from a Harmony 1100,
+  where every command is one - commands were built with codes that played nothing, or
+  the build stopped with "'H' format requires 0 <= number <= 65535". The build now
+  stops naming the first command that does not fit.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

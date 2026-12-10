@@ -35,6 +35,11 @@ The same envelope as `IrProto.bin`:
     u16         entry count
     u16 * n     one offset per entry; the entry begins at offset + 5
 
+So one file holds at most 256 entries - a `<Code>` names one in a single byte - and
+every entry must begin within the reach of a two-byte offset (65,535 + 5). Logitech's
+Harmony 900 configurations use few: none in most, eleven (about 4.5 KB) in the most
+seen. A build that needs more stops, naming the first command past either limit.
+
 ## Entry contents
 
 Pulse data, not protocol programs. The entries are carried whole and nothing attempts to
