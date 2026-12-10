@@ -757,6 +757,14 @@ class _HarmonyPkImport:
                                 })
                             portable_definitions[definition["id"]] = definition
                             continue
+                if index is not None:
+                    # Its recording is not in this file. Kept as read, so nothing is
+                    # lost, but it can be sent by no build: renumbered, the index would
+                    # play another command's recording (backend.capability says so).
+                    self.skipped.append(
+                        f"{dev['label']}: {cmd_name} names recording {index}, which this "
+                        "configuration does not have; it is kept but cannot be sent - "
+                        "learn it again")
                 native = {
                     "format": ("ssir-command" if index is not None else "command-code"),
                     "code": code,

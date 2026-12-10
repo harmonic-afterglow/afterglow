@@ -840,6 +840,14 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     """Explain whether this backend can faithfully lower one portable signal."""
     library = ir_protocol.LIBRARY if library is None else library
     ir_signal.validate(signal)
+    if signal["kind"] == "backend-opaque":
+        # a recording's index in the file it was read from, without the recording:
+        # renumbered by a build, it would play another command's (ir_compile refuses it)
+        recorded = ssir.raw_index(str(_native_evidence(signal).get("code") or ""))
+        if recorded is not None:
+            return {"supported": False, "strategy": "unsupported", "reason": (
+                f"it names recording {recorded} of the configuration it was read "
+                "from, which does not have it - learn it again")}
     probe = {
         "schema": project_devices.SCHEMA,
         "id": "capability-probe",

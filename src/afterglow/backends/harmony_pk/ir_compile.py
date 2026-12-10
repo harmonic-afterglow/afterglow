@@ -144,6 +144,14 @@ def prepare_devices(specs: list[dict], profile, *, library=None) -> None:
                 if not code:
                     raise ValueError(
                         f"command {name!r} is opaque and has no {backend_name!r} code")
+                if ssir.is_raw(code):
+                    # An index into the SsIr.bin of the file it was read from, without
+                    # the recording: this build numbers its own recordings, so the index
+                    # would play another command's.
+                    raise ValueError(
+                        f"{spec.get('label') or spec.get('id')}: command {name!r} names "
+                        f"recording {ssir.raw_index(code)} of the configuration it was "
+                        "read from, which does not have it - learn it again or remove it")
                 block = native.get("protocol_block_id")
                 if block:
                     spec.setdefault("command_protocols", {})[name] = block

@@ -128,6 +128,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   progress window while the work went on. Anything that reaches the remote now waits
   its turn and says "the remote is busy" with what it is doing, and Cancel keeps the
   window up until the work has stopped.
+- **Harmony 900/1100: a command naming a recording its configuration lacks is named.**
+  Importing says which command it is, and a build leaves it out with a plain reason
+  (learn it again), so it can never play another command's recording.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
