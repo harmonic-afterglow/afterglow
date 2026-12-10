@@ -93,6 +93,28 @@ env:
   CONCORDANCE_REF: ${{ inputs.concordance_ref || 'usbnet-link' }}
 
 jobs:
+  # The test suite, once, before anything is published: a tag used to release whatever
+  # built, tested or not. The full matrix is ci.yml's; this is its Linux floor leg.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 \
+                                  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+                                  libxcb-shape0 libxcb-xinerama0
+      - name: Install
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,gui]"
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q -rs
+
   # What this build calls itself, and what its artifacts are named. A tag build is the
   # tag; anything else is the declared version plus the commit, so a downloaded
   # executable can always be traced back to a commit.
@@ -627,12 +649,13 @@ jobs:
   # `download-artifact` is v8 while `upload-artifact` is v7: the two are separate actions
   # and their majors do not track each other. Check both when bumping.
   release:
-    needs: [linux, windows, windows-legacy-libconcord, windows-legacy, macos]
+    needs: [test, linux, windows, windows-legacy-libconcord, windows-legacy, macos]
     # `always()` and the explicit checks: an optional build (Intel and legacy macOS,
     # legacy Windows) that failed must not cancel the release, but a failed Linux or
     # Windows build must.
     if: >-
       always() && startsWith(github.ref, 'refs/tags/')
+      && needs.test.result == 'success'
       && needs.linux.result == 'success' && needs.windows.result == 'success'
       && needs.macos.result != 'cancelled'
     runs-on: ubuntu-latest

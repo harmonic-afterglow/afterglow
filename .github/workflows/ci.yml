@@ -10,7 +10,9 @@ name: CI
 # Before adding a path here, check nothing under `tests/` reads it.
 on:
   push:
-    branches: [main]
+    # develop too, so what is merged there is tested before it reaches main: only the
+    # Linux 3.11 and 3.14 legs (the floor and the newest), the rest on main and on PRs.
+    branches: [main, develop]
     paths-ignore:
       - "README.md"
       - "CHANGELOG.md"
@@ -54,13 +56,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # A push to develop runs the Linux floor and newest only (see `on`).
+        os: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/develop'
+                         && '["ubuntu-latest"]'
+                         || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
         # 3.11 is the declared floor and is not optional to test. A module once
         # annotated a parameter with a name it never imported; that only ran on 3.14,
         # where PEP 649 made annotations lazy, and raised NameError on import for
         # everyone on 3.11 or 3.12. A single-version matrix would not have caught it.
         # 3.14 is where users' distributions are going, and where annotations are lazy.
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        python-version: ${{ fromJSON(github.event_name == 'push'
+                                     && github.ref == 'refs/heads/develop'
+                                     && '["3.11", "3.14"]'
+                                     || '["3.11", "3.12", "3.13", "3.14"]') }}
         exclude:
           # Keep the non-Linux legs to the declared floor and the newest supported
           # version; the middle one adds cost without adding coverage.
@@ -99,6 +107,7 @@ jobs:
   # afterglow.qt, which fills in the Qt 6 names it knows of. A Qt 6-only call in new
   # interface code reaches those users as a crash on click unless something runs it.
   test-qt5:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -120,6 +129,7 @@ jobs:
         run: python -m pytest -q -rs -m "not slow"
 
   lint:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -133,6 +143,7 @@ jobs:
       - run: ruff check .
 
   build:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
