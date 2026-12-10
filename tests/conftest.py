@@ -199,12 +199,25 @@ def qapp_or_skip():
     global _QAPP
     if _QAPP is None:
         _QAPP = QApplication.instance() or QApplication([])
+    # as the application does: cycles are collected on this thread, never on a worker's
+    from afterglow.gui.garbage import collect_on_gui_thread
+    collect_on_gui_thread()
     yield _QAPP
     # What the tests left behind goes now, while the application is still there for it:
     # widgets waiting on deleteLater, and widgets only a reference cycle kept alive.
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture(autouse=True)
+def _collect_between_tests():
+    """With collection left to the interface thread's timer, a test rarely runs an event
+    loop long enough for it to fire; what falls due is collected here, between tests."""
+    yield
+    garbage = sys.modules.get("afterglow.gui.garbage")
+    if garbage is not None and garbage._timer is not None:
+        garbage.collect_if_due()
 
 
 @pytest.fixture(scope="session")

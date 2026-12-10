@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A shared project from a Harmony 900 or 1100 opens on another computer again.**
   Opening it stopped with "no IR protocol definitions are installed, so 'sony12' cannot
   be resolved" when that computer had no protocol library.
+- **Afterglow no longer crashes now and then while it waits on a download, a build or
+  the remote.** Windows already closed could be cleaned up on the thread doing that
+  work, which Qt does not allow; it crashed at random, most often on macOS.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

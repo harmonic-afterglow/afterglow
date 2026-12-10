@@ -8,6 +8,7 @@ nested event loop so the caller still reads as a straight line.
 from __future__ import annotations
 
 from ..qt.QtCore import QEventLoop, QThread, Qt, pyqtSignal
+from .garbage import collect_on_gui_thread
 
 
 class Cancelled(Exception):
@@ -40,6 +41,7 @@ def call(parent, message: str, work, *, title: str = "Please wait", delay_ms: in
     `Cancelled`. A dialog appears only if the work takes longer than ``delay_ms``."""
     from ..qt.QtWidgets import QProgressDialog
 
+    collect_on_gui_thread()             # a collection on the worker deletes widgets there
     dialog = QProgressDialog(message, "Cancel", 0, 0, parent)
     dialog.setWindowTitle(title)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -101,6 +103,7 @@ def each(parent, items, work, message, *, title: str = "Please wait",
     from ..qt.QtWidgets import QProgressDialog
 
     items = list(items)
+    collect_on_gui_thread()
     dialog = QProgressDialog(message(0, items[0]) if items else "", "Cancel", 0,
                              len(items), parent)
     dialog.setWindowTitle(title)

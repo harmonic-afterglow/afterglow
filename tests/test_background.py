@@ -40,3 +40,38 @@ def test_cancel_stops_the_wait_and_the_work_finishes_unseen(qapp_or_skip):
     release.set()
     for worker in list(background._ABANDONED):
         worker.wait(2000)
+
+
+def test_widgets_left_in_a_cycle_are_never_deleted_on_the_worker(qapp_or_skip):
+    """Python collects cycles on whichever thread allocates when a collection falls due.
+    A dialog a lambda slot kept in a cycle was collected - its widgets deleted - on the
+    catalogue download's thread, and macOS CI crashed while the device editor waited."""
+    import gc
+
+    from afterglow.qt.QtWidgets import QDialog, QLabel
+
+    from afterglow.gui import background
+    gui = threading.get_ident()
+    deleted_on = []
+
+    class Cyclic(QDialog):
+        def __init__(self):
+            super().__init__()
+            QLabel("a child widget", self)
+            self.slot = lambda: self            # the cycle a lambda slot makes
+
+        def __del__(self):
+            deleted_on.append(threading.get_ident())
+
+    gc.disable()
+    for _ in range(50):
+        Cyclic()
+    gc.enable()                                 # as a library left it, say
+
+    def allocating():                           # enough to make collections fall due
+        return len([[n, {"n": n}] for n in range(200_000)])
+
+    background.call(None, "working", allocating)
+    gc.collect()
+    assert len(deleted_on) == 50
+    assert set(deleted_on) == {gui}
