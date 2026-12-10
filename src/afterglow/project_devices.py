@@ -752,6 +752,15 @@ def normalise_project(project: dict) -> dict:
     return project
 
 
+def typed_values_as_numbers(project: dict) -> int:
+    """Protocol values an older editor saved as typed text, made the hexadecimal numbers
+    it showed (`device_json.integer_parameters`); how many. Run once on open: what it
+    writes back is numbers, which it leaves alone."""
+    from . import device_json
+    return sum(device_json.integer_parameters(device)
+               for device in project.get("devices") or [] if isinstance(device, dict))
+
+
 def native_only(project: dict) -> int:
     """How many commands in a project are a remote's native code ("backend-opaque") -
     playable only on the remote they were read from."""

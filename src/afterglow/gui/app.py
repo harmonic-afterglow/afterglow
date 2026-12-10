@@ -411,6 +411,7 @@ class MainWindow(QMainWindow):
         from .. import project_devices, recording_repair
         raw = drop_retired_fields(json.loads(Path(path).read_text(encoding="utf-8")))
         native = project_devices.native_only(raw)
+        typed = project_devices.typed_values_as_numbers(raw)
         data = project_devices.normalise_project(raw)
         repaired = recording_repair.repair(data)
         try:
@@ -428,7 +429,7 @@ class MainWindow(QMainWindow):
             raise
         _remember_project(self._project_path)
         converted = native - project_devices.native_only(self.project)
-        if converted > 0 or repaired > 0:
+        if converted > 0 or repaired > 0 or typed > 0:
             # Commands kept in a remote's own code (an older Afterglow left RC5/RC6 that
             # way) were made portable on reading, and recordings an older Afterglow
             # rendered wrongly became their protocols again; keep that, so the file says
@@ -441,6 +442,9 @@ class MainWindow(QMainWindow):
             if repaired > 0:
                 done.append(f"Repaired {repaired} command(s) recorded from an older "
                             "Afterglow build; they are protocols again.")
+            if typed > 0:
+                done.append(f"Read {typed} typed address or command value(s) as the "
+                            "hexadecimal the editor shows.")
             self.status.showMessage(
                 " ".join(done) + " Saved; the previous version is in Backups.", 15000)
 

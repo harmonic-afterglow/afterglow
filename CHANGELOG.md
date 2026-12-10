@@ -67,6 +67,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   as another command.** Command 264 went out as command 8 (its low byte, with a
   matching check byte, so the device acted on it), and Add Device listed it as
   supported. It is now refused by name.
+- **Command editor: an address or command typed in hexadecimal is sent as typed.**
+  The cells show hexadecimal, but what was typed was read as decimal on the Harmony
+  One, 600/650/665/700, 800 and 5xx: "20" sent 0x14. It is now stored as the number
+  it shows. Opening a project saved with such text converts it once and says so;
+  on those remotes a value typed only in digits 0-9 now sends what the cell showed.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

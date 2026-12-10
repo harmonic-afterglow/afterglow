@@ -80,7 +80,7 @@ def test_semantic_signal_parameters_fill_the_hex_cells_and_edits_reach_the_signa
     assert page.table.item(0, 3).text() == "FA"
     page.table.item(0, 3).setText("F4")
     signals = page.updated_signals()
-    assert signals["Youtube"]["parameters"] == {"address": 0x07, "command": "F4"}
+    assert signals["Youtube"]["parameters"] == {"address": 0x07, "command": 0xF4}
 
 
 def test_showing_the_code_does_not_lose_the_stored_bytes(templates):
