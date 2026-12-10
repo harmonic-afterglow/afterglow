@@ -265,3 +265,60 @@ def test_a_device_with_no_page_of_its_own_shows_each_command_no_key_sends():
     read, _notes = importing.read_project(generate.platform(BUILT, [television()]))
     assert [name for name, _text in read["devices"][0]["screen_buttons"]] == \
         ["PowerOn", "PowerOff", "InputHdmi1", "InputTv", "Sleep"]
+
+
+def _device(n, label, interkey, **more):
+    names = {"Play": "Play", "Pause": "Pause", "Stop": "Stop"}
+    return {"schema": "afterglow-project-device/1", "id": str(n), "label": label,
+            "commands": [[name, name, "00", "", key] for name, key in names.items()],
+            "signals": {name: ir_signal.protocol_signal(
+                "nec1", {"address": 10 + n, "command": c}, name=name)
+                for c, name in enumerate(names)},
+            "press_interkey": interkey, **more}
+
+
+def _key_waits(built: bytes) -> dict[int, set]:
+    """{bank: the waits its key routines end with, None for none}."""
+    out: dict[int, set] = {}
+    for body in reading.read(built).routines:
+        if body and body[0][0] == generate.IR_PRESS and (
+                len(body) == 1 or (len(body) == 2 and body[1][0] == generate.IR_END)):
+            wait = body[1][1] & 0xFF if len(body) == 2 else None
+            out.setdefault(body[0][1] >> 8, set()).add(wait)
+    return out
+
+
+def test_a_key_waits_its_devices_gap_up_to_half_a_second_as_logitechs_did():
+    """A key's command waits its device's gap between keys; a gap over half a second
+    (Logitech's 1 s and 10 s devices) sends keys with no wait; no gap is a tenth. Each
+    comes back from the build, and the build of what came back is the same."""
+    devices = [_device(1, "PVR", 200), _device(2, "Box", None),
+               _device(3, "Mini System", 10000, power_cmd="Stop", power_delay=10000),
+               _device(4, "Slow", 2000)]
+    built = generate.platform(BUILT, devices)
+    waits = _key_waits(built)
+    assert waits[0] == {2} and waits[1] == {1} and waits[3] == {None}
+    assert None in waits[2] and 100 in waits[2]       # keys bare; its power off waits 10 s
+    read, notes = importing.read_project(built)
+    assert notes == []
+    delays = [device.get("press_interkey") for device in read["devices"]]
+    # a gap over half a second sent in no sequence is in no wait: it comes back as the
+    # shortest Logitech sent keys bare with, which builds the same
+    assert delays == [200, None, 10000, generate.BARE_KEY_GAP * 100]
+    assert generate.platform(BUILT, read["devices"]) == built
+
+
+@needs_configs
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
+def test_a_logitech_configuration_keeps_its_devices_delays_through_a_build(name):
+    """The 620's PVR (200 ms, on its keys alone) lost its gap in a build of its import."""
+    keypad = keys.SKINS[skin(name)]
+    read, _notes = importing.read_project(payload(name), keypad)
+    built = generate.platform(BUILT, read["devices"], activities=read["activities"],
+                              keypad=keypad)
+    again, _notes = importing.read_project(built, keypad)
+    delays = [(d.get("press_interkey"), d.get("power_delay")) for d in read["devices"]]
+    assert [(d.get("press_interkey"), d.get("power_delay"))
+            for d in again["devices"]] == delays
+    assert generate.platform(BUILT, again["devices"], activities=again["activities"],
+                             keypad=keypad) == built

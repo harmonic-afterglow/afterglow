@@ -64,7 +64,7 @@ class Program:
                 if body and body[-1][0] == generate.SET_SETTING and body[-1][1] in SKIP_TESTS:
                     skip = True
                     continue
-                out += self._run(body, depth + 1)
+                out += [list(step) for step in self._run(body, depth + 1)]
             elif code == generate.IR_PRESS:
                 out.append(["send", operand >> 8, operand & 0xFF, None])
             elif code == generate.IR_END:
@@ -467,14 +467,22 @@ class Importer:
                                   "which a project does not hold; they are left out")
         known = [off_gap] if off_gap else [g for g in gaps if g]
         if not known:
-            # a device with neither: the wait after its commands sent in a sequence, a
-            # macro's, as a key's own wait is a tenth of a second
+            # a device with neither: the wait after its commands, in a sequence or on a
+            # key - a key waits its device's gap up to half a second (generate.KEY_GAP);
+            # a tenth is also what a key waits with no gap set
             known = [after for body in self.config.routines
                      for (code, operand), (then, wait) in zip(body, body[1:])
                      if code == generate.IR_PRESS and operand >> 8 == bank
                      and then == generate.IR_END and wait >> 8 == bank
                      and wait & 0xFF != generate.KEY_GAP
                      for after in [wait & 0xFF]]
+        if not known and any(body == [(generate.IR_PRESS, operand)]
+                             for body in self.config.routines
+                             for (code, operand) in body[:1]
+                             if code == generate.IR_PRESS and operand >> 8 == bank):
+            # its keys send with no wait: a gap longer than a key waits, and nothing
+            # says how much longer; the shortest Logitech sent keys so with
+            known = [generate.BARE_KEY_GAP]
         if known:
             device["press_interkey"] = Counter(known).most_common(1)[0][0] * 100
 

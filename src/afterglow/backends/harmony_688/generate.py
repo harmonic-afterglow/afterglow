@@ -131,10 +131,15 @@ JOURNAL = bytes.fromhex("003c00001e00e01f")  # 15360 records, flash 0x1E0000-0x1
 PICTURE, LIST, PAGE, QUESTION = 3, 4, 6, 9
 SCREEN_ITEMS = bmbm.SCREEN_HEAD
 IR_PRESS, IR_END, QUIET = 0x7D, 0x7C, 0x07
-# A key's command waits a tenth of a second before the next, as in Logitech's 688
-# configuration of 2016: a device's longer gap between keys, which Logitech's older ones
-# waited after every key, drops presses made faster than it.
+# A key's command waits its device's gap between keys, as in every Logitech arch-7
+# configuration read (688, 676, 670, 659, 620; table in afterglow-research/harmony-688.md):
+# 0.1 to 0.5 s. A device with a longer gap (1 s and more in Logitech's) sends its keys
+# with no wait at all, its gap kept for sequences. Logitech never had a key wait more than
+# half a second, so that is the line (unconfirmed between 0.5 and 1 s). A key pressed
+# during the wait is never seen. A device with no gap set waits a tenth of a second.
 KEY_GAP = 1
+LONGEST_KEY_GAP = 5          # tenths of a second
+BARE_KEY_GAP = 10            # the shortest gap Logitech sent keys with no wait for (1 s)
 LONGEST_ROUTINE = 16         # instructions; a longer routine goes on in another
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
 # a list of favorites, as the 659's favourite channels (type 10): flags 0 and 1, a label
@@ -934,8 +939,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         if len(device["commands"]) > 0xFF:
             raise ValueError(f"{device['name']!r} has more commands than a bank holds")
         for i, command in enumerate(device["commands"]):
-            code[f"send {n} {command}"] = [op(IR_PRESS, n << 8 | i),
-                                           op(IR_END, n << 8 | KEY_GAP)]
+            code[f"send {n} {command}"] = [op(IR_PRESS, n << 8 | i)] + (
+                [op(IR_END, n << 8 | device["key gap"])] if device["key gap"] else [])
         if n not in powered:
             continue
         off = op(CALL, routine[f"send {n} {device['off']}"])
@@ -1216,10 +1221,19 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
         "inputs": inputs,
         "digits": digits if all(digits) else [],
         "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
+        "key gap": _key_gap(device.get("press_interkey")),
         "power delay": min(0xFF, max(1, round((device.get("power_delay") or 0) / 100))),
     }
     plan["modes"] = _mode_items(device, plan, keypad)
     return plan
+
+
+def _key_gap(interkey) -> int | None:
+    """What a key's command waits after it, in tenths of a second (KEY_GAP): None for none."""
+    if not interkey:
+        return KEY_GAP
+    gap = max(1, round(interkey / 100))
+    return gap if gap <= LONGEST_KEY_GAP else None
 
 
 def _names(variables: list[str]) -> bytes:

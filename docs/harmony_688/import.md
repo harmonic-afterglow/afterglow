@@ -36,7 +36,9 @@ skip their caller's next instruction, are left out together with what they skip.
 - **Power.** The variable `Device::Power_2`: what its handler for 1 → 0 sends is the
   power-on command, and the wait after it the power-on delay; for 0 → 1 the power-off
   command, and the wait after it the gap between keys. Without one, the device is always
-  on.
+  on. With neither a power-off nor inputs, the gap between keys is the wait after its
+  other commands (more than a tenth of a second), and a device whose keys send with no
+  wait has a gap of at least 1 s: 1 s, the shortest Logitech sent keys so with.
 - **Inputs.** The variable `Device::Input_n`: for each value, the one command its handler
   from any other value sends. An input is named as an activity's Help asks after it ("Is
   the TV set to Hdmi 2?", Logitech's "... set to the EXT 1 input?"), else from its command
