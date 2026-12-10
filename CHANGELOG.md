@@ -63,6 +63,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   "probably the same remote under another skin number", so one "Write anyway" wrote
   the 1100 file to it. A European or "i" variant of the same model still is asked as
   before.
+- **Harmony 900/1100: an NEC or Samsung value past 8 bits is refused instead of sent
+  as another command.** Command 264 went out as command 8 (its low byte, with a
+  matching check byte, so the device acted on it), and Add Device listed it as
+  supported. It is now refused by name.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

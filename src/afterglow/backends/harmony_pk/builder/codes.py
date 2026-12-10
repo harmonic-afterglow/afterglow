@@ -18,6 +18,15 @@ def code_pre(proto): return "%02X%s" % (proto & 0xFF, PRE[2:])   # byte0 = proto
 
 def _b(x): return int(x, 16) if isinstance(x, str) else x
 
+
+def _byte(x, name):
+    """One 8-bit field of an NEC-family frame. A wider value used to be cut to its low
+    byte - with a matching complement, so the receiver took it for another command."""
+    value = _b(x)
+    if not 0 <= value <= 0xFF:
+        raise ValueError(f"{name} must fit 8 bits, got {value!r}")
+    return value
+
 def bitrev(x):
     x = _b(x); r = 0
     for i in range(8):
@@ -26,14 +35,15 @@ def bitrev(x):
 
 def nec_code(addr, cmd, pre=PRE, repeat=False):
     """Standard NEC (addr + ~addr, cmd + ~cmd), each byte stored bit-reversed."""
-    a, c = _b(addr), _b(cmd)
+    a, c = _byte(addr, "NEC address"), _byte(cmd, "NEC command")
     frame = [a, a ^ 0xFF, c, c ^ 0xFF]
     data = "".join("%02X" % bitrev(b) for b in frame)
     return "0x" + pre + data + SUF[:-2] + (data if repeat else "") + ("" if repeat else SUF[-2:])
 
 def necext_code(addr_lo, addr_hi, cmd, pre=PRE, repeat=False):
     """Extended NEC (two raw address bytes, cmd + ~cmd), each byte stored bit-reversed."""
-    lo, hi, c = _b(addr_lo), _b(addr_hi), _b(cmd)
+    lo, hi, c = (_byte(addr_lo, "NEC address low byte"),
+                 _byte(addr_hi, "NEC address high byte"), _byte(cmd, "NEC command"))
     frame = [lo, hi, c, c ^ 0xFF]
     data = "".join("%02X" % bitrev(b) for b in frame)
     return "0x" + pre + data + SUF[:-2] + (data if repeat else "") + ("" if repeat else SUF[-2:])
@@ -45,7 +55,7 @@ def samsung_code(addr, cmd, pre=PRE, repeat=True):
     repeat=True appends a SECOND copy of the data after the framing (minus the suffix's trailing
     byte, to align it), so on HOLD the block's full-frame-repeat element (see irproto) re-reads
     real command data instead of zeros -> the TV keeps stepping. VERIFIED on hardware."""
-    a, c = _b(addr), _b(cmd)
+    a, c = _byte(addr, "Samsung address"), _byte(cmd, "Samsung command")
     data = "".join("%02X" % bitrev(b) for b in [a, a, c, c ^ 0xFF])
     if repeat:
         return "0x" + pre + data + SUF[:-2] + data     # 2nd data copy at the hold-repeat cursor

@@ -863,3 +863,23 @@ def test_one_block_with_its_pointer_fields_listed_in_another_order_is_one_block(
     with pytest.raises(ValueError, match="conflicting"):
         assemble._block_definitions([{"protocol_definitions": {"b": found}},
                                      {"protocol_definitions": {"b": {**found, "body_hex": "01"}}}])
+
+
+@pytest.mark.parametrize("protocol, parameters", [
+    ("nec1", {"address": 4, "command": 264}),
+    ("nec1", {"address": 300, "command": 8}),
+    ("samsung32", {"address": 7, "command": 258}),
+])
+def test_a_900_nec_family_value_past_8_bits_is_refused_not_cut(protocol, parameters):
+    """The NEC and Samsung framers kept a wider value's low byte - with a matching
+    complement, so the TV took command 264 for command 8 - while capability() said
+    supported. The value is refused at both."""
+    from afterglow import ir_signal, remotes
+    from afterglow.backends.harmony_pk import backend
+    from afterglow.backends.harmony_pk.builder import codes
+
+    signal = ir_signal.protocol_signal(protocol, parameters)
+    with pytest.raises(ValueError, match="must fit 8 bits"):
+        codes.portable_code(signal, 0)
+    answer = backend.capability(signal, remotes.get("harmony-900"))
+    assert not answer["supported"] and "8 bits" in answer["reason"]

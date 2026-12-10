@@ -869,6 +869,11 @@ def capability(signal: dict, profile, *, library=None) -> dict:
             }
         mapping = protocol_mapping(signal["protocol"])
         validation = (mapping or {}).get("validation")
+        if (mapping or {}).get("code_codec"):
+            # the Code the build will frame, once: a value its codec cannot carry is
+            # refused here as it is there, not reported supported
+            from .builder import codes
+            codes.portable_code(signal, 0)
         # ``reason`` is shown to users, one row per command, in the Add Device wizard.
         # It used to read "portable protocol (vm validated)" - our evidence tier, printed
         # 77 times when adding a television. That is engineering bookkeeping, and it
