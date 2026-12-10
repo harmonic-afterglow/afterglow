@@ -83,6 +83,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Installing with pip carries the code the Harmony One, 600/650/665/700, 800 and
   5xx share.** It is listed in the package data, and CI now installs the built wheel
   on its own and imports every remote's code.
+- **Importing a Harmony One, 600/650/665/700, 800 or 5xx no longer fails on a command
+  it could not read.** A device whose power or input change sent such a command
+  stopped the whole import with an error (KeyError). The step is now left out and
+  the import notes say so, as activities already did.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

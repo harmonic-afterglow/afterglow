@@ -706,7 +706,11 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
             [names[command], names[command] if command in page["names"] else "", "", "",
              sorted(slots[command]) or None]
             for command in ids if command not in same])
-        project.update(_state_fields(state, names))
+        missing = []
+        project.update(_state_fields(state, names, missing))
+        if missing and notes is not None:
+            notes.append(f"{project['label']}: {len(missing)} power or input step(s) send a "
+                         "command that could not be read, and were left out")
         if naming is not None:
             naming.update({command: (project["id"], name) for command, name in names.items()})
             # a held step's own record is its twin held, which is how a project says it
@@ -876,21 +880,38 @@ def _command_names(ids: dict[int, str], page: dict, state: dict,
     return out
 
 
-def _state_fields(state: dict, names: dict[int, str]) -> dict:
+def _kept(names: dict[int, str], command: int, missing: list | None) -> bool:
+    """Whether a command a power or input transition sends has a name. The reader leaves
+    some records out - a silent press, a record it cannot read, one shared with another
+    device - and indexing them raised KeyError, which failed the whole import; the step
+    is left out instead, and counted in ``missing`` for a note."""
+    if command in names:
+        return True
+    if missing is not None:
+        missing.append(command)
+    return False
+
+
+def _state_fields(state: dict, names: dict[int, str], missing: list | None = None) -> dict:
     """A device's power and inputs in the project's fields (generate.device_states reads
-    them back)."""
+    them back). A command the reader left out is left out here too (``_kept``)."""
     out = {}
     if state.get("interkey_ms") is not None:
         out["press_interkey"] = state["interkey_ms"]
     power = state.get("power")
     if power:
         if power["on"] == power["off"]:
-            out["power_cmd"] = names[power["on"]]
+            if _kept(names, power["on"], missing):
+                out["power_cmd"] = names[power["on"]]
         else:
-            out["power_on_cmd"], out["power_off_cmd"] = names[power["on"]], names[power["off"]]
+            if _kept(names, power["on"], missing):
+                out["power_on_cmd"] = names[power["on"]]
+            if _kept(names, power["off"], missing):
+                out["power_off_cmd"] = names[power["off"]]
         out["power_delay"] = power["delay_ms"]
         if power.get("off_steps"):
-            out["power_off_steps"] = [names[command] for command in power["off_steps"]]
+            out["power_off_steps"] = [names[command] for command in power["off_steps"]
+                                      if _kept(names, command, missing)]
     inputs = state.get("inputs")
     if inputs and "direct" in inputs:
         out["inputs"] = []
@@ -900,7 +921,10 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
             elif isinstance(chosen, list):
                 # a sequence, as the project's inputs take one: commands, waits and the
                 # device's other states set
-                out["inputs"].append([f"Input {value + 1}", _project_steps(chosen, names)])
+                out["inputs"].append([f"Input {value + 1}",
+                                      _project_steps(chosen, names, missing)])
+            elif not _kept(names, chosen, missing):
+                out["inputs"].append([f"Input {value + 1}"])
             else:
                 out["inputs"].append([names[chosen].removesuffix(" (press)"), names[chosen]])
         if inputs.get("delay_ms"):
@@ -908,15 +932,16 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
         if inputs.get("online"):
             out["online_inputs"] = [out["inputs"][value][0] for value in inputs["online"]]
             out["app_power_delay"] = inputs["app_delay_ms"]
-    elif inputs:
+    elif inputs and _kept(names, inputs["next"], missing):
         out["input_cycle"] = {"next": names[inputs["next"]], "delay_ms": inputs["delay_ms"],
                               "values": [f"Input {value + 1}"
                                          for value in range(inputs["count"])]}
-        if inputs.get("previous") is not None:
+        if inputs.get("previous") is not None and _kept(names, inputs["previous"], missing):
             out["input_cycle"]["previous"] = names[inputs["previous"]]
         for key in ("start", "finish"):
             if inputs.get(key):
-                out["input_cycle"][key] = [names[code] for code in inputs[key]]
+                out["input_cycle"][key] = [names[code] for code in inputs[key]
+                                           if _kept(names, code, missing)]
     # the device's other states, as Logitech's database declares them (corpus_provider,
     # `_archive_states`): values, a route to each, or the steps to the next
     control = []
@@ -924,23 +949,24 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
         entry = {"id": other["id"],
                  "values": [str(value + 1) for value in range(other["count"])]}
         if other.get("select"):
-            entry["select"] = {str(value + 1): {"steps": _project_steps(steps, names)}
+            entry["select"] = {str(value + 1): {"steps": _project_steps(steps, names, missing)}
                                for value, steps in sorted(other["select"].items())}
         if other.get("next"):
-            entry["next"] = _project_steps(other["next"], names)
+            entry["next"] = _project_steps(other["next"], names, missing)
         control.append(entry)
     if control:
         out["control_states"] = control
     return out
 
 
-def _project_steps(steps, names: dict[int, str]) -> list:
+def _project_steps(steps, names: dict[int, str], missing: list | None = None) -> list:
     """Steps as a project's device-local ones: a command's name, ``{"delay_ms"}``, and
     ``{"set", "to"}`` for another of the device's states, its values named 1 upwards."""
     out = []
     for step in steps:
         if step[0] == SEND:
-            out.append(names[step[1]])
+            if _kept(names, step[1], missing):
+                out.append(names[step[1]])
         elif step[0] == WAIT:
             out.append({"delay_ms": step[1]})
         else:
