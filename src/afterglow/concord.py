@@ -285,44 +285,16 @@ def file_mismatches(path, identity: dict) -> list[str]:
     """How the configuration file at `path` was made for a remote other than `identity`.
 
     Only the file's own header is compared, so this works for any remote libconcord can
-    write, with or without an Afterglow profile. Empty when they agree.
+    write, with or without an Afterglow profile. Empty when they agree. The comparison
+    is `prewrite.differences`, under Flash a Configuration File's policy.
     """
-    from . import ezhex, remotes
-
-    try:
-        header = ezhex.read(Path(path).read_bytes()).header
-    except Exception:                                              # noqa: BLE001
+    from . import prewrite
+    plan = prewrite.read(path)
+    if plan.not_a_configuration is not None:
         return ["it is not a Harmony configuration file"]
-    stated = ezhex.stated(header)
-    wanted = remotes.identity_of(header)
-    try:
-        profile = remotes.identify(header)
-    except remotes.UnknownRemote:
-        profile = None
-    skins = set(profile.skins) if profile else set()
-    if profile:
-        # a remote in Safe Mode, or a backup read from one, is still that remote
-        wanted, identity = profile.normal_identity(wanted), profile.normal_identity(identity)
-    problems = []
-    for field in IDENTITY_FIELDS:
-        if field not in stated:
-            continue                        # a file of its kind cannot say it
-        theirs, ours = wanted.get(field), identity.get(field)
-        if field == "skin" and {theirs, ours} <= skins:
-            continue                        # one remote sold under several numbers
-        if field == "board" and profile and theirs is not None and ours is not None \
-                and profile.same_board(theirs, ours):
-            continue                        # another board revision of the same remote
-        if theirs is None:
-            problems.append(f"it does not say which {field} it is for")
-            continue
-        theirs, ours = remotes.comparable(field, theirs), remotes.comparable(field, ours)
-        if isinstance(theirs, str) and isinstance(ours, str):
-            theirs, ours = theirs.lower(), ours.lower()
-        if theirs != ours:
-            problems.append(f"{field}: the file says {wanted.get(field)}, the remote is "
-                            f"{identity.get(field)}")
-    return problems
+    return [f"it does not say which {d.field} it is for" if d.file is None else
+            f"{d.field}: the file says {d.file}, the remote is {d.remote}"
+            for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE)]
 
 
 # Every way of reaching the remote fails the same way and has the same answer, so they
@@ -994,6 +966,7 @@ class Remote:
         firmware image, a learned-IR file - is refused whatever, since writing it into
         the configuration region leaves the remote unable to start.
         """
+        from . import prewrite
         path = Path(path)
         if not path.is_file():
             raise RemoteError(f"no such file: {path}")
@@ -1002,7 +975,10 @@ class Remote:
             raise RemoteError(f"{identity['model']} does not support configuration "
                               "updates through libconcord")
         if not force:
-            problems = file_mismatches(path, identity)
+            try:
+                problems = file_mismatches(path, identity)
+            except prewrite.Refused as exc:
+                raise RemoteError(str(exc)) from exc
             if problems:
                 raise RemoteError(
                     f"{path.name} was not made for this {identity.get('model') or 'remote'}"
@@ -1042,6 +1018,8 @@ class Remote:
     def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
+        # the envelope and the backend's validator (prewrite), on every write, forced or
+        # not, and on the first-write tool's own apply and restore
         _validate_payload(path)
 
         kind = ctypes.c_int()
@@ -1108,45 +1086,29 @@ class Remote:
         ``accept_unknown_skin``; an unconfirmed board revision or flash chip of the same one raises UnconfirmedRemote
         unless ``accept_unconfirmed`` (``accept_mismatched`` covers both). A file
         that is no configuration, or for no remote Afterglow writes, is always refused."""
-        from . import ezhex, remotes
+        from . import prewrite, remotes
+        policy = prewrite.EXPERIMENTAL if allow_experimental else prewrite.WRITE
         try:
-            header = ezhex.read(path.read_bytes()).header
-        except Exception as exc:
-            raise RemoteError(f"{path.name} is not a configuration file: {exc}") from exc
-        wanted = remotes.identity_of(header)
-        stated = ezhex.stated(header)
-        try:
-            profile = remotes.identify(header)
+            plan = prewrite.check(path, identity, policy)
+        except prewrite.Refused as exc:
+            raise RemoteError(str(exc)) from exc
         except remotes.UnknownRemote as exc:
             raise RemoteError(f"{path.name} has no supported remote profile: {exc}") from exc
-        try:
-            if allow_experimental:
-                profile.require_buildable()
-            else:
-                profile.require_writable()
         except (remotes.NotBuildable, remotes.NotWritable) as exc:
             raise RemoteError(str(exc)) from exc
+        if plan.not_a_configuration is not None:
+            raise RemoteError(
+                f"{path.name} is not a configuration file: {plan.not_a_configuration}")
+        profile, wanted, stated = plan.profile, plan.wanted, plan.stated
 
         artifact_problems = profile.identity_mismatches(wanted, require_all=True,
                                                         stated=stated)
         remote_problems = profile.identity_mismatches(identity, require_all=True)
-        # A remote in Safe Mode, or a file read from one, is the same remote
-        wanted, identity = profile.normal_identity(wanted), profile.normal_identity(identity)
-        disagreements = []
-        for field in ("arch", "skin", "flash", "board", "software_type"):
-            if field not in stated:
-                continue                    # the file cannot say it; the remote did
-            if field == "skin" and {wanted.get(field), identity.get(field)} <= \
-                    set(profile.skins):
-                continue                    # one remote sold under several numbers
-            if field == "board" and wanted.get(field) and identity.get(field) and \
-                    profile.same_board(wanted[field], identity[field]):
-                continue                    # another board revision of the same remote
-            if remotes.comparable(field, wanted.get(field)) != \
-                    remotes.comparable(field, identity.get(field)):
-                disagreements.append(
-                    f"{field} differs: file {wanted.get(field)!r}, remote "
-                    f"{identity.get(field)!r}")
+        # the one comparator (prewrite.differences); a remote in Safe Mode, or a file
+        # read from one, is the same remote
+        disagreements = [f"{d.field} differs: file {d.file!r}, remote {d.remote!r}"
+                         for d in plan.differences]
+        identity = profile.normal_identity(identity)
         problems = artifact_problems + remote_problems + disagreements
         cautions = [problem for problem in problems
                     if problem.split(" ", 1)[0] in CAUTION_FIELDS]
@@ -1292,26 +1254,17 @@ def needs_driver() -> bool:
 
 
 def _validate_payload(path: Path) -> None:
-    """Refuse a configuration its remote's backend does not accept, before any write.
+    """Refuse a damaged file, or a configuration its remote's backend does not accept,
+    before any write (prewrite.file_checks).
 
     The backend's validator is the one check that knows a format's limits - the 5xx
     configuration region's size above all, since libconcord erases as much flash as the
-    file is long. It ran at build and in the first-write tool, but not on the way to the
-    remote, so a file built elsewhere or edited after the build went straight through.
-    A file no profile names (no header, an unknown skin) has no validator; libconcord's
-    own parse is then all there is, as with `concordance -C`.
+    file is long. A file no profile names (no header, an unknown skin) has no validator;
+    libconcord's own parse is then all there is, as with `concordance -C`. A file whose
+    declared checksum does not hold is damaged and is never written.
     """
-    from . import backends, ezhex, remotes
+    from . import prewrite
     try:
-        header, payload, _declared, _outside = ezhex.read(path.read_bytes())
-        profile = remotes.identify(header)
-        validator = getattr(backends.for_profile(profile), "validate_payload", None)
-    except (OSError, ValueError, LookupError):
-        return
-    if not callable(validator):
-        return
-    try:
-        validator(payload, profile)
-    except (TypeError, ValueError) as exc:
-        raise RemoteError(f"{path.name} is not a configuration a {profile.model} can take "
-                          f"({exc}). Nothing was written.") from exc
+        prewrite.file_checks(path)
+    except prewrite.Refused as exc:
+        raise RemoteError(str(exc)) from exc

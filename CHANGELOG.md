@@ -131,6 +131,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Harmony 900/1100: a command naming a recording its configuration lacks is named.**
   Importing says which command it is, and a build leaves it out with a plain reason
   (learn it again), so it can never play another command's recording.
+- **A damaged configuration file is never written.** Flash, Flash a Configuration
+  File (Force included) and the first-write tool now all refuse a file whose own
+  checksum does not hold, instead of sending it to the remote. A file that declares
+  no checksum is written as before.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

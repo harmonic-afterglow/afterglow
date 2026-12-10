@@ -165,13 +165,15 @@ class RemoteWorker(QThread):
             remote.check_write(path, identity, **accept)
             if identity.get("safe_mode"):
                 self.log.emit(SAFE_MODE_NOTE)
-            if backup and identity.get("config_valid") is False:
+            from .. import prewrite
+            blocker = prewrite.backup_blocker(identity)
+            if backup and blocker == "damaged":
                 # nothing whole to keep: the write is what repairs it
                 self.log.emit(DAMAGED_CONFIG_NOTE)
                 self.log.emit("No backup was taken: there is no whole configuration on "
                               "the remote to save.")
                 backup = None
-            if backup and identity.get("can_read") is False:
+            if backup and blocker == "unreadable":
                 # nothing can be saved first: say so, and write anyway, as Logitech's
                 # software did - a written 1000 recovers through its Safe Mode
                 self.log.emit(UNREADABLE_CONFIG_NOTE)
