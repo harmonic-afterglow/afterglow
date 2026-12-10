@@ -116,6 +116,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   switched on with it.** Such an activity keeps its own power plan, so choosing
   another TV to watch on left that TV in the off list, and starting the activity
   switched it off.
+- **Harmony 900/1100: power changes to an imported device reach the remote.** For a
+  device read from a configuration, a new power on, off or toggle command or power-on
+  delay chosen in the device editor was not built, and a renamed command was still
+  sent by its old name from the device's power and input states. A device nobody
+  changed still builds exactly as before.
 
 ## [0.3.0-beta.8] - 2026-12-08
 

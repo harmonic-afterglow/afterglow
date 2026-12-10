@@ -360,6 +360,19 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
                                  for digit, command in numeric["digits"].items()}
     if isinstance(device.get("icons"), dict):
         device["icons"] = {name(command): icon for command, icon in device["icons"].items()}
+    # A device read from a 900 or 1100 carries its states whole (builder.devices); the
+    # commands they send are renamed too, or the build sends a name the device lost.
+    for state in device.get("states") or []:
+        for action in state.get("actions") or []:
+            for step in action.get("actions") or []:
+                if step.get("operation") != "SendCommand":
+                    continue
+                params = [list(param) for param in step.get("params") or []]
+                found = dict((str(key), value) for key, value, *_ in params)
+                if str(found.get("DeviceId", device.get("id"))) != str(device.get("id")):
+                    continue
+                step["params"] = [[key, name(value)] if key == "Command" else [key, value]
+                                  for key, value, *_ in params]
     for old, new in renames.items():
         rename_screen_command(device, old, new)
 

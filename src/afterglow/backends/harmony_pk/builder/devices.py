@@ -243,6 +243,8 @@ def _gen_device(spec):
     # inputs, Next/Prev cycling, or a discrete power whose On is a ChangeAction. The
     # synthesised version is for devices authored from scratch, which have no block.
     carried = spec.get("states")
+    if carried:
+        carried = carried_power(spec, carried)
     if carried and spec.get("inputs_edited"):
         # Inputs changed in the interface on a device that carries its real states: the
         # Input state is regenerated from what was edited and every other state is
@@ -380,3 +382,28 @@ def cycle_without_values(spec: dict) -> bool:
     cycle = spec.get("input_cycle") or {}
     discrete = [pair for pair in spec.get("inputs") or [] if len(pair) == 2 and pair[1]]
     return bool(cycle) and not cycle.get("values") and not discrete
+
+
+def carried_power(spec: dict, carried: list[dict]) -> list[dict]:
+    """The carried states with the device's Power as its fields now say.
+
+    A device read from a configuration keeps its whole state machine, written back as
+    it was; its power fields are only a view of the Power state. Edits to them in the
+    device editor - the on, off or toggle command, the power-on delay - were never
+    written, so the build kept sending what the configuration had. When they say what
+    the carried Power says, the states are handed back untouched, so an imported device
+    nobody changed builds byte for byte as before. A power-on delay is taken only where
+    the configuration had one: the editor shows a default when it had none.
+    """
+    view = states_mod.power_commands(carried)
+    now = (spec.get("power_on_cmd") or None, spec.get("power_off_cmd") or None,
+           spec.get("power_cmd") or None)
+    delay = spec.get("power_delay")
+    if now != (view.get("on"), view.get("off"), view.get("toggle")):
+        return states_mod.set_power(carried, spec["id"], *now,
+                                    delay if "delay" in view else None)
+    if "delay" in view and delay is not None and int(delay) != int(view["delay"]):
+        return [dict(state, delay=int(delay)) if state.get("id") == "Power" else state
+                for state in carried]
+    return carried
+
