@@ -1031,6 +1031,14 @@ def _cannot_save(parent, problem) -> None:
 
 # Where a command row keeps the name it was loaded with (CommandsPage.renames).
 ORIGINAL_NAME = Qt.ItemDataRole.UserRole + 1
+# Where a command row keeps the key of its code in CommandsPage._signals. A code is the
+# row's, not the name's: looked up by name, a rename onto a name a removed or renamed
+# row had took that row's code, and a code learned under one name was lost when the
+# row was renamed.
+CODE_KEY = Qt.ItemDataRole.UserRole + 2
+# A command row's own number, which the power choices hold: a name they held was renamed
+# again on every refresh, so a chain of renames moved power onto the wrong command.
+ROW_ID = Qt.ItemDataRole.UserRole + 3
 # a command the project's remote cannot send, which a build leaves out
 UNSENDABLE_COLOUR = "#b03a2e"
 
@@ -1050,6 +1058,8 @@ class CommandsPage(QWizardPage):
         # the stored code and never looks at them - so showing them as editable 00s
         # invited people to type values that could not possibly do anything.
         self._signals = dict((existing or {}).get("signals") or {})
+        self._learned = {}                  # code key -> a code brought in here
+        self._next_key = 0
         self._definitions = dict((existing or {}).get("portable_protocol_definitions")
                                  or {})
         self.setTitle("Commands")
@@ -1282,6 +1292,7 @@ class CommandsPage(QWizardPage):
     def load_template(self, t):
         self.table.setRowCount(0)
         self._signals = dict(t.get("signals") or {})
+        self._learned = {}
         self._definitions = dict(t.get("portable_protocol_definitions") or {})
         for cmd in t.get("commands", []):
             self._add_row(*self._with_signal_fields(cmd))
@@ -1307,14 +1318,23 @@ class CommandsPage(QWizardPage):
             row[3] = value
         return row
 
-    def _add_row(self, name, label, addr, cmd, hardslot):
+    def _new_key(self, signal: dict) -> str:
+        """Keep `signal` under a key no command name can be, and return the key."""
+        self._next_key += 1
+        key = f"\x00{self._next_key}"
+        self._signals[key] = signal
+        return key
+
+    def _add_row(self, name, label, addr, cmd, hardslot, key=None):
         r = self.table.rowCount()
         self.table.insertRow(r)
         # A command with a captured code is played back as-is; its address and command
         # bytes are not consulted. Rather than offer two boxes that quietly do nothing,
         # show what will actually be sent, and keep the stored values out of sight so
         # nothing is lost on the way back out.
-        signal = self._signals.get(str(name)) or {}
+        if key is None and str(name) in self._signals:
+            key = str(name)                 # loaded with the device: kept by its name
+        signal = self._signals.get(key) or {} if key is not None else {}
         # A code read from a remote and made portable is a protocol with its whole
         # transmission fixed and no parameter to edit: captured, as far as these go.
         fixed = signal.get("kind") == "protocol" and not signal.get("parameters")
@@ -1322,10 +1342,15 @@ class CommandsPage(QWizardPage):
         cannot = self._cannot_send(signal)
         for col, val in enumerate([str(name), str(label), str(addr), str(cmd)]):
             item = QTableWidgetItem(val)
-            if col == 0 and str(name) in self._signals:
-                # the name it came with, which its code is kept under: a rename keeps
-                # the code and is followed everywhere the command is named (renames)
-                item.setData(ORIGINAL_NAME, str(name))
+            if col == 0:
+                self._next_key += 1
+                item.setData(ROW_ID, self._next_key)
+            if col == 0 and key is not None:
+                item.setData(CODE_KEY, key)
+                if key == str(name):
+                    # the name it came with: a rename is followed everywhere the
+                    # command is named (renames)
+                    item.setData(ORIGINAL_NAME, str(name))
             if cannot and col in (0, 1):
                 item.setForeground(QColor(UNSENDABLE_COLOUR))
                 item.setToolTip(cannot)
@@ -1487,35 +1512,53 @@ class CommandsPage(QWizardPage):
         return {"power_on_cmd": self.pwr_on_combo, "power_off_cmd": self.pwr_off_combo,
                 "power_cmd": self.pwr_combo}
 
-    def _refresh_pwr_combo(self, select=None, on=None, off=None):
-        """Re-populate the power dropdowns from the current table contents."""
-        names = []
+    def _rows(self) -> list[tuple[int, str, str | None]]:
+        """(row number, name now, name it came with) for every named command row."""
+        out = []
         for r in range(self.table.rowCount()):
-            name = (self.table.item(r, 0) or QTableWidgetItem("")).text().strip()
-            if name:
-                names.append(name)
-        renamed = self.renames()
+            item = self.table.item(r, 0)
+            if item is not None and item.text().strip():
+                out.append((item.data(ROW_ID), item.text().strip(),
+                            item.data(ORIGINAL_NAME)))
+        return out
+
+    def _refresh_pwr_combo(self, select=None, on=None, off=None):
+        """Re-populate the power dropdowns from the current table contents. Each holds a
+        row, so it follows the row through any renames; a name given (`select`, `on`,
+        `off`, as a device or model says them) picks the row of that name."""
+        rows = self._rows()
         for wanted, combo in zip((on, off, select), (self.pwr_on_combo,
                                                      self.pwr_off_combo, self.pwr_combo)):
-            previous = wanted if wanted is not None else combo.currentData()
-            previous = renamed.get(previous, previous)
+            if wanted is not None:
+                previous = next((row for row, name, _o in rows if name == wanted),
+                                next((row for row, _n, original in rows
+                                      if original == wanted), None))
+            else:
+                previous = combo.currentData()
             combo.blockSignals(True)
             combo.clear()
             combo.addItem("(none)", None)
-            for name in names:
-                combo.addItem(name, name)
-            index = combo.findData(previous)
+            for row, name, _original in rows:
+                combo.addItem(name, row)
+            index = combo.findData(previous) if previous is not None else -1
             if index >= 0:
                 combo.setCurrentIndex(index)
             combo.blockSignals(False)
 
+    def _name_of_row(self, row) -> str | None:
+        return next((name for number, name, _o in self._rows() if number == row), None)
+
     def get_power_cmd(self):
-        return self.pwr_combo.currentData()
+        return self._name_of_row(self.pwr_combo.currentData())
 
     def power_fields(self) -> dict:
         """Only the power fields that are actually set, for the device spec."""
-        return {key: combo.currentData()
-                for key, combo in self._power_combos().items() if combo.currentData()}
+        out = {}
+        for key, combo in self._power_combos().items():
+            name = self._name_of_row(combo.currentData())
+            if name:
+                out[key] = name
+        return out
 
     # - Flipper import ------------------------------------------------
     def _learn_command(self):
@@ -1612,14 +1655,13 @@ class CommandsPage(QWizardPage):
         """A code this dialog brought in - learned, typed or from a file - as the
         command's: a new row, or the code of the row that has the name already, its keys
         and activities kept."""
-        self._learned = getattr(self, "_learned", {})
         row = self._row_of(name)
-        if row is not None:
-            name = self.table.item(row, 0).text().strip()
-        self._learned[name] = signal
+        key = self._new_key(signal)
+        self._learned[key] = signal
         if row is None:
-            self._add_row(name, name, "", "", None)
+            self._add_row(name, name, "", "", None, key=key)
         else:
+            self.table.item(row, 0).setData(CODE_KEY, key)
             for col, text in ((2, source), (3, signal.get("kind", source))):
                 item = QTableWidgetItem(text)
                 item.setData(Qt.ItemDataRole.UserRole, "")
@@ -1699,8 +1741,16 @@ class CommandsPage(QWizardPage):
                                 + _left_out_text(left_out))
 
     def learned_captures(self) -> dict:
-        """Codes learned in this dialog, for the device spec."""
-        return dict(getattr(self, "_learned", {}))
+        """Codes learned, typed or read from a file in this dialog, by the name their row
+        has now - one whose row was removed is gone with it."""
+        out = {}
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 0)
+            key = item.data(CODE_KEY) if item is not None else None
+            if key in self._learned and item.text().strip():
+                out[item.text().strip()] = _named(self._learned[key],
+                                                  item.text().strip(), key)
+        return out
 
     # - Data extraction -----------------------------------------------
     def get_commands(self):
@@ -1773,8 +1823,8 @@ class CommandsPage(QWizardPage):
             while new in taken:
                 new, number = f"{name} ({number})", number + 1
             taken.add(new)
-            self._signals[new] = dict(copy.deepcopy(signal), name=new)
-            self._add_row(new, new, "", "", None)
+            key = self._new_key(dict(copy.deepcopy(signal), name=new))
+            self._add_row(new, new, "", "", None, key=key)
         self._refresh_pwr_combo()
         if self.picture.isVisible():
             self.refresh_picture()
@@ -1803,14 +1853,17 @@ class CommandsPage(QWizardPage):
         from .. import device_json
 
         rows = commands if commands is not None else self.get_commands()
-        updated = dict(self._signals)
-        # A renamed command keeps its own code. It was looked up by the new name, which
-        # had none - so a learned or imported code was dropped, and Save refused the
-        # device for "missing signals".
-        for original, now in self.renames().items():
-            if original in self._signals and now not in updated:
-                updated[now] = dict(copy.deepcopy(self._signals[original]), name=now)
-        exemplars = [signal for signal in updated.values()
+        # Each row's own code, by its key, under the name the row has now: a rename
+        # keeps the row's code, a removed row's code goes with it, and a name another
+        # row once had brings nothing of that row's.
+        updated = {}
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 0)
+            name = item.text().strip() if item is not None else ""
+            key = item.data(CODE_KEY) if item is not None else None
+            if name and key in self._signals and name not in updated:
+                updated[name] = _named(self._signals[key], name, key)
+        exemplars = [signal for signal in list(updated.values()) + list(self._signals.values())
                      if signal.get("kind") == "protocol"]
         protocol_ids = {signal.get("protocol") for signal in exemplars}
         exemplar = exemplars[0] if len(protocol_ids) == 1 else None
@@ -2024,6 +2077,15 @@ def _carry(base: dict) -> dict:
     for key in _POWER_KEYS:
         spec.pop(key, None)
     return spec
+
+
+def _named(signal: dict, name: str, key: str) -> dict:
+    """A row's code under the name the row has now: a copy, its own `name` (if it says
+    one) made the row's; one kept under that very name is handed back as it was."""
+    out = copy.deepcopy(signal)
+    if "name" in out or name != key:
+        out["name"] = name
+    return out
 
 
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
@@ -2269,6 +2331,13 @@ class DeviceEditor(SectionDialog):
         # from one model and whose codes came from another.
         source = self._loaded_tpl or self._existing
         spec = _carry(source)
+        renames = cmds.renames()
+        # What the device carries that no page here shows still names its commands as
+        # they were loaded: renamed once, here, before the pages' own fields (which
+        # already hold the names as they are now) go on top. Renaming after them renamed
+        # a chain twice: with A to B and B to C, what was A ended on C.
+        from .. import project_devices
+        project_devices.rename_commands(spec, renames)
         command_rows = cmds.get_commands()
         spec.update({
             "schema":            "afterglow-project-device/1",
@@ -2282,7 +2351,6 @@ class DeviceEditor(SectionDialog):
             **tim.values(),
             "commands":          command_rows,
         })
-        renames = cmds.renames()
         self.page_inputs.refresh_commands(renames)
         self.page_inputs.apply(spec)
         if "screen" in self.profile.device_pages:
@@ -2290,9 +2358,7 @@ class DeviceEditor(SectionDialog):
             self.page_screen.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
-        from .. import device_json, project_devices
-        # and whatever else on the device still names a command by what it was called
-        project_devices.rename_commands(spec, renames)
+        from .. import device_json
         device_json.integer_parameters(spec)
         project_devices.validate(spec)
         return spec

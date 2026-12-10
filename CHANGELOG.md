@@ -107,6 +107,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device saved with an extended NEC address but marked plain NEC (an Apple TV, for
   one) was read back as plain NEC with no address, and its commands could not be
   built.
+- **Device editor: a command keeps its own code through renames and removals.**
+  Renaming one onto a name another command had (removed, or renamed away) gave it that
+  command's code; a chain of renames moved power and other references one step too
+  far; and a learned, typed or Flipper code was lost when its row was renamed, after
+  which Save refused the device.
 
 ## [0.3.0-beta.8] - 2026-12-08
 
