@@ -301,15 +301,15 @@ class _Walk:
                          lambda name=name: roles.pop(name, None))
         pair = activity.get("input")
         if isinstance(pair, (list, tuple)) and len(pair) == 2:
-            def put(at, new):
+            def put_input(at, new):
                 current = list(activity["input"])
                 current[at] = new
                 activity["input"] = current
-            gone = lambda: activity.pop("input", None)          # noqa: E731
+            no_input = lambda: activity.pop("input", None)      # noqa: E731
             self.add(DEVICE, pair[0], None, f"{where}, input", activity, "input",
-                     lambda new: put(0, new), gone)
+                     lambda new, put=put_input: put(0, new), no_input)
             self.add(INPUT, pair[0], pair[1], f"{where}, input", activity, "input",
-                     lambda new: put(1, new), gone)
+                     lambda new, put=put_input: put(1, new), no_input)
         for key in ("power_on_devices", "power_off_devices", "power_leave_devices"):
             listed = activity.get(key)
             for did in list(listed or []):
@@ -338,7 +338,7 @@ class _Walk:
                 continue
             there = f"{where}, favourite {favourite[0]!r}"
             if favourite[1] == "command" and isinstance(favourite[2], (list, tuple)):
-                def put(at, new, i=i):
+                def put_favourite(at, new, i=i):
                     entry = list(favourites[i])
                     target = list(entry[2])
                     target[at] = new
@@ -346,9 +346,9 @@ class _Walk:
                     favourites[i] = entry
                 drop = lambda entry=favourite: _remove(favourites, entry)   # noqa: E731
                 self.add(DEVICE, favourite[2][0], None, there, activity, "image_buttons",
-                         lambda new, put=put: put(0, new), drop)
+                         lambda new, put=put_favourite: put(0, new), drop)
                 self.add(COMMAND, favourite[2][0], favourite[2][1], there, activity,
-                         "image_buttons", lambda new, put=put: put(1, new), drop)
+                         "image_buttons", lambda new, put=put_favourite: put(1, new), drop)
             elif favourite[1] == "macro":
                 if isinstance(favourite, tuple):
                     favourites[i] = favourite = list(favourite)
@@ -362,15 +362,15 @@ class _Walk:
                      "channel_confirm", lambda new: activity.__setitem__("channel_confirm", new),
                      lambda: activity.pop("channel_confirm", None))
         elif isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
-            def put(at, new):
+            def put_confirm(at, new):
                 current = list(activity["channel_confirm"])
                 current[at] = new
                 activity["channel_confirm"] = current
-            gone = lambda: activity.pop("channel_confirm", None)   # noqa: E731
+            no_confirm = lambda: activity.pop("channel_confirm", None)   # noqa: E731
             self.add(DEVICE, confirm[0], None, there, activity, "channel_confirm",
-                     lambda new: put(0, new), gone)
+                     lambda new, put=put_confirm: put(0, new), no_confirm)
             self.add(COMMAND, confirm[0], confirm[1], there, activity, "channel_confirm",
-                     lambda new: put(1, new), gone)
+                     lambda new, put=put_confirm: put(1, new), no_confirm)
         layouts = activity.get("layouts")
         for kind, layout in list((layouts or {}).items()):
             if not isinstance(layout, dict):

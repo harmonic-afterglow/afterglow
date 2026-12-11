@@ -71,3 +71,19 @@ def test_a_removed_macro_step_takes_an_emptied_button_with_it():
     assert watch["soft_buttons"][2]["macro"] == [["delay", "dTV", 200]]
     refs.remove(project, refs.DEVICE, "dTV")
     assert "soft_buttons" not in watch or not any(watch["soft_buttons"])
+
+
+def test_each_reference_moves_its_own_place():
+    """Three places of one activity - its input, a favourite, the key after a favourite -
+    once moved whichever of them was walked last."""
+    project = {"devices": [{"id": "7", "commands": [["A", "A"], ["B", "B"]],
+                            "inputs": [["One", "A"], ["Two", "B"]]}],
+               "activities": [{"id": "1", "label": "Watch", "input": ["7", "One"],
+                               "image_buttons": [["Fav", "command", ["7", "A"], None]],
+                               "channel_confirm": ["7", "B"]}]}
+    refs.rename(project, refs.COMMAND, "7", {"A": "A2"})
+    refs.rename(project, refs.INPUT, "7", {"One": "Uno"})
+    [activity] = project["activities"]
+    assert activity["image_buttons"] == [["Fav", "command", ["7", "A2"], None]]
+    assert activity["channel_confirm"] == ["7", "B"]
+    assert activity["input"] == ["7", "Uno"]
