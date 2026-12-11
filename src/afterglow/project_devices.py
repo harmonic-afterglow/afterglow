@@ -485,106 +485,55 @@ def remove_device(project: dict, device_id) -> list[str]:
     went: one line per activity that used it.
 
     A step, key or favourite that sends to it goes; a screen button leaves its place
-    empty; a role it played is left unset for the owner to choose again. Removing only
+    empty; a role it played is left unset for the owner to choose again; its RF blaster
+    assignment and its place in the Off lists go (project_references). Removing only
     the device left activities naming it, which the 900 and 1100 then wrote into the
     file. ``remove_device(deepcopy(project), id)`` says what a removal would take."""
-    ours = str(device_id)
+    from . import project_references as refs
+    ours = refs.canonical(device_id)
     project["devices"] = [d for d in project.get("devices") or []
-                          if str(d.get("id")) != ours]
-    for field in ("power_off_all", "power_off_order"):
-        if project.get(field) is not None:
-            project[field] = [d for d in project[field] if str(d) != ours]
+                          if refs.canonical(d.get("id")) != ours]
+    favourites = {id(a): len(a.get("image_buttons") or [])
+                  for a in project.get("activities") or []}
+    gone = [ref for ref in refs.walk(project) if ref.device == ours]
+    for ref in reversed(gone):
+        ref.drop()
+    refs.tidy(project)
     lines = []
     for activity in project.get("activities") or []:
+        mine = [ref for ref in gone if ref.holder is activity]
+        if not mine:
+            continue
         what = []
+
+        def where(container, kind=None):
+            return [ref for ref in mine if ref.container == container
+                    and (kind is None or ref.kind == kind)]
+        roles = {ref.part for ref in where("roles")}
         for role in ("display", "control", "volume"):
-            if str(activity.get(role)) == ours:
-                activity[role] = None
+            if role in roles:
                 # in the words its Devices page asks it in, where another is chosen
-                what.append(f"the device {ROLE_QUESTIONS[role]} (choose another on its Devices "
-                            f"page)")
-                if role == "control" and isinstance(activity.get("channel_confirm"), str):
-                    del activity["channel_confirm"]
-        roles = activity.get("roles") or {}
-        for name in [name for name, did in roles.items() if str(did) == ours]:
-            del roles[name]
-            what.append(f"its {name.lower()} role")
-        if isinstance(activity.get("input"), (list, tuple)) \
-                and str(activity["input"][0]) == ours:
-            del activity["input"]
+                what.append(f"the device {ROLE_QUESTIONS[role]} (choose another on its "
+                            f"Devices page)")
+        what += [f"its {ref.part.lower()} role" for ref in where("extra roles")]
+        if where("input", refs.DEVICE):
             what.append("its input")
-        for field in ("power_on_devices", "power_off_devices", "power_leave_devices"):
-            if activity.get(field) is not None:
-                activity[field] = [d for d in activity[field] if str(d) != ours]
-        steps = 0
-        for field in ("enter", "leave"):
-            kept = [s for s in activity.get(field) or [] if not _names(s, ours)]
-            steps += len(activity.get(field) or []) - len(kept)
-            if field in activity:
-                activity[field] = kept
+        steps = len({id(ref._drop) for ref in where("enter", refs.DEVICE)}
+                    | {id(ref._drop) for ref in where("leave", refs.DEVICE)})
         if steps:
             what.append(f"{steps} starting or ending step(s)")
-        macros = activity.get("hard_macros") or {}
-        keys = 0
-        for slot in list(macros):
-            kept = [s for s in macros[slot] or [] if not _names(s, ours)]
-            if len(kept) != len(macros[slot] or []):
-                keys += 1
-                if kept:
-                    macros[slot] = kept
-                else:
-                    del macros[slot]
+        keys = len({ref.part for ref in where("hard_macros")})
         if keys:
             what.append(f"steps on {keys} key(s)")
-        buttons, gone = [], 0
-        for button in activity.get("soft_buttons") or []:
-            if button is not None and isinstance(button, dict) and button.get("macro"):
-                kept = [s for s in button["macro"] if not _names(s, ours)]
-                if len(kept) != len(button["macro"]):
-                    gone += 1
-                    button = {**button, "macro": kept} if kept else None
-            elif button is not None and _names(button, ours):
-                gone += 1
-                button = None                          # its place stays, empty
-            buttons.append(button)
-        while buttons and buttons[-1] is None:
-            buttons.pop()
-        if "soft_buttons" in activity:
-            activity["soft_buttons"] = buttons
-        for group in activity.get("screen_groups") or []:
-            kept = [b for b in group[1] if b.get("blank") or not _names(b, ours)]
-            gone += len(group[1]) - len(kept)
-            group[1] = kept
-        if gone:
-            what.append(f"{gone} screen button(s)")
-        favourites = []
-        for favourite in activity.get("image_buttons") or []:
-            favourite = list(favourite)
-            if len(favourite) > 2 and favourite[1] == "command" \
-                    and isinstance(favourite[2], (list, tuple)) \
-                    and str(favourite[2][0]) == ours:
-                continue
-            if len(favourite) > 2 and favourite[1] == "macro":
-                favourite[2] = [s for s in favourite[2] or [] if not _names(s, ours)]
-                if not favourite[2]:
-                    continue
-            favourites.append(favourite)
-        lost = len(activity.get("image_buttons") or []) - len(favourites)
-        if "image_buttons" in activity:
-            activity["image_buttons"] = favourites
+        buttons = len({ref.where for ref in where("soft_buttons") + where("screen_groups")})
+        if buttons:
+            what.append(f"{buttons} screen button(s)")
+        lost = favourites.get(id(activity), 0) - len(activity.get("image_buttons") or [])
         if lost:
             what.append(f"{lost} favourite(s)")
-        # a Sound or Picture layout given to it goes back to the activity's default
-        layouts = activity.get("layouts") or {}
-        for kind in [k for k, layout in layouts.items()
-                     if str((layout or {}).get("device")) == ours]:
-            del layouts[kind]
-            what.append(f"its {kind.capitalize()} layout (back to the default)")
-        if "layouts" in activity and not layouts:
-            del activity["layouts"]
-        confirm = activity.get("channel_confirm")
-        if isinstance(confirm, (list, tuple)) and confirm and str(confirm[0]) == ours:
-            del activity["channel_confirm"]
+        for ref in where("layouts", refs.DEVICE):
+            what.append(f"its {ref.part.capitalize()} layout (back to the default)")
+        if where("channel_confirm", refs.DEVICE):
             what.append("the key pressed after a favourite's number")
         if what:
             lines.append(f"{activity.get('label') or 'Activity'}: " + ", ".join(what))

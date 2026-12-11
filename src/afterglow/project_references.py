@@ -49,6 +49,8 @@ class Reference:
     container: str
     _set: Callable[[Any], None] = field(repr=False)
     _drop: Callable[[], None] = field(repr=False)
+    # which one of its kind of place: the role, the key, the layout
+    part: str | None = None
 
     def set(self, value) -> None:
         """Point it at another name (or, for a device reference, another id)."""
@@ -85,9 +87,9 @@ class _Walk:
         self.project = project
         self.out: list[Reference] = []
 
-    def add(self, kind, device, name, where, holder, container, set_, drop):
+    def add(self, kind, device, name, where, holder, container, set_, drop, part=None):
         self.out.append(Reference(kind, canonical(device), name, where, holder, container,
-                                  set_, drop))
+                                  set_, drop, part))
 
     # A device's own sequences: a command name, {"command": name}, {"set": ...} (a
     # state of its own) or {"delay_ms": ...}; a step naming another device is a step.
@@ -113,8 +115,11 @@ class _Walk:
 
     # An activity's step: ["command", device, command], ["input", device, input],
     # ["state" | "delay" | "number", device, ...], (device, command), or a button dict.
-    def step(self, steps: list, i: int, where, holder, container, *, button=False):
+    def step(self, steps: list, i: int, where, holder, container, *, button=False,
+             part=None):
         entry = steps[i]
+        def ref(*args):
+            self.add(*args, part=part)
 
         def put(at, new, i=i):
             current = list(steps[i])
@@ -132,45 +137,45 @@ class _Walk:
                 return
             if entry.get("macro") is not None:
                 for j in range(len(entry["macro"])):
-                    self.step(entry["macro"], j, where, holder, container)
+                    self.step(entry["macro"], j, where, holder, container, part=part)
                 return
             if "device" in entry:
-                self.add(DEVICE, entry.get("device"), None, where, holder, container,
+                ref(DEVICE, entry.get("device"), None, where, holder, container,
                          lambda new, entry=entry: entry.__setitem__("device", new), drop)
             if "command" in entry:
-                self.add(COMMAND, entry.get("device"), entry.get("command"), where, holder,
+                ref(COMMAND, entry.get("device"), entry.get("command"), where, holder,
                          container,
                          lambda new, entry=entry: entry.__setitem__("command", new), drop)
             return
         if not isinstance(entry, (list, tuple)) or not entry:
             return
         if len(entry) == 2:                                 # (device, command) shorthand
-            self.add(DEVICE, entry[0], None, where, holder, container,
+            ref(DEVICE, entry[0], None, where, holder, container,
                      lambda new: put(0, new), drop)
-            self.add(COMMAND, entry[0], entry[1], where, holder, container,
+            ref(COMMAND, entry[0], entry[1], where, holder, container,
                      lambda new: put(1, new), drop)
             return
         kind = entry[0]
         if button:                                          # (label, device, command, ...)
-            self.add(DEVICE, entry[1], None, where, holder, container,
+            ref(DEVICE, entry[1], None, where, holder, container,
                      lambda new: put(1, new), drop)
-            self.add(COMMAND, entry[1], entry[2], where, holder, container,
+            ref(COMMAND, entry[1], entry[2], where, holder, container,
                      lambda new: put(2, new), drop)
             return
         if kind in ("command", "input", "state", "delay", "number") and len(entry) >= 2:
-            self.add(DEVICE, entry[1], None, where, holder, container,
+            ref(DEVICE, entry[1], None, where, holder, container,
                      lambda new: put(1, new), drop)
         if kind == "command" and len(entry) >= 3:
-            self.add(COMMAND, entry[1], entry[2], where, holder, container,
+            ref(COMMAND, entry[1], entry[2], where, holder, container,
                      lambda new: put(2, new), drop)
         elif kind == "input" and len(entry) >= 3 and isinstance(entry[2], str):
-            self.add(INPUT, entry[1], entry[2], where, holder, container,
+            ref(INPUT, entry[1], entry[2], where, holder, container,
                      lambda new: put(2, new), drop)
 
-    def steps(self, steps, where, holder, container):
+    def steps(self, steps, where, holder, container, part=None):
         if isinstance(steps, list):
             for i in range(len(steps)):
-                self.step(steps, i, where, holder, container)
+                self.step(steps, i, where, holder, container, part=part)
 
     def buttons(self, buttons, where, holder, container):
         if not isinstance(buttons, list):
@@ -292,13 +297,13 @@ class _Walk:
             if activity.get(role) not in (None, ""):
                 self.add(DEVICE, activity[role], None, f"{where}, {role}", activity, "roles",
                          lambda new, role=role: activity.__setitem__(role, new),
-                         lambda role=role: activity.__setitem__(role, None))
+                         lambda role=role: activity.__setitem__(role, None), part=role)
         roles = activity.get("roles")
         if isinstance(roles, dict):
             for name, did in list(roles.items()):
-                self.add(DEVICE, did, None, f"{where}, {name} role", activity, "roles",
+                self.add(DEVICE, did, None, f"{where}, {name} role", activity, "extra roles",
                          lambda new, name=name: roles.__setitem__(name, new),
-                         lambda name=name: roles.pop(name, None))
+                         lambda name=name: roles.pop(name, None), part=name)
         pair = activity.get("input")
         if isinstance(pair, (list, tuple)) and len(pair) == 2:
             def put_input(at, new):
@@ -322,7 +327,7 @@ class _Walk:
         macros = activity.get("hard_macros") or {}
         for slot in list(macros):
             self.steps(_listed(macros, slot), f"{where}, {slot} key", activity,
-                       "hard_macros")
+                       "hard_macros", part=slot)
         self.buttons(_listed(activity, "soft_buttons"), where, activity, "soft_buttons")
         for group in activity.get("screen_groups") or []:
             members = group[1] if isinstance(group, (list, tuple)) and len(group) > 1 else []
@@ -379,10 +384,10 @@ class _Walk:
             if layout.get("device") not in (None, ""):
                 self.add(DEVICE, layout["device"], None, there, activity, "layouts",
                          lambda new, layout=layout: layout.__setitem__("device", new),
-                         lambda kind=kind: layouts.pop(kind, None))
+                         lambda kind=kind: layouts.pop(kind, None), part=kind)
             for slot, macro in (layout.get("hard_macros") or {}).items():
-                self.steps(macro, f"{there}, {slot} key", activity, "layouts")
-            self.buttons(layout.get("soft_buttons"), there, activity, "layouts")
+                self.steps(macro, f"{there}, {slot} key", activity, "layout steps")
+            self.buttons(layout.get("soft_buttons"), there, activity, "layout steps")
 
     def project_level(self):
         project = self.project
