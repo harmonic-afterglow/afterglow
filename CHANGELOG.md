@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 1100: buttons and keys that run several steps are read back.** Read from
+  Remote found an 1100's macros only where the 900 keeps them, so a macro button came
+  back without its steps and a macro key as a command that does not exist.
 - **Inputs set by hand are read back on the 600/650/700 and 5xx.** A device whose inputs
   no command selects - a PC's - lost them on Read from Remote, and with them the
   activities' choice of input.

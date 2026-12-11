@@ -53,8 +53,6 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "means to these builders, so a rebuild switches off the same devices"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Watch TV/screen buttons",),
      "a screen button's label loses its space (\"Movie Night\" -> MovieNight)"),
-    (("harmony-1100",), ("Watch TV/screen buttons",),
-     "a screen button that runs several steps is in the file but not read back"),
     (FIVE_XX, ("*/name",),
      "an activity name longer than the screen's title comes back cut (\"...in t..\")"),
 ]

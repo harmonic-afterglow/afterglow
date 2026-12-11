@@ -290,21 +290,32 @@ def action_lists(extracted_dir, notes=None):
     how a macro button ("TV + Guide") is stored. Without reading these, such buttons are
     seen as unparseable and silently dropped.
     """
-    path = os.path.join(extracted_dir, "userconfig", "ActionLists.xml")
-    if not os.path.exists(path):
-        return {}
-    try:
-        root = ET.parse(path).getroot()
-    except ET.ParseError as exc:
-        _heard(notes, f"Warning: the macros (ActionLists.xml) could not be read, so "
-                      f"buttons and keys that run several steps are left out: {exc}")
-        return {}
     out = {}
-    for lst in root.findall("ActionList"):
-        name = lst.attrib.get("name")
-        steps = [step for step in (parse_action(a) for a in lst.findall("Action")) if step]
-        if name and steps:
-            out[name] = steps
+    # the 900 keeps them in a file of their own; the 1100 at the top of its
+    # UserConfiguration.xml, as every Logitech 1100 configuration does
+    for name in ("ActionLists.xml", "UserConfiguration.xml"):
+        path = os.path.join(extracted_dir, "userconfig", name)
+        if not os.path.exists(path):
+            continue
+        try:
+            root = ET.parse(path).getroot()
+        except ET.ParseError as exc:
+            if name == "ActionLists.xml":
+                _heard(notes, f"Warning: the macros (ActionLists.xml) could not be read, so "
+                              f"buttons and keys that run several steps are left out: {exc}")
+            continue
+        for lst in root.findall("ActionList"):
+            key = lst.attrib.get("name")
+            steps = [step for step in (parse_action(a) for a in lst.findall("Action"))
+                     if step]
+            # the 1100 also lists each single command, named after it - "<device>_<command>
+            # _Hold": that is the button's one command, not a macro
+            if (name == "UserConfiguration.xml" and len(steps) == 1
+                    and steps[0][0] == "command"
+                    and tuple(steps[0][1:3]) == parse_action_id(key)):
+                continue
+            if key and steps:
+                out.setdefault(key, steps)
     return out
 
 
