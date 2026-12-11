@@ -8,6 +8,7 @@ portable device schema. Unsupported protocols stay explicit in the capability re
 """
 from __future__ import annotations
 
+import http.client
 import csv
 from dataclasses import dataclass
 import io
@@ -54,7 +55,8 @@ def _fetch_text(url: str) -> str:
     try:
         with urlopen(request, timeout=60) as response:
             return response.read().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, http.client.HTTPException) as exc:
+        # IncompleteRead, a connection dropped mid-file, is an HTTPException (#28)
         raise ValueError(f"could not read online IR source: {exc}") from exc
 
 

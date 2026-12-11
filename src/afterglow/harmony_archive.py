@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import http.client
 import json
+import zlib
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 
@@ -215,11 +217,13 @@ def _store(path: Path, payload: bytes):
 
 
 def _decode(relative: str, payload: bytes):
-    if relative.endswith(".gz"):
-        payload = gzip.decompress(payload)
     try:
+        if relative.endswith(".gz"):
+            payload = gzip.decompress(payload)
         return json.loads(payload)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, EOFError, OSError,
+            zlib.error) as exc:
+        # a cut-off or damaged download: gzip says EOFError or BadGzipFile (#28)
         raise ArchiveError(f"archive file is not JSON: {relative}") from exc
 
 
@@ -246,16 +250,22 @@ class ApiArchive(logitech_archive.Archive):
         manifest = self.cache_base / "manifest.json"
         try:
             payload = self._download("manifest.json")
+            decoded = _decode("manifest.json", payload)      # checked before it is kept
             _store(manifest, payload)
         except ArchiveError:
             if not manifest.is_file():
                 raise
             payload = manifest.read_bytes()
-        self._api_manifest = _decode("manifest.json", payload)
+            decoded = _decode("manifest.json", payload)
+        self._api_manifest = decoded
         if self._api_manifest.get("api") != 1:
             raise ArchiveError(f"expected archive API 1, got "
                                f"{self._api_manifest.get('api')!r}")
         build = str(self._api_manifest.get("build") or "unstamped")
+        if not build.replace("-", "").replace("_", "").replace(".", "").isalnum() \
+                or build.startswith("."):
+            # the build names the cache's folder: one name, not a path (#29)
+            raise ArchiveError(f"archive build is not a plain name: {build!r}")
         self.cache_root = self.cache_base / build
         logitech_archive.Archive.__init__(self, self.cache_root)
         self.revision = build
@@ -273,19 +283,31 @@ class ApiArchive(logitech_archive.Archive):
         try:
             with urlopen(request, timeout=60) as response:
                 return response.read()
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
+            # IncompleteRead (a connection dropped mid-file) is an HTTPException (#28)
             raise ArchiveError(f"could not fetch {relative}: {exc}") from exc
 
-    def _fetch(self, relative: str) -> bytes:
-        cached = self.cache_root / relative
-        if cached.is_file():
-            return cached.read_bytes()
-        payload = self._download(relative)
-        _store(cached, payload)
-        return payload
+    def _cached(self, relative: str) -> Path:
+        """Where ``relative`` is kept: inside this build's cache, whatever the server's
+        data names - a device id or a maker's slug is not a path to follow (#29)."""
+        pure = PurePosixPath(relative)
+        path = (self.cache_root / Path(*pure.parts)).resolve()
+        if pure.is_absolute() or ".." in pure.parts or not path.is_relative_to(
+                self.cache_root.resolve()):
+            raise ArchiveError(f"archive path escapes its cache: {relative!r}")
+        return path
 
     def _json(self, relative: str):
-        return _decode(relative, self._fetch(relative))
+        cached = self._cached(relative)
+        if cached.is_file():
+            try:
+                return _decode(relative, cached.read_bytes())
+            except ArchiveError:
+                cached.unlink(missing_ok=True)   # kept damaged by an older Afterglow
+        payload = self._download(relative)
+        decoded = _decode(relative, payload)     # a bad download is not kept (#28)
+        _store(cached, payload)
+        return decoded
 
     @property
     def api_manifest(self) -> dict:

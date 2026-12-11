@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A download cut off half-way is tried again, not kept.** A device or code list from
+  the IR database whose download broke off was saved as it was, and every later search
+  failed on it until the cache was emptied; a connection dropped mid-file also showed a
+  raw error.
 - **A device from the Logitech database comes with the commands it can, if one cannot
   be read.** One command naming a protocol the database lacks, or a broken code, made
   the whole device unavailable.
