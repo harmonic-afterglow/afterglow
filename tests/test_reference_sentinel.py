@@ -75,11 +75,6 @@ DEVICES = ["dTV", "dAMP", "dBD"]
 # outcomes: reason}}; "*" is every case.
 GAPS: dict[str, dict[str, str]] = {
     "number device": {"*": "#22: the RF blaster assignment is not renumbered"},
-    "900 check": {
-        place: "#19: the 900's reference check misses it"
-        for place in ("device power-off steps", "device input cycle", "device state route",
-                      "device state", "device number keys", "device carried states",
-                      "activity layout key", "activity layout button")},
 }
 
 

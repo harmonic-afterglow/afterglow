@@ -122,9 +122,7 @@ class _Walk:
             self.add(*args, part=part)
 
         def put(at, new, i=i):
-            current = list(steps[i])
-            current[at] = new
-            steps[i] = current
+            steps[i] = _with(steps[i], at, new)
 
         def drop(i=i, entry=entry):
             if button:
@@ -242,17 +240,27 @@ class _Walk:
                                   lambda new, state=state, key=key: state.__setitem__(key, new))
         numeric = device.get("numeric")
         if isinstance(numeric, dict):
-            if isinstance(numeric.get("finish"), str) and numeric["finish"]:
-                self.add(COMMAND, did, numeric["finish"], f"{where}, number keys", device,
-                         "numeric", lambda new: numeric.__setitem__("finish", new),
+            there = f"{where}, number keys"
+            finish = numeric.get("finish")
+            if isinstance(finish, str) and finish:
+                self.add(COMMAND, did, finish, there, device, "numeric",
+                         lambda new: numeric.__setitem__("finish", new),
                          lambda: numeric.pop("finish", None), part="finish")
+            elif isinstance(finish, dict):                  # as read from a 900 or 1100
+                self.send(finish, did, there, device, "numeric",
+                          lambda: numeric.pop("finish", None), part="finish")
             digits = numeric.get("digits")
-            if isinstance(digits, dict):
-                for digit, command in list(digits.items()):
-                    self.add(COMMAND, did, command, f"{where}, number keys", device,
-                             "numeric",
+            for digit, value in list((digits or {}).items()) if isinstance(digits, dict) else ():
+                if isinstance(value, str):                 # {digit: command}
+                    self.add(COMMAND, did, value, there, device, "numeric",
                              lambda new, digit=digit: digits.__setitem__(digit, new),
-                             lambda digit=digit: digits.pop(digit, None))
+                             lambda digit=digit: digits.pop(digit, None), part="digit")
+                elif isinstance(value, list):              # {place: [{value, action}]}
+                    for entry in value:
+                        if isinstance(entry, dict) and isinstance(entry.get("action"), dict):
+                            self.send(entry["action"], did, there, device, "numeric",
+                                      lambda value=value, entry=entry: _remove(value, entry),
+                                      part="digit")
         icons = device.get("icons")
         if isinstance(icons, dict):
             for command in list(icons):
@@ -264,7 +272,7 @@ class _Walk:
             for i, entry in enumerate(page):
                 if entry:
                     def put(new, i=i):
-                        page[i] = [new, *list(page[i])[1:]]
+                        page[i] = _with(page[i], 0, new)
                     self.add(COMMAND, did, entry[0], f"{where}, screen", device, "screen",
                              put, lambda i=i: page.__setitem__(i, None))
         # A device read from a 900 or 1100 carries its states whole; their SendCommand
@@ -272,27 +280,30 @@ class _Walk:
         for state in device.get("states") or []:
             for action in state.get("actions") or []:
                 for step in action.get("actions") or []:
-                    if step.get("operation") != "SendCommand":
-                        continue
-                    params = step.get("params") or []
-                    found = {str(param[0]): param[1] for param in params}
-                    target = found.get("DeviceId", did)
+                    self.send(step, did, f"{where}, states", device, "states",
+                              lambda action=action, step=step: _remove(action["actions"],
+                                                                       step), part="state")
 
-                    def param(key, new, step=step):
-                        step["params"] = [[k, new] if k == key else [k, v]
-                                          for k, v, *_rest in step.get("params") or []]
+    def send(self, action: dict, did, where, holder, container, drop, part=None):
+        """A 900 or 1100 action: its DeviceId (SendCommand, SetValue, ForceValue,
+        SendDelay all name one) and a SendCommand's Command."""
+        if not isinstance(action, dict) or not action.get("operation"):
+            return
+        found = {str(param[0]): param[1] for param in action.get("params") or []
+                 if isinstance(param, (list, tuple)) and len(param) >= 2}
+        target = found.get("DeviceId", did)
 
-                    if "Command" in found:
-                        self.add(COMMAND, target, found["Command"], f"{where}, states",
-                                 device, "states",
-                                 lambda new, param=param: param("Command", new),
-                                 lambda action=action, step=step: _remove(action["actions"],
-                                                                          step))
-                    if "DeviceId" in found:
-                        self.add(DEVICE, target, None, f"{where}, states", device, "states",
-                                 lambda new, param=param: param("DeviceId", new),
-                                 lambda action=action, step=step: _remove(action["actions"],
-                                                                          step))
+        def param(key, new):
+            # each parameter a pair, as a list or a tuple as it was read
+            action["params"] = [_with(pair, 1, new) if pair[0] == key else pair
+                                for pair in action.get("params") or []]
+
+        if "Command" in found and action["operation"] == "SendCommand":
+            self.add(COMMAND, target, found["Command"], where, holder, container,
+                     lambda new: param("Command", new), drop, part=part)
+        if "DeviceId" in found:
+            self.add(DEVICE, target, None, where, holder, container,
+                     lambda new: param("DeviceId", new), drop, part=part)
 
     def activity(self, activity: dict):
         where = f"activity {_label(activity, 'activity')}"
@@ -310,9 +321,7 @@ class _Walk:
         pair = activity.get("input")
         if isinstance(pair, (list, tuple)) and len(pair) == 2:
             def put_input(at, new):
-                current = list(activity["input"])
-                current[at] = new
-                activity["input"] = current
+                activity["input"] = _with(activity["input"], at, new)
             no_input = lambda: activity.pop("input", None)      # noqa: E731
             self.add(DEVICE, pair[0], None, f"{where}, input", activity, "input",
                      lambda new, put=put_input: put(0, new), no_input)
@@ -347,11 +356,7 @@ class _Walk:
             there = f"{where}, favourite {favourite[0]!r}"
             if favourite[1] == "command" and isinstance(favourite[2], (list, tuple)):
                 def put_favourite(at, new, i=i):
-                    entry = list(favourites[i])
-                    target = list(entry[2])
-                    target[at] = new
-                    entry[2] = target
-                    favourites[i] = entry
+                    favourites[i] = _with(favourites[i], 2, _with(favourites[i][2], at, new))
                 drop = lambda entry=favourite: _remove(favourites, entry)   # noqa: E731
                 self.add(DEVICE, favourite[2][0], None, there, activity, "image_buttons",
                          lambda new, put=put_favourite: put(0, new), drop)
@@ -371,9 +376,7 @@ class _Walk:
                      lambda: activity.pop("channel_confirm", None))
         elif isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
             def put_confirm(at, new):
-                current = list(activity["channel_confirm"])
-                current[at] = new
-                activity["channel_confirm"] = current
+                activity["channel_confirm"] = _with(activity["channel_confirm"], at, new)
             no_confirm = lambda: activity.pop("channel_confirm", None)   # noqa: E731
             self.add(DEVICE, confirm[0], None, there, activity, "channel_confirm",
                      lambda new, put=put_confirm: put(0, new), no_confirm)
@@ -408,6 +411,15 @@ class _Walk:
                 self.add(DEVICE, did, None, "the RF blasters", None, "rf",
                          lambda new, did=did: assign.__setitem__(str(new), assign.pop(did)),
                          lambda did=did: assign.pop(did, None))
+
+
+def _with(entry, at: int, value):
+    """``entry`` with ``value`` at ``at``, a list or a tuple as it was: the editors hand
+    steps over as tuples, a file gives lists, and either is what the caller expects
+    back."""
+    current = list(entry)
+    current[at] = value
+    return tuple(current) if isinstance(entry, tuple) else current
 
 
 def _remove(items: list, entry) -> None:
