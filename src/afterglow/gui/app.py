@@ -352,7 +352,10 @@ class MainWindow(QMainWindow):
         self.project.update(migrated)
         self._project_path = path
         self._reload_tabs()
-        self._write_project(path)
+        if not self._write_project(path):
+            # the moved project is only in the window: say so, as the close prompt will
+            self._mark_dirty()
+            return
         from .default_remote import offer_after_change
         offer_after_change(self, target, skin=migrated.get("settings", {}).get("skin"))
 
@@ -438,7 +441,8 @@ class MainWindow(QMainWindow):
             # way) were made portable on reading, and recordings an older Afterglow
             # rendered wrongly became their protocols again; keep that, so the file says
             # what the window does. The save backs the old file up first, as every save does.
-            self._write_project(path)
+            if not self._write_project(path):
+                self._mark_dirty()
             done = []
             if converted > 0:
                 done.append(f"Converted {converted} command(s) to portable protocols, so "
@@ -544,7 +548,9 @@ class MainWindow(QMainWindow):
         self.project.update(drop_retired_fields(data))
         self._project_path = str(folder / "project.json")
         self._reload_tabs()
-        self._write_project(folder / "project.json")
+        if not self._write_project(folder / "project.json"):
+            self._mark_dirty()          # only in the window; the failure was said
+            return
         QMessageBox.information(
             self, "Shareable project",
             f"Opened {Path(path).name}. It is saved as its own project in\n{folder}\n"
