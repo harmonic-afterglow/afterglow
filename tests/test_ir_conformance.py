@@ -245,9 +245,11 @@ GSPM_REMOTES = ("harmony-one", "harmony-650", "harmony-700", "harmony-515", "har
 
 # (remote, command, "tap" | "repeat"): reason.
 KNOWN: dict[tuple[str, str, str], str] = {
-    **{("harmony-900", name, "tap"): "the 900 runs a Code's hold stage once on a tap "
-       "(ir_vm, as it runs a Logitech NEC Code), so a tap sends one repeat frame after "
-       "the press" for name in ("Nec1", "NecExt", "Nec2", "Nec2Ext", "Samsung32", "Jvc16")},
+    **{("harmony-900", name, "tap"): "matches Logitech: the 900 runs a Code's hold stage "
+       "once on a tap, so a tap sends one repeat frame after the press - as Logitech's own "
+       "Codes do on real 900s (checked 2026-12-11 through ir_vm: NEC press + ditto 2140 "
+       "codes, Samsung32 three full frames 789, JVC press + two repeats 54)"
+       for name in ("Nec1", "NecExt", "Nec2", "Nec2Ext", "Samsung32", "Jvc16")},
     **{("harmony-900", "RecordedHeld", how): "the 900 keeps one fixed waveform per "
        "recording (SsIr.bin): a recording with an intro and a repeat is left out of the "
        "build" for how in ("tap", "repeat")},
