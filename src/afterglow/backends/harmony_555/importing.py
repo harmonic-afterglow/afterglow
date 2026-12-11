@@ -205,12 +205,19 @@ def join_lines(lines: list[str], words: bool = False) -> str:
     "Sony" over "PS4" is "Sony PS4", where a command's "Power" over "Toggle" is
     "PowerToggle". A name broken after a hyphen joins with none: "AUX-" over "Eingang"
     is "AUX-Eingang". A build splits a label only where this joins it back (generate.py)."""
+    # a space at a line's edge is a word ending there: "Movie " over "Night" is
+    # "Movie Night", as a build draws two words a name's join would run together
+    # (generate.corner_lines). No Logitech label line has one.
+    spaced = [line != line.strip() for line in lines]
+    lines = [line.strip() for line in lines]
     if words:
         return join_text(lines)
     out = ""
-    for line in lines:
+    for at, line in enumerate(lines):
         if not out:
             out = line
+        elif spaced[at - 1] or spaced[at]:
+            out += " " + line
         elif broken_at_hyphen(out):
             out += line
         # a name broken where its words meet - "Power" over "Toggle" - as Logitech's

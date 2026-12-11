@@ -51,8 +51,6 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (("harmony-650", "harmony-700", *FIVE_XX), ("Off/devices",),
      "not stored when the Off list names every device with power: that is what no list "
      "means to these builders, so a rebuild switches off the same devices"),
-    (("harmony-650", "harmony-700", *FIVE_XX), ("Watch TV/screen buttons",),
-     "a screen button's label loses its space (\"Movie Night\" -> MovieNight)"),
     (FIVE_XX, ("*/name",),
      "an activity name longer than the screen's title comes back cut (\"...in t..\")"),
 ]

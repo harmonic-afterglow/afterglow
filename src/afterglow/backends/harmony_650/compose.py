@@ -188,6 +188,12 @@ def load_json(directory: Path, name: str) -> dict:
     return json.loads((directory / name).read_text("utf-8"))
 
 
+def _read_back(lines: list[str]) -> str:
+    """A label's lines as the 650 reader joins them back (importing.Image.join)."""
+    from .importing import Image as Read
+    return Read.join(None, lines)
+
+
 @dataclass
 class Fonts:
     """The image's font slots, by attribute, and how to set text in them."""
@@ -729,19 +735,22 @@ class Image:
         self.n.objects.append(body)
         return len(self.n.objects) - 1
 
-    def label_lines(self, text: str, attribute: int,
-                    room: int = LABEL_ROOM) -> tuple[int, list[str]]:
+    def label_lines(self, text: str, attribute: int, room: int = LABEL_ROOM,
+                    spaced_words: bool = False, right: bool = False
+                    ) -> tuple[int, list[str]]:
         """A label in at most two lines that fit a corner, and the font it is set in: the
         page's, or as Logitech's pages do with one too wide for it, the next size down
         (Fonts.step_down); cut with ".." in the page's font when none holds it."""
         for font in self.fonts.step_down(attribute):
-            lines = self._lines(text, font, room)
+            lines = self._lines(text, font, room, spaced_words, right)
             if all(self.fonts.width(line, font) <= room for line in lines):
                 return font, lines
         return attribute, [self._fit(line, attribute, room)
-                           for line in self._lines(text, attribute, room)]
+                           for line in self._lines(text, attribute, room, spaced_words,
+                                                   right)]
 
-    def _lines(self, text: str, attribute: int, room: int) -> list[str]:
+    def _lines(self, text: str, attribute: int, room: int,
+               spaced_words: bool = False, right: bool = False) -> list[str]:
         """A label's lines: whole if it fits, else broken in two. A command's name is
         broken where its words meet, as Logitech's 700 pages draw `PowerToggle` - "Power"
         over "Toggle" - and nothing is added, so an import joins it back; a label with
@@ -758,7 +767,17 @@ class Image:
         best = min(range(1, len(parts)), key=lambda at: max(
             self.fonts.width(glue.join(parts[:at]), attribute),
             self.fonts.width(glue.join(parts[at:]), attribute)))
-        return [glue.join(parts[:best]), glue.join(parts[best:])]
+        lines = [glue.join(parts[:best]), glue.join(parts[best:])]
+        if glue and spaced_words and _read_back(lines) != text:
+            # An activity's screen button "Movie" over "Night" reads back as a name's
+            # "MovieNight": a space on the second line says a word ends there
+            # (importing.Image.join) - after it in a left corner, before it in a right
+            # one, drawn from its right edge - so neither line moves. Not for a command
+            # on a device's page, whose drawn label is read back as its name.
+            spaced = [lines[0], " " + lines[1]] if right else [lines[0], lines[1] + " "]
+            if self.fonts.width(spaced[1], attribute) <= room:
+                return spaced
+        return lines
 
     def _fit(self, text: str, attribute: int, room: int) -> str:
         while self.fonts.label(text, attribute, 10_000)[1] > room and len(text) > 1:
@@ -1142,8 +1161,12 @@ class Image:
                 rows = [(corner_keys[corner], steps, ENTER_MODE) if isinstance(steps, int)
                         else (corner_keys[corner], actions.key_target(steps), OBJECT_ATOM)
                         for corner, (_label, steps) in enumerate(chunk)]
-                corners = [(corner, *self.label_lines(label, attribute))
-                           for corner, (label, _steps) in enumerate(chunk)]
+                # a button that opens a screen (Favorite Channels) is drawn as Logitech's;
+                # it is read back by what it opens, not by its name
+                corners = [(corner, *self.label_lines(
+                               label, attribute, spaced_words=not isinstance(steps, int),
+                               right=corner % 2 == 1))
+                           for corner, (label, steps) in enumerate(chunk)]
                 name = f"{tag}:{number}"
                 self.blocks[name] = self.page(
                     backdrop=self.backdrop("activity", len(chunk)), title=title,

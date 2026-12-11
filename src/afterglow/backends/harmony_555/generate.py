@@ -415,7 +415,8 @@ class Image:
             text = text[:-1]
         return text.rstrip() + ELLIPSIS
 
-    def corner_lines(self, text: str, words: bool = False) -> list[str]:
+    def corner_lines(self, text: str, words: bool = False, right: bool = False,
+                     spaced_words: bool = False) -> list[str]:
         """A corner label in one line, or two: split at a space, after a word's hyphen
         ("AUX-" over "Eingang"), at a soft hyphen, or where a capital starts a word inside
         a name ("ChannelSelect"), but only where an import joins the two lines back into
@@ -447,11 +448,24 @@ class Image:
             lines = [first, self.fit(second, CORNER_ROOM)]
             if text[at] == SOFT_HYPHEN or join_lines(lines, words) == drawn(text):
                 return lines
+            # An activity's screen button "Movie" over "Night" reads back as a name's
+            # "MovieNight": with ``spaced_words`` a space on the second line says a word
+            # ends there - after it in a left corner, before it in a right one (drawn from
+            # its right edge) - where it draws nothing. Not on the first line: a space's
+            # paper clears what is beside it, and the bottom row's first line has the
+            # dotted rule beside it. Not on a device's page, where a command drawn
+            # "Service Menu" is read back as its name.
+            spaced = [first, " " + lines[1]] if right else [first, lines[1] + " "]
+            if spaced_words and text[at - 1] == " " and all(self.face.width(line) <= CORNER_ROOM
+                                           for line in spaced) \
+                    and join_lines(spaced, words) == drawn(text):
+                return spaced
             fallback = fallback or lines
         return fallback or [self.fit(text, CORNER_ROOM)]
 
     def page(self, title: str, labels: list[str], number: int, count: int, *,
-             title_align: str = "centre", words: bool = False) -> dict:
+             title_align: str = "centre", words: bool = False,
+             spaced_words: bool = False) -> dict:
         """A page of four corners: ``labels`` top left, top right, bottom left, bottom
         right, under ``title``, with "n OF m" when there is more than one page. The
         dotted line between the rows is drawn only when the bottom row has a label, as
@@ -464,7 +478,8 @@ class Image:
                 continue
             row = "top" if corner < 2 else "bottom"
             align = "left" if corner % 2 == 0 else "right"
-            shown = self.corner_lines(label, words)
+            shown = self.corner_lines(label, words, right=align == "right",
+                                      spaced_words=spaced_words)
             drawn_as.setdefault(tuple(shown), []).append(label)
             for y, text in zip(CORNER_Y[row], shown):
                 lines.append({"attribute": LABEL, "x": 0, "y": y, "align": align,
@@ -1315,7 +1330,7 @@ class Image:
         pages = []
         for number, chunk in enumerate(chunks):
             page = self.page(act["label"], [button and button[0] for button in chunk],
-                             number, len(chunks))
+                             number, len(chunks), spaced_words=True)
             for corner, button in enumerate(chunk):
                 if button is None:
                     continue

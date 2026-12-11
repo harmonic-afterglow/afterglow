@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 650, 700 and 5xx: a two-word screen button keeps its space.** "Movie Night"
+  came back from the remote as "MovieNight"; the screen looks the same as before.
 - **IR database codes for Zenith and similar protocols are built as the protocol says.**
   A row's device number replaced a value the protocol fixes itself - for Zenith, how
   many bits it sends - so the code was built with the wrong length; a huge number

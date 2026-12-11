@@ -228,16 +228,21 @@ class Image:
         an activity's name, on the Devices list or the Activities menu - the lines are
         words: "Sony" over "PS4" is "Sony PS4", where a command's "Power" over "Toggle"
         is "PowerToggle"."""
+        # a space at a line's edge is a word ending there: "Movie " over "Night" is
+        # "Movie Night", as this backend draws two words a name's join would run
+        # together (compose._lines). No Logitech label line has one.
+        spaced = [line != line.strip() for line in lines]
+        lines = [line.strip() for line in lines]
         if words:
             return " ".join(lines)
         out = ""
-        for line in lines:
+        for at, line in enumerate(lines):
             if not out:
                 out = line
             # a name broken where its words meet - "Power" over "Toggle" - as Logitech's
             # 700 pages and this backend's both draw one
-            elif out[-1:].isalnum() and line[:1].isupper() and " " not in line \
-                    and " " not in out:
+            elif not (spaced[at - 1] or spaced[at]) and out[-1:].isalnum() \
+                    and line[:1].isupper() and " " not in line and " " not in out:
                 out += line
             else:
                 out += " " + line
