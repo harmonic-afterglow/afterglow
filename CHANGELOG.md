@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The window no longer freezes while it waits on the network.** Add blasters read
+  the remote's list every second on the window's own thread, and Find model opened the
+  IR database there, so a slow remote or connection froze the window; offline, Find
+  model now says the database could not be read.
 - **Saving keeps a language or remote setting the window does not offer.** One another
   Afterglow or an import wrote was replaced by the first choice in the list.
 - **A project that could not be saved is not shown as saved.** After Change Remote or

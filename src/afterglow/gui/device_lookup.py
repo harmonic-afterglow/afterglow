@@ -196,7 +196,16 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         ) != QMessageBox.StandardButton.Yes:
             return False
 
-    archive = _archive()
+    # the database's manifest is fetched afresh on opening it: on a thread, behind the
+    # same "please wait" as the look-up, not with the window frozen until it answers (#34)
+    try:
+        archive = background.call(parent, "Opening the IR database...", _archive,
+                                  title=TITLE)
+    except background.Cancelled:
+        return False
+    except Exception as exc:                       # offline, or the archive is down
+        QMessageBox.warning(parent, TITLE, f"The database could not be read: {exc}")
+        return False
 
     def work(device):
         try:
