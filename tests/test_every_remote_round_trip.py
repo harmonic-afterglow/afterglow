@@ -49,7 +49,8 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "not stored: these remotes switch off every device an activity neither switches on "
      "nor leaves as it is, so the switch-off list is implied and a rebuild does the same"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Off/devices",),
-     "the Off key's device list is not read back"),
+     "not stored when the Off list names every device with power: that is what no list "
+     "means to these builders, so a rebuild switches off the same devices"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Watch TV/screen buttons",),
      "a screen button's label loses its space (\"Movie Night\" -> MovieNight)"),
     (("harmony-1100",), ("Watch TV/screen buttons",),
