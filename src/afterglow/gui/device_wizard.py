@@ -1200,6 +1200,8 @@ class CommandsPage(QWizardPage):
         # Load existing commands
         for cmd in existing.get("commands", []):
             self._add_row(*self._with_signal_fields(cmd))
+        # the names the device came with: one no row has any more was removed
+        self._loaded_names = [str(cmd[0]) for cmd in existing.get("commands", []) if cmd]
         self._refresh_pwr_combo(existing.get("power_cmd"),
                                 on=existing.get("power_on_cmd"),
                                 off=existing.get("power_off_cmd"))
@@ -1841,6 +1843,18 @@ class CommandsPage(QWizardPage):
                 out[original] = now
         return out
 
+    def removed(self) -> list[str]:
+        """The commands the device came with that no row is any more: removed here, or
+        gone with a model picked in their place. A row is the command it was loaded as
+        whatever it is called now, so a command removed and another renamed to its name
+        is still a removal; a row added here is the command it is named."""
+        kept = set()
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 0)
+            if item is not None:
+                kept.add(item.data(ORIGINAL_NAME) or item.text().strip())
+        return [name for name in getattr(self, "_loaded_names", []) if name not in kept]
+
     def _name_edited(self, item):
         """A command renamed: the power choices follow it."""
         if item.column() == 0:
@@ -2260,27 +2274,27 @@ class DeviceEditor(SectionDialog):
         """{command name: [activity label]} - what the rest of the project expects this
         device to be able to do. Swapping models can take a command away, and the
         activity that used it would quietly stop working."""
+        from .. import project_references as refs
+        device_id = self._existing.get("id")
         used = {}
-        device_id = str(self._existing.get("id") or "")
-        for activity in (self.project or {}).get("activities") or []:
-            label = activity.get("label", "?")
-            steps = list(activity.get("enter") or []) + list(activity.get("leave") or [])
-            for macro in (activity.get("hard_macros") or {}).values():
-                steps += list(macro or [])
-            for button in activity.get("soft_buttons") or []:
-                if button is None:
-                    continue
-                if isinstance(button, dict):
-                    steps += list(button.get("macro") or [])
-                    if button.get("device") and button.get("command"):
-                        steps.append(("command", button["device"], button["command"]))
-                elif len(button) >= 3:
-                    steps.append(("command", button[1], button[2]))
-            for step in steps:
-                if (len(step) >= 3 and step[0] == "command"
-                        and str(step[1]) == device_id):
-                    used.setdefault(step[2], []).append(label)
+        for ref in refs.walk({"activities": (self.project or {}).get("activities") or []}):
+            if ref.names(refs.COMMAND, device_id):
+                used.setdefault(ref.name, []).append(ref.holder.get("label", "?"))
         return used
+
+    def removed_commands(self) -> list[str]:
+        """The commands this device came with and no longer has, whose uses elsewhere in
+        the project go with them (DevicesTab.edit_device)."""
+        return self.page_cmds.removed()
+
+    def _uses_elsewhere(self, names) -> dict[str, list[str]]:
+        """{command: [where]} for the commands ``names`` the project's activities use."""
+        from .. import project_references as refs
+        if not names:
+            return {}
+        others = {"devices": [{"id": self._existing.get("id")}],
+                  "activities": (self.project or {}).get("activities") or []}
+        return refs.users(others, refs.COMMAND, self._existing.get("id"), names)
 
     def accept(self):
         problem = self.page_inputs.problem()
@@ -2293,26 +2307,30 @@ class DeviceEditor(SectionDialog):
         except ValueError as exc:
             _cannot_save(self, exc)
             return
-        # Replacing the model can take away a command an activity is built on. The
-        # build does not fail for it - the activity simply loses that button, or a
-        # macro step goes nowhere - so it has to be said out loud beforehand.
-        if self._loaded_tpl:
-            has = {name for name, *_rest in spec.get("commands") or []}
-            lost = {cmd: where for cmd, where in self._commands_activities_use().items()
-                    if cmd not in has}
-            if lost:
-                listed = "\n".join(f"  {cmd}  - used by {', '.join(sorted(set(where)))}"
-                                   for cmd, where in sorted(lost.items()))
-                answer = QMessageBox.warning(
-                    self, "Some activities use commands this model does not have",
-                    f"{self._loaded_tpl.get('model') or 'The new model'} has no "
-                    f"equivalent of:\n\n{listed}\n\nThose buttons and macro steps "
-                    "will stop doing anything. The configuration will still "
-                    "build.\n\nReplace the device anyway?",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No)
-                if answer != QMessageBox.StandardButton.Yes:
-                    return
+        # A command removed, or gone with a model picked in its place, may be what an
+        # activity's step, key, button or favourite sends. Saving takes those out - a
+        # step left behind named a command the device no longer had, and once another
+        # was renamed to that name it sent that one - so it is said beforehand.
+        lost = self._uses_elsewhere(self.removed_commands())
+        if lost:
+            listed = "\n".join(f"  {cmd} - {where}"
+                               for cmd, places in sorted(lost.items()) for where in places)
+            if self._loaded_tpl:
+                title = "Some commands in use are not in this model"
+                intro = (f"{self._loaded_tpl.get('model') or 'The new model'} has no "
+                         "equivalent of these commands, which the project uses:")
+            else:
+                title = "Some removed commands are in use"
+                intro = "These commands are removed, and the project still uses them:"
+            answer = QMessageBox.warning(
+                self, title,
+                f"{intro}\n\n{listed}\n\nSaving takes each of them out of the places "
+                "listed: a step or a favourite goes, a screen button leaves its place "
+                "empty.\n\nSave anyway?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.result_spec = spec
         super().accept()
 
@@ -2336,7 +2354,11 @@ class DeviceEditor(SectionDialog):
         # they were loaded: renamed once, here, before the pages' own fields (which
         # already hold the names as they are now) go on top. Renaming after them renamed
         # a chain twice: with A to B and B to C, what was A ended on C.
-        from .. import project_devices
+        from .. import project_devices, project_references
+        # Removed first: a command removed and another renamed to its name leaves the
+        # removed one's uses out, not on the renamed one.
+        project_references.remove({"devices": [spec]}, project_references.COMMAND,
+                                  spec.get("id"), cmds.removed())
         project_devices.rename_commands(spec, renames)
         command_rows = cmds.get_commands()
         spec.update({

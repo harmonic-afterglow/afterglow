@@ -74,7 +74,6 @@ DEVICES = ["dTV", "dAMP", "dBD"]
 # by the change that follows the place. {test: {place, or a name where one place has two
 # outcomes: reason}}; "*" is every case.
 GAPS: dict[str, dict[str, str]] = {
-    "remove command": {"*": "no operation takes a removed command's uses out"},
     "remove input": {"*": "no operation takes a removed input's uses out"},
     "remove device": {"dBD": "its RF blaster assignment stays"},
     "number device": {"*": "#22: the RF blaster assignment is not renumbered"},

@@ -322,6 +322,17 @@ def rename_commands(device: dict, renames: dict, activities=()) -> None:
                               renames)
 
 
+def remove_commands(project: dict, device_id, names) -> list[str]:
+    """Take every use of a device's removed commands out of the project - its own
+    power, inputs and states, the activities' steps, keys, buttons, favourites and
+    layouts - each by the rule of its place, and say each one: "<where> - <command>".
+    A use left behind named a command the device no longer had, and once another was
+    renamed to that name, sent that one instead."""
+    from . import project_references
+    gone = project_references.remove(project, project_references.COMMAND, device_id, names)
+    return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
+
+
 def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
     """Rename the values of one of the device's own states - {old: new} - in its list,
     its routes and every ``{"set": state_id, "to": ...}`` step the device takes. A

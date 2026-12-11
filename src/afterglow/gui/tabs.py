@@ -252,8 +252,13 @@ class DevicesTab(QWidget):
             # device itself the editor has renamed already, and a second pass moved a
             # chain of renames one step too far
             from .. import project_devices
-            project_devices.rename_commands({"id": wiz.result_spec.get("id")},
-                                            wiz.renames(),
+            ours = {"id": wiz.result_spec.get("id")}
+            # what used a removed command goes first, so a command renamed to its
+            # name does not take its uses over (the editor said which, and asked)
+            project_devices.remove_commands(
+                {"devices": [ours], "activities": self.project.get("activities") or []},
+                ours["id"], wiz.removed_commands())
+            project_devices.rename_commands(ours, wiz.renames(),
                                             self.project.get("activities") or [])
             rf_set(self.project, wiz.result_spec.get("id"), wiz.rf_token())
             self.refresh()
