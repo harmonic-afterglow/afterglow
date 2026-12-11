@@ -1410,6 +1410,18 @@ class Activities:
         whose buttons send and do nothing else."""
         buttons, favourites = [], []
         pages = 0                     # pages of buttons so far, for where a gap falls
+        if not hasattr(self, "_names"):
+            self._names = set(self.menu_rows().values())
+
+        def titled(title: str) -> bool:
+            # a name too long for the title strip is cut - "Watch a Movie in t.." - and is
+            # the activity's when no other activity's name fits it too: which of two
+            # "TV: Nintendo Switch.." activities owns a page the image does not say
+            if not _same_title(title, label):
+                return False
+            return not (title.endswith("..")
+                        and any(other != label and _same_title(title, other)
+                                for other in self._names))
         for ordinal, screen in enumerate(self.image.screens):
             # a device's own pages, when the activity has the device's name
             if ordinal in self.device_pages and any(
@@ -1420,7 +1432,7 @@ class Activities:
             pages_here = []
             for slot in screen["slots"]:
                 items = self.image.page_text(slot["program_offset"])
-                if not any((item["x"], item["y"]) == TITLE_XY and item["text"] == label
+                if not any((item["x"], item["y"]) == TITLE_XY and titled(item["text"])
                            for item in items):
                     continue
                 places = button_positions(self.image, slot)

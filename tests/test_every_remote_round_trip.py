@@ -56,9 +56,6 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "a screen button that runs several steps is in the file but not read back"),
     (FIVE_XX, ("*/name",),
      "an activity name longer than the screen's title comes back cut (\"...in t..\")"),
-    (("harmony-one", *FIVE_XX), ("Watch a Movie in the Living Room/screen buttons",),
-     "an activity with a long name loses its screen buttons (#14 on the One; on the "
-     "5xx with the cut name)"),
 ]
 
 

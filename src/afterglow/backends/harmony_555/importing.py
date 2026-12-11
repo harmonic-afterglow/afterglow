@@ -1929,10 +1929,22 @@ class Activities:
                             if _is_title(item)}
             self._names = set(self.menu_rows().values())
 
+        def cut_alike(title: str) -> bool:
+            # the menu's row and the pages' title both cut, at different places: "Watch
+            # a Movie in t.." on the menu, "Watch a Movie in the.." over its pages - the
+            # activity's when no other row's name begins the same way
+            stem = label.removesuffix("..")
+            return (label.endswith("..") and title.endswith("..") and len(stem) >= 4
+                    and title.removesuffix("..").startswith(stem)
+                    and not any(other != label and other.removesuffix("..").startswith(stem)
+                                for other in self._names))
+
         def titled(title: str) -> bool:
             # a title cut short is the activity's, unless another's name fits it too and
             # this one's own pages show its name whole - a name that fits is never cut:
             # "Watch Smarthu.." is "Watch Smarthub Stereo", not "Watch Smarthub"
+            if cut_alike(title):
+                return True
             if not _same_title(title, label):
                 return False
             # a Sound or Picture layout's title cut short - "Backup Tivi Mate.." for
