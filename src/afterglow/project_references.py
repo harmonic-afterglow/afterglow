@@ -67,6 +67,15 @@ class Reference:
 
 # -- the walk -----------------------------------------------------------------------------
 
+def _listed(holder: dict, key) -> list | None:
+    """``holder[key]`` as a list, made one in place: the editors hand steps, buttons and
+    inputs over as tuples, and a reference has to be able to move."""
+    value = holder.get(key)
+    if isinstance(value, tuple):
+        value = holder[key] = list(value)
+    return value if isinstance(value, list) else None
+
+
 def _label(item: dict, fallback: str) -> str:
     return repr(item.get("label") or item.get("id") or fallback)
 
@@ -187,9 +196,14 @@ class _Walk:
         if device.get("power_off_steps"):
             self.sequence(did, device, device["power_off_steps"], f"{where}, power",
                           "power", lambda new: device.__setitem__("power_off_steps", new))
-        for entry in device.get("inputs") or []:
+        inputs = _listed(device, "inputs") or []
+        for i, entry in enumerate(inputs):
+            if isinstance(entry, tuple):
+                inputs[i] = entry = list(entry)
             if not isinstance(entry, list) or len(entry) < 2:
                 continue
+            if isinstance(entry[1], tuple):
+                entry[1] = list(entry[1])
             self.sequence(did, device, entry[1], f"{where}, input {entry[0]!r}", "inputs",
                           lambda new, entry=entry: entry.__setitem__(1, new))
         for name in list(device.get("online_inputs") or []):
@@ -304,10 +318,12 @@ class _Walk:
                              listed.__setitem__(listed.index(did), new),
                          lambda listed=listed, did=did: _remove(listed, did))
         for key, words in (("enter", "starting steps"), ("leave", "ending steps")):
-            self.steps(activity.get(key), f"{where}, {words}", activity, key)
-        for slot, macro in (activity.get("hard_macros") or {}).items():
-            self.steps(macro, f"{where}, {slot} key", activity, "hard_macros")
-        self.buttons(activity.get("soft_buttons"), where, activity, "soft_buttons")
+            self.steps(_listed(activity, key), f"{where}, {words}", activity, key)
+        macros = activity.get("hard_macros") or {}
+        for slot in list(macros):
+            self.steps(_listed(macros, slot), f"{where}, {slot} key", activity,
+                       "hard_macros")
+        self.buttons(_listed(activity, "soft_buttons"), where, activity, "soft_buttons")
         for group in activity.get("screen_groups") or []:
             members = group[1] if isinstance(group, (list, tuple)) and len(group) > 1 else []
             for i, member in enumerate(members):
@@ -316,7 +332,7 @@ class _Walk:
                 self.step(members, i, f"{where}, {group[0]} button "
                           f"{member.get('label') or member.get('slot') or i!r}", activity,
                           "screen_groups")
-        favourites = activity.get("image_buttons")
+        favourites = _listed(activity, "image_buttons")
         for i, favourite in enumerate(list(favourites or [])):
             if not isinstance(favourite, (list, tuple)) or len(favourite) < 3:
                 continue
@@ -336,6 +352,8 @@ class _Walk:
             elif favourite[1] == "macro":
                 if isinstance(favourite, tuple):
                     favourites[i] = favourite = list(favourite)
+                if isinstance(favourite[2], tuple):
+                    favourite[2] = list(favourite[2])
                 self.steps(favourite[2], there, activity, "image_buttons")
         confirm = activity.get("channel_confirm")
         there = f"{where}, key after a favourite's number"

@@ -74,11 +74,6 @@ DEVICES = ["dTV", "dAMP", "dBD"]
 # by the change that follows the place. {test: {place, or a name where one place has two
 # outcomes: reason}}; "*" is every case.
 GAPS: dict[str, dict[str, str]] = {
-    "rename command": {
-        place: "#12: rename_commands misses it"
-        for place in ("activity screen page", "activity screen page macro",
-                      "activity key after a favourite (on the control device)",
-                      "activity layout key", "activity layout button")},
     "remove command": {"*": "no operation takes a removed command's uses out"},
     "remove input": {"*": "no operation takes a removed input's uses out"},
     "remove device": {"dBD": "its RF blaster assignment stays"},
