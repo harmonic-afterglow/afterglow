@@ -1201,47 +1201,61 @@ def transform_codeset(archive: Archive, relative: str, source_record: dict, *,
         if not command.get("keycode") and not command.get("protocol"):
             converted.append(_learned(relative, command))
             continue
-        protocol_relative, source_protocol = archive.protocol(command.get("protocol"))
-        wrapped = protocol_record(
-            protocol_relative, source_protocol, library=portable_library)
-        reference = protocol_path(wrapped)
-        if reference not in protocols:
-            protocols[reference] = wrapped
-            try:
-                generics[reference] = _portable_protocol(source_protocol)
-            except ArchiveError:
-                generics[reference] = None
-        verdict = analyse_command(
-            command, source_protocol, generic=generics[reference],
-            library=portable_library)
-        item = {
-            "name": command.get("name"),
-            "classification": verdict.classification,
-            "reason": verdict.reason,
-            "protocol": reference,
-            "source": _source(relative, command),
-        }
-        if verdict.signal is not None:
-            item["signal"] = verdict.signal
-        elif command.get("pronto"):
-            parsed = parse_pronto(command["pronto"])
-            item["signal"] = ir_signal.waveform(
-                parsed["pulses_us"],
-                name=command.get("name", ""),
-                carrier_hz=parsed["carrier_hz"],
-                sections=parsed["sections"],
-                provenance={
-                    "kind": "derived-pronto",
-                    "source_keycode": command.get("keycode"),
-                },
-            )
-        converted.append(item)
+        try:
+            converted.append(_converted(archive, relative, command, protocols, generics,
+                                        portable_library))
+        except (ArchiveError, ValueError, KeyError, TypeError) as exc:
+            # one command that cannot be read - a protocol the archive lacks, a broken
+            # Pronto - is that command's, not the device's (#18), as `audit` counts it
+            converted.append({"name": command.get("name"), "protocol": None,
+                              "classification": "corrupt-source",
+                              "reason": f"could not be read: {exc}",
+                              "source": _source(relative, command)})
     return ({
         "schema": CODESET_SCHEMA,
         "id": Path(relative).stem,
         "commands": converted,
         "source": _source(relative, source_record),
     }, protocols)
+
+
+def _converted(archive, relative, command, protocols, generics, portable_library) -> dict:
+    """One command with a protocol, as `transform_codeset` lists it."""
+    protocol_relative, source_protocol = archive.protocol(command.get("protocol"))
+    wrapped = protocol_record(
+        protocol_relative, source_protocol, library=portable_library)
+    reference = protocol_path(wrapped)
+    if reference not in protocols:
+        protocols[reference] = wrapped
+        try:
+            generics[reference] = _portable_protocol(source_protocol)
+        except ArchiveError:
+            generics[reference] = None
+    verdict = analyse_command(
+        command, source_protocol, generic=generics[reference],
+        library=portable_library)
+    item = {
+        "name": command.get("name"),
+        "classification": verdict.classification,
+        "reason": verdict.reason,
+        "protocol": reference,
+        "source": _source(relative, command),
+    }
+    if verdict.signal is not None:
+        item["signal"] = verdict.signal
+    elif command.get("pronto"):
+        parsed = parse_pronto(command["pronto"])
+        item["signal"] = ir_signal.waveform(
+            parsed["pulses_us"],
+            name=command.get("name", ""),
+            carrier_hz=parsed["carrier_hz"],
+            sections=parsed["sections"],
+            provenance={
+                "kind": "derived-pronto",
+                "source_keycode": command.get("keycode"),
+            },
+        )
+    return item
 
 
 def device_path(source_record: dict) -> str:

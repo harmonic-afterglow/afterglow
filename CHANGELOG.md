@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A device from the Logitech database comes with the commands it can, if one cannot
+  be read.** One command naming a protocol the database lacks, or a broken code, made
+  the whole device unavailable.
 - **Steps pasted after opening another project go to the right device.** Steps copied
   in one project and pasted in another were put on whichever device had the same
   number there; they now go to the device of the same name, or are not pasted.

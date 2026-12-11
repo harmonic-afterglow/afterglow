@@ -1365,3 +1365,20 @@ def test_a_model_listed_without_codes_goes_on_to_be_learned(
     assert page.isComplete()
     assert wizard.page_identity.model_edit.text() == "CDP222ES"
     assert wizard.page_identity.mfr_edit.text() == "Sony"
+
+
+def test_one_unreadable_command_does_not_fail_its_device(tmp_path):
+    """A command whose protocol the archive lacks is that command's problem: the device
+    comes with its other commands, and the bad one says why (#18)."""
+    archive, device_relative = _archive(tmp_path)
+    device = archive.device(device_relative)
+    codeset = json.loads((tmp_path / device["codeset"]).read_text())
+    codeset["commands"].append({"name": "Broken", "protocol": "No Such Protocol",
+                                "keycode": "G:No Such Protocol:()(0x1)():3"})
+    _write(tmp_path / device["codeset"], codeset)
+    _device, converted, _protocols = logitech_archive.transform_device(
+        logitech_archive.Archive(tmp_path), device_relative)
+    by_name = {item["name"]: item for item in converted["commands"]}
+    assert "signal" in by_name["NextTrack"]
+    assert by_name["Broken"]["classification"] == "corrupt-source"
+    assert "could not be read" in by_name["Broken"]["reason"]
