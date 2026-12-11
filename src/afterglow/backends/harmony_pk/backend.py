@@ -696,6 +696,11 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
     """
     from . import ssir_sequence
     lowered, problems = [], []
+    # the fewest frames a press sends, as the 900 sends it (lowered into the press)
+    from collections.abc import Mapping
+    devices = deepcopy(devices)
+    _press_minimum(devices, library if isinstance(library, Mapping)
+                   else ir_protocol.catalog(library))
     for source in devices:
         device = project_devices.clean(source)
         device.pop("schema", None)

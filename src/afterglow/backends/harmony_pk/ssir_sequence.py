@@ -285,6 +285,8 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
             for recording in ir_signal.recordings(signal)]
     if signal["kind"] != "protocol":
         raise ValueError(f"a {signal['kind']} signal has nothing to play back")
+    from collections.abc import Mapping
+    definitions = library if isinstance(library, Mapping) else ir_protocol.catalog(library)
     variants, state, carrier = [], None, 38000
     for _ in range(_MAX_VARIANTS):
         press, after = ir_protocol.render_transmission(signal, phase="press", state=state,
@@ -294,8 +296,15 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
         release, _ignored = ir_protocol.render_transmission(signal, phase="release",
                                                             state=after, library=library)
         carrier = press["carrier_hz"] if press else carrier
-        pair = (press["pulses_us"] if press else [],
-                hold["pulses_us"] if hold else [])
+        pressed = list(press["pulses_us"]) if press else []
+        # The hold frames a press must send however short the tap (a protocol's
+        # hold_minimum): in the press, as the One sends them and the 900's Code counts
+        # them.
+        minimum = ir_protocol.hold_minimum(definitions[signal["protocol"]],
+                                           signal.get("transmission"))
+        if hold and minimum:
+            pressed += list(hold["pulses_us"]) * minimum
+        pair = (pressed, hold["pulses_us"] if hold else [])
         if release:
             # The 1100 stores no release, so a press ends with it, as a tap on a 900
             # sends it: Microsoft's keyboard protocol releases every key with a frame of

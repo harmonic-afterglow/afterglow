@@ -67,6 +67,11 @@ def signals() -> dict:
     once = ir_signal.protocol_signal("nec1", {"address": 0x04, "command": 0x40})
     once["transmission"] = {"press": [{"frame": "press"}], "hold": [], "release": []}
     out["SentOnce"] = once
+    # a code whose tap must send two repeat frames after its press (hold_minimum)
+    twice = ir_signal.protocol_signal("nec1", {"address": 0x04, "command": 0x41})
+    twice["transmission"] = {"press": [{"frame": "press"}], "hold": [{"frame": "repeat"}],
+                             "release": [], "hold_minimum": 2}
+    out["HoldMinimum"] = twice
     out["RecordedOnce"] = ir_signal.waveform(ONCE, carrier_hz=36000)
     held = ir_signal.waveform(INTRO + REPEAT, carrier_hz=38000)
     held["sections"] = {"intro_pulses": len(INTRO), "repeat_pulses": len(REPEAT)}
@@ -251,8 +256,6 @@ KNOWN: dict[tuple[str, str, str], str] = {
     **{("harmony-1100", "RecordedHeld", how): "second sweep (harmony-pk): the 1100 plays a "
        "recording's intro and repeat as one press and loops both" for how in ("tap",
                                                                             "repeat")},
-    ("harmony-1100", "SonyMin", "tap"): "second sweep (harmony-pk): the 1100 drops a "
-    "device's press_minimum and a protocol's hold_minimum",
     **{(remote, "SonyMin", "tap"): "a device's press_minimum is not applied by this "
        "remote's lowering (third sweep, key lifecycle)" for remote in GSPM_REMOTES},
 }
