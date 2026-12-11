@@ -102,6 +102,64 @@ LC_CALLBACK = ctypes.CFUNCTYPE(
 # fits in a bug report. The file itself rotates at a megabyte.
 TRACE_LOG = logging.getLogger("afterglow.libconcord")
 TRACE_LIMIT = 16_000
+# And Afterglow's own: each call it made into libconcord in a session, what it passed
+# and what came back - never a file's or a configuration's contents, never a folder:
+# a path is its file name, bytes their length. A call repeated with the same answer
+# (waiting for the remote) is one line with a count. Kept to CALLS_LIMIT lines.
+CALLS_LIMIT = 400
+
+
+def _shown(value) -> str:
+    """An argument or a result as the call log says it."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return repr(value)
+    if isinstance(value, (bytes, bytearray)):
+        text = bytes(value)
+        try:
+            words = text.decode()
+        except UnicodeDecodeError:
+            words = None
+        if words is None or not words.isprintable():
+            return f"<{len(text)} bytes>"
+        if "/" in words or "\\" in words:                  # a path: its file name alone
+            return repr(words.replace("\\", "/").rsplit("/", 1)[-1])
+        return repr(words) if len(words) <= 48 else f"<{len(text)} bytes>"
+    if isinstance(value, str):
+        return _shown(value.encode(errors="replace"))
+    if callable(value):
+        return "<callback>"
+    return f"<{type(value).__name__}>"
+
+
+class CallLog:
+    """The calls of one session, in order (see CALLS_LIMIT)."""
+
+    def __init__(self):
+        self.lines: list[str] = []
+        self._last = None
+        self._repeats = 0
+
+    def add(self, name, args, result=None, error=None) -> None:
+        said = (f"{name}({', '.join(_shown(a) for a in args)}) -> "
+                + (f"raised {type(error).__name__}" if error is not None else _shown(result)))
+        if said == self._last:
+            self._repeats += 1
+            return
+        self._close()
+        self._last = said
+        if len(self.lines) < CALLS_LIMIT:
+            self.lines.append(said)
+        elif len(self.lines) == CALLS_LIMIT:
+            self.lines.append("... (more calls left out)")
+
+    def _close(self):
+        if self._repeats and self.lines and self.lines[-1] == self._last:
+            self.lines[-1] += f" (x{self._repeats + 1})"
+        self._repeats = 0
+
+    def text(self) -> str:
+        self._close()
+        return "\n".join(self.lines)
 
 
 class NotAvailable(RuntimeError):
@@ -556,14 +614,27 @@ class _LibraryThread:
     _queue = None
     _lock = threading.Lock()
 
-    def __init__(self, lib):
+    def __init__(self, lib, calls: CallLog | None = None):
         self._lib = lib
+        self._calls = calls
 
     def __getattr__(self, name):
         function = getattr(self._lib, name)
         if not callable(function):
             return function
-        return lambda *args: self.call(function, *args)
+        calls = self._calls
+        if calls is None or name in ("lc_get_trace", "lc_clear_trace"):
+            return lambda *args: self.call(function, *args)
+
+        def logged(*args):
+            try:
+                result = self.call(function, *args)
+            except BaseException as exc:
+                calls.add(name, args, error=exc)
+                raise
+            calls.add(name, args, result)
+            return result
+        return logged
 
     @classmethod
     def _serve(cls, jobs):
@@ -608,7 +679,8 @@ class Remote:
         # lc_cancel is called straight on the library, from whichever thread asks: on
         # the library's own thread it would wait behind the call it is meant to stop.
         self._direct = self.lib
-        self.lib = _LibraryThread(self.lib)
+        self.calls = CallLog()
+        self.lib = _LibraryThread(self.lib, self.calls)
         self._open = False
         self.cancelled = False
         # Called once the remote has said who it is, when nothing is left to cancel.
@@ -718,7 +790,15 @@ class Remote:
         return call() if call is not None else None
 
     def _log_trace(self, outcome):
-        """Put what libconcord did this session in the log, as it ended."""
+        """Put what libconcord did this session in the log, as it ended: Afterglow's
+        calls into it, then its own trace."""
+        calls = getattr(self, "calls", None)
+        if calls is not None and calls.lines:
+            TRACE_LOG.info("libconcord calls, %s:\n%s", outcome,
+                           "\n".join(f"    {line}" for line in calls.text().split("\n")))
+            self.calls = CallLog()
+            if isinstance(self.lib, _LibraryThread):
+                self.lib._calls = self.calls
         text = self._trace("lc_get_trace")
         if not text:
             return
