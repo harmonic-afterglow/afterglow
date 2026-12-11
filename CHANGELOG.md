@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900 and 1100: projects read from a One, 600/650/700 or 5xx build.** Their
+  activities have no type, which stopped the build, and a favourite's confirm key on
+  another device than the one that dials did too.
 - **Harmony 900: a favourite dialled on another device keeps that device.** Read from
   Remote took any favourite that sends digits as a channel for the activity's control
   device, so a rebuild dialled it there. An activity with no control device now says

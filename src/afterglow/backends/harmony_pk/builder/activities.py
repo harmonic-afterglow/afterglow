@@ -397,7 +397,11 @@ def _gen_activity(act, by_id, remote=None):
                             "Give that device its digit commands, or set "
                             "channels_via_numeric to dial through its <Numeric> block.")
                     digits = "".join(_a_send(ctrl, name, "Hold") for name in names)
-                    if confirm:
+                    # the key after the number: the control device's, or [device,
+                    # command] for another one's (#36)
+                    if isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
+                        digits += _a_send(confirm[0], confirm[1], "Hold")
+                    elif confirm:
                         digits += _a_send(ctrl, confirm, "Hold")
                     entries.append(head + '<Option>SendAsCharacters</Option>'
                                    f'<Actions>{digits}</Actions></Channel>')
@@ -446,7 +450,9 @@ def _gen_activity(act, by_id, remote=None):
     power = ("".join(f'<On>{d}</On>' for d in power_devs)
              + "".join(f'<Off>{d}</Off>' for d in off_devs))
     
-    activity_type = act.get("type", "VirtualTelevisionN")
+    # a type of None is what the One, 650 and 5xx imports give (their files keep none):
+    # the same default as an activity with no type at all (#36)
+    activity_type = act.get("type") or "VirtualTelevisionN"
     _check_activity_type(activity_type, act.get("label", act["id"]), remote)
     xml = (f'<Activity><Id>{act["id"]}</Id><Type>{activity_type}</Type>'
            f'{_act_props(act, remote)}<Presentation><Label>{esc(act["label"])}</Label>{chan_xml}'
