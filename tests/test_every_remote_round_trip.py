@@ -40,9 +40,9 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
      "a command on a hard key comes back named after the key (\"0\" -> Number0, "
      "Mute -> VolumeMute): the file keeps the key, not the command's own name"),
-    (ONE_650_700, ("*/inputs", "*/enter"),
+    (ONE_650_700, ("*/inputs", "*/enter", "*/leave"),
      "inputs come back named after the command that selects them (\"HDMI 1\" -> "
-     "InputHdmi1), and the activities' input steps with them"),
+     "InputHdmi1), and the activities' input steps with them, on the way in and out"),
     (FIVE_XX, ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
     (SMALL_GSPM, ("*/power_off_devices",),
@@ -50,9 +50,6 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "nor leaves as it is, so the switch-off list is implied and a rebuild does the same"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Off/devices",),
      "the Off key's device list is not read back"),
-    (SMALL_GSPM, ("*/leave",),
-     "an input step on leaving an activity is dropped (#15 on the One, the second "
-     "sweep's 650 twin; the 5xx too)"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Watch TV/screen buttons",),
      "a screen button's label loses its space (\"Movie Night\" -> MovieNight)"),
     (("harmony-1100",), ("Watch TV/screen buttons",),

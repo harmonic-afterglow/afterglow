@@ -1643,6 +1643,15 @@ class Activities:
         a macro cannot say."""
         out = []
         for step in steps:
+            if step[0] == WRITE and step[1] in self.variables:
+                # a device's input, as an input step where it runs (an activity's way
+                # out, a key's or a button's macro); its power the project says another
+                # way, as the activity's power lists
+                device, kind = self.variables[step[1]]
+                if kind == "input" and (self.devices[device].get("inputs")
+                                        or self.devices[device].get("input_cycle")):
+                    out.append(["input", self.ids[device], self._input_name(device, step[2])])
+                continue
             if step[0] == WRITE and step[1] not in self.variables:
                 # a state of its own - an activity's channel mode - not a device's power
                 # or input, which the project says another way
@@ -1730,7 +1739,9 @@ class Activities:
                **self._left_alone(on, off),
                "enter": ordered,
                "leave": self.macro([step for step in hooks.get(activity_index.LEAVE, [])
-                                    if step[0] in (SEND, WAIT)]) or []}
+                                    if step[0] in (SEND, WAIT)
+                                    or step[0] == WRITE and step[1] in self.variables])
+               or []}
         out.update(self.key_fields(hooks))
         button = self.activity_buttons().get(ordinal)
         if button:

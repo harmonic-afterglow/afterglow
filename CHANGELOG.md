@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **An input an activity sets on its way out, or a key or button sets, is read back.**
+  On the One, 600/650/700 and 5xx, Read from Remote dropped those input steps, so a
+  rebuild no longer switched the input. Three Logitech setups here have one.
 - **A device an activity leaves as it is stays that way after Read from Remote.** On the
   One, 900, 1100 and 5xx, a device an activity neither switches on nor off came back as
   one to switch off, so a rebuild turned it off at every change of activity. Logitech's
