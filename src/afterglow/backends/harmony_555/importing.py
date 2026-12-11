@@ -1700,7 +1700,7 @@ class Activities:
         enter = hooks.get(activity_index.ENTER, [])
         # the enter steps in the order they run: inputs and sends interleave, and the
         # order matters to the devices - an input after a command that wakes the device
-        on, inputs, steps, ordered = [], [], [], []
+        on, off, inputs, steps, ordered = [], set(), [], [], []
 
         def flush():
             if steps:
@@ -1711,6 +1711,8 @@ class Activities:
                 device, kind = self.variables[step[1]]
                 if kind == "power" and step[2] == 1:
                     on.append(self.ids[device])
+                elif kind == "power" and step[2] == 0:
+                    off.add(self.ids[device])
                 elif kind == "input" and (self.devices[device].get("inputs")
                                           or self.devices[device].get("input_cycle")):
                     # a device whose inputs could not be read has none to set (its note
@@ -1725,6 +1727,7 @@ class Activities:
         label = label or f"Activity {ordinal}"
         out = {"id": str(ordinal), "label": label, "type": None,
                "power_on_devices": list(dict.fromkeys(on)),
+               **self._left_alone(on, off),
                "enter": ordered,
                "leave": self.macro([step for step in hooks.get(activity_index.LEAVE, [])
                                     if step[0] in (SEND, WAIT)]) or []}
@@ -1833,6 +1836,18 @@ class Activities:
             return None
         device = max(dict.fromkeys(sent), key=sent.count)
         return {"device": device, "hard_macros": keys_, "soft_buttons": buttons}
+
+    def _left_alone(self, on: list[str], off: set[str]) -> dict:
+        """The devices an activity leaves as they are, as `power_leave_devices`: one with
+        power that its start neither switches on nor off, where every other device is
+        written 1 or 0 (as the 650's reader finds them). One kept always on is that
+        already, and an activity that leaves nothing says nothing."""
+        powered = {device for device, kind in self.variables.values()
+                   if kind == "power" and not self.devices[device].get("always_on")}
+        # in the project's order of devices, which a rebuild keeps and its variables not
+        left = [self.ids[device] for device in sorted(powered)
+                if self.ids[device] not in on and self.ids[device] not in off]
+        return {"power_leave_devices": left} if left else {}
 
     def _display(self, on: list[str], inputs: list[list]) -> str | None:
         """The device an activity watches: one it switches on that shows a picture,

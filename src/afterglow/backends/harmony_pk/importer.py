@@ -931,7 +931,15 @@ class _HarmonyPkImport:
                 on = [e.text for e in power.findall('On') if e.text]
                 if on:
                     act["power_on_devices"] = on
-            
+                # A device in neither list is one the activity leaves as it is: every
+                # Logitech configuration lists each device one way or the other, and the
+                # builder writes neither only for `power_leave_devices`.
+                off = [e.text for e in power.findall('Off') if e.text]
+                left = [device["id"] for device in self._project["devices"]
+                        if (on or off) and device["id"] not in on and device["id"] not in off]
+                if left:
+                    act["power_leave_devices"] = left
+
             from .builder.activities import _default_hard_buttons
             implied_hard = _default_hard_buttons(
                 act, {device["id"]: device for device in self._project["devices"]})

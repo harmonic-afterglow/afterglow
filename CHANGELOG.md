@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A device an activity leaves as it is stays that way after Read from Remote.** On the
+  One, 900, 1100 and 5xx, a device an activity neither switches on nor off came back as
+  one to switch off, so a rebuild turned it off at every change of activity. Logitech's
+  own 5xx setups have such devices too.
 - **The Flash tab shows the step and how far it is on a Mac.** While a remote is read
   or written, "Writing configuration - 42%" is now written beside the bar. The Mac drew
   only a thin bar and no text, so the log looked like the only sign of progress.

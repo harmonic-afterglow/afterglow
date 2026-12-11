@@ -46,10 +46,8 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (FIVE_XX, ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
     (SMALL_GSPM, ("*/power_off_devices",),
-     "an activity's explicit switch-off list is not read back"),
-    (("harmony-900", "harmony-1100", "harmony-one", *FIVE_XX), ("*/power_leave_devices",),
-     "devices an activity leaves as they are are not read back; a rebuild switches them "
-     "(#13 on the One, the second sweep's 5xx finding)"),
+     "not stored: these remotes switch off every device an activity neither switches on "
+     "nor leaves as it is, so the switch-off list is implied and a rebuild does the same"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("Off/devices",),
      "the Off key's device list is not read back"),
     (SMALL_GSPM, ("*/leave",),
