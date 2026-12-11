@@ -65,15 +65,29 @@ def _build_time() -> str:
 FIRST_NUMERIC_ID = 40009001
 
 
-def _numeric_device_ids(specs, activities, power_off_all):
+def _numeric_device_ids(specs, activities, power_off_all, settings=None):
     """Every device id a number, and everything that names a device following it.
 
     The firmware hands a command's device id to its native sender as a number
     (`HAO.lua`, `sendCommand`): Lua turns "40009001" into one, not "harmony-one-0", and
     the handler stops there - an activity's start spins forever and a key does nothing
     (configuration.md, "Device ids"). A Harmony One's devices are imported with ids like
-    that. The specs are this build's own copy; the activities and Off list are copied.
+    that. What names a device is every place project_references knows - its RF blaster
+    assignment in ``settings`` too, which is changed where it is; the specs, activities
+    and Off list come back as copies.
     """
+    renamed = _numbers(specs, activities)
+    if not renamed:
+        return specs, activities, power_off_all
+    project = deepcopy({"devices": specs, "activities": activities,
+                        "power_off_all": power_off_all})
+    project["settings"] = settings if settings is not None else {}
+    _renumber(project, renamed)
+    return project["devices"], project["activities"], project["power_off_all"]
+
+
+def _numbers(specs, activities) -> dict:
+    """{id: number} for each device whose id is not a number."""
     taken = {str(item.get("id")) for item in [*specs, *(activities or [])]}
     renamed, number = {}, FIRST_NUMERIC_ID
     for spec in specs:
@@ -83,21 +97,22 @@ def _numeric_device_ids(specs, activities, power_off_all):
             number += 1
         renamed[str(spec["id"])] = str(number)
         taken.add(str(number))
-    if not renamed:
-        return specs, activities, power_off_all
+    return renamed
 
-    # A tuple too: the editors hand steps and favourites over as tuples (an input step
-    # is ("input", device, value)), and only a project read back from its file has them
-    # as lists - a step edited since opening kept "harmony-one-2" until a restart.
-    def follow(value):
-        if isinstance(value, str):
-            return renamed.get(value, value)
-        if isinstance(value, (list, tuple)):
-            return type(value)(follow(item) for item in value)
-        if isinstance(value, dict):
-            return {follow(key): follow(item) for key, item in value.items()}
-        return value
-    return follow(specs), follow(activities), follow(power_off_all)
+
+def _renumber(project: dict, renamed: dict) -> None:
+    from .... import project_references as refs
+    for spec in project.get("devices") or []:
+        spec["id"] = renamed.get(str(spec.get("id")), spec.get("id"))
+    refs.rename(project, refs.DEVICE, None, renamed)
+
+
+def numbered_ids(project: dict) -> dict:
+    """A copy of ``project`` with its devices numbered as a build numbers them, and
+    everything that names them following."""
+    project = deepcopy(project)
+    _renumber(project, _numbers(project.get("devices") or [], project.get("activities")))
+    return project
 
 
 def _check_unique_ids(specs, activities):
@@ -232,7 +247,8 @@ def build(specs, work, request: BuildRequest | None = None):
     if not request.base_dir:
         raise ValueError("a build needs the target remote's scaffold as base_dir")
     base = request.base_dir
-    settings = request.settings or {}
+    # its own copy: numbering the devices renames their RF blaster assignments in it
+    settings = deepcopy(request.settings or {})
     # Assembly stamps its own transient fields onto these specs: the runtime protocol
     # index each command resolved to, the block ids behind them, and raw codes renumbered
     # to their place in the rebuilt table. Those belong to this build, not to whatever the
@@ -245,7 +261,8 @@ def build(specs, work, request: BuildRequest | None = None):
                                            list(range(len(specs))),
                                            key=lambda position: specs[position].get("id"))
     off_rank = {position: rank for rank, position in enumerate(ordered)}
-    specs, activities, power_off_all = _numeric_device_ids(specs, activities, power_off_all)
+    specs, activities, power_off_all = _numeric_device_ids(specs, activities, power_off_all,
+                                                           settings)
     _check_unique_ids(specs, activities)
     references.check(specs, activities)
     # A remote that plays recorded sequences (the Harmony 1100) has no protocol table:

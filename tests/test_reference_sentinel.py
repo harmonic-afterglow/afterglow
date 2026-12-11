@@ -74,7 +74,6 @@ DEVICES = ["dTV", "dAMP", "dBD"]
 # by the change that follows the place. {test: {place, or a name where one place has two
 # outcomes: reason}}; "*" is every case.
 GAPS: dict[str, dict[str, str]] = {
-    "number device": {"*": "#22: the RF blaster assignment is not renumbered"},
 }
 
 
