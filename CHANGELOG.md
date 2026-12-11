@@ -39,6 +39,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 5xx: an activity of more than 40 steps runs all of them.** The remote holds
+  40 instructions at a time and drops the rest; a longer start or end is now built in
+  parts run one after another. Not yet tried on a 5xx.
 - **Harmony 650, 700 and 5xx: a two-word screen button keeps its space.** "Movie Night"
   came back from the remote as "MovieNight"; the screen looks the same as before.
 - **IR database codes for Zenith and similar protocols are built as the protocol says.**

@@ -74,6 +74,16 @@ START, LEAVE, AGAIN = 0x01, 0x02, 0x05
 # a command that starts a film: Play or Pause, "Play (press)" too
 START_PLAY = re.compile(r"^(Play|Pause)\b")
 SWITCH, TEST, SYSTEM, PAUSE = 0x72, 0x71, 0x1F, 0x3F
+# The action queue holds 40 instructions and drops what does not fit; running an object
+# puts all of its atoms in it at once (harmony-555.md, model fact 8, as the One). Logitech's
+# own 5xx objects reach 14 atoms, so an object is left as it is up to the queue's size,
+# and only a longer one - an activity of 41 steps or more - is made a chain: parts small
+# enough that a part and the calls still to come fit the queue together. Not run on a 5xx.
+QUEUE_ATOMS = 40
+CHAIN_PART = 32
+# atoms that must stay next to the one after them: a test drops the next instruction,
+# and `07 FFFF` silences the next write
+_TIED = {0x70, TEST}
 SELECT_CONTEXT = 0xFF00          # `1F FFnn`: select context nn
 # How every chain Logitech's 5xx configurations end a start or a stop on: a pause, the byte
 # register cleared, and a test of the battery variable that shows "Replace the batteries"
@@ -377,7 +387,32 @@ class Image:
         self.place_backlight()
         self.place_devices()
         self.place_activities()
+        self.chain_long_objects()
         return self.lay_out()
+
+    def chain_long_objects(self) -> None:
+        """Every object longer than the queue holds made a chain (QUEUE_ATOMS): its atoms
+        in objects of CHAIN_PART, run one after another from the original, which keeps
+        its index. A cut never falls after a test or a silent mark."""
+        def tied(atom) -> bool:
+            return atom[1] in _TIED or tuple(atom) == (0xFFFF, 0x07)
+
+        index = 0
+        while index < len(self.objects):
+            atoms = self.objects[index]
+            if len(atoms) <= QUEUE_ATOMS:
+                index += 1
+                continue
+            parts, part = [], []
+            for atom in atoms:
+                part.append(atom)
+                if len(part) >= CHAIN_PART and not tied(atom):
+                    parts.append(part)
+                    part = []
+            if part:
+                parts.append(part)
+            self.objects[index] = [(self.new_object(part), OBJECT) for part in parts]
+            # the chain itself is looked at again, should it be longer than the queue
 
     def place_backlight(self) -> None:
         """How long the screen stays lit (``settings.backlight_timeout``, seconds): the
