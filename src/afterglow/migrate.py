@@ -59,6 +59,10 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
         _preferences(out, source, target, report)
     _properties(out, source, target, report)
     _signals(out, target, report)
+    # `_vital` is not run here, nor on opening a project: neither drops anything a
+    # device cannot do without. Opening only says what is missing (dangling_said in
+    # project_references); Save's warning and the build's refusal by name are where
+    # something is actually dropped or stopped (decided 2026-12-11).
     return out, report
 
 

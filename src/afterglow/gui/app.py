@@ -431,6 +431,7 @@ class MainWindow(QMainWindow):
             self._reload_tabs()
             raise
         _remember_project(self._project_path)
+        self._say_dangling()
         converted = native - project_devices.native_only(self.project)
         if converted > 0 or repaired > 0 or typed > 0:
             # Commands kept in a remote's own code (an older Afterglow left RC5/RC6 that
@@ -450,6 +451,24 @@ class MainWindow(QMainWindow):
                             "hexadecimal the editor shows.")
             self.status.showMessage(
                 " ".join(done) + " Saved; the previous version is in Backups.", 15000)
+
+    def _say_dangling(self):
+        """Say once, without waiting for an answer, what the opened project names but no
+        longer has. Opening changes nothing: it is Save's warning and the build that
+        leave a missing command out, and nothing is lost by opening a file."""
+        from .. import project_references
+        self._dangling_box = None
+        said = project_references.dangling_said(self.project)
+        if said is None:
+            return
+        from ..applog import LOG
+        LOG.info("opened project names what it does not have:\n%s", said)
+        box = QMessageBox(QMessageBox.Icon.Information, "Missing commands or devices",
+                          said, QMessageBox.StandardButton.Ok, self)
+        box.setModal(False)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._dangling_box = box
+        box.show()
 
     def reopen_last_project(self) -> bool:
         """Open the project worked on last time. Never raises: a project that was moved,

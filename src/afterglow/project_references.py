@@ -476,6 +476,42 @@ def dangling(project: dict) -> list[Reference]:
     return out
 
 
+def dangling_said(project: dict, limit: int = 12) -> str | None:
+    """What ``dangling`` finds, in words for the person who opened the project: how many
+    places, then one line each - whose command or input, and where it is used. None when
+    every reference is to something the project has."""
+    found = dangling(project)
+    if not found:
+        return None
+    labels = {canonical(d.get("id")): d.get("label") or d.get("id")
+              for d in project.get("devices") or [] if isinstance(d, dict)}
+    gone = sum(ref.device not in labels for ref in found)
+    commands = sum(ref.kind == COMMAND and ref.device in labels for ref in found)
+    inputs = sum(ref.kind == INPUT and ref.device in labels for ref in found)
+    parts = [f"{count} {what}" for count, what in (
+        (commands, "place(s) use a command its device no longer has"),
+        (inputs, "place(s) use an input its device no longer has"),
+        (gone, "place(s) use a device the project no longer has")) if count]
+    lines = []
+    for ref in found:
+        if ref.device not in labels:
+            what = f"a device that is gone (id {ref.device})"
+            if ref.name:
+                what += f", its {ref.kind} {ref.name!r}"
+        else:
+            what = f"{labels[ref.device]}: {ref.kind} {ref.name!r}"
+        line = f"{what} - {ref.where}"
+        if line not in lines:
+            lines.append(line)
+    shown = lines[:limit]
+    if len(lines) > limit:
+        shown.append(f"and {len(lines) - limit} more")
+    return ("This project names things it does not have: " + ", ".join(parts) + ".\n\n"
+            + "\n".join(shown) + "\n\nNothing was changed. Edit or remove these, or "
+            "give the device the command or input again; a build leaves out what is "
+            "still missing, or stops and says so where a device cannot do without it.")
+
+
 def users(project: dict, kind: str, device, names=None) -> dict[str, list[str]]:
     """{name: [where it is used]} for the commands or inputs of ``device`` (``names``, or
     all), or {device id: [...]} for references to the device itself."""
