@@ -3,7 +3,9 @@
 Laid out like an editor's status bar - short fields on the right, each one a flat
 button that does the obvious thing when clicked - so the state of the project is always
 in view without taking room from the tabs. Messages that come and go (a save, a moved
-library) appear on the left.
+library) appear on the left: one short sentence each, with a file's name but no folder
+or path, and several events said as one ("Example themes copied"); the details go to
+the log (tests/test_status_messages.py).
 """
 from __future__ import annotations
 

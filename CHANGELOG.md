@@ -33,6 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Status bar messages are short and leave the project's fields in view.** The first
+  start said "Copied the example theme in ..." with every folder, one after another,
+  and filled the strip; it now says "Example themes copied". Saves, reopening and
+  repairs name the file, not its folder. The details are in the log.
 - **macOS 26: buttons, tabs and progress bars are drawn right again.** Progress bars
   were not drawn at all, push buttons were square and tabs were cut off.
 - **Harmony One, 600/650/665/700, 800 and 5xx: a press sends as many frames as the
