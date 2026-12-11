@@ -512,40 +512,73 @@ class ActivitiesTab(QWidget):
                              remote=project_remote(self.project),
                              activities=self.project["activities"])
         if wiz.exec() and wiz.result_spec:
+            self._keep_assets(wiz)
             self.project["activities"].append(wiz.result_spec)
             one_activity_a_button(self.project["activities"], wiz.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(wiz)
             self.refresh()
             self.changed.emit()
         wiz.deleteLater()
 
-    def _keep_assets(self, dialog):
+    def _keep_assets(self, dialog, before=None):
         """Record any picture a favourite uses, so the build copies it in.
 
         A favourite names its logo in the configuration; the file itself has to be put
         alongside. Without this the config referred to images that were never
         included, and the remote drew an empty favourite.
         """
+        import hashlib
+        import shutil
         from pathlib import Path
         assets = self.project.setdefault("assets", [])
-        known = {a.get("name") for a in assets}
+        known = {a.get("name"): a for a in assets}
+
+        def contents(path):
+            try:
+                return Path(path).read_bytes()
+            except OSError:
+                return None
         for path in getattr(dialog, "_assets", []) or []:
             name = Path(path).name
             if name not in known:
-                assets.append({"source": str(path), "name": name})
-                known.add(name)
+                known[name] = {"source": str(path), "name": name}
+                assets.append(known[name])
+                continue
+            data = contents(path)
+            if data is None or data == contents(known[name].get("source") or ""):
+                continue
+            # A different picture under a name the project already has - an imported or
+            # bundled "bbcone.png" - was dropped, and the build sent the old one: the new
+            # one gets a name of its own, and the favourites this dialog set to it follow
+            unique = f"{Path(name).stem}-{hashlib.sha256(data).hexdigest()[:6]}{Path(name).suffix}"
+            target = Path(path).with_name(unique)
+            if not target.exists():
+                shutil.copyfile(path, target)
+            known[unique] = {"source": str(target), "name": unique}
+            assets.append(known[unique])
+            self._rename_new_logo(dialog, before, name, unique)
+
+    @staticmethod
+    def _rename_new_logo(dialog, before, name, unique):
+        """Point the favourites ``dialog`` added or changed at ``unique`` where they name
+        ``name``; one the activity already had (``before``) keeps the picture it had."""
+        spec = getattr(dialog, "result_spec", None) or {}
+        old = [tuple(entry) for entry in (before or {}).get("image_buttons") or []]
+        for at, entry in enumerate(spec.get("image_buttons") or []):
+            if len(entry) > 3 and entry[3] == name and tuple(entry) not in old:
+                spec["image_buttons"][at] = [*entry[:3], unique, *entry[4:]]
 
     def edit_activity(self, idx):
         editor = ActivityEditor(self.project["devices"], self,
                                 existing=self.project["activities"][idx],
                                 remote=project_remote(self.project),
                                 activities=self.project["activities"])
+        before = self.project["activities"][idx]
         if editor.exec() and editor.result_spec:
+            self._keep_assets(editor, before)
             self.project["activities"][idx] = editor.result_spec
             one_activity_a_button(self.project["activities"], editor.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(editor)
             self.refresh()
             self.changed.emit()
         editor.deleteLater()
@@ -566,7 +599,7 @@ class ActivitiesTab(QWidget):
             activities.insert(at + 1, editor.result_spec)
             one_activity_a_button(activities, editor.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(editor)
+            self._keep_assets(editor, copy)
             self.refresh()
             self.changed.emit()
         editor.deleteLater()
