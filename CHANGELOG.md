@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The Flash tab shows the step and how far it is on a Mac.** While a remote is read
+  or written, "Writing configuration - 42%" is now written beside the bar. The Mac drew
+  only a thin bar and no text, so the log looked like the only sign of progress.
 - **Harmony 1100: held keys send what the code says.** A code that sends once - a
   discrete power key - is no longer repeated while held; a device or protocol that needs
   several frames per press gets them; and a command read from a One, 650 or 700 sends

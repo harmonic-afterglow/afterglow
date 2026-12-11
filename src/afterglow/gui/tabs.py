@@ -980,10 +980,22 @@ class UpdateTab(QWidget):
             warning.setStyleSheet("color: #b26a00;")
             layout.addWidget(warning)
 
+        # The step and how far it is ("Writing configuration - 42%") are a label of our
+        # own beside the bar: the macOS style never draws a bar's text, and its bar is a
+        # thin native line that is easy to miss, so a Mac showed the log alone (#40).
+        self.progress_text = QLabel()
+        # wide enough for the longest step, so the bar does not move as the text changes
+        self.progress_text.setMinimumWidth(
+            self.progress_text.fontMetrics().horizontalAdvance("Reading configuration - 100%"))
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        progress_row = QHBoxLayout()
+        progress_row.addWidget(self.progress_text)
+        progress_row.addWidget(self.progress, 1)
+        self.progress_text.setVisible(False)
         self.progress.setVisible(False)
-        layout.addWidget(self.progress)
+        layout.addLayout(progress_row)
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
@@ -1089,6 +1101,7 @@ class UpdateTab(QWidget):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
             button.setEnabled(not busy)
         self.progress.setVisible(busy)
+        self.progress_text.setVisible(busy)
         if not busy:
             self.cancel_btn.setVisible(False)
 
@@ -1224,11 +1237,11 @@ class UpdateTab(QWidget):
     def _on_remote_progress(self, stage, current, total):
         if total:
             self.progress.setRange(0, total)
-            self.progress.setValue(current)
-            self.progress.setFormat(f"{stage} - %p%")
+            self.progress.setValue(min(current, total))
+            self.progress_text.setText(f"{stage} - {min(current, total) * 100 // total}%")
         else:
             self.progress.setRange(0, 0)
-            self.progress.setFormat(stage)
+            self.progress_text.setText(stage)
 
     def _remote_finished(self, worker):
         """The worker has stopped: the remote is free, unless another has started."""
@@ -1240,7 +1253,7 @@ class UpdateTab(QWidget):
     def _on_remote_done(self, ok, message):
         operation = getattr(getattr(self, "_worker", None), "operation", None)
         self.progress.setRange(0, 0)
-        self.progress.setFormat("")
+        self.progress_text.setText("")
         # Words, not glyphs. A tick and a cross differ by one character in a proportional
         # -to-monospace fallback and are indistinguishable to a screen reader, and on
         # Windows a console font may have neither. `append` decides between rich and plain
