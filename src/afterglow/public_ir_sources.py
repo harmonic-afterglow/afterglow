@@ -405,7 +405,7 @@ def _irdb_signal(row: dict) -> tuple[dict | None, str]:
         return _by_irp("irdb", row["protocol"], {
             "D": device, "S": subdevice if subdevice >= 0 else None, "F": function},
             provenance)
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
         return None, f"invalid IRDB row: {exc}"
 
 

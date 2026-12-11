@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **IR database codes for Zenith and similar protocols are built as the protocol says.**
+  A row's device number replaced a value the protocol fixes itself - for Zenith, how
+  many bits it sends - so the code was built with the wrong length; a huge number
+  stopped the search with a raw error.
 - **A download cut off half-way is tried again, not kept.** A device or code list from
   the IR database whose download broke off was saved as it was, and every later search
   failed on it until the cache was emptied; a connection dropped mid-file also showed a
