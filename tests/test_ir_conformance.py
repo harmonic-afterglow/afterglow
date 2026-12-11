@@ -251,11 +251,10 @@ KNOWN: dict[tuple[str, str, str], str] = {
     **{("harmony-900", "RecordedHeld", how): "the 900 keeps one fixed waveform per "
        "recording (SsIr.bin): a recording with an intro and a repeat is left out of the "
        "build" for how in ("tap", "repeat")},
-    ("harmony-1100", "RecordedOnce", "repeat"): "the 1100 repeats a recording with no "
-    "repeat section while held; One, 650, 700 and 5xx send it once (decision pending)",
-    **{("harmony-1100", "RecordedHeld", how): "second sweep (harmony-pk): the 1100 plays a "
-       "recording's intro and repeat as one press and loops both" for how in ("tap",
-                                                                            "repeat")},
+    ("harmony-1100", "RecordedOnce", "repeat"): "decided 2026-12-11: the 1100 repeats a "
+    "recording with no repeat section while held, so a held learned key keeps going. The "
+    "One, 650, 700 and 5xx send it once, as Logitech's own files for them do: they store "
+    "such a code (2 to 4 frames, learned) with no hold waveform",
     **{(remote, "SonyMin", "tap"): "a device's press_minimum is not applied by this "
        "remote's lowering (third sweep, key lifecycle)" for remote in GSPM_REMOTES},
 }
