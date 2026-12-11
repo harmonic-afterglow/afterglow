@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-from ... import ir_protocol, ir_signal, project_devices
+from ... import ir_protocol, ir_signal, press_minimum, project_devices
 from . import BACKEND_NAMES, NAME
 from . import ir_compile, protocol_json, ssir
 from .mappings import protocol as protocol_mapping
@@ -766,32 +766,8 @@ def _recognise_recordings(devices: list[dict], library):
     return catalog
 
 
-def _expanded(occurrences: list[dict]) -> list[dict]:
-    return [{key: value for key, value in item.items() if key != "count"}
-            for item in occurrences for _ in range(item.get("count", 1))]
-
-
-def _press_minimum(devices: list[dict], library) -> None:
-    """A device's `press_minimum` - the fewest frames a press sends, as Logitech's
-    database says - made the press of each command whose press is its hold frame sent
-    fewer times: the hold frame that many times, which lowers to the Code's minimum
-    repeat count (builder.codes.transmission_plan), as Logitech's own 900s send Sony."""
-    for device in devices:
-        minimum = device.get("press_minimum")
-        if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 2:
-            continue
-        for signal in (device.get("signals") or {}).values():
-            if signal.get("kind") != "protocol" or signal["protocol"] not in library:
-                continue
-            sequence = signal.get("transmission") or library[signal["protocol"]].get(
-                "transmission") or {}
-            press, hold = _expanded(sequence.get("press") or []), _expanded(
-                sequence.get("hold") or [])
-            if (not hold or len(press) % len(hold)
-                    or press != hold * (len(press) // len(hold))
-                    or len(press) // len(hold) >= minimum):
-                continue
-            signal["transmission"] = {**sequence, "press": hold * minimum}
+# the fewest frames a press sends (press_minimum.py), shared with every remote
+_press_minimum = press_minimum.raise_presses
 
 
 def lower_devices(devices: list[dict], profile, *, library=None) -> list[dict]:

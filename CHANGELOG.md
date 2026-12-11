@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One, 600/650/665/700, 800 and 5xx: a press sends as many frames as the
+  device needs.** A device from the database that needs a code sent several times per
+  press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
+  right; some devices ignored a single frame.
 - **Harmony 650, 700 and 5xx: a two-word screen button keeps its space.** "Movie Night"
   came back from the remote as "MovieNight"; the screen looks the same as before.
 - **IR database codes for Zenith and similar protocols are built as the protocol says.**

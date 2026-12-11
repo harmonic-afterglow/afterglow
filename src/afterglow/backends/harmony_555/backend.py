@@ -164,6 +164,9 @@ def build_project(project, profile, context) -> BuildResult:
     theme's the project's settings name (`theme_folder`: a theme's name in the owner's
     Themes folder, themes.py, or a folder of its own), where the theme has them.
     """
+    # a device's fewest frames a press sends, as Logitech's own files send it
+    from ... import press_minimum
+    project = press_minimum.applied(project)
     from . import generate
 
     profile.require_buildable()

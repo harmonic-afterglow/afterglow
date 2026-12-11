@@ -189,6 +189,9 @@ def build_project(project, profile, context) -> BuildResult:
     already uses for a preference of its own. The safety gate comes first: a read-only
     profile produces nothing.
     """
+    # a device's fewest frames a press sends, as Logitech's own files send it
+    from ... import press_minimum
+    project = press_minimum.applied(project)
     from . import generate
 
     profile.require_buildable()

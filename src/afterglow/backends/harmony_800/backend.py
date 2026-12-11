@@ -119,6 +119,9 @@ def import_project(source, profile, context) -> ImportResult:
 def build_project(project, profile, context) -> BuildResult:
     """Generate a configuration from the project alone and write it as the 800 takes one.
     The safety gate comes first: a read-only profile produces nothing."""
+    # a device's fewest frames a press sends, as Logitech's own files send it
+    from ... import press_minimum
+    project = press_minimum.applied(project)
     from . import generate
 
     profile.require_buildable()

@@ -257,8 +257,6 @@ KNOWN: dict[tuple[str, str, str], str] = {
     "recording with no repeat section while held, so a held learned key keeps going. The "
     "One, 650, 700 and 5xx send it once, as Logitech's own files for them do: they store "
     "such a code (2 to 4 frames, learned) with no hold waveform",
-    **{(remote, "SonyMin", "tap"): "a device's press_minimum is not applied by this "
-       "remote's lowering (third sweep, key lifecycle)" for remote in GSPM_REMOTES},
 }
 
 

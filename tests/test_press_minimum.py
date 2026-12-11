@@ -6,6 +6,8 @@ import contextlib
 import io
 import zipfile
 
+import pytest
+
 from afterglow import ezhex, ir_signal, project_devices
 from afterglow.corpus_provider import _archive_timing
 
@@ -40,3 +42,54 @@ def test_a_press_sends_at_least_the_device_s_minimum_of_frames(build):
     with contextlib.redirect_stdout(io.StringIO()):
         assert _frames_sent(build, None) == 3          # the library's Sony press
         assert _frames_sent(build, 5) == 5
+
+
+# -- the One, 650, 700 and 5xx: as Logitech's own files for them send a press
+
+
+def _gspm_frames(remote: str, signal: dict, minimum: int | None, tmp_path,
+                 carried: dict | None = None) -> int:
+    from pathlib import Path
+
+    import projects
+    from afterglow import importer, ir_recognise
+    from afterglow.build_service import ConfigBuildService
+    project = projects.project_for(remote, None)
+    device = {"schema": project_devices.SCHEMA, "id": "rx", "label": "Receiver",
+              "type": "Amplifier", "commands": [["Mute", "Mute", "", "", None]],
+              "signals": {"Mute": signal}, "power_cmd": "Mute",
+              **({"press_minimum": minimum} if minimum else {}),
+              **({"portable_protocol_definitions": carried} if carried else {})}
+    project["devices"], project["activities"] = [device], []
+    out = tmp_path / f"{remote}-{minimum}.ezhex"
+    project["settings"]["out_file"] = str(out)
+    with contextlib.redirect_stdout(io.StringIO()):
+        ConfigBuildService(Path(__file__).resolve().parents[1], lambda _m: None).build(project)
+        back = importer.import_file(out).project
+    [read] = back["devices"]
+    sent = read["signals"]["Mute"]
+    intro = sent["pulses_us"][:(sent.get("sections") or {}).get("intro_pulses",
+                                                                 len(sent["pulses_us"]))]
+    return len(ir_recognise._frames(intro))
+
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-555"])
+def test_a_samsung_press_is_its_frame_sent_the_device_s_minimum(remote, tmp_path):
+    """Logitech's own files for these remotes send a Samsung device whose minimum is 3
+    as three whole frames (16 of 16 such devices in the corpus, 2026-12-11)."""
+    signal = ir_signal.protocol_signal("samsung32", {"address": 7, "command": 2})
+    assert _gspm_frames(remote, signal, None, tmp_path) == 1
+    assert _gspm_frames(remote, signal, 3, tmp_path) == 3
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-555"])
+def test_a_database_device_s_own_protocol_is_raised_too(remote, tmp_path):
+    """A database device's commands use the protocols it carries (Logitech's own);
+    those count as the installed ones do."""
+    from afterglow import ir_protocol
+    own = {**ir_protocol.protocol("rc5-13"), "id": "logitech-test-rc5"}
+    signal = ir_signal.protocol_signal("logitech-test-rc5", {"code": 0x40D})
+    carried = {"logitech-test-rc5": own}
+    assert _gspm_frames(remote, signal, None, tmp_path, carried) == 1
+    assert _gspm_frames(remote, signal, 3, tmp_path, carried) == 3
