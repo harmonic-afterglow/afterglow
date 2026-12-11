@@ -893,6 +893,10 @@ def _state(states: dict, record: dict, power, image: Image, gates=None, others=N
     stepping = _stepping(transitions, image, count)
     if stepping:
         states["inputs"] = stepping
+    elif count > 1 and not any(item["category"] for item in record["transitions"]):
+        # inputs no command selects - a PC's, set by hand: activities still choose one,
+        # and Help asks for it to be set (the One's reader since 2c66a08)
+        states["inputs"] = {"direct": [None] * count}
 
 
 def _stepping(transitions: dict, image: Image, count: int) -> dict | None:

@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Inputs set by hand are read back on the 600/650/700 and 5xx.** A device whose inputs
+  no command selects - a PC's - lost them on Read from Remote, and with them the
+  activities' choice of input.
 - **An activity with a long name keeps its screen buttons after Read from Remote.** On
   the One and 5xx, pages whose title the remote cut short ("Watch a Movie in t..") were
   not matched to the activity, so its buttons were lost.
