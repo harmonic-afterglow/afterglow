@@ -323,8 +323,7 @@ def test_a_command_is_sent_as_its_definition_says(sent, remote, name, how):
 FIVE_XX = ["harmony-515", "harmony-555", "harmony-xbox360"]
 
 
-@pytest.mark.parametrize("remote", [
-    pytest.param(remote, marks=pytest.mark.xfail(strict=True, reason="#23")) for remote in FIVE_XX])
+@pytest.mark.parametrize("remote", FIVE_XX)
 def test_a_held_step_sends_for_as_long_as_it_is_held(remote):
     """An activity's step held for a second sends the press and then the repeat frame
     for that second, as Logitech's 5xx configurations write it (a count of sends). A

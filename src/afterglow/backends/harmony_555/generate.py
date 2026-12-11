@@ -784,7 +784,22 @@ class Image:
         held = self.__dict__.setdefault("held", {})
         source = next(command for command in self.devices[device]["commands"]
                       if command["command_id"] == command_id)
-        press, frame = _frame(self.project["devices"][device]["signals"][source["name"]])
+        spec = self.project["devices"][device]
+        signal = spec["signals"][source["name"]]
+        if signal.get("kind") == "protocol":
+            # a protocol command has no pulses of its own: its press and its repeat frame
+            # as rendered. Counted from the pulses it has not, a held step was sent once.
+            from ... import ir_protocol
+            library = {**ir_protocol.catalog(),
+                       **(spec.get("portable_protocol_definitions") or {})}
+            pressed, after = ir_protocol.render_transmission(signal, phase="press",
+                                                             library=library)
+            repeat, _state = ir_protocol.render_transmission(signal, phase="hold",
+                                                             state=after, library=library)
+            press = list(pressed["pulses_us"]) if pressed else []
+            frame = list(repeat["pulses_us"]) if repeat else press
+        else:
+            press, frame = _frame(signal)
         press_ms = sum(abs(pulse) for pulse in press) / 1000
         frame_ms = sum(abs(pulse) for pulse in frame) / 1000 or press_ms
         # the count of sends whose length is nearest the hold
