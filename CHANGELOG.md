@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Steps pasted after opening another project go to the right device.** Steps copied
+  in one project and pasted in another were put on whichever device had the same
+  number there; they now go to the device of the same name, or are not pasted.
 - **The window no longer freezes while it waits on the network.** Add blasters read
   the remote's list every second on the window's own thread, and Find model opened the
   IR database there, so a slow remote or connection froze the window; offline, Find

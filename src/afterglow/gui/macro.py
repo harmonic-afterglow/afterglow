@@ -287,8 +287,11 @@ class InputPicker(QDialog):
 
 
 # The steps last copied in any macro editor: a paste in another macro of the project
-# takes them from here.
+# takes them from here. Device ids are numbered alike in every project, so the copy
+# keeps the name of each device it names (`_COPIED_NAMES`): a paste after opening
+# another project goes to the device of that name there, or is refused.
 _COPIED: list[list] = []
+_COPIED_NAMES: dict = {}
 
 
 class MacroEditorWidget(QWidget):
@@ -522,14 +525,42 @@ class MacroEditorWidget(QWidget):
         steps = [list(step) for step in steps if step]
         if steps:
             _COPIED[:] = steps
+            _COPIED_NAMES.clear()
+            _COPIED_NAMES.update({str(d.get("id")): d.get("label") for d in self.devices})
+
+    def _pasted(self) -> list[list] | None:
+        """The steps copied, each on this project's device of the name it was copied
+        with; None when a step names a device this project has no one of that name."""
+        here = {str(d.get("id")): d.get("label") for d in self.devices}
+        by_label = {}
+        for did, label in here.items():
+            by_label.setdefault(label, did)
+        out = []
+        for step in _COPIED:
+            step = list(step)
+            if len(step) > 1 and step[1] is not None:
+                label = _COPIED_NAMES.get(str(step[1]))
+                if here.get(str(step[1])) != label:
+                    if label not in by_label:
+                        return None
+                    step[1] = by_label[label]
+            out.append(step)
+        return out
 
     def paste_steps(self):
         """The steps copied, after the last step picked, or at the end."""
         if not _COPIED:
             return
+        steps = self._pasted()
+        if steps is None:
+            QMessageBox.information(
+                self, "Paste steps",
+                "The steps copied name a device this project does not have, so they "
+                "were not pasted.")
+            return
         rows = sorted({item.row() for item in self.table.selectedItems()})
         at = rows[-1] + 1 if rows else self.table.rowCount()
-        for offset, step in enumerate(_COPIED):
+        for offset, step in enumerate(steps):
             self._add_row(*step)
             move_table_row(self.table, self.table.rowCount() - 1, at + offset)
         self.table.clearSelection()
