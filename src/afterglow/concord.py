@@ -162,6 +162,10 @@ class CallLog:
         return "\n".join(self.lines)
 
 
+# The last remote this session identified, for a problem report (problem_report).
+LAST_IDENTITY: dict | None = None
+
+
 class NotAvailable(RuntimeError):
     """libconcord is not installed, so the remote cannot be reached."""
 
@@ -943,6 +947,8 @@ class Remote:
             "can_read": self.lib.is_config_dump_supported() == 0,
             "can_write": self.lib.is_config_update_supported() == 0,
         }
+        global LAST_IDENTITY
+        LAST_IDENTITY = dict(identity)
         used, total = identity["config_used"], identity["config_total"]
         # a configuration said to end past the end of its area is not one: its cookie
         # survived and the rest did not (a Harmony 650 reported 16,580,406 bytes)

@@ -163,6 +163,7 @@ class MainWindow(QMainWindow):
         help_menu = mb.addMenu("Help")
         help_menu.addAction(_act("Connecting a Remote…", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
+        help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
         help_menu.addAction(_act("About", self._about))
 
     def setup_usb_link(self):
@@ -722,6 +723,12 @@ class MainWindow(QMainWindow):
         _remember_project(str(path))
         self.status.showMessage(f"Saved {path}", 5000)
         return True
+
+    def _save_problem_report(self):
+        """One file to attach to a report: the log, libconcord's part of it, what this
+        is and the remote last connected - the project only if the person ticks it."""
+        from .problem_report import save_problem_report
+        save_problem_report(self, self.project)
 
     def _show_log(self):
         """Open the folder that holds the log, for attaching it to a bug report."""

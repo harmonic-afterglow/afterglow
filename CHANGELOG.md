@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Help > Save a Problem Report.** One file to attach when you report a problem: the
+  log, what Afterglow asked the remote's library and what it did, this Afterglow's version
+  and the remote last connected - and the project, only if you tick it. Folders and your
+  account name are left out, and so are your name as the remote's owner and your RF
+  bases' addresses.
+
 ### Changed
 
 - **The Off button's order is now "Power-off order..." on the Devices tab.** It was
