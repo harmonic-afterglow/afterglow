@@ -493,10 +493,6 @@ def semantic_fingerprint(spec: dict) -> str:
     return Protocol(spec).fingerprint()
 
 
-def load(path) -> dict:
-    return Protocol(json.loads(Path(path).read_text())).raw
-
-
 def catalog(library=None) -> dict[str, dict]:
     """Every installed portable protocol, keyed by id.
 

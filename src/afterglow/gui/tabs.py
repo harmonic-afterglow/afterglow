@@ -606,10 +606,6 @@ def remote_profiles():
     return [p for p in load_all() if p.buildable]
 
 
-def remote_label(profile) -> str:
-    return profile.model if profile.verified else f"{profile.model} (experimental)"
-
-
 class SettingsTab(QWidget):
     # A field the user edited. Only edits: filling the fields from the project (on
     # open, on refresh) must not mark it unsaved, so the signals are the user-only ones

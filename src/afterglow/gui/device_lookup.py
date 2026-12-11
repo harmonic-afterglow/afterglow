@@ -205,13 +205,11 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         except Exception as exc:                   # offline, or the archive is down
             return exc
 
-    try:
-        results = background.each(
-            parent, devices, work,
-            lambda index, device: f"Looking up {device.get('label') or 'a device'} "
-                                  f"({index + 1} of {len(devices)})...", title=TITLE)
-    except background.Cancelled:
-        return False
+    # a cancelled look-up hands back what it found so far
+    results = background.each(
+        parent, devices, work,
+        lambda index, device: f"Looking up {device.get('label') or 'a device'} "
+                              f"({index + 1} of {len(devices)})...", title=TITLE)
     errors = [result for result in results if isinstance(result, Exception)]
     if errors and len(errors) == len(results):
         QMessageBox.warning(parent, TITLE, f"The database could not be read: {errors[0]}")
@@ -293,13 +291,10 @@ def _records(parent, archive, models: list[dict]) -> list:
             logging.getLogger(__name__).warning("reading %s: %s", _model_name(model), exc)
             return None
 
-    try:
-        found = background.each(
-            parent, models, work,
-            lambda index, model: f"Reading {_model_name(model)}'s inputs "
-                                 f"({index + 1} of {len(models)})...", title=TITLE)
-    except background.Cancelled:
-        found = []
+    found = background.each(
+        parent, models, work,
+        lambda index, model: f"Reading {_model_name(model)}'s inputs "
+                             f"({index + 1} of {len(models)})...", title=TITLE)
     return list(found) + [None] * (len(models) - len(found))
 
 

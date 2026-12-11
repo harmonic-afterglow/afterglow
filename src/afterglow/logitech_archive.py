@@ -303,60 +303,6 @@ class CachedHttpArchive(Archive):
             "selected indexed records only")
 
 
-class LiveHttpArchive(Archive):
-    """Read the current contents of an HTTPS archive without cloning it.
-
-    Unlike ``CachedHttpArchive``, this source deliberately follows a moving remote URL.
-    Each requested record is fetched once per catalog session and replaces its cached
-    copy. The cache is only a record of what was read; a network failure is reported
-    instead of silently presenting an old database as current.
-    """
-
-    def __init__(self, base_url: str, cache):
-        if not base_url.startswith("https://"):
-            raise ArchiveError("live archive fetching requires an HTTPS base URL")
-        self.base_url = base_url.rstrip("/")
-        self.cache_root = Path(cache).expanduser().resolve() / "live"
-        self.cache_root.mkdir(parents=True, exist_ok=True)
-        self._fetched: set[str] = set()
-        super().__init__(self.cache_root)
-
-    def read_json(self, relative: str):
-        path = self._path(relative)
-        if relative not in self._fetched:
-            encoded = "/".join(quote(part, safe="") for part in PurePosixPath(relative).parts)
-            request = Request(
-                f"{self.base_url}/{encoded}",
-                headers={"User-Agent": "Afterglow Logitech archive adapter/1"},
-            )
-            try:
-                with urlopen(request, timeout=60) as response:
-                    payload = response.read()
-            except OSError as exc:
-                raise ArchiveError(f"could not fetch live archive record {relative}: {exc}") \
-                    from exc
-            try:
-                json.loads(payload)
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise ArchiveError(f"fetched archive record is not JSON: {relative}") from exc
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_name(path.name + ".tmp")
-            temporary.write_bytes(payload)
-            temporary.replace(path)
-            self._fetched.add(relative)
-        return Archive.read_json(self, relative)
-
-    def iter_codesets(self) -> Iterator[tuple[str, dict]]:
-        raise ArchiveError(
-            "whole-corpus audit needs a local checkout; the live source reads selected "
-            "indexed records only")
-
-    def iter_devices(self) -> Iterator[tuple[str, dict]]:
-        raise ArchiveError(
-            "whole-corpus conversion needs a local checkout; the live source reads "
-            "selected indexed records only")
-
-
 def _pronto_words(text: str) -> list[str]:
     if not isinstance(text, str) or not text.strip():
         raise ArchiveError("Pronto must be a non-empty string")

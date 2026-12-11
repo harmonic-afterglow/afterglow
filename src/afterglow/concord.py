@@ -1231,10 +1231,6 @@ class Remote:
                 cautions)
         return profile
 
-    def reset(self, on_progress=None) -> None:
-        """Reboot the remote."""
-        self._check(self.lib.reset_remote(self._callback(on_progress), None),
-                    "restarting the remote")
 
     # learning
     def set_learning_mode(self, mode: int, timeout_ms: int) -> bool:
