@@ -70,4 +70,28 @@ class ConfigBuildService:
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
         self.log(f"Built {Path(result.artifact).name}. It is ready to write.")
+        log_build(result.artifact, profile, project)
         return result
+
+
+def log_build(artifact, profile, project) -> None:
+    """One line in the log file for a build: the remote and skin it is for, its sizes and
+    its checksum, and its file's name. A report of "the remote does the wrong thing"
+    then says which build it was, and the file sent with it can be told apart from
+    another."""
+    import logging
+
+    from . import ezhex, remotes
+    path = Path(artifact)
+    skin = (project.get("settings") or {}).get("skin") or profile.skin
+    try:
+        raw = path.read_bytes()
+        contents = ezhex.read(raw)
+        checksum = f"0x{contents.declared:08X}" if contents.declared is not None \
+            else "none declared"
+        sizes = f"{len(raw)} bytes, payload {len(contents.payload)}"
+    except (OSError, ValueError) as exc:
+        sizes, checksum = "not read back", type(exc).__name__
+    logging.getLogger("afterglow.build").info(
+        "Built for %s (skin %s): %s, checksum %s - %s",
+        remotes.model_name(profile, skin), skin, sizes, checksum, path.name)
