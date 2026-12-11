@@ -2333,12 +2333,11 @@ class DeviceEditor(SectionDialog):
                 title = "Some commands in use are not in this model"
                 intro = (f"{self._loaded_tpl.get('model') or 'The new model'} has no "
                          "equivalent of these commands, which the project uses:")
-            elif lost:
-                title = "Some removed commands are in use"
-                intro = "These commands are removed, and the project still uses them:"
             else:
-                title = "Some removed inputs are in use"
-                intro = "These inputs are removed, and the project still uses them:"
+                what = " and ".join(word for word, found in (("commands", lost),
+                                                            ("inputs", inputs)) if found)
+                title = f"Some removed {what} are in use"
+                intro = f"These {what} are removed, and the project still uses them:"
             answer = QMessageBox.warning(
                 self, title,
                 f"{intro}\n\n{listed}\n\nSaving takes each of them out of the places "

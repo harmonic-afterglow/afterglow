@@ -67,3 +67,19 @@ def test_a_removed_input_in_use_is_named_and_taken_out(qapp_or_skip, monkeypatch
     watch = project["activities"][0]
     assert "input" not in watch and "Menu" not in watch.get("hard_macros", {})
     assert watch["enter"] == [["input", "7", "HDMI 1"]]
+
+
+def test_commands_and_inputs_removed_together_are_said_together(qapp_or_skip, monkeypatch):
+    project = _project()
+    project["activities"][0]["enter"].append(["command", "7", "InputHdmi1"])
+
+    def remove_both(page):
+        page.table.setCurrentCell(1, 0)
+        page._remove_direct()
+
+    from afterglow.gui import tabs
+    # a command removed on the Commands page, as far as Save is concerned
+    monkeypatch.setattr(tabs.DeviceEditor, "removed_commands", lambda self: ["InputHdmi1"])
+    [(title, text)] = _edit(project, monkeypatch, remove_both)
+    assert title == "Some removed commands and inputs are in use"
+    assert text.startswith("These commands and inputs are removed")
