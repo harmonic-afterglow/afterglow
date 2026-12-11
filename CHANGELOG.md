@@ -96,9 +96,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   One, 900, 1100 and 5xx, a device an activity neither switches on nor off came back as
   one to switch off, so a rebuild turned it off at every change of activity. Logitech's
   own 5xx setups have such devices too.
-- **The Flash tab shows the step and how far it is on a Mac.** While a remote is read
-  or written, "Writing configuration - 42%" is now written beside the bar. The Mac drew
-  only a thin bar and no text, so the log looked like the only sign of progress.
+- **macOS: the Flash tab shows the step and how far it is.** While a remote is read or
+  written, "Writing configuration - 42%" is now written above the bar on a Mac, whose
+  style never draws a bar's text, so the log looked like the only sign of progress.
+  Windows and Linux keep it inside the bar.
 - **Harmony 1100: held keys send what the code says.** A code that sends once - a
   discrete power key - is no longer repeated while held; a device or protocol that needs
   several frames per press gets them; and a command read from a One, 650 or 700 sends

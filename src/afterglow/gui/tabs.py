@@ -1,5 +1,6 @@
 """The four workflow tabs: Devices, Activities, Remote Settings and Flash."""
 
+import sys
 from pathlib import Path
 
 from ..qt.QtWidgets import (
@@ -950,6 +951,12 @@ class SettingsTab(QWidget):
                 widget.setValue(int(definitions[key]["default"]))
 
 
+def bar_draws_text() -> bool:
+    """Whether the platform's style draws a progress bar's text. The macOS style never
+    does (QMacStyle draws nothing for CE_ProgressBarLabel, in every Qt version)."""
+    return sys.platform != "darwin"
+
+
 def _select_keeping(combo, stored, default) -> None:
     """Show ``stored`` in ``combo``; one the combo does not offer - a language or a
     setting another Afterglow or an import wrote - is listed as it is, so saving keeps
@@ -1036,22 +1043,18 @@ class UpdateTab(QWidget):
             warning.setStyleSheet("color: #b26a00;")
             layout.addWidget(warning)
 
-        # The step and how far it is ("Writing configuration - 42%") are a label of our
-        # own beside the bar: the macOS style never draws a bar's text, and its bar is a
-        # thin native line that is easy to miss, so a Mac showed the log alone (#40).
-        self.progress_text = QLabel()
-        # wide enough for the longest step, so the bar does not move as the text changes
-        self.progress_text.setMinimumWidth(
-            self.progress_text.fontMetrics().horizontalAdvance("Reading configuration - 100%"))
+        # The step and how far it is ("Writing configuration - 42%") are written inside
+        # the bar. The macOS style never draws a bar's text, so there the bar's text is
+        # off and a label above the bar says it instead (#40).
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
-        self.progress.setTextVisible(False)
-        progress_row = QHBoxLayout()
-        progress_row.addWidget(self.progress_text)
-        progress_row.addWidget(self.progress, 1)
+        self.progress_text = QLabel()
+        self._text_in_bar = bar_draws_text()
+        self.progress.setTextVisible(self._text_in_bar)
         self.progress_text.setVisible(False)
         self.progress.setVisible(False)
-        layout.addLayout(progress_row)
+        layout.addWidget(self.progress_text)
+        layout.addWidget(self.progress)
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
@@ -1157,7 +1160,7 @@ class UpdateTab(QWidget):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
             button.setEnabled(not busy)
         self.progress.setVisible(busy)
-        self.progress_text.setVisible(busy)
+        self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
             self.cancel_btn.setVisible(False)
 
@@ -1294,9 +1297,11 @@ class UpdateTab(QWidget):
         if total:
             self.progress.setRange(0, total)
             self.progress.setValue(min(current, total))
+            self.progress.setFormat(f"{stage} - %p%")
             self.progress_text.setText(f"{stage} - {min(current, total) * 100 // total}%")
         else:
             self.progress.setRange(0, 0)
+            self.progress.setFormat(stage)
             self.progress_text.setText(stage)
 
     def _remote_finished(self, worker):
@@ -1309,6 +1314,7 @@ class UpdateTab(QWidget):
     def _on_remote_done(self, ok, message):
         operation = getattr(getattr(self, "_worker", None), "operation", None)
         self.progress.setRange(0, 0)
+        self.progress.setFormat("")
         self.progress_text.setText("")
         # Words, not glyphs. A tick and a cross differ by one character in a proportional
         # -to-monospace fallback and are indistinguishable to a screen reader, and on
