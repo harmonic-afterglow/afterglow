@@ -498,7 +498,17 @@ def state_variables(devices: list[dict], place_object, first: int | None) -> Var
     out = Variables(first)
     if first is None:
         return out
+    named: set[str] = set()
     for device in devices:
+        # each device's variables under a name of its own: two devices with one label
+        # (which Logitech's software does not allow) had one name, and an import gave
+        # one device's states to the other (#16) - the second is `<Label>_2`
+        base = name = device["label"].replace(" ", "_")
+        number = 2
+        while name in named:
+            name, number = f"{base}_{number}", number + 1
+        named.add(name)
+        device = {**device, "label": name}
         kinds = ["power"] * bool(device.get("power"))
         kinds += ["input"] * bool((device.get("inputs") or {}).get("values"))
         online = None
