@@ -17,13 +17,15 @@ def test_the_archive_s_press_minimum_comes_with_the_device():
     assert "press_minimum" not in _archive_timing({"pressMinRepeats": 1})
 
 
-def _frames_sent(build, minimum: int | None) -> int:
+def _frames_sent(build, minimum: int | None, signal=None, carried=None) -> int:
     from afterglow.backends.harmony_pk import irproto, ir_vm
 
+    signal = signal or ir_signal.protocol_signal("sony15", {"code": 0x5D30})
     device = {"schema": project_devices.SCHEMA, "id": "40009001", "label": "Receiver",
               "type": "Receiver", "commands": [["PowerOn", "PowerOn", "", "", None]],
-              "signals": {"PowerOn": ir_signal.protocol_signal("sony15", {"code": 0x5D30})},
-              **({"press_minimum": minimum} if minimum else {})}
+              "signals": {"PowerOn": signal},
+              **({"press_minimum": minimum} if minimum else {}),
+              **({"portable_protocol_definitions": carried} if carried else {})}
     out = build({"devices": [device], "activities": [], "assets": []},
                 name=f"minimum-{minimum}.ezhex")
     raw = out.read_bytes()
@@ -42,6 +44,21 @@ def test_a_press_sends_at_least_the_device_s_minimum_of_frames(build):
     with contextlib.redirect_stdout(io.StringIO()):
         assert _frames_sent(build, None) == 3          # the library's Sony press
         assert _frames_sent(build, 5) == 5
+
+
+def test_a_900_raises_a_database_device_s_own_protocol_too(build):
+    """Logitech's own 900 files send a database device's own protocol at its minimum:
+    13 of 14 such devices with a minimum of 3 and a one-frame press (2026-12-12)."""
+    from afterglow import ir_protocol
+    sony = ir_protocol.protocol("sony15")
+    hold = sony["transmission"]["hold"]
+    own = {**sony, "id": "logitech-test-sony",
+           "transmission": {**sony["transmission"], "press": list(hold)}}
+    signal = ir_signal.protocol_signal("logitech-test-sony", {"code": 0x5D30})
+    carried = {"logitech-test-sony": own}
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert _frames_sent(build, None, signal, carried) == 1
+        assert _frames_sent(build, 3, signal, carried) == 3
 
 
 # -- the One, 650, 700 and 5xx: as Logitech's own files for them send a press

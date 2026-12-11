@@ -35,8 +35,9 @@ def raise_presses(devices: list[dict], library=None, *, gspm: bool = False) -> N
     """Raise, in place, the press of each of ``devices``' commands to its device's
     minimum. With ``gspm``, as Logitech's One, 650, 700 and 5xx files do: a database
     device's own protocols count too, and a `PRESS_FRAME_REPEATED` protocol's press
-    frame is sent that many times. The 900 and 1100 keep their rule (the hold frame,
-    installed protocols)."""
+    frame is sent that many times. The 900 and 1100 repeat the hold frame; their
+    ``library`` already holds each device's own protocols (backends/v1.py merges them
+    in), so those are raised there too, as Logitech's 900 files raise them."""
     library = library if isinstance(library, Mapping) else ir_protocol.catalog(library)
     for device in devices:
         minimum = device.get("press_minimum")
