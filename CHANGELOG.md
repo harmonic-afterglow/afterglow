@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Saving keeps a language or remote setting the window does not offer.** One another
+  Afterglow or an import wrote was replaced by the first choice in the list.
 - **A project that could not be saved is not shown as saved.** After Change Remote or
   opening a shared project, a failed save left the window saying "Saved", and closing
   it lost the moved or opened project without asking.

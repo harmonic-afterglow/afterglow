@@ -935,20 +935,32 @@ class SettingsTab(QWidget):
         self.assistant.setChecked(s.get("remote_assistant", True) not in (False, "false"))
         from .. import welcome
         self.welcome.setCurrentIndex(self.welcome.findData(welcome.setting(self.project)))
-        idx = self.locale.findData(s.get("locale", "enu"))
-        self.locale.setCurrentIndex(idx if idx >= 0 else 0)
+        _select_keeping(self.locale, s.get("locale"), "enu")
         self._refresh_blasters()
         # An imported config brings its own preferences; show those, not the defaults.
         definitions = prefs.definitions(profile) if profile else {}
         for key, widget in self.prefs.items():
             current = str(s.get(key, definitions[key]["default"]))
             if isinstance(widget, QComboBox):
-                idx = widget.findData(current)
-                widget.setCurrentIndex(idx if idx >= 0 else 0)
+                _select_keeping(widget, str(s[key]) if s.get(key) is not None else None,
+                                str(definitions[key]["default"]))
             elif current.lstrip("-").isdigit():
                 widget.setValue(int(current))
             else:
                 widget.setValue(int(definitions[key]["default"]))
+
+
+def _select_keeping(combo, stored, default) -> None:
+    """Show ``stored`` in ``combo``; one the combo does not offer - a language or a
+    setting another Afterglow or an import wrote - is listed as it is, so saving keeps
+    it rather than writing the first choice over it (#33). Nothing stored shows
+    ``default``."""
+    value = default if stored is None else stored
+    at = combo.findData(value)
+    if at < 0 and stored is not None:
+        combo.addItem(f"{stored} - as the project has it", stored)
+        at = combo.count() - 1
+    combo.setCurrentIndex(at if at >= 0 else 0)
 
 
 class UpdateTab(QWidget):
