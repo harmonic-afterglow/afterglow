@@ -26,8 +26,6 @@ ADD_RECEIVER = ("<Event><Payload><Name>RF:AddReceiver</Name><Params></Params>"
                 "</Payload></Event>")
 LIST_RECEIVERS = ("<Event><Payload><Name>RF:AvailableReceiversQuery</Name><Params>"
                   "</Params></Payload></Event>")
-DEVICE_ASSIGNMENTS = ("<Event><Payload><Name>RF:DeviceAssignmentQuery</Name><Params>"
-                      "</Params></Payload></Event>")
 IDENTIFY_RECEIVER = ("<Event><Payload><Name>RF:IdentifyReceiver</Name><Params>"
                      "<Receiver><ReceiverLabel>{label}</ReceiverLabel></Receiver>"
                      "</Params></Payload></Event>")
@@ -39,7 +37,6 @@ DESTRUCTIVE = {
     "RF:RemoveReceiver": "unpairs one receiver",
     "RF:ResetPortAssignments": "clears which device uses which port",
 }
-
 
 
 RF_SETTINGS_URL = "http://{host}/xmluserrfsetting"

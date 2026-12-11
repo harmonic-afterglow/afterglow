@@ -120,16 +120,6 @@ def build_proto(blocks, starts=None, offset_fields=NEC_OFFSET_FIELDS):
 # Combine generated programs and legacy evidence into one IrProto. Each block's
 # element-offset fields are relocated to its assembled position using its verified
 # per-block pointer set. Runtime protocol index = list order.
-def load_offset_fields(lib_dir=None):
-    """{block_id: [pointer field offsets]} from the protocol library."""
-    from . import protocol_json
-    return {bid: list(spec["pointer_fields"]) for bid, spec in protocol_json.catalog().items()}
-
-def load_block(block_id, lib_dir=None):
-    """A canonical block (at CANON_POS), generated from its JSON definition."""
-    from . import protocol_json
-    return protocol_json.block(block_id, CANON_POS)
-
 def assemble(block_ids, definitions=None, lib_dir=None):
     """Assemble an IrProto payload from an ordered list of canonical block IDs.
 
@@ -164,26 +154,6 @@ def assemble(block_ids, definitions=None, lib_dir=None):
             "native-only evidence because the source block could not be made "
             "relocatable; the devices using them can be read but not rebuilt.")
     return protocol_json.assemble([cat[bid] for bid in block_ids])
-
-
-def _assemble_from_binaries(block_ids, lib_dir=None):
-    """Historical path, kept only as the cross-check the tests compare against."""
-    offsets_map = load_offset_fields(lib_dir)
-    count = len(block_ids)
-    out = bytearray(PREFIX + struct.pack("<H", count))
-    pos = 8 + 2 * count
-    offs, placed = [], []
-    for bid in block_ids:
-        block = load_block(bid, lib_dir)
-        fields = tuple(offsets_map.get(bid, NEC_OFFSET_FIELDS))
-        offs.append(pos - 5)                                  # block start = stored offset + 5
-        placed.append(relocate_block(block, CANON_POS, pos, fields))
-        pos += len(block)
-    for o in offs:
-        out += struct.pack("<H", o)
-    for b in placed:
-        out += b
-    return bytes(out)
 
 
 def write_payload(path, payload):

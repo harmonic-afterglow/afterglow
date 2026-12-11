@@ -85,11 +85,6 @@ def sony_code(code, bits, proto=0):
     return f"0x{proto:02X}00F40103000100{aligned:0{octets * 2}X}00"
 
 
-def sony12_code(code, proto=0):
-    """Compatibility wrapper for callers that named the first Sony width."""
-    return sony_code(code, 12, proto)
-
-
 def jvc16_code(code, proto=0):
     """Frame a JVC leader+data press followed by its leaderless hold frame."""
     value = _b(code)
@@ -230,9 +225,6 @@ def esc(s): return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;"
 #
 # Format reference: docs/harmony_pk/irproto.md - the Code selects which elements run, in which
 # stage, and supplies their payload bits, packed MSB-first and left-aligned.
-
-HEADER_PRESS = bytes.fromhex("00E80301")     # 1000 ms press pre-silence
-HEADER_HOLD = bytes.fromhex("00F40100")      # 500 ms variant used by the newer families
 
 
 def pack_bits(chunks, total_bits: int) -> bytes:
