@@ -23,7 +23,7 @@ visible without unpairing anything.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 from ..qt.QtCore import Qt, QTimer
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
@@ -168,10 +168,16 @@ class BlasterScanDialog(QDialog):
         self._bar.setValue(self._window - self._left)
         reading = getattr(self, "_reading", None)
         if reading is not None and reading.done():
-            self._refresh_list(reading.result())
+            self._refresh_list(reading.result())      # a slow read, finished since
             reading = None
         if reading is None:
-            self._reading = _READS.submit(_receivers, self._link)
+            reading = self._reading = _READS.submit(lambda: _receivers(self._link))
+            # a remote that answers at once is shown in this tick; one that does not
+            # costs the tick a tenth of a second, and a later tick shows its list
+            wait([reading], timeout=0.1)
+            if reading.done():
+                self._refresh_list(reading.result())
+                self._reading = None
         if self._left <= 0:
             self.finish()
             return

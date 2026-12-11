@@ -38,7 +38,28 @@ def test_a_blaster_tick_does_not_wait_for_the_remote(qapp_or_skip):
         assert link.reads - opened == 1     # one read in flight, not one per tick
     finally:
         link.release.set()
+        if dialog._reading is not None:
+            dialog._reading.result(5)
+        dialog.reject()
+
+
+def test_a_slow_read_is_shown_by_a_later_tick(qapp_or_skip):
+    from afterglow.gui.blaster_scan import BlasterScanDialog
+    link = _SlowLink()
+    dialog = BlasterScanDialog([], link, window=30)
+    try:
+        dialog._left = 30
+        link.slow = True
+        shown = []
+        dialog._refresh_list = shown.append
+        dialog._tick()                       # the read waits on the remote
+        assert shown == []
+        link.release.set()
         dialog._reading.result(5)
+        dialog._tick()                       # the finished read is shown, not dropped
+        assert shown and shown[0] == []
+    finally:
+        link.release.set()
         dialog.reject()
 
 
