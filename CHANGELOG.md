@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900: a favourite dialled on another device keeps that device.** Read from
+  Remote took any favourite that sends digits as a channel for the activity's control
+  device, so a rebuild dialled it there. An activity with no control device now says
+  so when a favourite needs one, instead of failing with "KeyError: None".
 - **Harmony 900 and 1100: a `"` in a name no longer breaks the file.** A command named
   `Power "On"` made an 1100 configuration the remote could not read. A built 900 or
   1100 file is now checked as the write checks it before it is kept or exported.

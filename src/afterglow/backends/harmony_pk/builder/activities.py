@@ -380,6 +380,11 @@ def _gen_activity(act, by_id, remote=None):
                     f'<Slot>{slot + 1}</Slot>{picture}')
             
             if atype == "channel":
+                if ctrl not in by_id:
+                    raise ValueError(
+                        f"Favourite {label!r} in {act.get('label', act['id'])!r} dials a "
+                        "channel, but the activity has no control device to dial it on. "
+                        "Choose one on the activity's Devices page.")
                 if via_numeric:
                     entries.append(head + '</Channel>')          # -> dialed via control's Numeric
                 else:

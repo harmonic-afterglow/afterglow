@@ -1040,10 +1040,15 @@ class _HarmonyPkImport:
                     steps = [step for step in steps if step]
                     commands = [step[2] for step in steps if step[0] == "command"]
                     digits = list(str(num or ""))
+                    # dialled on the control device, which is where a rebuild dials a
+                    # channel: digits sent to another device (or in an activity with no
+                    # control device) stay the steps the file has (#35)
                     dialled = (len(commands) == len(steps)
                                and len(commands) in (len(digits), len(digits) + 1)
                                and all(_is_digit_key(command, digit) for command, digit
-                                       in zip(commands, digits)))
+                                       in zip(commands, digits))
+                               and act.get("control") is not None
+                               and all(step[1] == act["control"] for step in steps))
                     if not steps or dialled:
                         act["image_buttons"].append([name, "channel", num, img])
                         # Many receivers need the channel number confirmed with OK/Select.
