@@ -75,17 +75,6 @@ DEVICES = ["dTV", "dAMP", "dBD"]
 # outcomes: reason}}; "*" is every case.
 GAPS: dict[str, dict[str, str]] = {
     "number device": {"*": "#22: the RF blaster assignment is not renumbered"},
-    "unsendable": {
-        place: "#11: without_unsendable cleans only keys and screen buttons"
-        for place in ("device power-off steps", "tvSelOk", "device input cycle",
-                      "device state route", "device state", "tvDigit1",
-                      "device icons", "device screen", "device carried states",
-                      "activity starting steps", "activity ending steps",
-                      "activity screen page", "activity screen page macro",
-                      "activity favourite", "activity favourite macro",
-                      "activity key after a favourite (on the control device)",
-                      "activity key after a favourite (a device's)",
-                      "activity layout key", "activity layout button")},
     "900 check": {
         place: "#19: the 900's reference check misses it"
         for place in ("device power-off steps", "device input cycle", "device state route",

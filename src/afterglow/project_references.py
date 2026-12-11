@@ -93,10 +93,10 @@ class _Walk:
 
     # A device's own sequences: a command name, {"command": name}, {"set": ...} (a
     # state of its own) or {"delay_ms": ...}; a step naming another device is a step.
-    def sequence(self, did, holder, value, where, container, replace):
+    def sequence(self, did, holder, value, where, container, replace, part=None):
         if isinstance(value, str):
             self.add(COMMAND, did, value, where, holder, container,
-                     lambda new: replace(new), lambda: replace(None))
+                     lambda new: replace(new), lambda: replace(None), part=part)
             return
         if not isinstance(value, list):
             return
@@ -104,14 +104,14 @@ class _Walk:
             if isinstance(step, str):
                 self.add(COMMAND, did, step, where, holder, container,
                          lambda new, i=i: value.__setitem__(i, new),
-                         lambda step=step: _remove(value, step))
+                         lambda step=step: _remove(value, step), part=part)
             elif isinstance(step, dict) and "command" in step:
                 self.add(COMMAND, step.get("device", did), step["command"], where, holder,
                          container,
                          lambda new, step=step: step.__setitem__("command", new),
-                         lambda step=step: _remove(value, step))
+                         lambda step=step: _remove(value, step), part=part)
             elif isinstance(step, (list, tuple)):
-                self.step(value, i, where, holder, container)
+                self.step(value, i, where, holder, container, part=part)
 
     # An activity's step: ["command", device, command], ["input", device, input],
     # ["state" | "delay" | "number", device, ...], (device, command), or a button dict.
@@ -193,14 +193,16 @@ class _Walk:
 
         def field_ref(key, container):
             self.add(COMMAND, did, device[key], f"{where}, {container}", device, container,
-                     lambda new: device.__setitem__(key, new), lambda: device.pop(key, None))
+                     lambda new: device.__setitem__(key, new), lambda: device.pop(key, None),
+                     part=key)
 
         for key in POWER_FIELDS:
             if device.get(key):
                 field_ref(key, "power")
         if device.get("power_off_steps"):
             self.sequence(did, device, device["power_off_steps"], f"{where}, power",
-                          "power", lambda new: device.__setitem__("power_off_steps", new))
+                          "power", lambda new: device.__setitem__("power_off_steps", new),
+                          part="off steps")
         inputs = _listed(device, "inputs") or []
         for i, entry in enumerate(inputs):
             if isinstance(entry, tuple):
@@ -210,7 +212,7 @@ class _Walk:
             if isinstance(entry[1], tuple):
                 entry[1] = list(entry[1])
             self.sequence(did, device, entry[1], f"{where}, input {entry[0]!r}", "inputs",
-                          lambda new, entry=entry: entry.__setitem__(1, new))
+                          lambda new, entry=entry: entry.__setitem__(1, new), part="input")
         for name in list(device.get("online_inputs") or []):
             online = device["online_inputs"]
             self.add(INPUT, did, name, f"{where}, inputs", device, "inputs",
@@ -221,7 +223,8 @@ class _Walk:
             for key in SEQUENCE_KEYS:
                 if cycle.get(key):
                     self.sequence(did, device, cycle[key], f"{where}, input cycle", "inputs",
-                                  lambda new, key=key: cycle.__setitem__(key, new))
+                                  lambda new, key=key: cycle.__setitem__(key, new),
+                                  part="cycle")
             values = cycle.get("values")
             for name in list(values or []):
                 self.add(INPUT, did, name, f"{where}, input cycle", device, "inputs",
@@ -242,7 +245,7 @@ class _Walk:
             if isinstance(numeric.get("finish"), str) and numeric["finish"]:
                 self.add(COMMAND, did, numeric["finish"], f"{where}, number keys", device,
                          "numeric", lambda new: numeric.__setitem__("finish", new),
-                         lambda: numeric.pop("finish", None))
+                         lambda: numeric.pop("finish", None), part="finish")
             digits = numeric.get("digits")
             if isinstance(digits, dict):
                 for digit, command in list(digits.items()):

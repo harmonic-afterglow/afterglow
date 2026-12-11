@@ -313,25 +313,12 @@ def unsendable(project, target) -> list[tuple[dict, list[tuple[str, str]]]]:
 
 def _vital(device: dict, names: set[str]) -> list[str]:
     """Which of these commands a device cannot do without: its power commands, the ones
-    that switch its inputs, and the one that finishes a channel number."""
-    vital = {device.get(key) for key in ("power_cmd", "power_on_cmd", "power_off_cmd")}
-    # An input is its command, or a list of steps (a catalogue's or an import's
-    # multi-step input): each command among the steps, never the list itself, which
-    # could not go in the set and crashed every build of such a device.
-    for entry in device.get("inputs") or []:
-        if not isinstance(entry, (list, tuple)) or len(entry) < 2:
-            continue
-        chosen = entry[1]
-        if isinstance(chosen, str):
-            vital.add(chosen)
-        elif isinstance(chosen, (list, tuple)):
-            vital |= {step for step in chosen if isinstance(step, str)}
-            vital |= {step[2] for step in chosen
-                      if isinstance(step, (list, tuple)) and len(step) > 2
-                      and step[0] == "command" and isinstance(step[2], str)}
-    numeric = device.get("numeric")
-    vital |= {value for value in (numeric.values() if isinstance(numeric, dict) else ())
-              if isinstance(value, str)}
+    that switch its inputs (each command among an input's steps), and the one that
+    finishes a channel number."""
+    from . import project_references as refs
+    vital = {ref.name for ref in refs.walk({"devices": [device]})
+             if ref.kind == refs.COMMAND and ref.holder is device
+             and ref.part in (*refs.POWER_FIELDS, "input", "finish")}
     return sorted(name for name in names if name in vital)
 
 
@@ -380,40 +367,37 @@ def _signals(project, target, report):
         _references(project, removed, report)
 
 
-def _mentions(step, removed) -> bool:
-    """Whether one activity step or button sends a command that was taken out."""
-    if isinstance(step, (list, tuple)):
-        if len(step) >= 3 and step[0] == "command":
-            return (str(step[1]), step[2]) in removed
-        if len(step) >= 3:                             # (label, device, command[, icon])
-            return (str(step[1]), step[2]) in removed
-        return False
-    if isinstance(step, dict):
-        if step.get("macro"):
-            return any(_mentions(inner, removed) for inner in step["macro"])
-        return (str(step.get("device")), step.get("command")) in removed
-    return False
-
-
 def _references(project, removed, report):
-    """Take out what still sends a removed command, so the project still builds."""
-    for activity in project.get("activities") or []:
-        subject = f"Activity {activity.get('label')!r}"
-        macros = activity.get("hard_macros") or {}
-        for slot in [slot for slot, steps in macros.items()
-                     if any(_mentions(step, removed) for step in steps)]:
-            del macros[slot]
+    """Take out what still sends a removed command, wherever it is - an activity's steps,
+    keys, buttons, screen pages, favourites and layouts, a device's own power, inputs,
+    states and page (project_references) - so the project still builds, each one
+    said."""
+    from . import project_references as refs
+    gone = []
+    for did in sorted({did for did, _name in removed}):
+        names = [name for other, name in removed if other == did]
+        gone += refs.remove(project, refs.COMMAND, did, names)
+    holders = []
+    for ref in gone:
+        if ref.holder is not None and all(ref.holder is not h for h in holders):
+            holders.append(ref.holder)
+    for holder in holders:
+        mine = [ref for ref in gone if ref.holder is holder]
+        is_activity = any(holder is a for a in project.get("activities") or [])
+        subject = (f"Activity {holder.get('label')!r}" if is_activity
+                   else f"Device {holder.get('label')!r}")
+        keys = holder.get("hard_macros") or {} if is_activity else {}
+        for slot in dict.fromkeys(ref.part for ref in mine if ref.container == "hard_macros"):
+            what = f"what {slot} did" if slot not in keys else f"some steps on {slot}"
             _row(report, subject, "removed",
-                 f"what {slot} did: it sent a command this remote cannot send")
-        buttons = activity.get("soft_buttons") or []
-        # Each one leaves its place empty, so the buttons after it stay where they were.
-        gone = sum(button is not None and _mentions(button, removed) for button in buttons)
-        if gone:
-            kept = [None if button is not None and _mentions(button, removed) else button
-                    for button in buttons]
-            while kept and kept[-1] is None:              # nothing after the last button
-                kept.pop()
-            activity["soft_buttons"] = kept
+                 f"{what}: it sent a command this remote cannot send")
+        buttons = {ref.where for ref in mine if ref.container == "soft_buttons"}
+        if buttons:
             _row(report, subject, "removed",
-                 f"{gone} touchscreen button(s) that sent a command this remote cannot "
-                 "send")
+                 f"{len(buttons)} touchscreen button(s) that sent a command this remote "
+                 "cannot send")
+        prefix = f"{'activity' if is_activity else 'device'} {holder.get('label')!r}, "
+        for where in dict.fromkeys(ref.where for ref in mine
+                                   if ref.container not in ("hard_macros", "soft_buttons")):
+            _row(report, subject, "removed",
+                 f"{where.removeprefix(prefix)}: it sent a command this remote cannot send")
