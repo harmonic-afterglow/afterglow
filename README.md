@@ -49,8 +49,9 @@ Nothing needs installing: no Python, no Logitech software, no driver.
   needs update KB2533623 (or KB3063858). When turning direct access on, choose **Install
   this driver software anyway**: the driver is Windows' own WinUSB, and only the small
   file pointing the remote at it, which is not signed, comes from Afterglow.
-- **macOS 11 and later** - nothing to do. For an Intel Mac on 10.13 to 10.15, download
-  `afterglow-macos-x86_64-legacy.dmg`.
+- **macOS 13 Ventura and later** - nothing to do. For a Mac on macOS 10.13 to 12,
+  download `afterglow-macos-x86_64-legacy.dmg` (built for Intel; an Apple Silicon Mac on
+  macOS 11 or 12 runs it through Rosetta).
 - **Linux** (x86_64 or ARM64; Ubuntu 20.04, Debian 11, Fedora 32 or newer) - download the
   AppImage for your machine, make it executable (`chmod +x`) and run it. The first time,
   Afterglow offers direct access, which asks for your password once.

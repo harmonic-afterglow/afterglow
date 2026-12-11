@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
+  draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
+  `afterglow-macos-x86_64-legacy.dmg`.
 - **The Off button's order is now "Power-off order..." on the Devices tab.** It was
   "Off button" beside Add Activity, which looked like something each activity has. The
   remote's Off switches off every device that is on, whatever the activity; the window
@@ -30,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **macOS 26: buttons, tabs and progress bars are drawn right again.** Progress bars
+  were not drawn at all, push buttons were square and tabs were cut off.
 - **Harmony One, 600/650/665/700, 800 and 5xx: a press sends as many frames as the
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did

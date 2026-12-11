@@ -1,9 +1,9 @@
 """The Qt binding Afterglow runs on: PyQt6, or PyQt5 for older systems.
 
-Qt 6 needs Windows 10 and macOS 11; Qt 5.15 runs on Windows 7 and macOS 10.13, which
-many Harmony owners' computers still are. The interface is written against PyQt6, and
-imports Qt only from here - `from afterglow.qt.QtWidgets import QDialog` - so the same
-code runs on either. Under PyQt5 the submodules fill in the few Qt 6 names and calls it
+Qt 6 needs Windows 10 (and, at the Qt 6.11 the Mac builds use, macOS 13); Qt 5.15 runs
+on Windows 7 and macOS 10.13, which many Harmony owners' computers still are. The
+interface is written against PyQt6, and imports Qt only from here -
+`from afterglow.qt.QtWidgets import QDialog` - so the same code runs on either. Under PyQt5 the submodules fill in the few Qt 6 names and calls it
 uses (QAction in QtGui, QFormLayout.setRowVisible, mouse-event position()).
 
 PyQt6 is used when it is installed; `AFTERGLOW_QT=pyqt5` chooses PyQt5 regardless.
