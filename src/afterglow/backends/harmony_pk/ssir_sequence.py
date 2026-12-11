@@ -320,7 +320,8 @@ def for_signal(signal: dict, *, press_presilence: int, hold_presilence: int,
     A signal read from an 1100 carries Logitech's own sequences and gets them back
     unchanged. Anything else is rendered: one variant per toggle state; a press is the
     device's press presilence and one frame; a hold is its hold presilence and one
-    frame, then the frame the protocol repeats while held, where it restarts.
+    frame, then the frame the protocol repeats while held, where it restarts - or, for a
+    code with nothing to repeat, the press alone.
     """
     from . import NAME
     evidence = ((signal.get("native") or {}).get(NAME) or {})
@@ -336,6 +337,12 @@ def for_signal(signal: dict, *, press_presilence: int, hold_presilence: int,
             raise ValueError(f"{signal.get('name') or 'a command'} renders to nothing")
         press_variants.append(Variant(tuple(_segment(press, press_presilence)), None))
         start = _segment(press, hold_presilence)
-        hold_variants.append(Variant(tuple(start + _segment(hold or press)), len(start)))
+        if hold:
+            hold_variants.append(Variant(tuple(start + _segment(hold)), len(start)))
+        else:
+            # A code with nothing to repeat is sent once however long the key is held
+            # (a discrete power key): the press, with no repeat point. Repeating the
+            # press sent it again every cycle.
+            hold_variants.append(Variant(tuple(start), None))
     return (Sequence(descriptor, tuple(press_variants)),
             Sequence(descriptor, tuple(hold_variants)))

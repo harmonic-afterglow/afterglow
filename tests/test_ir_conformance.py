@@ -246,8 +246,6 @@ KNOWN: dict[tuple[str, str, str], str] = {
     **{("harmony-900", "RecordedHeld", how): "the 900 keeps one fixed waveform per "
        "recording (SsIr.bin): a recording with an intro and a repeat is left out of the "
        "build" for how in ("tap", "repeat")},
-    ("harmony-1100", "SentOnce", "repeat"): "second sweep (harmony-pk): a code with no "
-    "hold phase is repeated while held on the 1100",
     ("harmony-1100", "RecordedOnce", "repeat"): "the 1100 repeats a recording with no "
     "repeat section while held; One, 650, 700 and 5xx send it once (decision pending)",
     **{("harmony-1100", "RecordedHeld", how): "second sweep (harmony-pk): the 1100 plays a "
