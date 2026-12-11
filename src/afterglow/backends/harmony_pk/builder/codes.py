@@ -218,7 +218,11 @@ def portable_code(signal: dict, proto: int) -> str:
         backend["code_codec"], signal["parameters"], proto,
         repeat_data_copy=backend.get("repeat_data_copy", False))
 
-def esc(s): return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+def esc(s):
+    """Text for the configuration's XML, element or attribute: a `"` in a name closed
+    an attribute (`<ActionList name="...">`) and left the file unreadable (#20)."""
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;"))
 
 
 # generic Code framing

@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900 and 1100: a `"` in a name no longer breaks the file.** A command named
+  `Power "On"` made an 1100 configuration the remote could not read. A built 900 or
+  1100 file is now checked as the write checks it before it is kept or exported.
 - **Harmony 1100: buttons and keys that run several steps are read back.** Read from
   Remote found an 1100's macros only where the 900 keeps them, so a macro button came
   back without its steps and a macro key as a command that does not exist.
