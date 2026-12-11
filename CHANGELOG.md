@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Opening a project says what it names but no longer has.** A command, input or
+  device a project still uses but does not have any more is listed once when the
+  project opens - whose it is and where it is used - and nothing is changed.
 - **Help > Save a Problem Report.** One file to attach when you report a problem: the
   log, what Afterglow asked the remote's library and what it did, this Afterglow's version
   and the remote last connected - and the project, only if you tick it. Folders and your
@@ -27,6 +30,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 1100: held keys send what the code says.** A code that sends once - a
+  discrete power key - is no longer repeated while held; a device or protocol that needs
+  several frames per press gets them; and a command read from a One, 650 or 700 sends
+  its first part once and repeats only its repeat part while held.
+- **Harmony 5xx: a held step in an activity repeats for as long as it is held.** A
+  command from a protocol was sent once however long the step was held.
 - **Harmony 900: a configuration with an Xbox 360 and a Media Center PC builds again.**
   It stopped with "conflicting definitions for protocol block" when both used the same
   RC6 protocol.
