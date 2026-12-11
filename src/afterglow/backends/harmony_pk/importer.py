@@ -89,7 +89,16 @@ def parse_action(action_elem):
 
 
 
-def protocol_table(extracted_dir):
+def _heard(notes, line: str) -> None:
+    """A problem the import met: printed, as it always was, and kept for Import
+    Complete when the caller collects them (``notes``) - in a windowed application the
+    printed line reached nobody (first sweep #21)."""
+    print(line)
+    if notes is not None:
+        notes.append(line.removeprefix("Warning: "))
+
+
+def protocol_table(extracted_dir, notes=None):
     """Return runtime block identities and transient unknown-block definitions.
 
     Generated portable families are recognized semantically by their VM-proven native
@@ -104,7 +113,8 @@ def protocol_table(extracted_dir):
         payload = irproto.read_payload(path)
         blocks, starts = irproto.parse_proto(payload)
     except Exception as exc:
-        print("Warning: failed to parse IrProto.bin:", exc)
+        _heard(notes, f"Warning: the protocol table (IrProto.bin) could not be read, so "
+                      f"commands that use it stay this remote's own codes: {exc}")
         return {}, {}
     generated = native_registry.catalog()
     found = {}
@@ -133,8 +143,9 @@ def protocol_table(extracted_dir):
                 # Code, so they survive a round trip; the builder refuses them by name
                 # if someone later tries to rebuild that device.
                 block_id = hashlib.sha256(block).hexdigest()[:12]
-                print(f"Warning: protocol block {index} ({block_id}) cannot be made "
-                      f"self-contained: {exc}. Its commands stay native-only.")
+                _heard(notes, f"Warning: protocol block {index} ({block_id}) cannot be "
+                              f"made self-contained: {exc}. Its commands stay this "
+                              "remote's own codes.")
                 unusable[block_id] = str(exc)
                 found[index] = block_id
                 continue
@@ -146,11 +157,11 @@ def protocol_table(extracted_dir):
             found[index] = block_id
             if prior is None:
                 definitions[block_id] = definition
-    _warn_unrunnable_blocks(extracted_dir, payload, found)
+    _warn_unrunnable_blocks(extracted_dir, payload, found, notes)
     return found, definitions
 
 
-def _report_unpromotable(unpromotable: dict[str, tuple[str, int]]) -> None:
+def _report_unpromotable(unpromotable: dict[str, tuple[str, int]], notes=None) -> None:
     """Say loudly when a dumped protocol block would not become a portable one.
 
     Every native block in this project is meant to be an *intermediate*: importing a
@@ -172,6 +183,12 @@ def _report_unpromotable(unpromotable: dict[str, tuple[str, int]]) -> None:
     if not unpromotable:
         return
     commands = sum(count for _reason, count in unpromotable.values())
+    if notes is not None:
+        notes.append(
+            f"{len(unpromotable)} protocol block(s) could not be converted to a portable "
+            f"protocol, affecting {commands} command(s): they still work on this remote "
+            "but cannot be moved to another one. This is a fault in Afterglow - please "
+            "report it with the file you imported.")
     print()
     print("=" * 72)
     print(f"ERROR: {len(unpromotable)} protocol block(s) in this configuration could not "
@@ -196,7 +213,7 @@ def _report_unpromotable(unpromotable: dict[str, tuple[str, int]]) -> None:
     print()
 
 
-def _warn_unrunnable_blocks(extracted_dir, payload, found) -> None:
+def _warn_unrunnable_blocks(extracted_dir, payload, found, notes=None) -> None:
     """Report blocks whose own Codes will not execute in our carrier VM.
 
     Block 1 of `my-remote.ezhex` declares a 109-bit data frame while all 65 of its Codes
@@ -253,11 +270,12 @@ def _warn_unrunnable_blocks(extracted_dir, payload, found) -> None:
             except Exception:
                 failures += 1
         if failures == len(codes):
-            print(f"Warning: protocol block {index} ({block_id}) is malformed - none of "
-                  f"its {failures} commands execute in the carrier VM, because the block "
-                  "asks for more data bits than its Codes carry. They are imported and "
-                  "rebuilt unchanged, so nothing is lost and nothing is made worse, but "
-                  "this device is unlikely to have ever worked on the remote.")
+            _heard(notes, f"Warning: protocol block {index} ({block_id}) is malformed - "
+                          f"none of its {failures} commands execute in the carrier VM, "
+                          "because the block asks for more data bits than its Codes "
+                          "carry. They are imported and rebuilt unchanged, so nothing is "
+                          "lost and nothing is made worse, but this device is unlikely to "
+                          "have ever worked on the remote.")
 
 
 def protocol_map(extracted_dir):
@@ -265,7 +283,7 @@ def protocol_map(extracted_dir):
     return protocol_table(extracted_dir)[0]
 
 
-def action_lists(extracted_dir):
+def action_lists(extracted_dir, notes=None):
     """`{name: [action-step, ...]}` from ActionLists.xml.
 
     A soft button can point at a named ActionList instead of a single command - that is
@@ -278,7 +296,8 @@ def action_lists(extracted_dir):
     try:
         root = ET.parse(path).getroot()
     except ET.ParseError as exc:
-        print("Warning: failed to parse ActionLists.xml:", exc)
+        _heard(notes, f"Warning: the macros (ActionLists.xml) could not be read, so "
+                      f"buttons and keys that run several steps are left out: {exc}")
         return {}
     out = {}
     for lst in root.findall("ActionList"):
@@ -321,8 +340,11 @@ class _HarmonyPkImport:
             }
         }
         # Which IrProto block each runtime protocol index refers to, resolved once.
-        self._ir_proto_map, self._imported_protocols = protocol_table(self._extracted_dir)
-        self._macros = action_lists(self._extracted_dir)
+        # what the module's readers meet, for Import Complete (notes)
+        self.heard: list[str] = []
+        self._ir_proto_map, self._imported_protocols = protocol_table(self._extracted_dir,
+                                                                      self.heard)
+        self._macros = action_lists(self._extracted_dir, self.heard)
         # Recorded waveforms, for commands no protocol describes. Carried with the device
         # that uses them: without this its buttons import as codes pointing at nothing.
         ssir_path = os.path.join(self._extracted_dir, "userconfig", "SsIr.bin")
@@ -342,7 +364,8 @@ class _HarmonyPkImport:
         try:
             self._raw_waveforms = ssir.read(ssir_path) if os.path.exists(ssir_path) else []
         except ValueError as exc:
-            print("Warning: could not read SsIr.bin:", exc)
+            _heard(self.heard, f"Warning: the recorded codes (SsIr.bin) could not be "
+                               f"read, so commands recorded there are left out: {exc}")
             self._raw_waveforms = []
 
     def project(self) -> dict:
@@ -366,7 +389,7 @@ class _HarmonyPkImport:
 
     def notes(self) -> list[str]:
         """What this import left out, and why, for the person importing."""
-        notes = list(self.skipped)
+        notes = list(getattr(self, "heard", [])) + list(self.skipped)
         notes += [f"{name}: left out, its recorded sequence could not be read ({why})"
                   for name, why in sorted(self.sequence_rejects.items())]
         return notes
@@ -471,7 +494,7 @@ class _HarmonyPkImport:
                     programs[block_id], codes)
             except native_portable.PromotionError as exc:
                 self.rejects[block_id] = (str(exc), len(codes))
-        _report_unpromotable(self.rejects)
+        _report_unpromotable(self.rejects, self.heard)
 
     def _remote(self):
         """The profile this configuration is for: its header says, else the default."""
