@@ -260,6 +260,12 @@ class DevicesTab(QWidget):
                 ours["id"], wiz.removed_commands())
             project_devices.rename_commands(ours, wiz.renames(),
                                             self.project.get("activities") or [])
+            # and the activities switch to an input by the name it has now
+            project_devices.remove_inputs(
+                {"devices": [ours], "activities": self.project.get("activities") or []},
+                ours["id"], wiz.removed_inputs())
+            project_devices.rename_inputs(ours, wiz.input_renames(),
+                                          self.project.get("activities") or [])
             rf_set(self.project, wiz.result_spec.get("id"), wiz.rf_token())
             self.refresh()
             self.changed.emit()

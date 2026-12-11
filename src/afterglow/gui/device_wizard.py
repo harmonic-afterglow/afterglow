@@ -2287,14 +2287,23 @@ class DeviceEditor(SectionDialog):
         the project go with them (DevicesTab.edit_device)."""
         return self.page_cmds.removed()
 
-    def _uses_elsewhere(self, names) -> dict[str, list[str]]:
-        """{command: [where]} for the commands ``names`` the project's activities use."""
+    def input_renames(self) -> dict:
+        """{old: new} for the inputs renamed on the Power and inputs page."""
+        return self.page_inputs.renames()
+
+    def removed_inputs(self) -> list[str]:
+        """The inputs this device came with and no longer has."""
+        return self.page_inputs.removed()
+
+    def _uses_elsewhere(self, kind, names) -> dict[str, list[str]]:
+        """{name: [where]} for the commands or inputs ``names`` the project's activities
+        use."""
         from .. import project_references as refs
         if not names:
             return {}
         others = {"devices": [{"id": self._existing.get("id")}],
                   "activities": (self.project or {}).get("activities") or []}
-        return refs.users(others, refs.COMMAND, self._existing.get("id"), names)
+        return refs.users(others, kind, self._existing.get("id"), names)
 
     def accept(self):
         problem = self.page_inputs.problem()
@@ -2311,17 +2320,25 @@ class DeviceEditor(SectionDialog):
         # activity's step, key, button or favourite sends. Saving takes those out - a
         # step left behind named a command the device no longer had, and once another
         # was renamed to that name it sent that one - so it is said beforehand.
-        lost = self._uses_elsewhere(self.removed_commands())
-        if lost:
-            listed = "\n".join(f"  {cmd} - {where}"
-                               for cmd, places in sorted(lost.items()) for where in places)
+        from .. import project_references as refs
+        lost = self._uses_elsewhere(refs.COMMAND, self.removed_commands())
+        inputs = self._uses_elsewhere(refs.INPUT, self.removed_inputs())
+        if lost or inputs:
+            listed = "\n".join(
+                [f"  {cmd} - {where}"
+                 for cmd, places in sorted(lost.items()) for where in places]
+                + [f"  input {name} - {where}"
+                   for name, places in sorted(inputs.items()) for where in places])
             if self._loaded_tpl:
                 title = "Some commands in use are not in this model"
                 intro = (f"{self._loaded_tpl.get('model') or 'The new model'} has no "
                          "equivalent of these commands, which the project uses:")
-            else:
+            elif lost:
                 title = "Some removed commands are in use"
                 intro = "These commands are removed, and the project still uses them:"
+            else:
+                title = "Some removed inputs are in use"
+                intro = "These inputs are removed, and the project still uses them:"
             answer = QMessageBox.warning(
                 self, title,
                 f"{intro}\n\n{listed}\n\nSaving takes each of them out of the places "

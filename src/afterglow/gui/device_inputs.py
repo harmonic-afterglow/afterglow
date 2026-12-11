@@ -24,6 +24,9 @@ from ..qt.QtWidgets import (
 
 NONE, DIRECT, CYCLE = "none", "direct", "cycle"
 NO_COMMAND = "(none)"
+# the name an input was loaded with, on its row: a rename or a removal is followed into
+# the activities that switch to it (DevicesTab.edit_device)
+ORIGINAL = Qt.ItemDataRole.UserRole + 1
 # An input reached by a sequence or through another state is kept as it is; it is shown
 # but not offered for editing, because one command cannot say what it does. It says what
 # it does instead ("Screen: HDMI2"), which "(kept as imported)" did not.
@@ -233,6 +236,8 @@ class DeviceInputsPage(QWizardPage):
         self.numeric_note.setText(
             "Imported with its own digit actions; those are kept unless you change "
             "something here." if imported else "")
+        self._loaded_inputs = list(dict.fromkeys(
+            [entry[0] for entry in inputs if entry] + list(cycle.get("values") or [])))
         self.inputs_touched = self.numeric_touched = False
         self._loading = False
         self._show_mode()
@@ -290,7 +295,10 @@ class DeviceInputsPage(QWizardPage):
     def _append_direct(self, name, selection):
         row = self.table.rowCount()
         self.table.insertRow(row)
-        self.table.setItem(row, 0, QTableWidgetItem(name))
+        named = QTableWidgetItem(name)
+        if getattr(self, "_loading", False):
+            named.setData(ORIGINAL, name)
+        self.table.setItem(row, 0, named)
         app = QTableWidgetItem()
         app.setFlags((app.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                      & ~Qt.ItemFlag.ItemIsEditable)
@@ -327,6 +335,8 @@ class DeviceInputsPage(QWizardPage):
     # cycle
     def _append_value(self, name):
         item = QListWidgetItem(name)
+        if getattr(self, "_loading", False):
+            item.setData(ORIGINAL, name)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         self.values.addItem(item)
 
@@ -402,6 +412,33 @@ class DeviceInputsPage(QWizardPage):
         if self.cycle_delay.value():
             out["delay_ms"] = self.cycle_delay.value()
         return out
+
+    def _named(self) -> list[tuple[str | None, str]]:
+        """(name it was loaded with or None, name now) for each input the chosen way of
+        switching has."""
+        mode = self._mode()
+        if mode == DIRECT:
+            items = [self.table.item(row, 0) for row in range(self.table.rowCount())]
+        elif mode == CYCLE:
+            items = [self.values.item(i) for i in range(self.values.count())]
+        else:
+            items = []
+        return [(item.data(ORIGINAL), item.text().strip()) for item in items
+                if item is not None and item.text().strip()]
+
+    def renames(self) -> dict:
+        """{the name an input came with: its name now}, for each one renamed here."""
+        if not self.inputs_touched:
+            return {}
+        return {original: now for original, now in self._named()
+                if original and original != now}
+
+    def removed(self) -> list[str]:
+        """The inputs the device came with that it has no more."""
+        if not self.inputs_touched:
+            return []
+        kept = {original or now for original, now in self._named()}
+        return [name for name in getattr(self, "_loaded_inputs", []) if name not in kept]
 
     def apply(self, spec: dict) -> None:
         """Write what was changed here into a device spec; leave the rest alone."""

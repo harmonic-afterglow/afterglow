@@ -365,39 +365,29 @@ def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
 def rename_inputs(device: dict, renames: dict, activities=()) -> None:
     """Follow inputs renamed - {old: new} - everywhere the device and the project's
     activities name them: its inputs, online inputs and input cycle, and each activity's
-    ``["input", device, name]`` steps, so every activity still switches to the same one."""
+    input and input steps - starting, ending, on keys, buttons, screen pages, favourites
+    and layouts - so every activity still switches to the same one."""
+    from . import project_references
     renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
     if not renames:
         return
-    if device.get("inputs"):
+    inputs = device.get("inputs")
+    if inputs:
         device["inputs"] = [[renames.get(entry[0], entry[0]), *entry[1:]]
                             if isinstance(entry, (list, tuple)) and entry else entry
-                            for entry in device["inputs"]]
-    if device.get("online_inputs"):
-        device["online_inputs"] = [renames.get(name, name) for name in device["online_inputs"]]
-    cycle = device.get("input_cycle")
-    if isinstance(cycle, dict) and cycle.get("values"):
-        cycle["values"] = [renames.get(name, name) for name in cycle["values"]]
-    ours = str(device.get("id"))
+                            for entry in inputs]
+    project = {"devices": [device], "activities": list(activities or [])}
+    project_references.rename(project, project_references.INPUT, device.get("id"), renames)
 
-    def walk(node):
-        if isinstance(node, dict):
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            if len(node) == 3 and node[0] == "input" and str(node[1]) == ours \
-                    and isinstance(node[2], str):
-                node[2] = renames.get(node[2], node[2])
-            else:
-                for item in node:
-                    walk(item)
 
-    for activity in activities or []:
-        pair = activity.get("input")
-        if isinstance(pair, list) and len(pair) == 2 and str(pair[0]) == ours \
-                and isinstance(pair[1], str):
-            pair[1] = renames.get(pair[1], pair[1])
-        walk(activity)
+def remove_inputs(project: dict, device_id, names) -> list[str]:
+    """Take every use of a device's removed inputs out of the project - its online
+    inputs and input cycle, an activity's input and its input steps - and say each one:
+    "<where> - <input>". An activity left switching to an input the device no longer
+    had switched to nothing, or to the next input given that name."""
+    from . import project_references
+    gone = project_references.remove(project, project_references.INPUT, device_id, names)
+    return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
 def command_rows(device: dict) -> list[list]:
