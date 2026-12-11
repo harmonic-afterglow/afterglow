@@ -91,9 +91,6 @@ class SectionDialog(QDialog):
     def section_names(self) -> list[str]:
         return list(self._names)
 
-    def section_labels(self) -> list[str]:
-        return [self.list.item(i).text().strip() for i in range(self.list.count())
-                if self.list.item(i).data(ROLE)]
 
     def show_section(self, name: str):
         for i in range(self.list.count()):

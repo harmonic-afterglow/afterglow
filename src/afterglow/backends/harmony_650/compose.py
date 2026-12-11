@@ -2147,14 +2147,6 @@ def _atoms_program(atoms) -> bytes:
          for operand, category in atoms] + [{"opcode": "end"}])
 
 
-def _has(words, key: str) -> bool:
-    try:
-        words(key)
-        return True
-    except (KeyError, ValueError):
-        return False
-
-
 def build_stamp(now=None) -> tuple:
     """The clock a configuration starts with: when it was built, as section 3 and the
     clock variables hold it (day and month counted from 0)."""

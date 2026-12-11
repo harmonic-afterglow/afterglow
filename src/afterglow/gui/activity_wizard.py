@@ -445,14 +445,11 @@ class ActivityRolesPage(QWizardPage):
         for r_name, r_dev in extra_roles.items():
             add_extra_role_row(r_name, r_dev)
 
-        self._add_extra_role_row = add_extra_role_row
         self.add_role_btn = QPushButton(symbol("add"), "Add a device")
         self.add_role_btn.setToolTip(
             "A device the activity also uses - an amplifier or a switch the signal "
             "passes through - that must be on, but is not its screen, volume or control.")
         self.add_role_btn.clicked.connect(lambda: add_extra_role_row())
-        # kept for what reads it: the one button now does what both did
-        self.add_passthrough_btn = self.add_role_btn
 
         buttons = QHBoxLayout()
         buttons.addWidget(self.add_role_btn)

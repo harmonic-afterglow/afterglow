@@ -841,7 +841,6 @@ class IdentityPage(QWizardPage):
         types = vocabulary.device_type_choices(profile)
         if existing_type and existing_type not in types:
             types.insert(0, existing_type)
-        self._type_index = {name: i for i, name in enumerate(types)}
         populate_types(self.type_combo, types, labels=self._types, remote=profile)
         if existing.get("type") in self._types:
             index = self.type_combo.findData(existing["type"])
@@ -909,10 +908,6 @@ class IdentityPage(QWizardPage):
             parts.append(f"{opaque} command(s) in a Harmony 900 or 1100's own code")
         return ", ".join(parts) if parts else "Choose a device or learn a command."
 
-    def _has_recorded_codes(self) -> bool:
-        signals = (self._existing or {}).get("signals") or {}
-        return bool(signals) and all(signal.get("kind") == "waveform"
-                                     for signal in signals.values())
 
     def for_adding(self):
         """Adding: the name and type are the questions; the manufacturer and model came
@@ -1550,8 +1545,6 @@ class CommandsPage(QWizardPage):
     def _name_of_row(self, row) -> str | None:
         return next((name for number, name, _o in self._rows() if number == row), None)
 
-    def get_power_cmd(self):
-        return self._name_of_row(self.pwr_combo.currentData())
 
     def power_fields(self) -> dict:
         """Only the power fields that are actually set, for the device spec."""
@@ -2186,56 +2179,6 @@ class DeviceEditor(SectionDialog):
             self.page_screen.follow(self.page_cmds.renames())
             self.page_screen.refresh()
 
-    def _copy_command(self):
-        """Copy commands, codes and all, from another device of the project."""
-        from ..qt.QtWidgets import QDialog, QDialogButtonBox, QTreeWidget, QTreeWidgetItem
-
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Copy commands from another device")
-        layout = QVBoxLayout(dialog)
-        tree = QTreeWidget()
-        tree.setHeaderHidden(True)
-        tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        for device in self._others:
-            parent = QTreeWidgetItem([device.get("label") or str(device.get("id"))])
-            parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-            for row in device.get("commands") or []:
-                name = str(row[0])
-                signal = (device.get("signals") or {}).get(name)
-                if signal is None:
-                    continue
-                child = QTreeWidgetItem([name])
-                child.setData(0, Qt.ItemDataRole.UserRole, (name, signal))
-                parent.addChild(child)
-            if parent.childCount():
-                tree.addTopLevelItem(parent)
-        layout.addWidget(QLabel("Pick the commands to copy into this device:"))
-        layout.addWidget(tree)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
-                                   | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.resize(420, 480)
-        if not dialog.exec():
-            return
-        self.copy_commands([item.data(0, Qt.ItemDataRole.UserRole)
-                            for item in tree.selectedItems()])
-
-    def copy_commands(self, picked):
-        """Add each ``(name, signal)``, renamed when this device has the name already."""
-        import copy
-        taken = {name for name, *_rest in self.get_commands()}
-        for name, signal in picked or []:
-            new, number = name, 2
-            while new in taken:
-                new, number = f"{name} ({number})", number + 1
-            taken.add(new)
-            self._signals[new] = dict(copy.deepcopy(signal), name=new)
-            self._add_row(new, new, "", "", None)
-        self._refresh_pwr_combo()
-        if self.picture.isVisible():
-            self.refresh_picture()
 
     def renames(self) -> dict:
         """{old: new} for the commands renamed in this editor, which the project's
