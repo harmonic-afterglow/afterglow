@@ -242,11 +242,22 @@ class DevicesTab(QWidget):
         wiz.deleteLater()          # an editor is made for one use, not kept until exit
 
     def edit_device(self, idx):
+        from .project import NEW_DEVICE_PROPERTY
         spec = self.project["devices"][idx]
+        was_new = NEW_DEVICE_PROPERTY in (spec.get("properties") or {})
         wiz = DeviceEditor(
             self.templates, self, existing=spec, project=self.project,
             source_preferences=self.source_preferences)
         if wiz.exec() and wiz.result_spec:
+            # a flash that finished while the editor was open retired the device's
+            # one-time "new" flag; the editor's copy must not bring it back (#31)
+            if was_new and NEW_DEVICE_PROPERTY not in (spec.get("properties") or {}):
+                properties = dict(wiz.result_spec.get("properties") or {})
+                properties.pop(NEW_DEVICE_PROPERTY, None)
+                if properties:
+                    wiz.result_spec["properties"] = properties
+                else:
+                    wiz.result_spec.pop("properties", None)
             self.project["devices"][idx] = wiz.result_spec
             # the activities' steps, keys and buttons follow a command renamed; the
             # device itself the editor has renamed already, and a second pass moved a

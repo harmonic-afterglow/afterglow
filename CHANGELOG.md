@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A device edited while a flash finishes stays "not new".** Saving the device's
+  editor brought back the flag that makes the remote walk through a newly added device,
+  so the next flash showed the walkthrough again.
 - **A favourite's new logo is the one sent, whatever its file is called.** A picture
   named like one the project already had - "bbcone.png" from an imported or shared
   project - was left out, and the remote showed the old one.
