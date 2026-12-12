@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **A write whose last step, setting the remote's clock, fails is no longer reported as a
+  failed flash.** The configuration was already written and verified; the Flash tab now
+  says the clock was not set, so nobody flashes again for nothing.
 - **Harmony 5xx import: a letter that cannot be read shows as unread, not a wrong guess.**
   A 510 came back with "jaraoke" and "+ump"; such letters now read as "?" and the import
   says so, as it does for every other unread letter.
