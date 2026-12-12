@@ -1853,7 +1853,10 @@ class Activities:
                     if position is None:
                         continue
                     steps = self.image.row(entry)
-                    if not any(step[0] == SEND for step in steps):
+                    # a button sends, or sets a device's input (an input step alone)
+                    if not any(step[0] == SEND or step[0] == WRITE
+                               and self.variables.get(step[1], (None, None))[1] == "input"
+                               for step in steps):
                         continue
                     if any(step[0] == MODE for step in steps):
                         found = None
