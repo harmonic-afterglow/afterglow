@@ -332,3 +332,25 @@ def test_an_irdb_model_is_named_by_its_model_and_its_code_set_only_when_it_has_t
     console = catalog.models("Microsoft", "code set 5")[0]
     assert catalog.materialize(console)["template"]["model"] == "Game Console"
     assert [model.name for model in catalog.models("TELEFUNKEN")] == ["TV 1127"]
+
+
+def _nec_bytes(signal: dict) -> list[int]:
+    """The four bytes the first NEC frame of ``signal`` sends, as received."""
+    from afterglow import ir_protocol, irp_portable
+    library = {**ir_protocol.catalog(None), **irp_portable.definitions_for([signal])}
+    pulses = (signal["pulses_us"] if signal["kind"] == "waveform"
+              else ir_protocol.render_transmission(signal, library=library)[0]["pulses_us"])
+    spaces = [-pulse for pulse in pulses[3:3 + 64:2]]      # after the header and a mark
+    bits = [1 if space > 1100 else 0 for space in spaces[:32]]
+    return [sum(bits[8 * k + n] << n for n in range(8)) for k in range(4)]
+
+
+@pytest.mark.parametrize("command, sent", [
+    ("12 ED 00 00", [0x12, 0xED]),      # second byte the complement: plain NEC extended
+    ("12 00 00 00", [0x12, 0xED]),      # second byte 0: Flipper's usual form, the same
+    ("12 34 00 00", [0x12, 0x34])])     # a 16-bit command: both bytes as written
+def test_a_flipper_necext_command_sends_both_of_its_bytes(command, sent):
+    from afterglow.public_ir_sources import _flipper_signal
+    signal, _why = _flipper_signal({"type": "parsed", "protocol": "NECext",
+                                    "address": "40 BF 00 00", "command": command})
+    assert _nec_bytes(signal) == [0x40, 0xBF, *sent]

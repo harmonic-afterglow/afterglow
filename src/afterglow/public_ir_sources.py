@@ -168,6 +168,14 @@ def _flipper_signal(record: dict) -> tuple[dict | None, str]:
                 "nec1", {"address": address_low, "command": command},
                 provenance=provenance), "parsed protocol"
         if protocol in {"necext", "necextended"}:
+            # Flipper's NECext command is two bytes. Nearly always the second is 0 or
+            # the first's complement, which nec-ext sends; otherwise (253 of 144,290 in
+            # Flipper-IRDB) it is a 16-bit command, sent as written (NEC1-f16)
+            second = _byte(record.get("command_bytes", record.get("command", "")), 1)
+            if second not in (0, ~command & 0xFF):
+                return _from_irp(irp.definitions()["nec1-f16"],
+                                 {"D": address_low, "S": address_high, "F": command,
+                                  "E": second}, provenance, str(record.get("name")))
             return ir_signal.protocol_signal(
                 "nec-ext", {
                     "address_low": address_low,
