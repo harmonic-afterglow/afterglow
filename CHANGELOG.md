@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Importing a second configuration of the same file name keeps the first one's
+  pictures.** They were overwritten in Logos/Imported, so the first project's favourites
+  showed the second remote's logos on its next build.
 - **Flipper NECext codes with a two-byte command send both bytes.** The second command
   byte was replaced by the first one's complement; 253 codes in Flipper-IRDB use another.
 - **Harmony One, 600/650/665/700, 800 and 5xx: a project with too many devices is refused,

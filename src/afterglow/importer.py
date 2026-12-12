@@ -34,6 +34,23 @@ def build_project(extracted_dir, out_file=None):
     return import_result(extracted_dir, out_file=out_file).project
 
 
+def _imported_folder(parent: Path, name: str, assets: list[dict]) -> Path:
+    """Where an import's pictures go: `parent/name`, or `name-2`, `name-3`... when that
+    already holds a different picture under one of the same file names - an earlier
+    project imported from a file of the same name keeps its own pictures."""
+    def fits(folder: Path) -> bool:
+        for asset in assets:
+            there = folder / Path(asset["name"]).name
+            if there.exists() and there.read_bytes() != Path(asset["source"]).read_bytes():
+                return False
+        return True
+
+    folder, number = parent / name, 2
+    while not fits(folder):
+        folder, number = parent / f"{name}-{number}", number + 1
+    return folder
+
+
 def import_file(path, name=None):
     """Import a configuration file. It is unpacked into a temporary folder that is gone
     afterwards, so nothing is left beside the file; the pictures the project uses are
@@ -45,14 +62,14 @@ def import_file(path, name=None):
         tree = Path(work) / "tree"
         ezhex.unpack(str(path), str(tree), log=ezhex.quiet)
         result = import_result(str(tree), name=name)
-        kept = paths.logos_dir() / "Imported" / name
-        for asset in result.project.get("assets") or []:
-            source = Path(asset.get("source") or "")
-            if not source.is_absolute() or not source.is_relative_to(work):
-                continue
+        copied = [asset for asset in result.project.get("assets") or []
+                  if Path(asset.get("source") or "").is_absolute()
+                  and Path(asset["source"]).is_relative_to(work)]
+        kept = _imported_folder(paths.logos_dir() / "Imported", name, copied)
+        for asset in copied:
             kept.mkdir(parents=True, exist_ok=True)
             target = kept / Path(asset["name"]).name
-            shutil.copy2(source, target)
+            shutil.copy2(asset["source"], target)
             asset["source"] = str(target)
     # An image that carries the project it was built from (the 800's mark) hands back
     # what an older build saved, typed values as text included.
