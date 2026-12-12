@@ -138,18 +138,6 @@ class TooLarge(ValueError):
     """A built image too large for the remote's configuration region."""
 
 
-# What a build that does not fit leaves out, in turn: extras of Afterglow's that the
-# remote works without - Help's second asking of a question (a "Now is..." No asks
-# again where Logitech's ask it from a copy), then the Sound and Picture layouts of a
-# device's own screen. Logitech's own images draw neither, and are smaller for it.
-LEAN = ((), ("help retries",), ("help retries", "device layouts"))
-LEFT_OUT_NOTES = {
-    "help retries": "Help asks a question again from its \"Now is...\" screen, not from "
-                    "a copy of its own, so the configuration fits the remote",
-    "device layouts": "a device's own screen has no Sound or Picture layouts, so the "
-                      "configuration fits the remote",
-}
-
 # The backlight times a build takes, in seconds (the GUI offers the same range)
 BACKLIGHT_SECONDS = (2, 120)
 
@@ -209,9 +197,6 @@ class Image:
         self.layout_scans = dict((profile.vocabulary or {}).get("layout_key_scans") or {})
         self.devices: list[dict] = []
         self.skipped: list[str] = []
-        # what a build leaves out to fit the remote (LEAN): Help's second asking of a
-        # question, then the Sound and Picture layouts of a device's own screen
-        self.left_out: set[str] = set()
 
     # -- a model derived from another's platform
 
@@ -1113,7 +1098,7 @@ class Image:
         because what their keys go back to differs. Which layouts a device has goes by its
         type, or the project's list (activity_layouts.device_kinds)."""
         layout_keys = self.layout_keys()
-        if not layout_keys or "device layouts" in self.left_out:
+        if not layout_keys:
             return
         specs = self.project.get("devices") or []
         for device in self.devices:
@@ -1268,9 +1253,9 @@ class Image:
         for fill, resend, ask, again in reversed(questions):
             fixed = self.question(self.words("help.fixed"), home, after, home)
             now = self.question(self.words(again, **fill), fixed, None, home)
-            retry = (now if "help retries" in self.left_out else
-                     self.question(self.words(ask, **fill), fixed, resend + [(now, SCREEN)],
-                                   home))
+            # "Now is..." No asks again from a copy of the question, as Logitech's do
+            retry = self.question(self.words(ask, **fill), fixed, resend + [(now, SCREEN)],
+                                  home)
             self.screens[now]["pages"][0]["keys"][1] = self._answer(
                 NO_KEY, resend + [(retry, SCREEN)])
             after = self.question(self.words(ask, **fill), after, resend + [(now, SCREEN)],
@@ -1798,17 +1783,7 @@ def build(project: dict, *, directory=None, stamp_fields=None, words=None,
 
 
 def build_fitting(project: dict, directory, stamp_fields, words=None, theme=None) -> tuple:
-    """The image, and its bytes, with as much as fits: built whole, then leaving out
-    Afterglow's extras in turn (LEAN) - each said in the image's ``skipped`` notes. The
-    pictures and typeface are `theme`'s (a folder) where it has them."""
-    for left_out in LEAN:
-        image = Image(project, Path(directory), stamp_fields, words, theme)
-        image.left_out = set(left_out)
-        try:
-            payload = image.build()
-        except TooLarge as error:
-            last = error
-            continue
-        image.skipped += [LEFT_OUT_NOTES[name] for name in left_out]
-        return image, payload
-    raise last
+    """The image, and its bytes; TooLarge, naming both sizes, when it does not fit the
+    remote. The pictures and typeface are `theme`'s (a folder) where it has them."""
+    image = Image(project, Path(directory), stamp_fields, words, theme)
+    return image, image.build()

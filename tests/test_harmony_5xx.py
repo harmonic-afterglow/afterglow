@@ -913,22 +913,16 @@ def test_help_asks_after_a_state_an_input_sets_and_names_survive_the_round_trip(
     assert "Wide" in back["devices"][0]["control_states"][0]["values"]
 
 
-def test_a_build_too_large_leaves_out_afterglows_extras_and_says_so(monkeypatch):
+def test_a_build_too_large_is_refused_naming_its_size_and_the_limit(monkeypatch):
+    # nothing is stripped to make it fit: Help's copies and a device's Sound and
+    # Picture screens are Logitech's own, and always built
     from afterglow.backends.harmony_555 import generate, gspm
 
     directory = generate.Path(generate.__file__).parents[2] / "scaffolds" / "harmony-555"
     stamp = (48, 27, 21, 27, 9, 2020)
     whole = len(generate.build_fitting(_household(), directory, stamp)[1])
-    lean = generate.Image(_household(), directory, stamp)
-    lean.left_out = set(generate.LEAN[-1])
-    leanest = len(lean.build())
-    assert leanest < whole
-    monkeypatch.setattr(gspm, "MAX_SAFE_SIZE", leanest + 1)
-    image, payload = generate.build_fitting(_household(), directory, stamp)
-    assert len(payload) == leanest
-    assert [note for note in image.skipped if "fits the remote" in note]
-    monkeypatch.setattr(gspm, "MAX_SAFE_SIZE", leanest)
-    with pytest.raises(generate.TooLarge):
+    monkeypatch.setattr(gspm, "MAX_SAFE_SIZE", whole)
+    with pytest.raises(generate.TooLarge, match=f"{whole:,} bytes; a 5xx holds {whole - 1:,}"):
         generate.build_fitting(_household(), directory, stamp)
 
 
