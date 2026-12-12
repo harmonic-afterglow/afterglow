@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.
+- **macOS: the window looks like a current Mac app.** The title bar is dark over a dark
+  window, the tabs sit straight over the page without a box under them, a page no
+  longer repeats its tab's name as a heading, and the status bar's fields are plain
+  text you can still click.
 - **The Off button's order is now "Power-off order..." on the Devices tab.** It was
   "Off button" beside Add Activity, which looked like something each activity has. The
   remote's Off switches off every device that is on, whatever the activity; the window

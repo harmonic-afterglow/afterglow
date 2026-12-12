@@ -9,20 +9,30 @@ the log (tests/test_status_messages.py).
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-from ..qt.QtCore import pyqtSignal
+from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtWidgets import QStatusBar, QToolButton
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 
 UNSAVED_COLOUR = "#b26a00"
 
+# macOS draws an auto-raised tool button boxed even when not hovered, so the four fields
+# read as buttons in a row of boxes. There they are plain text, as a Mac status line is,
+# and the hand cursor says they can be clicked. Set on the bar, not on each field: the
+# fields' own sheets (a status's colour, "Unsaved changes" in bold) add to it.
+MAC_PLAIN_FIELDS = ("QToolButton { border: none; background: transparent; "
+                    "padding: 1px 6px; }")
+
 
 def _field(tooltip: str) -> QToolButton:
     button = QToolButton()
     button.setAutoRaise(True)                  # flat until hovered, like KWrite's
     button.setToolTip(tooltip)
+    if sys.platform == "darwin":
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
 
 
@@ -36,6 +46,8 @@ class ProjectStatusBar(QStatusBar):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        if sys.platform == "darwin":
+            self.setStyleSheet(MAC_PLAIN_FIELDS)
         self.contents = _field("Devices and activities in this project")
         self.file = _field("Open the folder this project is saved in")
         self._remote_tip = ("The remote this project is for. Click to move the "
