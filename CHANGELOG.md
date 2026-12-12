@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony One and 800: a letter only a favourite or an input name uses no longer stops
+  the build.** "this font cannot draw" came for a favourite without a logo, an input Help
+  asks about, or (on the One) a device's screen-button label with a letter nothing else
+  used.
 - **Harmony 600/650/665/700: a save path or a code's source with letters past ASCII no
   longer stops the build.** Every such letter anywhere in the project went into every
   font, and past 255 the build stopped with a raw error; now only drawn names count, and
