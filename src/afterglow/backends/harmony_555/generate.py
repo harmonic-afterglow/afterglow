@@ -134,6 +134,10 @@ def drawn(text: str) -> str:
     return text.replace(SOFT_HYPHEN, "")
 
 
+# The characters one font draws: each has a one-byte code (1..127) in a line of text
+MOST_GLYPHS = 127
+
+
 class TooLarge(ValueError):
     """A built image too large for the remote's configuration region."""
 
@@ -1609,6 +1613,14 @@ class Image:
                                 for line in lines if set(line["text"]) & set(missing)})
                 raise ValueError(f"the typeface cannot draw {''.join(missing)!r}, used in "
                                  + ", ".join(repr(text) for text in where[:5]))
+            # A code past 127 would be written in two bytes, which no Logitech 5xx image
+            # does: their fonts hold at most 115 characters (a Russian 550's, codes to
+            # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
+            if len(characters) > MOST_GLYPHS:
+                raise ValueError(
+                    f"the labels use {len(characters)} different characters in one font; "
+                    f"a 5xx draws at most {MOST_GLYPHS}. Use fewer different letters "
+                    "(another alphabet in a few labels adds many)")
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 

@@ -42,3 +42,26 @@ def test_a_character_the_typeface_lacks_is_refused_with_where_it_is_written():
     from test_harmony_5xx import _device as named_device
     with pytest.raises(ValueError, match=r"cannot draw 'ༀ', used in 'TV ༀ'"):
         _built(_project([named_device("TV ༀ", 0x20, ["PowerOn", "VolumeUp"])]))
+
+
+def _labels_of(count: int) -> list[str]:
+    """Two-letter command names using ``count`` different characters the font has."""
+    from afterglow import paths
+    from afterglow.backends.harmony_555 import generate
+    face = generate.Image({}, paths.scaffolds("harmony-555"), (48, 27, 21, 27, 9, 2020)).face
+    pool = [chr(c) for c in [*range(0x41, 0x5B), *range(0x61, 0x7B), *range(0x410, 0x450),
+                             *range(0x391, 0x3CA)] if face.has(chr(c))][:count]
+    assert len(pool) == count
+    return [pool[k] + pool[k + 1] for k in range(0, count - 1, 2)]
+
+
+def test_more_characters_in_one_font_than_one_byte_codes_reach_is_refused():
+    from test_harmony_5xx import _device as named_device
+    with pytest.raises(ValueError, match=r"different characters in one font; a 5xx draws "
+                                         r"at most 127"):
+        _built(_project([named_device("Many", 0x20, _labels_of(160))]))
+
+
+def test_a_font_within_one_byte_codes_builds():
+    from test_harmony_5xx import _device as named_device
+    _built(_project([named_device("Some", 0x20, _labels_of(60))]))
