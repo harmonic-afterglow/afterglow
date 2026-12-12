@@ -132,6 +132,9 @@ class MainWindow(QMainWindow):
                 LOG.info("start-up: %s", note)
             self.status.showMessage(said, 15000)
 
+        from .spacebar_mock import install   # PROTOTYPE: space bar mock-up
+        install(self)
+
     # Menu bar
     def _setup_menu(self):
         mb = self.menuBar()
