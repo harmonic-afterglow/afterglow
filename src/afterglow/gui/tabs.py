@@ -185,7 +185,7 @@ class DevicesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Devices", 11))
+        _add_heading(top, "Devices")
         top.addStretch()
         # The remote's Off button is one for the whole remote, not an activity's: it
         # switches off every device that is on. Only its order is chosen, so it sits
@@ -463,7 +463,7 @@ class ActivitiesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Activities", 11))
+        _add_heading(top, "Activities")
         top.addStretch()
         add_btn = QPushButton(symbol("add"), "Add Activity")
         add_btn.clicked.connect(self.add_activity)
@@ -662,8 +662,8 @@ class SettingsTab(QWidget):
         self.project = project
         self._loading = False
         layout = QVBoxLayout(self)
-        layout.addWidget(bold("Remote Settings", 11))
-        layout.addWidget(sep())
+        if _add_heading(layout, "Remote Settings"):
+            layout.addWidget(sep())
 
         form = QFormLayout()
         self.form = form
@@ -951,6 +951,24 @@ class SettingsTab(QWidget):
                 widget.setValue(int(definitions[key]["default"]))
 
 
+def tab_names_its_page() -> bool:
+    """Whether the selected tab already names the page under it, so a heading with the
+    same word says it twice. On macOS the selected segment is centred straight above
+    the page, as wide as its word, and Mac apps do not repeat it inside the pane. On
+    Windows and Linux the tab is a small one at the left among the others, and the
+    page's heading is what titles the page."""
+    return sys.platform == "darwin"
+
+
+def _add_heading(layout, text) -> bool:
+    """The page's bold heading, unless the tab already names the page (macOS). A row
+    that also holds buttons keeps them either way. Whether a heading was added."""
+    if tab_names_its_page():
+        return False
+    layout.addWidget(bold(text, 11))
+    return True
+
+
 def bar_draws_text() -> bool:
     """Whether the platform's style draws a progress bar's text. The macOS style never
     does (QMacStyle draws nothing for CE_ProgressBarLabel, in every Qt version)."""
@@ -983,8 +1001,8 @@ class UpdateTab(QWidget):
         self._built_new_device_ids = ()
         layout = QVBoxLayout(self)
 
-        layout.addWidget(bold("Flash", 11))
-        layout.addWidget(sep())
+        if _add_heading(layout, "Flash"):
+            layout.addWidget(sep())
 
         info = QLabel(
             "Flash to Remote builds this project and writes it to the remote. Read from "
