@@ -140,8 +140,10 @@ class Text:
             if not self.logitech:
                 _read_by_order(read, table)
             _read_accents(payload, font, read, table)
-        layout = glyph_codec.inspect(payload) if self.logitech else {"error": "per font"}
-        self.layout = {} if layout.get("error") else dict(layout["code_to_character"])
+        # No One code table: a 5xx numbers its own characters, and a table chosen by the
+        # font's slot count gave a 510 "jaraoke" for "?araoke". An unknown shape reads as
+        # unknown and is said, as AGENTS.md asks of an import.
+        self.layout = {}
         self.scripts = self._settle_scripts(drawn_lines(payload))
         self.unknown = 0
         self.unread: set[str] = set()

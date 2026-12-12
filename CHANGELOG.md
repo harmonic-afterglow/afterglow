@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 5xx import: a letter that cannot be read shows as unread, not a wrong guess.**
+  A 510 came back with "jaraoke" and "+ump"; such letters now read as "?" and the import
+  says so, as it does for every other unread letter.
 - **Harmony One, 600/650/665/700 and 5xx import: a screen button that only sets an input
   comes back.** It was skipped, with no note, because it sends no code of its own.
 - **Harmony One and 800: a letter only a favourite or an input name uses no longer stops
