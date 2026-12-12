@@ -87,8 +87,13 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         # Pages of the window, not a box inside it: no frame of their own. macOS keeps its
         # centred segmented tabs, which document mode would turn into a flat strip;
-        # there the title bar's own line is what goes (`_join_title_bar`).
+        # there the title bar's own line is what goes (`_join_title_bar`), and the
+        # box under the tabs (`PagesWithoutBox`).
         self.tabs.setDocumentMode(sys.platform != "darwin")
+        if sys.platform == "darwin":
+            from .ui_helpers import pages_without_box
+            self._tabs_style = pages_without_box()
+            self.tabs.setStyle(self._tabs_style)
         # Clicks and Ctrl+Tab switch tabs. Taking keyboard focus as well only had Breeze
         # and Oxygen underline the current tab's name from the moment the window opened.
         self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
