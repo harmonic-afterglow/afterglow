@@ -225,8 +225,13 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     if signal["kind"] == "backend-opaque":
         return {"supported": False, "strategy": "unavailable",
                 "reason": "an opaque command from another remote has no meaning to lower"}
+    from . import infrared
     try:
-        ir_lowering.lower(signal, library=library)
+        lowered = ir_lowering.lower(signal, library=library)
+        for waveform in (lowered.press_waveform, lowered.hold_waveform,
+                         lowered.release_waveform, *(lowered.alternate or ())):
+            if waveform:
+                infrared.check(waveform)
     except (LookupError, ValueError) as exc:
         return {"supported": False, "strategy": "unavailable", "reason": str(exc)}
     strategy = "waveform" if signal["kind"] == "waveform" else "protocol"

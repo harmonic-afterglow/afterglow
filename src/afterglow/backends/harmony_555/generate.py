@@ -1450,8 +1450,12 @@ class Image:
                     sets.append(("other:", command["alternate_phases"]))
                 for prefix, phases in sets:
                     for phase, waveform in phases.items():
-                        self.spelled[(command["command_id"], prefix + phase)] = \
-                            dictionary.spell(waveform)
+                        try:
+                            spelled = dictionary.spell(waveform)
+                        except ValueError as error:
+                            raise ValueError(f"{device['label']}: {command['name']}: "
+                                             f"{error}") from error
+                        self.spelled[(command["command_id"], prefix + phase)] = spelled
             for table, symbols in enumerate(dictionary.tables):
                 for index, words in enumerate(symbols):
                     pieces.add(f"symbol:{device['index']}:{table}:{index}",
