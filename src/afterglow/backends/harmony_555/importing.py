@@ -454,7 +454,9 @@ def device_row_labels(image: Image) -> dict[int, str]:
 def _same_title(title: str, label: str) -> bool:
     """Whether a page's title is ``label``, perhaps cut short to fit - which Logitech
     marks with "..": a title that is whole is that label only, so "Watch Smarthub" is not
-    "Watch Smarthub Stereo"."""
+    "Watch Smarthub Stereo". A label read from a variable's name has its `_` as spaces
+    ("My_TV" names `My_TV_Power_2`), so the two are alike here."""
+    title, label = title.replace("_", " "), label.replace("_", " ")
     if not title.endswith(".."):
         return label == title
     title = title.removesuffix("..")
@@ -1032,6 +1034,13 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
     # a device with no page of commands is named by its Devices list row
     named = {**device_list_order(image)[1], **named}
     pages = read_pages(image, named)
+    # a label with `_` comes back from its variable's name with a space; its page's title
+    # has it as it was
+    for index, page in pages.items():
+        title = page.get("title")
+        if title and index in named and title != named[index] \
+                and title.replace("_", " ") == named[index]:
+            named[index] = title
     states = read_states(image)
     rows = device_row_labels(image)
     helped = help_holds(image)

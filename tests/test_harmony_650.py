@@ -1550,3 +1550,25 @@ def test_a_glyph_is_squeezed_by_its_spare_rows_first():
     assert _squeezed(list(glyph), 2) == [dots, gap, top, stem, stem, foot]
     assert _squeezed(list(glyph), 4) == [dots, top, stem, foot]
     assert _squeezed(list(glyph), 0) == glyph
+
+
+def test_a_device_label_with_an_underscore_keeps_its_commands_and_its_label(tmp_path):
+    """A device's variables are named from its label with spaces as `_`, so "My_TV" read
+    back as "My TV", no page matched that, and every command, page label and key
+    binding was lost. It comes back as the same device named "My TV" does."""
+    from afterglow.backends.harmony_650 import compose
+
+    def read(label):
+        project = _household()
+        project["devices"][0]["label"] = label
+        built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+        folder = tmp_path / label
+        payloads.get("blob").unpack(built["image"], str(folder))
+        return backend.import_project(str(folder), remotes.get("harmony-650"),
+                                      {}).project["devices"][0]
+
+    spaced, underscored = read("My TV"), read("My_TV")
+    assert underscored["label"] == "My_TV"
+    assert underscored["commands"] == spaced["commands"]
+    assert underscored["signals"] == spaced["signals"]
+

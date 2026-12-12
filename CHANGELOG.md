@@ -43,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony One, 600/650/665/700 and 5xx import: a device whose name has "_" keeps its
+  commands.** "My_TV" came back as "My TV" with every command name, page and key lost.
 - **Harmony 5xx import: commands that could not be read are named.** A device came in
   with commands missing and nothing said; the import notes now name the device and how
   many.
