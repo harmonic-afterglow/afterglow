@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 5xx import: commands that could not be read are named.** A device came in
+  with commands missing and nothing said; the import notes now name the device and how
+  many.
 - **Importing a second configuration of the same file name keeps the first one's
   pictures.** They were overwritten in Logos/Imported, so the first project's favourites
   showed the second remote's logos on its next build.

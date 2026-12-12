@@ -65,3 +65,18 @@ def test_more_characters_in_one_font_than_one_byte_codes_reach_is_refused():
 def test_a_font_within_one_byte_codes_builds():
     from test_harmony_5xx import _device as named_device
     _built(_project([named_device("Some", 0x20, _labels_of(60))]))
+
+
+def test_a_command_record_the_reader_cannot_read_is_said_by_device(tmp_path):
+    from afterglow import payloads
+    from afterglow.backends.harmony_555 import command_index
+    from test_harmony_5xx import _device as named_device
+
+    image = bytearray(_built(_project([named_device("Amp", 0x20, ["Mute", "VolumeUp"])])))
+    record = command_index.inspect(bytes(image))["devices"][0]["commands"][0]["record_offset"]
+    image[record + 11] = 7                       # a class no 5xx record has: unreadable
+    from afterglow.backends.harmony_555 import gspm
+    source = tmp_path / "built"
+    payloads.get("blob").unpack(gspm.seal(bytes(image)), str(source))
+    result = backend.import_project(str(source), remotes.get("harmony-555"), {})
+    assert "Amp: 1 of its 2 commands could not be read and are missing" in result.warnings

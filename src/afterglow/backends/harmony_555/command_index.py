@@ -374,6 +374,7 @@ def inspect(payload: bytes) -> dict:
             raise ValueError(f"section 5 device {device_index} sub-table is truncated")
 
         commands = []
+        unreadable = 0
         for ordinal in range(command_count):
             command_id = (device_index << 8) | ordinal
             target = _relative(
@@ -400,6 +401,7 @@ def inspect(payload: bytes) -> dict:
                 continue
             except ValueError:
                 rejected["invalid_command_record"] += 1
+                unreadable += 1
                 continue
             record.update({
                 "command_id": command_id,
@@ -413,6 +415,7 @@ def inspect(payload: bytes) -> dict:
             "device_index": device_index,
             "declared_commands": command_count,
             "commands": commands,
+            "unreadable": unreadable,
         })
 
     unindexed = len(set(objects) - used_object_ids)

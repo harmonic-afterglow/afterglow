@@ -108,6 +108,13 @@ def import_project(source, profile, context) -> ImportResult:
                 device["layouts"] = list(kinds)
     for activity in activities:
         activity["type"] = GENERIC_ACTIVITY
+    # a command record the reader cannot read is missing from its device: said, by device
+    for item in ownership["devices"]:
+        index = item["device_index"]
+        if item.get("unreadable") and index < len(devices):
+            notes.append(f"{devices[index]['label']}: {item['unreadable']} of its "
+                         f"{item['declared_commands']} commands could not be read and are "
+                         "missing")
     # the devices as the Devices list shows them - activities name them by id, so this
     # comes after them
     rank = {index: at for at, index in enumerate(importing.device_list_order(image)[0])}
