@@ -243,6 +243,24 @@ class Fonts:
         return bytes(glyphs).hex(), width
 
 
+# What a project holds that no screen draws: codes and their sources, and settings other
+# than the owner's name (where a file was saved, the theme folder)
+NEVER_DRAWN = {"signals", "portable_protocol_definitions", "provenance", "assets",
+               "repairs", "saved_by"}
+DRAWN_SETTINGS = {"first_name", "last_name"}
+
+
+def _drawable(value):
+    """``value`` without what is never drawn (NEVER_DRAWN), for the fonts' characters."""
+    if isinstance(value, dict):
+        return {key: (_drawable(item) if key != "settings" or not isinstance(item, dict)
+                      else {k: v for k, v in item.items() if k in DRAWN_SETTINGS})
+                for key, item in value.items() if key not in NEVER_DRAWN}
+    if isinstance(value, list):
+        return [_drawable(item) for item in value]
+    return value
+
+
 def load_fonts(directory: Path, manifest: dict, extra: str = "") -> Fonts:
     """The scaffold's font slots, each carrying printable ASCII and ``extra``: the
     characters a household's own names add - a Polish 600's "Słuchanie radia"."""
@@ -291,8 +309,9 @@ class Image:
         self.manifest = assets.read_manifest(directory)
         self.pictures = {role: item["body"]
                          for role, item in assets.load(directory)["pictures"].items()}
-        # the characters past ASCII the household's names and the remote's words use
-        extra = {char for char in json.dumps(project, ensure_ascii=False)
+        # the characters past ASCII the household's names and the remote's words use -
+        # not those of what is never drawn: codes, where a file was saved
+        extra = {char for char in json.dumps(_drawable(project), ensure_ascii=False)
                  if ord(char) > 0x7E and char.isprintable()}
         extra |= {char for char in catalogue.characters(words)
                   if ord(char) > 0x7E and char.isprintable()}
@@ -2093,6 +2112,13 @@ class Image:
             (gspm.BASE + tail + offset).to_bytes(3, "little") for offset in offsets)
 
     def _font(self, attribute, font):
+        # the header counts the font's codes in one byte
+        if max(font["glyphs"]) > 0xFF:
+            raise ValueError(
+                f"the names use {max(font['glyphs'])} different characters in one font; "
+                "a 600/650/665/700 holds at most 255. Use fewer different letters "
+                "(another alphabet in a few names adds many)")
+
         def produce(p: Pieces) -> bytes:
             count = max(font["glyphs"])
             out = bytearray([font["height"], 1, count])

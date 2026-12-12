@@ -43,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 600/650/665/700: a save path or a code's source with letters past ASCII no
+  longer stops the build.** Every such letter anywhere in the project went into every
+  font, and past 255 the build stopped with a raw error; now only drawn names count, and
+  too many is refused by name.
 - **Harmony One, 600/650/665/700 and 5xx import: a device whose name has "_" keeps its
   commands.** "My_TV" came back as "My TV" with every command name, page and key lost.
 - **Harmony 5xx import: commands that could not be read are named.** A device came in
