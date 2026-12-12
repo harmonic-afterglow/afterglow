@@ -416,7 +416,14 @@ class Image:
         """A variable's number: firmware's first, then the narrow, then the wide."""
         for number, (_name, item) in enumerate(self.n.narrow):
             if item is record:
-                return self.firmware_count + number
+                index = self.firmware_count + number
+                # written as `0x80 | index`: past 127 it would write another variable
+                if index > 0x7F:
+                    raise ValueError(
+                        f"the project needs state variable {index} (each device has two: "
+                        "its power and its input), and an instruction can write only "
+                        "0-127 - use fewer devices")
+                return index
         for number, (_name, item) in enumerate(self.n.wide):
             if item is record:
                 return self.firmware_count + len(self.n.narrow) + number

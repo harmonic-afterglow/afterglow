@@ -485,7 +485,14 @@ class Variables:
 
     def add(self, name: str, record: dict) -> int:
         self.records.append((name, record))
-        return self.first + len(self.records) - 1
+        index = self.first + len(self.records) - 1
+        # written as `0x80 | index`: past 127 it would write another variable
+        if index > 0x7F:
+            raise ValueError(
+                f"the project needs state variable {index} (each device has two: its "
+                "power and its input), and an instruction can write only 0-127 - use "
+                "fewer devices")
+        return index
 
 
 def state_variables(devices: list[dict], place_object, first: int | None) -> Variables:

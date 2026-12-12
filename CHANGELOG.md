@@ -43,6 +43,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony One, 600/650/665/700, 800 and 5xx: a project with too many devices is refused,
+  not built wrong.** Past about 50 devices a device's power or input was written into
+  another variable, one of the remote's own among them; the build now says so.
 - **Harmony 5xx: more than 127 different characters in one font is refused by name.**
   Past 127 the build wrote two-byte character codes, which Logitech's own 5xx images
   never use, and past 255 it stopped with a raw error.

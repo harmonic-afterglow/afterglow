@@ -736,6 +736,12 @@ class Image:
         if self.variables[-1]["limit"] <= WIDE:
             raise ValueError("the platform's variables do not end with the terminator")
         at = len(self.variables) - 1
+        # written as `0x80 | at`: past 127 it would write another variable
+        if at > 0x7F:
+            raise ValueError(
+                f"the project needs state variable {at} (each device has two: its power "
+                "and its input), and an instruction can write only 0-127 - use fewer "
+                "devices")
         self._renumber_variable(at, at + 1)
         self.variables.insert(at, record)
         if name:
