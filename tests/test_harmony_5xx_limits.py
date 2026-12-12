@@ -36,3 +36,9 @@ def test_a_code_well_inside_the_limit_still_builds():
     signal = _many_blocks(200)
     assert backend.capability(signal, remotes.get("harmony-555"))["supported"]
     _built(_project([_device(signal)]))
+
+
+def test_a_character_the_typeface_lacks_is_refused_with_where_it_is_written():
+    from test_harmony_5xx import _device as named_device
+    with pytest.raises(ValueError, match=r"cannot draw 'ༀ', used in 'TV ༀ'"):
+        _built(_project([named_device("TV ༀ", 0x20, ["PowerOn", "VolumeUp"])]))

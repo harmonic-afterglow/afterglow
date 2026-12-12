@@ -43,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 5xx: a character the remote's font lacks is reported with the text it is in.**
+  The build said only which character it could not draw; it now names the label too.
 - **Harmony 5xx: a recorded code too varied for the remote is named, not a crash.** A code
   with more than 255 different pulse blocks stopped the build with "bytes must be in
   range(0, 256)"; the device editor now says it cannot be sent, and the build names it.

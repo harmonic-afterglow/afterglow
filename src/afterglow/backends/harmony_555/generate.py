@@ -1604,7 +1604,11 @@ class Image:
         for attribute, characters in sorted(used.items()):
             missing = sorted(c for c in characters if not self.face.has(c))
             if missing:
-                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}")
+                # where it is written, so the label can be found and changed
+                where = sorted({line["text"] for screen in placed for lines in screen
+                                for line in lines if set(line["text"]) & set(missing)})
+                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}, used in "
+                                 + ", ".join(repr(text) for text in where[:5]))
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 
