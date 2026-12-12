@@ -1161,6 +1161,13 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
             [names[command], names[command] if command in page["names"] else "", "", "",
              sorted(slots[command]) or None]
             for command in order if command not in same])
+        # A page showing a command its own key sends - which a build leaves off, as
+        # Logitech's pages do 314 times in 317 - is kept as the device's own page, so a
+        # rebuild shows it there too (a 700's TV: Guide on the Guide key and the page)
+        if any(keys.is_own_command(key, names[command]) for command in drawn
+               if command not in same for key in slots[command]):
+            project["screen_buttons"] = [[names[command], names[command]]
+                                         for command in drawn if command not in same]
         # kept on only where what Help sends is a power toggle: a television's copies
         # that only Help's Off asks after send PowerOff, which is no way to turn one on
         if state.get("always_on") and "Toggle" not in names[state["power"]["on"]]:
