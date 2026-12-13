@@ -24,6 +24,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   of memory for every button it is given: a household of 15 database devices loses
   about 400 page buttons. A page you arranged on the device's Screen page, or one read
   from a configuration, is kept as it is. The 1100 is unchanged.
+- **Harmony 900: a favourite channel is written the way Logitech wrote it.** Where the
+  tuning device's number block dials the channel with the same keys, the favourite
+  keeps only its name, number and logo and the remote dials it through that block, as
+  Logitech's favourites did. Each one used to carry its own list of key presses, about
+  40 elements of the screen's fixed memory. Where the number block would press
+  something else (an Enter the favourite never sent, leading zeros), nothing changes.
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.

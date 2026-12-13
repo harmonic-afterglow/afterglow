@@ -413,8 +413,11 @@ def build(specs, work, request: BuildRequest | None = None):
     for a in root.findall("Activity"): root.remove(a)
     for dev in devices: root.append(ET.fromstring(dev))
     by_id = {s["id"]: s for s in specs}
+    # each device's <Numeric> as written, which a favourite with no steps dials through
+    numerics = {spec["id"]: ET.fromstring(dev).find("Numeric")
+                for spec, dev in zip(specs, devices)}
     for act in (activities or []):                 # user activities (Watch TV, ...)
-        act_xml, macro_als = _gen_activity(act, by_id, settings.get("remote"))
+        act_xml, macro_als = _gen_activity(act, by_id, settings.get("remote"), numerics)
         root.append(ET.fromstring(act_xml))
         actionlists.extend(macro_als)              # macro buttons need their own ActionLists
     activity = (f"<Activity><Id>-1</Id><Type>PowerOff</Type>"
