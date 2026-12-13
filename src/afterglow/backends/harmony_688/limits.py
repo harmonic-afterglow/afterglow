@@ -6,7 +6,11 @@ instructions in front of the rest (`0x013750`), so a routine runs inline. An ins
 pushed while the ring is full is dropped without a sign (`0x01364C`). The state variables
 live in 64 bytes of RAM from `0x165` (`0x0159EA`): a byte each, two for a word variable.
 
-`check` refuses a configuration that could overflow either.
+`check` refuses a configuration that could overflow either, and one larger than its flash
+area: from 0x020000 to the state journal at 0x1E0000, 1,835,008 bytes. Neither libconcord
+nor the remote checks a write's size, and libconcord's own figure for the area, 1,966,080,
+runs over the journal to the end of the chip; past 0x200000 its erase would reach the boot
+block (afterglow-research/688-limits-2026-12-13/report-1-backup-and-safety.md).
 
 Format reference: docs/harmony_688/program.md
 """
@@ -15,6 +19,7 @@ from __future__ import annotations
 from . import bmbm
 
 QUEUE = 40               # instructions the interpreter's ring holds
+CONFIG_BYTES = 0x1E0000 - 0x020000   # the configuration area, up to the state journal
 VARIABLE_BYTES = 64      # the state variables' RAM
 WORD = 0x40              # a variable number with this bit is a word variable
 ANY = 0xFFFE             # a handler's from or to: any value
@@ -23,7 +28,8 @@ CALL = 0x7F
 
 def check(payload: bytes) -> None:
     """Raise ValueError if `payload` could overflow the instruction ring or the variables'
-    RAM."""
+    RAM, or is larger than the configuration area."""
+    check_size(payload)
     program = _Program(payload)
     used = program.byte_variables + 2 * program.word_variables
     if used > VARIABLE_BYTES:
@@ -34,6 +40,13 @@ def check(payload: bytes) -> None:
         if deepest > QUEUE:
             raise ValueError(f"routine {number} can queue {deepest} instructions; a Harmony "
                              f"688 holds {QUEUE}")
+
+
+def check_size(payload: bytes) -> None:
+    """Raise ValueError if `payload` does not fit the configuration area (CONFIG_BYTES)."""
+    if len(payload) > CONFIG_BYTES:
+        raise ValueError(f"the configuration is {len(payload):,} bytes; a Harmony 688 holds "
+                         f"{CONFIG_BYTES:,}. Remove devices, commands or activities")
 
 
 class _Program:

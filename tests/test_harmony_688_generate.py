@@ -375,3 +375,18 @@ def test_power_and_input_commands_a_device_has_as_signals_alone_are_sent():
             ].count("send") == 2
     assert [step[0] for h in inputs.handlers for step in program.steps(h.instruction)
             ].count("send") == 1
+
+
+def test_a_configuration_larger_than_its_flash_area_is_refused_before_a_write():
+    """Nothing in libconcord or the remote bounds a write: the area ends at the state
+    journal (0x1E0000), 1,835,008 bytes, and libconcord's 1,966,080 runs past it."""
+    from afterglow.backends.harmony_688 import backend, limits
+    assert limits.CONFIG_BYTES == 1_835_008
+    built = generate.platform(BUILT)
+    assert backend.validate_payload(built)["size"] == len(built)
+    limits.check_size(bytes(limits.CONFIG_BYTES))
+    for payload in (built + bytes(limits.CONFIG_BYTES), bytes(limits.CONFIG_BYTES + 1)):
+        with pytest.raises(ValueError, match="1,835,008"):
+            backend.validate_payload(payload)
+    with pytest.raises(ValueError, match="1,835,008"):
+        limits.check(bytes(limits.CONFIG_BYTES + 1))

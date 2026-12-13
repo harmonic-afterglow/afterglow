@@ -38,6 +38,7 @@ def afterglow_built(payload: bytes) -> bool | None:
 
 
 def validate_payload(payload: bytes, _profile=None) -> dict:
+    limits.check_size(payload)
     bmbm.read(payload)
     limits.check(payload)
     return {"kind": "bmbm", "size": len(payload)}
