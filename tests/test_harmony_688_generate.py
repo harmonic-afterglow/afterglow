@@ -401,3 +401,14 @@ def test_an_input_reached_in_steps_is_left_out_with_a_note():
     layout = bmbm.read(generate.platform(BUILT, [tv], skipped=skipped))
     assert layout.payload
     assert any("'Tv' is reached in steps" in note for note in skipped)
+
+
+def test_a_tab_in_a_command_name_is_a_space():
+    """A database command named "Shift+Tab\\t" stopped a build."""
+    assert generate.label("Shift+Tab\t") == b"Shift+Tab\0"
+    assert generate.label("Two\tWords") == b"Two Words\0"
+    assert generate.label("Kept  as is ") == b"Kept  as is \0"
+    tv = television()
+    tv["commands"].append(["Shift+Tab\t", "Shift+Tab\t", "00", "", None])
+    tv["signals"]["Shift+Tab\t"] = tv["signals"]["Sleep"]
+    assert bmbm.read(generate.platform(BUILT, [tv])).payload

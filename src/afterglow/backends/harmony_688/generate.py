@@ -252,7 +252,11 @@ def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[by
 
 
 def label(text: str, page: CodePage | None = None) -> bytes:
-    """A label's bytes: Latin-1, and each letter beyond it by the code `page` gives it."""
+    """A label's bytes: Latin-1, and each letter beyond it by the code `page` gives it.
+    A tab or a line break, which Logitech's database has in a few command names
+    ("Shift+Tab\t"), is a space."""
+    if any(char in "\t\n\r\v\f" for char in text):
+        text = " ".join(text.translate({ord(c): " " for c in "\t\n\r\v\f"}).split())
     if page is None:
         try:
             return text.encode("latin-1") + b"\0"
