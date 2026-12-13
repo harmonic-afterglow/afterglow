@@ -380,3 +380,35 @@ def test_a_675_activity_has_no_sound_or_picture_page():
                            )["activities"][0]["layouts"]
     bmbm.read(generate.platform(BUILT, project["devices"], activities=project["activities"],
                                 keypad=keys.H675))
+
+
+# The 670 as a key probe of one read it (2026-12-13): every key the remote has.
+H670_PROBED = {
+    "DirectionUp": 0x8F, "DirectionDown": 0x95, "DirectionLeft": 0x90,
+    "DirectionRight": 0x8C, "Select": 0x96, "Exit": 0x89, "Info": 0xA5, "Menu": 0x8A,
+    "Guide": 0xB8, "VolumeUp": 0xAE, "VolumeDown": 0x9C, "VolumeMute": 0xB3,
+    "ChannelUp": 0xAF, "ChannelDown": 0xB6, "PrevChannel": 0x9B,
+    **{f"Number{n}": code for n, code in enumerate(
+        (0xA9, 0xA2, 0xA1, 0xB0, 0xA8, 0xA7, 0x9E, 0xA0, 0x9A, 0xA4))},
+    "Play": 0x92, "Pause": 0xBC, "Rewind": 0xB4, "FastForward": 0x98, "Stop": 0xB9,
+    "Record": 0xBA, "SkipBack": 0xBB, "SkipForward": 0xBF, "PageUp": 0x86,
+    "PageDown": 0x83, "NumberPlus": 0xA6, "NumberEnter": 0xAA,
+}
+
+
+def test_the_670s_keypad_is_every_key_its_probe_read():
+    h670 = keys.H670
+    assert {k: c for c, _b, k in h670.device_keys} == H670_PROBED
+    assert (h670.off, h670.help, h670.devices, h670.activities, h670.more) == \
+        (0xBE, 0xBD, 0xAC, 0x8E, 0x99)
+    assert h670.screen_keys == (0xB7, 0xAB, 0xB1, 0x8D, 0x93, 0x94)
+    assert (h670.light, h670.sound, h670.picture, h670.media) == (0xAD, 0x84, 0x9F, None)
+    movie, tv, music = (next(code for code, types in h670.activity_keys if kind[0] in types)
+                        for kind in (keys.DVD, keys.TV, keys.MUSIC))
+    assert (movie, tv, music) == (0x81, 0x82, 0x88)
+    # the 620 is the same keypad, its + printed Clear
+    assert {k: c for c, _b, k in keys.H620.device_keys} == H670_PROBED
+    assert keys.H620.button("NumberPlus") == "Clear"
+    # + and E are the same codes on every keypad that has them at A6 and AA
+    assert keys.H676.code("NumberPlus") == keys.H688.code("NumberPlus") == 0xA6
+    assert keys.H676.code("NumberEnter") == keys.H688.code("NumberEnter") == 0xAA

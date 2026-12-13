@@ -220,7 +220,7 @@ More are the 688's codes on both.
 | OK | `96` | `96` | Rewind, Fast Forward | `83` `86` | `B4` `98` |
 | Exit | `B9` | `89` | Skip Back, Forward | `84` `9F` | `BB` `BF` |
 | Info, Menu, Guide | `92` `B4` `98` | `A5` `8A` `B8` | Page Up, Down | `BB` `BF` (A, B) | `86` `83` (the arrows) |
-| Volume Up, Down | `AE` `9C` | `AE` `9C` | +, E (Enter) | `A6` `AA` | - |
+| Volume Up, Down | `AE` `9C` | `AE` `9C` | +, E (Enter) | `A6` `AA` | `A6` `AA` |
 | Mute, Prev | `B3` `9B` | `B3` `9B` | Sound, Picture | `BA` `BC` | `84` `9F` |
 | Channel Up, Down | `AF` `B6` | `AF` `B6` | Glow (held) | `AD` (`ED`) | `AD` (`ED`) |
 
@@ -229,7 +229,10 @@ The activity keys are numbered by their place: on the 688 Play Video `81`, Play 
 disc, `81`; Green, a television, `82` (Logitech's 676 bound its Watch TV there); Red, a
 note, `88`; Purple, a star, More (`8E`), all read from a 676 with the key probe
 (tools/harmony_688_key_probe.py), as were its +, A and B (Page) and Media. The 670's are
-taken to be the 676's - only More is bound in Logitech's 670 - and its + and E are unread.
+the 676's too: a tester's key probe of a 670 read Watch a Movie `81`, Watch TV `82` and
+Listen to Music `88`, and every other key as the table has it, + `A6` and E `AA` among
+them. Its Rewind and Fast Forward scan (`B4` `98`) and its Skip keys skip (`BB` `BF`), as
+Logitech's key-map pictures name them; the arrows beside Sound and Picture are Page.
 
 ### The 675's keys
 
@@ -247,7 +250,7 @@ probe on a 675 would confirm them.
 
 Every other key is the 676's. With no Sound or Picture key, a 675's devices and
 activities have no Sound or Picture pages, and with no Page keys a project's Page Up and
-Page Down are left off it, as the 670's + and E are.
+Page Down are left off it.
 
 ### The 659's keys
 
@@ -275,8 +278,8 @@ builds an activity's favorites as such a list.
 ### The 620's keys
 
 The 620 (skin 58), read from a tester's remote with the key probe
-(`tools/harmony_688_key_probe.py`): every key has the 670's code, and two more, Clear `A6`
-and E `AA`. Logitech's 620 configuration of 2009 names E on its key-map pictures and never
+(`tools/harmony_688_key_probe.py`): every key has the 670's code, its + printed Clear
+(`A6`). Logitech's 620 configuration of 2009 names E on its key-map pictures and never
 binds Clear; Clear is bound as + is, as the 650 and 700 bind theirs. Help, Devices, Off,
 More Activities, Next, Glow, Sound, Picture, the screen keys and the activity keys (Watch a
 Movie `81`, Watch TV `82`, Listen to Music `88`) are the 688's and 670's. It has no Media

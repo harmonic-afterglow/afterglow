@@ -128,8 +128,11 @@ H688 = _keypad("688", {
 
 # Read from Logitech's 670 configuration of 2025: each key-map picture names a key and its
 # command, and a page's keys and pictures are in the same order, which with the keys that
-# send the same signal names every code. Its + and E keys no configuration seen binds;
-# its activity keys are taken to be the 676's, unread on a 670 itself.
+# send the same signal names every code. A tester's key probe of a 670 (2026-12-13) read
+# every key: each code as read, plus + (A6) and E (AA), which no configuration seen binds,
+# and its activity keys Watch a Movie (81), Watch TV (82) and Listen to Music (88). Its
+# Rewind and Fast Forward scan (B4, 98), its Skip keys skip (BB, BF), as Logitech's key-map
+# pictures name them; the arrows beside Sound and Picture are Page Up (86) and Down (83).
 H670 = _keypad("670", {
     "DirectionUp": (0x8F, "Up"), "DirectionDown": (0x95, "Down"),
     "DirectionLeft": (0x90, "Left"), "DirectionRight": (0x8C, "Right"),
@@ -142,17 +145,17 @@ H670 = _keypad("670", {
     "FastForward": (0x98, "Fast Forward"), "Stop": (0xB9, "Stop"),
     "Record": (0xBA, "Record"), "SkipBack": (0xBB, "Skip Back"),
     "SkipForward": (0xBF, "Skip Forward"), "PageUp": (0x86, "Up Arrow"),
-    "PageDown": (0x83, "Down Arrow"),
+    "PageDown": (0x83, "Down Arrow"), "NumberPlus": (0xA6, "+"), "NumberEnter": (0xAA, "E"),
 }, 0xAD, ((0x82, TV), (0x88, MUSIC), (0x81, (*DVD, *VIDEO))), 0x84, 0x9F)
 
 # The 620 (skin 58): a tester's key-code probe (tools/harmony_688_key_probe.py) read every
-# key, and each is the 670's code, plus Clear (A6) and E (AA). Logitech's 620 configuration
+# key, and each is the 670's code; its + is printed Clear (A6). Logitech's 620 configuration
 # of 2009 names E on its key-map pictures; Clear it never binds, and it is bound as + is, the
 # way the 650 and 700 bind theirs.
 H620 = _keypad("620", {
     **{key: H670.device_keys[[k for _c, _b, k in H670.device_keys].index(key)][:2]
        for _c, _b, key in H670.device_keys},
-    "NumberPlus": (0xA6, "Clear"), "NumberEnter": (0xAA, "E"),
+    "NumberPlus": (0xA6, "Clear"),
 }, H670.light, H670.activity_keys, H670.sound, H670.picture)
 
 # Read the same way from Logitech's 676 configuration of 2026; its + key and its Page keys

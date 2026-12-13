@@ -26,8 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     name can be in Cyrillic or Greek too.
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
-    drawn as the 670, whose case it shares. The 670's + and E, and the 675's codes, wait
-    for a tester to read them.
+    drawn as the 670, whose case it shares. The 675's codes wait for a tester to read
+    them.
 
 ### Changed
 
