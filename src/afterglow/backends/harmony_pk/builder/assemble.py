@@ -316,9 +316,11 @@ def build(specs, work, request: BuildRequest | None = None):
     # The all-off activity. When a config was imported it says which devices it turns
     # off; otherwise every device that can be powered off is listed.
     carried_off = [str(d) for d in (power_off_all or [])]
+    from .... import remotes
+    keys_off = remotes.for_project({"settings": settings}).keys_off_device_page
     devices=[]; actionlists=[]; poff_enter=[]; poff_off=[]; poff_rank=[]
     for position, spec in enumerate(specs):
-        dev, al = _gen_device(spec)
+        dev, al = _gen_device(spec, keys_off)
         devices.append(dev); actionlists.append(al)
         # Anything that can be turned off belongs here, including a device with a
         # discrete Off and no discrete On - ordinary for a stereo with a dedicated
@@ -388,7 +390,6 @@ def build(specs, work, request: BuildRequest | None = None):
     # write whose User block says FirstTimeDownload (app-main.swf, CurrentState). Logitech
     # sent it on an account's first update only; the app decides "always" or "never" per
     # write (settings["welcome"]). The 1100's interface has no such setup.
-    from .... import remotes
     remote = remotes.for_project({"settings": settings})
 
     def user_property(name, value):

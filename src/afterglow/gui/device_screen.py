@@ -38,6 +38,7 @@ class DeviceScreenPage(QWizardPage):
         super().__init__(parent)
         self._rows = rows
         self._title = (existing or {}).get("label") or ""
+        self._keys_off = bool(remote is not None and remote.keys_off_device_page)
         self._explicit = (existing or {}).get("screen_buttons") is not None
         self._loaded = list((existing or {}).get("screen_buttons") or [])
         self.setTitle("Screen")
@@ -153,7 +154,7 @@ class DeviceScreenPage(QWizardPage):
     def refresh(self):
         """Show the page and the commands as the device has them now."""
         device = self._device()
-        self._fill(project_devices.screen_buttons(device))
+        self._fill(project_devices.screen_buttons(device, self._keys_off))
         self.commands.clear()
         # by name, to be found: the device's own order is a catalogue's, or no order
         for row in sorted(device["commands"], key=lambda row: str(row[0]).casefold()):

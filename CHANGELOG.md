@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Harmony 900: a device's page no longer repeats what its hard keys send.** Logitech's
+  900 pages leave those commands to their keys, and the 900's screen has a fixed amount
+  of memory for every button it is given: a household of 15 database devices loses
+  about 400 page buttons. A page you arranged on the device's Screen page, or one read
+  from a configuration, is kept as it is. The 1100 is unchanged.
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.

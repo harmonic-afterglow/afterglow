@@ -270,7 +270,7 @@ def default_keys(devices, *, display=None, volume=None, control=None) -> dict:
     return out
 
 
-def screen_buttons(device: dict) -> list:
+def screen_buttons(device: dict, keys_off: bool = False) -> list:
     """The buttons on a device's own page of the remote's screen, in order: each
     ``[command, label]`` or ``[command, label, icon]``, or None for a gap.
 
@@ -278,7 +278,9 @@ def screen_buttons(device: dict) -> list:
     configuration or arranged in the editor. Logitech's pages show a chosen few commands
     in an order of their own - often under other names, now and then one command twice -
     and an older project has no such list. Its page is then every command with a label,
-    in the order of its commands, which is how it was always built. A button whose
+    in the order of its commands, which is how it was always built - less, with
+    ``keys_off``, every command a hard key sends, as a remote whose profile says
+    ``keys_off_device_page`` lays its pages out (Logitech's 900s). A button whose
     command the device no longer has is dropped, and so are gaps after the last button;
     gaps before the first are Logitech's own, and kept."""
     names = {str(row[0]) for row in device.get("commands") or [] if row}
@@ -287,7 +289,8 @@ def screen_buttons(device: dict) -> list:
         icons = device.get("icons") or {}
         page = [[row[0], row[1]] + ([icons[row[0]]] if row[0] in icons else [])
                 for row in device.get("commands") or []
-                if row and len(row) > 1 and row[1]]
+                if row and len(row) > 1 and row[1]
+                and not (keys_off and len(row) > 4 and row[4])]
     out = [list(entry) if entry else None for entry in page
            if entry is None or entry[0] in names]
     while out and out[-1] is None:
