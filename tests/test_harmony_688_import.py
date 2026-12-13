@@ -322,3 +322,19 @@ def test_a_logitech_configuration_keeps_its_devices_delays_through_a_build(name)
             for d in again["devices"]] == delays
     assert generate.platform(BUILT, again["devices"], activities=again["activities"],
                              keypad=keypad) == built
+
+
+def test_a_long_macro_chained_over_many_routines_reads_back():
+    """A 200-step macro is 13 routines, each calling the next: the import took more
+    than 16 calls deep for a routine calling itself."""
+    tv = television()
+    steps = [["command", "1", str(k % 10)] for k in range(200)]
+    activity = {**watching(), "image_buttons": [["Long", "macro", steps]],
+                "enter": steps[:100]}
+    built = generate.platform(BUILT, [tv, receiver()], activities=[activity])
+    read, notes = importing.read_project(built)
+    assert notes == []
+    macro = next(button for button in read["activities"][0]["image_buttons"]
+                 if button[0] == "Long")
+    assert [step[2] for step in macro[2]] == [step[2] for step in steps]
+    assert generate.platform(BUILT, read["devices"], activities=read["activities"]) == built

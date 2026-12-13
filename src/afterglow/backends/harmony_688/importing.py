@@ -47,11 +47,12 @@ class Program:
         `("wait", bank, tenths)`, `("set", variable, value, quiet)`, `("show", screen)`,
         `("mode", mode)` and `("other", instruction)`. A test that skips the caller's next
         instruction (the welcome's) is left out with what it would skip."""
-        return self._run([instruction], depth)
+        return self._run([instruction], ())
 
-    def _run(self, instructions: list[reading.Instruction], depth: int) -> list[tuple]:
-        if depth > 16:
-            raise ValueError("a Harmony 688 routine calls itself")
+    def _run(self, instructions: list[reading.Instruction],
+             calling: tuple[int, ...]) -> list[tuple]:
+        # a long macro is a chain of routines, each calling the next (generate.py,
+        # LONGEST_ROUTINE): only a routine already being expanded is a loop
         out: list[tuple] = []
         quiet = False
         skip = False
@@ -64,7 +65,9 @@ class Program:
                 if body and body[-1][0] == generate.SET_SETTING and body[-1][1] in SKIP_TESTS:
                     skip = True
                     continue
-                out += [list(step) for step in self._run(body, depth + 1)]
+                if operand in calling:
+                    raise ValueError("a Harmony 688 routine calls itself")
+                out += [list(step) for step in self._run(body, (*calling, operand))]
             elif code == generate.IR_PRESS:
                 out.append(["send", operand >> 8, operand & 0xFF, None])
             elif code == generate.IR_END:
