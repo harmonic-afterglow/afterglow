@@ -390,3 +390,14 @@ def test_a_configuration_larger_than_its_flash_area_is_refused_before_a_write():
             backend.validate_payload(payload)
     with pytest.raises(ValueError, match="1,835,008"):
         limits.check(bytes(limits.CONFIG_BYTES + 1))
+
+
+def test_an_input_reached_in_steps_is_left_out_with_a_note():
+    """Logitech's database has inputs reached in steps (Input, then Right): the build
+    stopped on one, comparing a list with the device's command names."""
+    tv = television()
+    tv["inputs"] = [["Hdmi 1", "InputHdmi1"], ["Tv", ["InputTv", "VolumeUp"]]]
+    skipped = []
+    layout = bmbm.read(generate.platform(BUILT, [tv], skipped=skipped))
+    assert layout.payload
+    assert any("'Tv' is reached in steps" in note for note in skipped)

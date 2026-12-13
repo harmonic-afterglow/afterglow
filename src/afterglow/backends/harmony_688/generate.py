@@ -401,6 +401,10 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         _too_long(words, key)
         return catalogue.ENGLISH(key)
     plan = [_device_plan(device, library, keypad) for device in devices]
+    if skipped is not None:
+        skipped += [f"{device.get('label')!r}: its input {name!r} is reached in steps, "
+                    "which a Harmony 688 input cannot send; it is left out"
+                    for device, entry in zip(devices, plan) for name in entry["stepped"]]
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
     acts = planned["activities"]
@@ -1198,8 +1202,12 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
     # the remote leaves it out of power and Help
     always_on = bool(device.get("always_on")) or not (
         on and off and on in signals and off in signals)
-    inputs = [(name, command) for name, command in device.get("inputs") or []
-              if command in signals]
+    # an input reached in steps (a list: press Input, then Right...) has no one command
+    # for the remote's input variable to send; it is left out, and the build says so
+    entries = [entry for entry in device.get("inputs") or [] if len(entry) > 1]
+    stepped = [entry[0] for entry in entries if not isinstance(entry[1], str)]
+    inputs = [(entry[0], entry[1]) for entry in entries
+              if isinstance(entry[1], str) and entry[1] in signals]
     # then its power and input commands, which a device may have as signals alone - an
     # input made of a command picked for a device with none (inputs_from_commands)
     # and every other command it has a signal for, which an activity may send: a page
@@ -1218,7 +1226,7 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
         "signals": [infrared.lower(signals[name], library) for name in commands],
         "on": on, "off": off,
         "powered": not always_on,       # an always-on device is left out of power and Help
-        "inputs": inputs,
+        "inputs": inputs, "stepped": stepped,
         "digits": digits if all(digits) else [],
         "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
         "key gap": _key_gap(device.get("press_interkey")),
