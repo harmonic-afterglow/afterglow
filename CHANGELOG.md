@@ -48,6 +48,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900: a NEC2 device comes back as NEC2 when its configuration is imported.**
+  A device sending NEC2 or NEC2 extended came back as a code with no address or command,
+  and building the import again wrote a different program for it. It now keeps its
+  protocol and values, and the rebuild is the same as the first build.
+
 - **Harmony 600, 650, 665, 700 and One: a new device page shows what Logitech's pages
   show.** A command a hard key sends is left off the page whatever it is called (Display
   on Info, OK on Select), as it already was when it had the key's own name; Return and
