@@ -33,7 +33,7 @@ from .icon_picker import choose as choose_icon
 from .icons import pixmap as glyph_pixmap
 from .macro import MacroEditorWidget
 from .screen_preview import ScreenPreview
-from .ui_helpers import FilterCombo, order_by_participation
+from .ui_helpers import FilterCombo, keep_sheet_live, order_by_participation
 
 PREVIEW = 48          # the remote draws these small; showing them huge flatters them
 
@@ -47,6 +47,7 @@ class _Preview(QLabel):
         self.setFixedSize(side, side)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setStyleSheet("border: 1px solid palette(mid); color: gray;")
+        keep_sheet_live(self)            # palette(mid) follows dark and light
         self.clear_preview()
 
     def clear_preview(self):

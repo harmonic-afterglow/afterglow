@@ -23,6 +23,7 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .ui_helpers import keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
 from ..project_devices import ROLE_NAMES
@@ -189,6 +190,7 @@ class CardList(QListWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setStyleSheet("QListWidget::item { border-bottom: 1px solid palette(midlight); }")
+        keep_sheet_live(self)
         self._empty = QLabel(self.viewport())
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet("color: gray; padding: 20px;")

@@ -76,6 +76,66 @@ def let_form_fields_grow(app) -> None:
 _installed = None
 
 
+def _live_sheets_class():
+    from ..qt.QtWidgets import QWidget
+
+    class LiveSheets(QWidget):
+        """Applies the style sheets of the widgets given to `keep_sheet_live` again
+        whenever the application's palette changes. A hidden widget without a sheet of
+        its own follows the application's palette, so Qt tells it (PaletteChange; or
+        ApplicationPaletteChange) with the new palette in. An event filter on the
+        application would see every event in the app, and slowed it enough to change
+        which of two queued events ran first in a progress dialog test. Holds the widgets
+        weakly: a favourites table gives one per row."""
+
+        def __init__(self):
+            super().__init__()
+            import weakref
+            self.widgets = weakref.WeakSet()
+            self._pending = False
+
+        def changeEvent(self, event):
+            super().changeEvent(event)
+            if event.type() in (QEvent.Type.ApplicationPaletteChange,
+                                QEvent.Type.PaletteChange) and not self._pending:
+                from ..qt.QtCore import QTimer
+                self._pending = True
+                QTimer.singleShot(0, self._apply)    # once the new palette is in
+
+        def _apply(self):
+            self._pending = False
+            for widget in list(self.widgets):
+                try:
+                    sheet = widget.styleSheet()
+                    widget.setStyleSheet("")
+                    widget.setStyleSheet(sheet)
+                except RuntimeError:                 # its C++ side is gone already
+                    self.widgets.discard(widget)
+
+    return LiveSheets
+
+
+_live_sheets = None
+
+
+def keep_sheet_live(widget) -> None:
+    """A widget with a style sheet keeps the palette it had when the sheet was set: when
+    the system turns dark or light it, and every widget inside it, keeps the old colours,
+    and a `palette(...)` in the sheet stays the old colour (a light card list kept black
+    lines and a dark hover after macOS turned light, seen on the test Mac; the widget is
+    sent no palette event of its own). The sheet is applied again whenever the
+    application's palette changes."""
+    global _live_sheets
+    from ..qt.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    if _live_sheets is None:
+        _live_sheets = _live_sheets_class()()
+        app.aboutToQuit.connect(_live_sheets.deleteLater)
+    _live_sheets.widgets.add(widget)
+
+
 def separator() -> QFrame:
     line = QFrame()
     line.setFrameShape(QFrame.Shape.HLine)
