@@ -1061,7 +1061,9 @@ class UpdateTab(QWidget):
         # Everything that touches the remote needs libconcord. Say so once, here,
         # rather than failing at the moment the user presses a button.
         from .. import concord
-        if not concord.available():
+        # kept: a build's end (_busy) switches the buttons back on only if they can work
+        self._reachable = concord.available()
+        if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
                 button.setToolTip("libconcord is not installed - see the README")
@@ -1251,7 +1253,7 @@ class UpdateTab(QWidget):
 
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
-            button.setEnabled(not busy)
+            button.setEnabled(not busy and self._reachable)
         self.progress.setVisible(busy)
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:

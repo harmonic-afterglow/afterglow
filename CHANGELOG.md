@@ -65,6 +65,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Without libconcord, the Flash, Read and Check Connection buttons stay off after a build.**
+  They are off from the start when libconcord is missing, with a note saying why, but any
+  build - an Export was enough - switched them back on.
+
 - **A Sony code typed by its IRP name (Sony12, Sony15, Sony20) is sent three times a
   press, as the built-in Sony codes are.** A Sony receiver ignores a single frame; the
   first build sent one, and only an import and rebuild sent three. The build log also no

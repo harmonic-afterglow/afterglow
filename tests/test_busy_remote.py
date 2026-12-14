@@ -18,6 +18,10 @@ class _Running:
 
 @pytest.fixture
 def window(qapp_or_skip, monkeypatch):
+    # as with libconcord installed: without it the remote buttons stay off whatever the
+    # remote is doing (test_flash_without_libconcord.py), and CI's machines have none
+    from afterglow import concord
+    monkeypatch.setattr(concord, "available", lambda: True)
     from afterglow.qt.QtWidgets import QMessageBox
     said = []
     monkeypatch.setattr(QMessageBox, "information",
