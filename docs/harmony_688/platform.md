@@ -366,7 +366,7 @@ only when it changes. Those of 2012 went from `FFFE`, any value.
 ## What a configuration holds
 
 A build refuses a project over any of these, saying what, where and what to do
-(`generate.counts`, which an editor can also show as used / most; nothing is checked while
+(`backend.limits`, rows an editor can also show as used / most; nothing is checked while
 editing). Each is a byte in the format; those marked were run on a 688 (2026-12-14).
 
 | Count | Most |

@@ -39,9 +39,7 @@ def activity(n: int, owner: dict, **more):
 def refused(devices, activities=(), **kwargs) -> str:
     with pytest.raises(ValueError) as caught:
         generate.platform(BUILT, devices, activities=activities, **kwargs)
-    message = str(caught.value)
-    assert message.startswith("This project does not fit a Harmony 688")
-    return message
+    return str(caught.value)
 
 
 def builds(devices, activities=(), **kwargs) -> bytes:
@@ -53,8 +51,8 @@ def builds(devices, activities=(), **kwargs) -> bytes:
 def test_commands_on_one_device():
     builds([device(0, 255, 1)])
     message = refused([device(0, 256, 2)])
-    assert "'Dev 1': the number of commands with IR is 256; a Harmony 688 holds 255" \
-        in message and "split the device in two" in message
+    assert message == ('device "Dev 1" has 256 commands with IR; this remote holds at '
+                       'most 255. Remove commands, or split the device in two.')
 
 
 def test_rows_on_a_device_page():
@@ -63,29 +61,31 @@ def test_rows_on_a_device_page():
     builds([d])
     d["screen_buttons"].append(["Cmd 000", "Row 254"])
     message = refused([d])
-    assert "'Dev 1': the number of commands on its page is 255; a Harmony 688 holds 254" \
-        in message and "Put more of them on keys" in message
+    assert message.startswith('device "Dev 1" has 255 commands on its page; this remote '
+                              'holds at most 254. Put more of them on keys')
 
 
 def test_devices():
     builds([device(n, 2) for n in range(255)])
     message = refused([device(n, 2) for n in range(256)])
-    assert "the number of devices is 256; a Harmony 688 holds 255. Remove devices." in message
+    assert message == ("the project has 256 devices; this remote holds at most 255. "
+                       "Remove devices.")
 
 
 def test_activities():
     tv = device(0, 4)
     builds([tv], [activity(n, tv) for n in range(251)])
     message = refused([tv], [activity(n, tv) for n in range(252)])
-    assert "the number of activities is 252; a Harmony 688 holds 251. Remove activities." \
-        in message
+    assert message == ("the project has 252 activities; this remote holds at most 251. "
+                       "Remove activities.")
 
 
 def test_memory_for_power_and_inputs():
     builds([device(n, 4, power=True, inputs=1) for n in range(29)])
     message = refused([device(n, 4, power=True, inputs=1) for n in range(30)])
-    assert "the memory for devices' power and inputs (bytes) is 66; a Harmony 688 holds 64" \
-        in message and "Mark some devices as always on" in message
+    assert message.startswith("the project has 66 bytes of memory for power and inputs; "
+                              "this remote holds at most 64.")
+    assert "Mark some devices as always on" in message
     # the welcome takes a byte of it too
     refused([device(n, 4, power=True, inputs=1) for n in range(29)], welcome=True)
 
@@ -100,18 +100,18 @@ def test_screen_buttons_and_favorites_on_an_activity():
                                        for k in range(favorites)])
     builds([tv], [act(254, 254)])
     message = refused([tv], [act(255, 1)])
-    assert "activity 'Act 1': the number of screen buttons is 255; a Harmony 688 holds " \
-        "254" in message
+    assert message == ('activity "Act 1" has 255 screen buttons; this remote holds at '
+                       'most 254. Remove some.')
     message = refused([tv], [act(1, 255)])
-    assert "activity 'Act 1': the number of favorites is 255; a Harmony 688 holds 254" \
-        in message
+    assert message == ('activity "Act 1" has 255 favorites; this remote holds at most '
+                       '254. Remove some.')
 
 
 def test_the_wait_between_keys():
     builds([device(0, 4, press_interkey=25_500)])
     message = refused([device(0, 4, press_interkey=25_600)])
-    assert "'Dev 1': the wait between keys (ms) is 25,600; a Harmony 688 holds 25,500" \
-        in message
+    assert message.startswith('device "Dev 1" has 25600 milliseconds of wait between '
+                              'keys; this remote holds at most 25500.')
 
 
 def test_a_long_wait_is_several_and_reads_back_as_one():
@@ -154,14 +154,16 @@ def test_a_carrier_below_what_the_remote_makes():
 
 
 def test_the_backend_lists_every_count_with_its_maximum():
+    """backend.limits(project, profile): one row per place, in afterglow.limits' shape."""
     from afterglow import remotes
     from afterglow.backends.harmony_688 import backend
     tv = device(0, 3, power=True)
     project = {"devices": [tv], "activities": [activity(0, tv)],
                "settings": {"remote": "harmony-688"}}
-    found = {(f["key"], f["where"]): f for f in backend.project_limits(project,
-                                                                 remotes.get("harmony-688"))}
-    assert found[("activities", "")]["used"] == 1
-    assert found[("activities", "")]["maximum"] == 251
-    assert found[("commands", "'Dev 1'")]["used"] == 3
-    assert found[("memory", "")]["used"] == 7
+    rows = backend.limits(project, remotes.get("harmony-688"))
+    assert all(len(row) == 6 for row in rows)
+    found = {(row.key, row.where): row for row in rows}
+    assert found[("activities", "the project")][2:4] == (1, 251)
+    assert found[("commands_per_device", 'device "Dev 1"')].used == 3
+    assert found[("memory_for_power_and_inputs", "the project")].used == 7
+    assert found[("favorites_per_activity", 'activity "Act 1"')].maximum == 254

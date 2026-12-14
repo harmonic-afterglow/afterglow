@@ -15,6 +15,7 @@ Format reference: docs/harmony_688/platform.md
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 from datetime import datetime
 from pathlib import Path
 import functools
@@ -1181,25 +1182,16 @@ def _mode_items(device: dict, plan: dict,
             if keypad.mode_key(kind) is not None}
 
 
-@dataclass(frozen=True)
-class Limit:
-    """One count a configuration holds: `used` of its `maximum`, for `where` (a device or
-    an activity by its label, or the project)."""
+class Limit(NamedTuple):
+    """One place's use of a count the format holds, in the shape of afterglow.limits.Limit
+    (develop): what is counted, how much this place uses, the most, the place by its
+    label, and what to do when over."""
     key: str
     label: str
     used: int
     maximum: int
     where: str
-    advice: str
-
-    @property
-    def over(self) -> bool:
-        return self.used > self.maximum
-
-    def message(self) -> str:
-        place = f"{self.where}: " if self.where else ""
-        return (f"{place}{self.label} is {self.used:,}; a Harmony 688 holds "
-                f"{self.maximum:,}. {self.advice}")
+    advice: str = ""
 
 
 # The counts the format holds, each a byte in a table or an instruction (report-2 of
@@ -1223,57 +1215,62 @@ def counts(devices: list[dict], activities: list[dict] = (),
 
 
 def _counts(devices, plan, acts, keypad, welcome) -> list[Limit]:
-    out = [Limit("devices", "the number of devices", len(plan), MOST_DEVICES, "",
-                 "Remove devices."),
-           Limit("activities", "the number of activities", len(acts), MOST_ACTIVITIES, "",
+    project = "the project"
+    out = [Limit("devices", "devices", len(plan), MOST_DEVICES, project, "Remove devices."),
+           Limit("activities", "activities", len(acts), MOST_ACTIVITIES, project,
                  "Remove activities.")]
     powered = [d["name"] for d in plan if d["powered"]]
     selecting = [d["name"] for d in plan if d["inputs"]]
     used = len(CLOCK) + 1 + len(powered) + len(selecting) + (1 if welcome else 0)
     out.append(Limit(
-        "memory", "the memory for devices' power and inputs (bytes)", used,
-        limits.VARIABLE_BYTES, "",
-        f"Each device switched on and off takes a byte ({len(powered)}), each with inputs "
-        f"another ({len(selecting)}), the clock {len(CLOCK) + 1}"
+        "memory_for_power_and_inputs", "bytes of memory for power and inputs", used,
+        limits.VARIABLE_BYTES, project,
+        f"The clock takes {len(CLOCK) + 1}, each device switched on and off one "
+        f"({len(powered)}), each with inputs one more ({len(selecting)})"
         f"{', the welcome 1' if welcome else ''}. Mark some devices as always on, or "
         "leave the inputs off some."))
     for device, entry in zip(devices, plan):
-        name = repr(entry["name"])
-        out.append(Limit("commands", "the number of commands with IR",
-                         len(entry["commands"]), MOST_SIGNALS, name,
-                         "Remove commands, or split the device in two."))
-        out.append(Limit("device page", "the number of commands on its page",
-                         len(entry["page"]), MOST_ROWS - 1, name,
+        here = f'device "{entry["name"]}"'
+        out.append(Limit("commands_per_device", "commands with IR", len(entry["commands"]),
+                         MOST_SIGNALS, here, "Remove commands, or split the device in two."))
+        out.append(Limit("commands_per_device_page", "commands on its page",
+                         len(entry["page"]), MOST_ROWS - 1, here,
                          "Put more of them on keys, or leave some off its Screen page."))
         for mode, items in entry["modes"].items():
-            out.append(Limit("device page", f"the number of commands on its {mode} page",
-                             len(items), MOST_ROWS - 2, name, "Remove some."))
-        gap = device.get("press_interkey") or 0
-        out.append(Limit("gap", "the wait between keys (ms)", gap, MOST_GAP, name,
+            out.append(Limit("commands_per_device_page", "commands on its page",
+                             len(items), MOST_ROWS - 2, f"{here} {mode} page",
+                             "Remove some."))
+        out.append(Limit("wait_between_keys_ms", "milliseconds of wait between keys",
+                         int(device.get("press_interkey") or 0), MOST_GAP, here,
                          "Shorten it."))
     for act in acts:
-        name = f"activity {act['name']!r}"
+        here = f'activity "{act["name"]}"'
         listed = keypad.media is not None
         buttons = act["favorites"] if listed else len(act["page"])
-        out.append(Limit("activity page", "the number of screen buttons"
-                         + ("" if listed else " and favorites"), buttons,
-                         MOST_ROWS - 1, name, "Remove some."))
+        out.append(Limit("screen_buttons_per_activity",
+                         "screen buttons" if listed else "screen buttons and favorites",
+                         buttons, MOST_ROWS - 1, here, "Remove some."))
         if listed:
-            out.append(Limit("favorites", "the number of favorites",
-                             len(act["page"]) - act["favorites"], MOST_ROWS - 1, name,
+            out.append(Limit("favorites_per_activity", "favorites",
+                             len(act["page"]) - act["favorites"], MOST_ROWS - 1, here,
                              "Remove some."))
         for kind, layout in act["layouts"].items():
-            out.append(Limit("activity page", f"the number of buttons on its {kind} page",
+            out.append(Limit("screen_buttons_per_activity", "screen buttons",
                              sum(1 for _n, steps in layout["page"] if steps),
-                             MOST_ROWS - 2, name, "Remove some."))
+                             MOST_ROWS - 2, f"{here} {kind} page", "Remove some."))
     return out
 
 
 def check_counts(found: list[Limit]) -> None:
-    """Raise ValueError naming every count a project is over, in plain words."""
-    over = [limit.message() for limit in found if limit.over]
+    """Refuse a project over any count, each said as afterglow.limits says them."""
+    over = [f"{row.where} has {row.used} {row.label}; this remote holds at most "
+            f"{row.maximum}. {row.advice}".rstrip()
+            for row in found if row.used > row.maximum]
+    if len(over) == 1:
+        raise ValueError(over[0])
     if over:
-        raise ValueError("This project does not fit a Harmony 688:\n- " + "\n- ".join(over))
+        raise ValueError("This project is more than the remote can hold:\n"
+                         + "\n".join(f"  - {line}" for line in over))
 
 
 def _waits(bank: int, tenths: int) -> list[bytes]:

@@ -17,7 +17,8 @@ import hashlib
 
 from ... import ezhex
 from ..contracts import BuildResult, ImportResult
-from . import bmbm, catalogue, generate, importing, keys, limits, logitech_glyphs
+from . import bmbm, catalogue, generate, importing, keys, logitech_glyphs
+from . import limits as fits
 
 def afterglow_built(payload: bytes) -> bool | None:
     """Whether `payload` is one of Afterglow's builds, for the app's "first flash"
@@ -38,9 +39,9 @@ def afterglow_built(payload: bytes) -> bool | None:
 
 
 def validate_payload(payload: bytes, _profile=None) -> dict:
-    limits.check_size(payload)
+    fits.check_size(payload)
     bmbm.read(payload)
-    limits.check(payload)
+    fits.check(payload)
     return {"kind": "bmbm", "size": len(payload)}
 
 
@@ -113,17 +114,14 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     return {"supported": True, "strategy": strategy, "reason": reason}
 
 
-def project_limits(project: dict, profile) -> list[dict]:
-    """Every count a build of `project` fills against what the remote holds, for an editor
-    to show and for the build to refuse: key, label, used, maximum, where (a device's or
-    an activity's label, or "" for the project). Nothing is checked while editing; a
-    build raises the ones over (generate.check_counts)."""
+def limits(project: dict, profile) -> list[generate.Limit]:
+    """How much of each count the format holds `project` uses, one row per place (the
+    project, each device, each activity), for the build to refuse (afterglow.limits) and
+    a space display to show. Nothing is checked while editing; nothing is lowered to IR."""
     settings = project.get("settings") or {}
-    found = generate.counts(project.get("devices") or [], project.get("activities") or [],
-                            keypad_for(profile, settings),
-                            welcome=build_options(settings).get("welcome", False))
-    return [{"key": f.key, "label": f.label, "used": f.used, "maximum": f.maximum,
-             "where": f.where} for f in found]
+    return generate.counts(project.get("devices") or [], project.get("activities") or [],
+                           keypad_for(profile, settings),
+                           welcome=build_options(settings).get("welcome", False))
 
 
 def translations() -> list[str]:

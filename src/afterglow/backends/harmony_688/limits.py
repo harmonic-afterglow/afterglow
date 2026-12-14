@@ -47,8 +47,9 @@ def check(payload: bytes) -> None:
 def check_size(payload: bytes) -> None:
     """Raise ValueError if `payload` does not fit the configuration area (CONFIG_BYTES)."""
     if len(payload) > CONFIG_BYTES:
-        raise ValueError(f"the configuration is {len(payload):,} bytes; a Harmony 688 holds "
-                         f"{CONFIG_BYTES:,}. Remove devices, commands or activities")
+        raise ValueError(f"the project's configuration has {len(payload):,} bytes; this "
+                         f"remote holds at most {CONFIG_BYTES:,}. Remove devices, commands "
+                         "or activities.")
 
 
 class _Program:
