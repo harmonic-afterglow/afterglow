@@ -15,13 +15,14 @@ Format reference: docs/harmony_688/platform.md
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NamedTuple
 from datetime import datetime
 from pathlib import Path
 import functools
 import json
 
 from ... import activity_layouts, bdf, ir_protocol, paths, project_devices
+from ...limits import Limit
+from ...limits import check as check_counts
 from . import activities as activity_plans
 from . import bmbm, catalogue, drawing, infrared, keys, limits
 
@@ -1182,21 +1183,10 @@ def _mode_items(device: dict, plan: dict,
             if keypad.mode_key(kind) is not None}
 
 
-class Limit(NamedTuple):
-    """One place's use of a count the format holds, in the shape of afterglow.limits.Limit
-    (develop): what is counted, how much this place uses, the most, the place by its
-    label, and what to do when over."""
-    key: str
-    label: str
-    used: int
-    maximum: int
-    where: str
-    advice: str = ""
-
-
 # The counts the format holds, each a byte in a table or an instruction (report-2 of
 # afterglow-research/688-limits-2026-12-13). On a 688 on 2026-12-14: 251 activities, a
-# 255-row device page, 120 devices, a 200-step macro, a 1.75 MB configuration.
+# 255-row device page, 255 devices (one command each), 120 database devices, a
+# 200-step macro, a 1.75 MB configuration.
 MOST_ROWS = 0xFF             # items on a screen, the writer's byte: a page's title and 254
 MOST_DEVICES = 0xFF          # IR banks: a byte; the Devices list: a byte
 MOST_SIGNALS = 0xFF          # signals in a bank: a byte, and the IR operand's low byte
@@ -1207,7 +1197,7 @@ MOST_GAP = LONGEST_WAIT * 100                    # ms between keys: one wait
 def counts(devices: list[dict], activities: list[dict] = (),
            keypad: keys.Keypad = keys.H688, welcome: bool = False) -> list[Limit]:
     """Every count a build of the project fills, against what a Harmony 688 holds: what a
-    build checks (check_counts) and an editor can show. Nothing is lowered to IR."""
+    build checks (limits.check) and an editor can show. Nothing is lowered to IR."""
     plan = [_device_plan(device, None, keypad, lower=False) for device in devices]
     acts = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                plan, keypad)["activities"]
@@ -1259,18 +1249,6 @@ def _counts(devices, plan, acts, keypad, welcome) -> list[Limit]:
                              sum(1 for _n, steps in layout["page"] if steps),
                              MOST_ROWS - 2, f"{here} {kind} page", "Remove some."))
     return out
-
-
-def check_counts(found: list[Limit]) -> None:
-    """Refuse a project over any count, each said as afterglow.limits says them."""
-    over = [f"{row.where} has {row.used} {row.label}; this remote holds at most "
-            f"{row.maximum}. {row.advice}".rstrip()
-            for row in found if row.used > row.maximum]
-    if len(over) == 1:
-        raise ValueError(over[0])
-    if over:
-        raise ValueError("This project is more than the remote can hold:\n"
-                         + "\n".join(f"  - {line}" for line in over))
 
 
 def _waits(bank: int, tenths: int) -> list[bytes]:

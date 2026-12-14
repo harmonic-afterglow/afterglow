@@ -371,7 +371,7 @@ editing). Each is a byte in the format; those marked were run on a 688 (2026-12-
 
 | Count | Most |
 | --- | --- |
-| Devices | 255 (120 run) |
+| Devices | 255 (run) |
 | Activities | 251: four modes are the remote's own (251 run) |
 | Commands with IR on one device | 255 |
 | Commands on a device's page | 254 (run) |

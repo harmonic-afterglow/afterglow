@@ -1,13 +1,14 @@
 """Every count a Harmony 688 configuration holds is a clear error at build time, naming
-what is over, where, the limit and what to do (generate.counts / check_counts); at the
-limit a project builds. The maxima are the format's, and on a 688: 251 activities, a
-255-row device page, 120 devices and a 200-step macro run (2026-12-14).
+what is over, where, the limit and what to do (generate.counts, refused by
+afterglow.limits.check); at the limit a project builds. The maxima are the format's, and
+on a 688: 251 activities, a 255-row device page, 255 devices, 120 database devices and a
+200-step macro run (2026-12-14).
 """
 from __future__ import annotations
 
 import pytest
 
-from afterglow import ir_signal
+from afterglow import ir_signal, limits
 from afterglow.backends.harmony_688 import bmbm, generate, importing, infrared
 from test_harmony_688_generate import BUILT
 
@@ -37,7 +38,7 @@ def activity(n: int, owner: dict, **more):
 
 
 def refused(devices, activities=(), **kwargs) -> str:
-    with pytest.raises(ValueError) as caught:
+    with pytest.raises(limits.TooMuch) as caught:
         generate.platform(BUILT, devices, activities=activities, **kwargs)
     return str(caught.value)
 
@@ -154,16 +155,26 @@ def test_a_carrier_below_what_the_remote_makes():
 
 
 def test_the_backend_lists_every_count_with_its_maximum():
-    """backend.limits(project, profile): one row per place, in afterglow.limits' shape."""
-    from afterglow import remotes
-    from afterglow.backends.harmony_688 import backend
+    """backends.limits(profile, project): one afterglow.limits.Limit per place."""
+    from afterglow import backends, remotes
     tv = device(0, 3, power=True)
     project = {"devices": [tv], "activities": [activity(0, tv)],
                "settings": {"remote": "harmony-688"}}
-    rows = backend.limits(project, remotes.get("harmony-688"))
-    assert all(len(row) == 6 for row in rows)
+    rows = backends.limits(remotes.get("harmony-688"), project)
+    assert rows and all(isinstance(row, limits.Limit) for row in rows)
+    limits.check(rows)
     found = {(row.key, row.where): row for row in rows}
     assert found[("activities", "the project")][2:4] == (1, 251)
     assert found[("commands_per_device", 'device "Dev 1"')].used == 3
     assert found[("memory_for_power_and_inputs", "the project")].used == 7
     assert found[("favorites_per_activity", 'activity "Act 1"')].maximum == 254
+
+
+def test_two_counts_over_are_listed_together():
+    message = refused([device(0, 256, 2), device(1, 257, 3)])
+    assert message == (
+        "This project is more than the remote can hold:\n"
+        '  - device "Dev 2" has 257 commands with IR; this remote holds at most 255. '
+        "Remove commands, or split the device in two.\n"
+        '  - device "Dev 1" has 256 commands with IR; this remote holds at most 255. '
+        "Remove commands, or split the device in two.")

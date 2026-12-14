@@ -16,9 +16,15 @@ import dataclasses
 import hashlib
 
 from ... import ezhex
+from ...limits import Limit
 from ..contracts import BuildResult, ImportResult
 from . import bmbm, catalogue, generate, importing, keys, logitech_glyphs
 from . import limits as fits
+
+# The build refuses a project over any count as it plans it (generate.counts, checked
+# with afterglow.limits.check), so the build service need not plan it a second time.
+LIMITS_IN_BUILD = True
+
 
 def afterglow_built(payload: bytes) -> bool | None:
     """Whether `payload` is one of Afterglow's builds, for the app's "first flash"
@@ -114,7 +120,7 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     return {"supported": True, "strategy": strategy, "reason": reason}
 
 
-def limits(project: dict, profile) -> list[generate.Limit]:
+def limits(project: dict, profile) -> list[Limit]:
     """How much of each count the format holds `project` uses, one row per place (the
     project, each device, each activity), for the build to refuse (afterglow.limits) and
     a space display to show. Nothing is checked while editing; nothing is lowered to IR."""
