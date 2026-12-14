@@ -342,8 +342,9 @@ class SearchPage(QWizardPage):
         self._learn_note = QLabel(
             "This device will be built from codes captured off its own remote.\n\n"
             "Click Next, name it, then use "
-            "'Learn from remote...' on the Commands page: point the "
-            "original remote at the front of the Harmony and press each key you want."
+            "'Learn from remote...' on the Commands page: hold the "
+            "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and "
+            "press each key you want."
             "\n\nThe remote must be plugged in and connected.")
         self._learn_note.setWordWrap(True)
         self._learn_note.setVisible(False)

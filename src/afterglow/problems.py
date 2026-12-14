@@ -184,11 +184,11 @@ TEXT = {
     "file.os": "The computer would not let Afterglow use {file} ({reason}).",
     "file.damaged": (
         "{file} is damaged - its contents do not match its own checksum - so it was not "
-        "opened. Nothing was changed. If you copied or downloaded it, copy it again. If "
-        "it is a backup of your remote, read the remote again with Read from Remote."),
+        "opened. Nothing was changed.\n\nIf you copied or downloaded it, copy it again. "
+        "If it is a backup of your remote, read the remote again with Read from Remote."),
     "file.not_configuration": (
-        "{file} is not a Harmony configuration file. Choose a file saved with Read from "
-        "Remote, or a backup from Logitech's software."),
+        "{file} is not a Harmony configuration file, so nothing was changed. Choose a "
+        "file saved with Read from Remote, or a backup from Logitech's software."),
     "file.not_project": (
         "{file} is not an Afterglow project, so it was not opened. A project is the .json "
         "file Afterglow saves. To bring in a remote's configuration (.ezhex), use "
