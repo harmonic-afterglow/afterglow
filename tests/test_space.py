@@ -250,6 +250,7 @@ def test_the_bar_stays_while_a_long_message_shows(qapp_or_skip):
             "save to keep it")
     bar.showMessage(long)
     assert not bar.space.isHidden() and bar.contents.isHidden()
+    assert bar.saved.isVisible()
     assert bar.currentMessage().endswith("...") and bar.currentMessage().isascii()
     assert bar.toolTip() == long
     bar.clearMessage()
@@ -258,21 +259,76 @@ def test_the_bar_stays_while_a_long_message_shows(qapp_or_skip):
     assert bar.space.isHidden()
 
 
-def test_a_short_message_beside_the_bar_hides_the_fields_rather_than_be_cut(qapp_or_skip):
+LONGEST = [   # the five longest messages the app shows, with real-length names
+    "Opened the version saved in harmony-650-overtrue-20261214-103105-482113-00.json - "
+    "save to keep it",
+    "Updated 123 command(s) and saved - the previous version is in Backups",
+    "Library brought over from an earlier version - the log has the details",
+    "The last project, harmony-650-overtrue.json, is not there any more",
+    "Could not reopen harmony-650-overtrue.json - the log says why",
+]
+
+
+def _strip(width: int):
     from afterglow.gui.status_bar import ProjectStatusBar
     bar = ProjectStatusBar()
-    bar.resize(900, 30)
+    bar.show_project({"devices": [{}] * 20, "activities": [{}] * 3},
+                     "/p/harmony-650-overtrue.json", remotes.get("harmony-650"), False)
+    bar.show_space(_650(1_819_000), False, "", "Harmony 650",
+                   [{"name": "Commands on TV", "used": 250, "maximum": 255}])
+    bar.resize(width, 30)
     bar.show()
-    bar.show_space(_650(690_000), False, "", "Harmony 650", [])
-    for field, text in ((bar.contents, "12 devices - 3 activities"),
-                        (bar.file, "harmony-555-overtrue.json"),
-                        (bar.remote, "Harmony 555 - experimental"), (bar.saved, "Saved")):
-        field.setText(text)
-    message = "Saved harmony-555-overtrue.json"
-    fields = sum(f.sizeHint().width() for f in bar._fields)
+    return bar
+
+
+@pytest.mark.parametrize("message", LONGEST)
+def test_no_message_is_cut_at_900_pixels(qapp_or_skip, message):
+    bar = _strip(900)
     bar.showMessage(message)
-    room = 900 - fields - 130 - 40
-    assert bar.contents.isHidden() == (bar.fontMetrics().horizontalAdvance(message) > room)
+    assert bar.currentMessage() == message
+    assert bar.fontMetrics().horizontalAdvance(message) <= bar._room()
+    assert not bar.space.isHidden() and not bar.limits.isHidden()
+
+
+def test_a_narrow_window_shortens_the_message_and_keeps_the_bar(qapp_or_skip):
+    from afterglow.qt.QtWidgets import QApplication
+    bar = _strip(900)
+    bar.showMessage(LONGEST[0])
+    bar.resize(560, 30)                  # made narrower while it shows
+    QApplication.processEvents()
+    shown = bar.currentMessage()
+    assert shown.endswith("...") and shown.isascii() and bar.toolTip() == LONGEST[0]
+    assert bar.fontMetrics().horizontalAdvance(shown) <= bar._room()
+    assert not bar.space.isHidden()
+    bar.resize(900, 30)                  # and wide again: whole again
+    QApplication.processEvents()
+    assert bar.currentMessage() == LONGEST[0]
+
+
+def test_a_resize_keeps_a_message_s_own_time(qapp_or_skip):
+    import time
+
+    from afterglow.qt.QtWidgets import QApplication
+    bar = _strip(900)
+    bar.showMessage(LONGEST[0], 300)
+    bar.resize(560, 30)
+    QApplication.processEvents()
+    deadline = time.monotonic() + 3
+    while bar.currentMessage() and time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.02)
+    assert bar.currentMessage() == ""
+
+
+def test_a_long_file_name_is_shortened_in_its_middle(qapp_or_skip):
+    from afterglow.gui.status_bar import FILE_WIDTH, ProjectStatusBar
+    bar = ProjectStatusBar()
+    name = "Living room with the big projector and the old amplifier (copy 3).json"
+    bar.show_project({}, f"/p/{name}", None, False)
+    shown = bar.file.text()
+    assert "..." in shown and shown.startswith("Living") and shown.endswith(".json")
+    assert bar.fontMetrics().horizontalAdvance(shown) <= FILE_WIDTH
+    assert name in bar.file.toolTip()
 
 
 def test_the_limits_marker_shows_only_near_a_maximum(qapp_or_skip):
