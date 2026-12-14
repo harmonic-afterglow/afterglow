@@ -39,11 +39,13 @@ def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
 
 @contextmanager
 def build_lock():
-    """BUILD_LOCK, waited for in short steps: a build stopped while it waits (the space
-    bar's, the breakdown's - gui/space_meter.Stoppable) takes the stop at once instead
-    of after the build it waits for has ended."""
+    """BUILD_LOCK, waited for in short steps with a checkpoint between them (cancel.py):
+    a stopped build that is waiting for another to end stops at once, and it stops
+    before taking the lock, so it never leaves the lock held. Reentrant, as BUILD_LOCK
+    is: an outer level the thread holds is kept."""
+    from . import cancel
     while not BUILD_LOCK.acquire(timeout=0.05):
-        pass
+        cancel.checkpoint()
     try:
         yield
     finally:
@@ -102,7 +104,10 @@ class ConfigBuildService:
         if not getattr(backend, "LIMITS_IN_BUILD", False):
             from . import limits
             limits.check(backends.limits(profile, project))
+        from . import cancel
+        cancel.checkpoint()
         result = backend.build_project(project, profile, context)
+        cancel.checkpoint()
         if self.refuse:
             fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at

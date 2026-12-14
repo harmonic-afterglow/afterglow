@@ -183,7 +183,9 @@ def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
 
     def breakdown(project, root):
         started.set()
-        while True:                      # plain Python work: a stop reaches it
+        from afterglow import cancel
+        while True:                      # work with a checkpoint per step, as a build's
+            cancel.checkpoint()          # limits.count is
             time.sleep(0.001)
     monkeypatch.setattr(sd, "breakdown", breakdown)
     dialog = _dialog(tmp_path)

@@ -11,13 +11,13 @@ on its own build, never on this number.
 from __future__ import annotations
 
 import copy
-import ctypes
 import json
 import shutil
 import tempfile
 import threading
 from pathlib import Path
 
+from ..cancel import Cancelled  # noqa: F401 - where the window's code finds it
 from ..qt.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 DELAY_MS = 1200
@@ -33,46 +33,30 @@ def fingerprint(project: dict) -> str:
                       sort_keys=True, default=str)
 
 
-class Cancelled(BaseException):
-    """Raised inside a measure's thread to stop its build (_Measure.cancel). A
-    BaseException, so the backends' `except Exception` cannot swallow it."""
-
-
 class Stoppable(QThread):
-    """A thread whose build can be stopped where it is (`cancel`): the space bar's
-    measure, and the breakdown of what takes the space (gui/space_detail.py)."""
-
-    def __init__(self):
-        super().__init__()
-        self._lock = threading.Lock()
-        self._thread = None          # the build's thread while it can be stopped
-
-    def cancel(self) -> None:
-        """Stop the build where it is. A build is plain Python, so the exception is
-        raised at its next step; whatever it holds (BUILD_LOCK, its folder) is let go on
-        the way out. Nothing is emitted for a stopped build."""
-        with self._lock:
-            if self._thread is not None:
-                ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                    ctypes.c_ulong(self._thread), ctypes.py_object(Cancelled))
-
-    def run(self) -> None:
-        try:
-            self._run()
-        except Cancelled:
-            from ..applog import LOG
-            LOG.info("space bar: the %s was stopped", self.what)
+    """A thread whose build can be stopped (`cancel`): the space bar's measure, and the
+    breakdown of what takes the space (gui/space_detail.py). The build stops at its next
+    checkpoint (cancel.py) - between devices, commands and activities, or while it waits
+    for another build - never from an exception sent into the thread, which could land
+    where stopping leaves a lock held. Nothing is emitted for a stopped build."""
 
     what = "build"
 
-    def _run(self) -> None:
-        with self._lock:
-            self._thread = threading.get_ident()
+    def __init__(self):
+        super().__init__()
+        self._stop = threading.Event()
+
+    def cancel(self) -> None:
+        self._stop.set()
+
+    def run(self) -> None:
+        from .. import cancel
         try:
-            self.work()
-        finally:
-            with self._lock:
-                self._thread = None
+            with cancel.watching(self._stop):
+                self.work()
+        except cancel.Cancelled:
+            from ..applog import LOG
+            LOG.info("space bar: the %s was stopped", self.what)
 
     def work(self) -> None:
         raise NotImplementedError
