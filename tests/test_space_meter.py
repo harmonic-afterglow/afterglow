@@ -138,3 +138,20 @@ def test_closing_stops_a_long_build_at_once(qapp_or_skip, tmp_path, monkeypatch)
     for _ in range(20):
         app.processEvents()
     assert shown == []
+
+
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
+def test_a_build_leaves_the_application_s_working_folder_alone(remote, tmp_path,
+                                                               monkeypatch):
+    """The meter builds in a thread 1.2 s after every edit; a working folder changed for
+    the build would be changed for the whole window meanwhile."""
+    import os
+
+    from afterglow.build_service import ConfigBuildService
+    moved = []
+    monkeypatch.setattr(os, "chdir", lambda path: moved.append(path))
+    project = projects.project_for(remote)
+    project["settings"]["out_file"] = "relative.ezhex"
+    artifact = ConfigBuildService(tmp_path, record=False).build(project)
+    assert moved == []
+    assert artifact == tmp_path / "relative.ezhex" and artifact.is_file()
