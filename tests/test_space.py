@@ -234,8 +234,22 @@ def test_limit_rows_keep_the_place_closest_to_each_maximum():
             limits.Limit("commands_per_device", "commands", 250, 255, 'device "TV"'),
             limits.Limit("steps", "steps", 10, 247, 'activity "Watch TV"')]
     shown = space.limit_rows(rows)
-    assert {"name": 'Commands on device "TV"', "used": 250, "maximum": 255} in shown
+    assert {"name": 'Device "TV": commands', "used": 250, "maximum": 255} in shown
     assert len(shown) == 2
+
+
+def test_a_limit_row_is_named_place_first_as_the_limits_message_names_it():
+    """The 650 and 5xx font row is "Font 2" with "different characters in its names"; a
+    label's explanation in brackets stays out of the marker's short list."""
+    from afterglow import limits
+    rows = [limits.Limit("characters_per_font", "different characters in its names", 250,
+                         255, "Font 2"),
+            limits.Limit("devices", "devices", 3, 255, "The project"),
+            limits.Limit("switch_tables", "switch tables (about two an activity)", 9, 255,
+                         "The project")]
+    names = [row["name"] for row in space.limit_rows(rows)]
+    assert names == ["Font 2: different characters in its names", "The project: devices",
+                     "The project: switch tables"]
 
 
 # --- the strip -----------------------------------------------------------------------

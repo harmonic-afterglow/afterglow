@@ -146,9 +146,12 @@ def judge(profile, payload: bytes) -> Report | None:
 def limit_rows(rows) -> list[dict]:
     """The counts a build made (limits.Limit rows, limits.py), one per kind of thing
     counted - the place closest to its maximum - as {"name", "used", "maximum"} for the
-    Limits marker: "Commands on device "TV"", 250, 255."""
+    Limits marker: 'Device "TV": commands', 250, 255. The place comes first, as the
+    limits message says it ("Font 2 has 300 different characters in its names"), and a
+    label's explanation in brackets is left to that message."""
     from . import limits
-    return [{"name": f"{row.label[:1].upper()}{row.label[1:]} on {row.where}",
+    return [{"name": f"{row.where[:1].upper()}{row.where[1:]}: "
+                     f"{row.label.split(' (')[0]}",
              "used": row.used, "maximum": row.maximum}
             for row in limits.most(rows or ()).values() if row.maximum]
 
