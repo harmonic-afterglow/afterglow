@@ -65,6 +65,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A Sony code typed by its IRP name (Sony12, Sony15, Sony20) is sent three times a
+  press, as the built-in Sony codes are.** A Sony receiver ignores a single frame; the
+  first build sent one, and only an import and rebuild sent three. The build log also no
+  longer calls an IRP code the Harmony 900 sends as a recording a bug in Afterglow.
+
+- **Harmony 900: a NEC2 device comes back as NEC2 when its configuration is imported.**
+  A device sending NEC2 or NEC2 extended came back as a code with no address or command,
+  and building the import again wrote a different program for it. It now keeps its
+  protocol and values, and the rebuild is the same as the first build.
+
+- **Harmony 600, 650, 665, 700 and One: a new device page shows what Logitech's pages
+  show.** A command a hard key sends is left off the page whatever it is called (Display
+  on Info, OK on Select), as it already was when it had the key's own name; Return and
+  Home stay on the page. A page read from a configuration is kept as it was.
+
 - **Editors leave no empty space for a picture a remote cannot show.**
   - Harmony 5xx and Xbox 360: the screen-button list has rows as tall as their text, and the
     Command dialog is no taller than its fields.

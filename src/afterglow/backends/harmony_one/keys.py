@@ -27,6 +27,20 @@ COMMAND_KEYS = tuple(name for name, scan in SCANS.items()
                      if scan not in (ACTIVITIES, OFF, HELP))
 
 
+# Return and Home are on Logitech's device pages even when a key sends them.
+ON_PAGE_ANYWAY = ("Return", "Home")
+
+
+def off_device_page(command: str, bound) -> bool:
+    """Whether a device page built for a new project leaves ``command`` off: a key of
+    this remote sends it in device mode (``bound``, the keys it is on), whatever it is
+    called - Display on Info and OK on Select as much as Menu on Menu - unless it is
+    Return or Home. Logitech's pages follow this for 94.8% of the commands counted
+    in their own Harmony One configurations, against 82.5% for a key's own name alone
+    (afterglow-research/device-page-rule-2026-12-14/report.md)."""
+    return command not in ON_PAGE_ANYWAY and any(key in COMMAND_KEYS for key in bound)
+
+
 # Names a key's own command goes by in Logitech's database besides the key's: the digits
 # are "1" to "0", mute is "Mute" (harmony_one/generating.md, "A page you can press").
 _OWN_NAMES = {**{f"Number{digit}": (str(digit),) for digit in range(10)},

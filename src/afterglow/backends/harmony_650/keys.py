@@ -36,6 +36,20 @@ ACTIVITIES, OFF, HELP = SCANS["Activities"], SCANS["Off"], SCANS["Help"]
 COMMAND_KEYS = tuple(name for name, scan in SCANS.items()
                      if scan not in (ACTIVITIES, OFF, HELP))
 
+
+# Return and Home are on Logitech's device pages even when a key sends them.
+ON_PAGE_ANYWAY = ("Return", "Home")
+
+
+def off_device_page(command: str, bound) -> bool:
+    """Whether a device page built for a new project leaves ``command`` off: a key of
+    this remote sends it in device mode (``bound``, the keys it is on), whatever it is
+    called - Display on Info and OK on Select as much as Menu on Menu - unless it is
+    Return or Home. Logitech's pages follow this for 96.6% of the commands counted
+    in their own 600/650/665/700 configurations, against 83.6% for a key's own name alone
+    (afterglow-research/device-page-rule-2026-12-14/report.md)."""
+    return command not in ON_PAGE_ANYWAY and any(key in COMMAND_KEYS for key in bound)
+
 # The four keys beside the screen, by the corner of the screen each one labels, then the
 # centre key below it and the arrows either side of the centre key.
 SCREEN_KEYS = {"top-left": 0x08, "top-right": 0x02, "bottom-left": 0x09,

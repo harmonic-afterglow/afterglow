@@ -42,6 +42,16 @@ TOLERANCE_US = 3
 _COMPILED: dict[str, dict] = {}
 
 
+PREFIX = "irp-"
+
+
+def is_compiled(protocol_id) -> bool:
+    """Whether a protocol id names a definition compiled here from an IRP (a code typed
+    by its IRP name, or read from IRDB or Flipper), not one of the library's or
+    Logitech's."""
+    return isinstance(protocol_id, str) and protocol_id.startswith(PREFIX)
+
+
 class NotCompiled(IrpError):
     """An IRP construct no portable definition can hold; the command stays a recording."""
 
@@ -351,7 +361,7 @@ def compile_command(entry: dict, values: dict) -> tuple[dict, dict]:
     meaning = json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()
     slug = "".join(c if c.isalnum() else "-" for c in entry["name"].casefold()).strip("-")
     definition = {"schema": ir_protocol.SCHEMA,
-                  "id": f"irp-{slug}-{hashlib.sha256(meaning).hexdigest()[:10]}",
+                  "id": f"{PREFIX}{slug}-{hashlib.sha256(meaning).hexdigest()[:10]}",
                   **{k: v for k, v in definition.items() if k != "schema"},
                   "provenance": {"kind": "irp", "irp": entry["irp"],
                                  "source": "compiled from its IRP by irp_portable.py"}}

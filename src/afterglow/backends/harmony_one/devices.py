@@ -309,14 +309,23 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
             if len(entry) > 1 and entry[1] == "":
                 unlabelled.add(entry[0])
         commands = []
-        for ordinal, (name, signal) in enumerate(sorted(signals.items())):
+        ordered = list(sorted(signals.items()))
+        # the key each command really sends from: a key two commands name sends
+        # the first, as its binding does, and the other stays on the page
+        sends = {}
+        for name, _signal in ordered:
+            for key in slots.get(name, ()):
+                sends.setdefault(key, name)
+        for ordinal, (name, signal) in enumerate(ordered):
             lowered = ir_lowering.lower(signal, library=library)
             commands.append({
                 "name": name,
                 "keys": slots.get(name, []),
-                # As Logitech's pages: a key's own command is pressed there, not on a page.
-                **({"hidden": True} if name in unlabelled or any(
-                    keys.is_own_command(key, name) for key in slots.get(name, ())) else {}),
+                # As Logitech's pages: a command a key sends is pressed there, not on a
+                # page, whatever its name - but Return and Home are listed anyway
+                **({"hidden": True} if name in unlabelled or keys.off_device_page(
+                    name, [key for key, sender in sends.items() if sender == name])
+                    else {}),
                 "command_id": (index << 8) | ordinal,
                 "carrier_period_ns": lowered.carrier_period_ns,
                 "carrier_half_period_ns": lowered.carrier_half_period_ns,
