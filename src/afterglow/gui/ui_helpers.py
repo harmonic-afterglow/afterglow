@@ -136,6 +136,53 @@ def keep_sheet_live(widget) -> None:
     _live_sheets.widgets.add(widget)
 
 
+def icon_button(icon, tip: str, name: str = "", menu=None, size=None, push=False,
+                small=False):
+    """A small button with an icon and no text: a row's Edit, its menu, an editor's
+    remove. On Windows and Linux a QToolButton, as before. On macOS a
+    native push button: there a tool button outside a toolbar is drawn as an old square
+    bevelled box beside the rounded push buttons (seen on the test Mac), and an
+    auto-raised one is boxed all the same. A push button keeps the rounded native bezel,
+    the hit area and the focus ring; its icon follows the palette as before. With
+    `menu`, a click opens it under the button (a push button's own menu draws a
+    pull-down arrow). `size` is (width, height); on macOS the height is the push
+    button's own, so the bezel stays the rounded one. `push`: elsewhere a push button
+    of that width, as an editor's remove button already was. `small`: on macOS the
+    small native control size, for a button that is part of another (an activity
+    row's Sound and Picture pencils, under the row's own)."""
+    import sys
+    from ..qt.QtCore import QPoint, QSize
+    from ..qt.QtWidgets import QPushButton, QToolButton
+    if sys.platform == "darwin":
+        button = QPushButton(icon, "")
+        button.setIconSize(QSize(14, 14) if small else QSize(16, 16))
+        if small:
+            button.setAttribute(Qt.WidgetAttribute.WA_MacSmallSize)
+        if menu is not None:
+            button.clicked.connect(
+                lambda _=False: menu.popup(button.mapToGlobal(QPoint(0, button.height()))))
+        if size is not None:
+            button.setFixedSize(max(size[0], button.sizeHint().height()),
+                                button.sizeHint().height())
+    elif push:
+        button = QPushButton(icon, "")
+        if size is not None:
+            button.setFixedWidth(size[0])
+    else:
+        button = QToolButton()
+        button.setIcon(icon)
+        if menu is not None:
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        if size is not None:
+            button.setFixedSize(*size)
+    button.setToolTip(tip)
+    if name:
+        button.setAccessibleName(name)
+    return button
+
+
 def separator() -> QFrame:
     line = QFrame()
     line.setFrameShape(QFrame.Shape.HLine)
