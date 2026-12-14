@@ -1626,8 +1626,8 @@ class Image:
             # A code past 127 would be written in two bytes, which no Logitech 5xx image
             # does: their fonts hold at most 115 characters (a Russian 550's, codes to
             # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
-            limits.count("characters_per_font", "different characters", len(characters),
-                         MOST_GLYPHS, f"The names drawn in font {attribute + 1}",
+            limits.count("characters_per_font", "different characters in its names",
+                         len(characters), MOST_GLYPHS, f"Font {attribute + 1}",
                          "Use fewer different letters: another alphabet in a few names "
                          "adds many.")
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}

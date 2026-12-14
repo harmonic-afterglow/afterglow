@@ -60,7 +60,7 @@ def _labels_of(count: int) -> list[str]:
 def test_more_characters_in_one_font_than_one_byte_codes_reach_is_refused():
     from test_harmony_5xx import _device as named_device
     # the wording is limits.py's since the count limits became data (2026-12-14)
-    with pytest.raises(ValueError, match=r"different characters; this remote holds at "
+    with pytest.raises(ValueError, match=r"Font \d+ has \d+ different characters in its names; this remote holds at "
                                          r"most 127\. Use fewer different letters"):
         _built(_project([named_device("Many", 0x20, _labels_of(160))]))
 

@@ -67,7 +67,7 @@ def test_the_800s_activity_tables_are_refused_in_plain_words(tmp_path):
 def test_a_table_past_its_64_kib_window_is_said_in_plain_words():
     from afterglow.backends.harmony_800 import structures
     with pytest.raises(limits.TooMuch, match=r"bytes in one of the remote's tables .*at "
-                       r"most 65536\. Remove activities or screen buttons\."):
+                       r"most 65,536\. Remove activities or screen buttons\."):
         structures._align_window(bytearray(), 0x10001)
 
 
@@ -121,3 +121,14 @@ def test_the_one_s_and_800_s_size_is_judged_by_their_profiles_saying_by_how_much
     assert "1 KB past" in space.refusal_line(report, profile.model)
     # the 800 measures its image without the erased flash after it (gsgd.trimmed)
     assert remotes.get("harmony-800").space["measures"][0]["true"] == 3_735_552
+
+
+def test_a_limit_is_said_as_a_sentence_with_grouped_numbers():
+    """The place starts the sentence with a capital, whatever case the backend gave it,
+    and big numbers are grouped as the size messages group them."""
+    row = limits.Limit("table_bytes", "bytes", 65_600, 65_536, 'device "AVR"',
+                       "Remove commands it does not need.")
+    said = limits.message([row])
+    assert said.startswith('Device "AVR" has 65,600 bytes')
+    assert "at most 65,536." in said
+    assert said.endswith("Remove commands it does not need.")
