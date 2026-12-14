@@ -134,7 +134,7 @@ def test_the_fullest_measure_is_the_one_shown():
 
 def test_dialog_words_are_plain_ascii_and_name_the_amounts():
     model = "Harmony 650"
-    title, heading, body = space.warning(_650(1_741_000), model, "flash")
+    title, heading, body = space.warning(_650(1_741_000), model)
     assert title == "Over the safe size"
     assert "25 KB over the size known to be safe" in heading
     assert "remove at least 25 KB" in body and "1.77 MB" in body
@@ -159,7 +159,7 @@ def test_an_estimated_limit_says_so():
     _title, _heading, body = space.refusal(report, "Harmony 1100", "flashed")
     assert "(estimated)" in body
     report = space.Report((space.Reading("memory", 45_000, 42_000, 50_000, True),))
-    _title, _heading, body = space.warning(report, "Harmony 1100", "flash")
+    _title, _heading, body = space.warning(report, "Harmony 1100")
     assert "estimated" in body
 
 

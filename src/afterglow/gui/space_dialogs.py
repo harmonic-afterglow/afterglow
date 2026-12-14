@@ -32,7 +32,7 @@ class OverSafeDialog(QDialog):
     def __init__(self, parent, report, model: str, action: str):
         from .. import space
         super().__init__(parent)
-        title, heading, body = space.warning(report, model, action)
+        title, heading, body = space.warning(report, model)
         self.setWindowTitle(title)
         outer = QHBoxLayout(self)
         icon = QLabel()

@@ -117,6 +117,7 @@ class SpaceMeter(QObject):
         from .. import space
         if not space.measures(profile):
             self._project, self._seen = None, None
+            self._generation += 1                # a measure running now is the old one's
             self._timer.stop()
             return
         # "saved_by" is the version a save stamps on it, not part of what is built
@@ -128,6 +129,16 @@ class SpaceMeter(QObject):
         self._generation += 1
         self.stale.emit()
         self._timer.start(DELAY_MS)
+
+    def recheck(self) -> None:
+        """Measure the same project again, keeping its number shown meanwhile: a logo or
+        theme file it uses may have been edited in another program, which changes no
+        project JSON. Called when the window is used again."""
+        if self._project is None or self._timer.isActive():
+            return
+        if self._worker is not None and self._worker.isRunning():
+            return
+        self._start()
 
     def _start(self) -> None:
         if self._project is None:

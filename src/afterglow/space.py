@@ -237,9 +237,8 @@ def _still_fits(r: Reading, model: str) -> str:
             "tested a configuration this close to it on a real remote.")
 
 
-def warning(report: Report, model: str, action: str) -> tuple[str, str, str]:
-    """Between the safe and the true limit: (title, heading, body). `action` is the verb
-    the button says - "flash" or "save"."""
+def warning(report: Report, model: str) -> tuple[str, str, str]:
+    """Between the safe and the true limit: (title, heading, body)."""
     over = sorted(report.over(OVER_SAFE), key=lambda r: -r.share)
     first = over[0]
     excess = amount(first, first.used - first.safe)

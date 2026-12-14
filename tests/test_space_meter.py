@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -155,3 +156,36 @@ def test_a_build_leaves_the_application_s_working_folder_alone(remote, tmp_path,
     artifact = ConfigBuildService(tmp_path, record=False).build(project)
     assert moved == []
     assert artifact == tmp_path / "relative.ezhex" and artifact.is_file()
+
+
+def test_switching_to_a_remote_without_limits_drops_the_running_measure(
+        qapp_or_skip, tmp_path, held_builds):
+    from afterglow import remotes
+    app = qapp_or_skip
+    meter, project = _meter(tmp_path)
+    shown = []
+    meter.measured.connect(lambda *args: shown.append(args))
+    meter._start()
+    assert _settle(app, lambda: len(held_builds) == 1)
+    meter.consider(project, replace(remotes.for_project(project), space={}))
+    held_builds[0].set()
+    assert _settle(app, lambda: meter._worker is None)
+    assert shown == []          # the old remote's counts never reach the Limits marker
+
+
+def test_coming_back_to_the_window_measures_again_without_greying(qapp_or_skip,
+                                                                  tmp_path,
+                                                                  held_builds):
+    """A logo or theme file edited in another program changes no project JSON; the bar
+    measures again when the window is used again, and keeps its number meanwhile."""
+    app = qapp_or_skip
+    meter, _project = _meter(tmp_path)
+    shown, stale = [], []
+    meter.measured.connect(lambda *args: shown.append(args))
+    meter.stale.connect(lambda: stale.append(1))
+    meter.recheck()
+    assert _settle(app, lambda: len(held_builds) == 1)
+    meter.recheck()                       # already measuring: not a second build
+    held_builds[0].set()
+    assert _settle(app, lambda: len(shown) == 1)
+    assert stale == [] and len(held_builds) == 1
