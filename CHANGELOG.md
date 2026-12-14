@@ -48,6 +48,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600, 650, 665, 700 and One: a new device page shows what Logitech's pages
+  show.** A command a hard key sends is left off the page whatever it is called (Display
+  on Info, OK on Select), as it already was when it had the key's own name; Return and
+  Home stay on the page. A page read from a configuration is kept as it was.
+
 - **Editors leave no empty space for a picture a remote cannot show.**
   - Harmony 5xx and Xbox 360: the screen-button list has rows as tall as their text, and the
     Command dialog is no taller than its fields.
