@@ -4,6 +4,7 @@ so the CLI, the examples and the tests can all use it.
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
@@ -36,6 +37,21 @@ def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
     return None
 
 
+@contextmanager
+def build_lock():
+    """BUILD_LOCK, waited for in short steps with a checkpoint between them (cancel.py):
+    a stopped build that is waiting for another to end stops at once, and it stops
+    before taking the lock, so it never leaves the lock held. Reentrant, as BUILD_LOCK
+    is: an outer level the thread holds is kept."""
+    from . import cancel
+    while not BUILD_LOCK.acquire(timeout=0.05):
+        cancel.checkpoint()
+    try:
+        yield
+    finally:
+        BUILD_LOCK.release()
+
+
 class ConfigBuildService:
     def __init__(self, root: Path, log: Callable[[str], None] | None = None,
                  record: bool = True):
@@ -50,7 +66,7 @@ class ConfigBuildService:
 
     def build_result(self, project: dict):
         """Build while retaining backend validation, change and provenance evidence."""
-        with BUILD_LOCK:
+        with build_lock():
             return self._build_result(project)
 
     def _build_result(self, project: dict):
@@ -84,7 +100,10 @@ class ConfigBuildService:
         if not getattr(backend, "LIMITS_IN_BUILD", False):
             from . import limits
             limits.check(backends.limits(profile, project))
+        from . import cancel
+        cancel.checkpoint()
         result = backend.build_project(project, profile, context)
+        cancel.checkpoint()
         fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
