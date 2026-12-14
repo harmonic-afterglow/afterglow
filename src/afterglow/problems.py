@@ -138,6 +138,10 @@ TEXT = {
     "import.library_not_updated": (
         "The devices were imported, but they could not be added to your device library. "
         "The project itself is fine."),
+    "save.failed": (
+        "The project was not saved in {folder}. {why}\n\nYour changes are still open "
+        "in this window. Use File > Save Project As to save it somewhere else, such as "
+        "the Desktop."),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),
@@ -297,6 +301,18 @@ def unsupported(exc, doing: str, file=None) -> str:
     if model:
         return say("unsupported.import", model=model)
     return say("unsupported.import_unknown", skin=identity["skin"])
+
+
+def why_not_written(exc: OSError) -> str:
+    """Why a file could not be written to its folder, in a short sentence - for a save,
+    where the folder is named already and the file's own temporary name means nothing."""
+    if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return "Afterglow is not allowed to write in that folder."
+    if exc.errno == errno.ENOSPC:
+        return "The disk is full."
+    if exc.errno == errno.ENOENT:
+        return "That folder is not there any more."
+    return _sentence((exc.strerror or str(exc)))
 
 
 def _os_error(exc: OSError, file) -> str:

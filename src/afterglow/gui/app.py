@@ -435,7 +435,13 @@ class MainWindow(QMainWindow):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
         window is left on an empty project rather than half of a broken one."""
         from .. import project_devices, recording_repair
-        raw = drop_retired_fields(json.loads(Path(path).read_text(encoding="utf-8")))
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or not {"devices", "activities", "settings"} & set(raw):
+            # JSON, but not a project: a list, or another program's file
+            from .. import problems
+            raise problems.Problem(problems.say("file.not_project",
+                                                file=f"'{Path(path).name}'"))
+        raw = drop_retired_fields(raw)
         native = project_devices.native_only(raw)
         typed = project_devices.typed_values_as_numbers(raw)
         data = project_devices.normalise_project(raw)
@@ -518,7 +524,8 @@ class MainWindow(QMainWindow):
             from ..applog import LOG
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
             self.status.showMessage(
-                f"Could not reopen {Path(path).name} - the log says why", 15000)
+                f"Could not reopen {Path(path).name} - it may have been damaged. Use "
+                "File > Open Project to choose a project.", 15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
             self.status.showMessage(f"Reopened {Path(path).name}", 5000)
@@ -770,8 +777,12 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             with contextlib.suppress(OSError):
                 temporary.unlink()
-            QMessageBox.critical(self, "Save Failed",
-                                 f"The project could not be saved to {target}:\n\n{exc}")
+            from .. import problems
+            logging.getLogger(__name__).warning("saving %s: %s", target, exc, exc_info=True)
+            why = problems.why_not_written(exc)
+            QMessageBox.warning(
+                self, "Save Project",
+                problems.say("save.failed", folder=str(target.parent), why=why))
             return False
         self._mark_clean()
         _remember_project(str(path))
