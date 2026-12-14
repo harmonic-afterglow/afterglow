@@ -26,6 +26,13 @@ DELAY_MS = 1200
 OVER_A_LIMIT = "over a limit: "
 
 
+def fingerprint(project: dict) -> str:
+    """What a build of the project depends on, as text to compare: "saved_by", the
+    version a save stamps on it, is not part of what is built."""
+    return json.dumps({k: v for k, v in project.items() if k != "saved_by"},
+                      sort_keys=True, default=str)
+
+
 class Cancelled(BaseException):
     """Raised inside a measure's thread to stop its build (_Measure.cancel). A
     BaseException, so the backends' `except Exception` cannot swallow it."""
@@ -143,9 +150,7 @@ class SpaceMeter(QObject):
             self._generation += 1                # a measure running now is the old one's
             self._timer.stop()
             return
-        # "saved_by" is the version a save stamps on it, not part of what is built
-        seen = json.dumps({k: v for k, v in project.items() if k != "saved_by"},
-                          sort_keys=True, default=str)
+        seen = fingerprint(project)
         if seen == self._seen:
             return
         self._seen, self._project = seen, project
@@ -186,6 +191,17 @@ class SpaceMeter(QObject):
         if generation != self._generation:
             return                               # the project changed since; next build
         self.measured.emit(report, problem, rows)
+
+    def cancel(self):
+        """For the window closing: no more measures, and the running one stopped where
+        it is; the thread to wait for, or None. Waits for nothing."""
+        self._timer.stop()
+        self._project = None
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return None
+        worker.cancel()
+        return worker
 
     def stop(self, msecs: int = 5000) -> bool:
         """For the window closing: stop a running build (a big project's takes most of a

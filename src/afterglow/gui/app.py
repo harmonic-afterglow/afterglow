@@ -284,7 +284,7 @@ class MainWindow(QMainWindow):
             if profile is None or not space_detail.available(profile):
                 self._detail.close()                # another remote: nothing to split
             else:
-                self._detail.measure(self.project)  # the project changed: split it again
+                self._detail.refresh(self.project, report)   # again if it changed
 
     def _show_space(self):
         """The bar or the marker clicked: each measure, and the counts nearest a limit."""
@@ -936,14 +936,28 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
+        self._stop_builds()
         if self._detail is not None:
             self._detail.close()
-        if not self.space_meter.stop():
-            # a build that did not stop at once (it was inside a library call): the
-            # window goes now, the application ends when the build does
-            self.hide()
-            self.space_meter.wait()
         event.accept()
+
+    def _stop_builds(self, msecs: int = 5000) -> None:
+        """For the window closing: the bar's measure and the breakdown are both stopped
+        first, then waited for together - one may be waiting on the other's lock. One
+        that does not end in time (it was inside a library call): the window goes now,
+        the application ends when the build does."""
+        import time
+        threads = [thread for thread in (
+            self.space_meter.cancel(),
+            self._detail.cancel_build() if self._detail is not None else None)
+            if thread is not None]
+        deadline = time.monotonic() + msecs / 1000
+        late = [thread for thread in threads
+                if not thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))]
+        if late:
+            self.hide()
+            for thread in late:
+                thread.wait()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.
 

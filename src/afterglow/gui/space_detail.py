@@ -32,6 +32,7 @@ from .. import space, space_detail as sd
 from .space_meter import Stoppable
 
 TITLE = "What takes the space"
+RESPLIT_MS = 800                  # after an edit, the window splits again once they pause
 PICTURE_MIN_WIDTH = 620           # below this the picture is hidden; the list stays
 FLAGGED = 3                       # over the safe size: the largest owners flagged
 FLAG = "largest - remove first"
@@ -713,6 +714,14 @@ class DetailDialog(QDialog):
         self.resize(980, 620)
         self.root, self.model = root, model
         self.worker = None
+        self._pending = None            # the newest project, while a build still runs
+        self._seen = None               # the project last split, as space_meter sees it
+        self._numbers = None            # the bar's numbers for the breakdown shown
+        self._next = None
+        from ..qt.QtCore import QTimer
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(lambda: self.measure(self._next))
         self.views: list = []
         layout = QVBoxLayout(self)
         self.status = QLabel("Measuring...")
@@ -732,15 +741,39 @@ class DetailDialog(QDialog):
         layout.addLayout(foot)
         self.measure(project)
 
+    def refresh(self, project: dict, report) -> None:
+        """The bar measured the project again: split it again only when it changed, or
+        when its number moved with the same project (a logo edited on disk) - not on
+        every recheck - and only once the edits pause (RESPLIT_MS)."""
+        from .space_meter import fingerprint
+        seen = fingerprint(project)
+        numbers = ({r.kind: r.used for r in report.readings}
+                   if report is not None else None)
+        if seen == self._seen and (numbers is None or self._numbers is None
+                                   or numbers == self._numbers):
+            return
+        self._next = project
+        self._timer.start(RESPLIT_MS)
+
     def measure(self, project: dict):
-        """Split the project (again, after an edit), keeping what was open."""
+        """Split the project (again, after an edit), keeping what was open. Never waits:
+        a breakdown still running is stopped, and the newest project is split once its
+        thread has ended (`_ended`) - it may be waiting on a Flash's or Export's build."""
         import copy
-        if self.worker is not None and self.worker.isRunning():
-            self.worker.cancel()
-            self.worker.wait()
+
+        from .space_meter import fingerprint
+        self._seen, self._numbers = fingerprint(project), None
+        self._pending = copy.deepcopy(project)
         self.status.setText("Measuring...")
         self.status.show()
-        worker = _Split(copy.deepcopy(project), self.root)
+        if self.worker is not None:
+            self.worker.cancel()
+            return
+        self._start()
+
+    def _start(self):
+        project, self._pending = self._pending, None
+        worker = _Split(project, self.root)
         worker.done.connect(self._shown)
         worker.finished.connect(lambda ended=worker: self._ended(ended))
         self.worker = worker
@@ -750,6 +783,8 @@ class DetailDialog(QDialog):
         if self.worker is ended:
             self.worker = None
         ended.deleteLater()
+        if self.worker is None and self._pending is not None:
+            self._start()
 
     def _state(self):
         """What is open, by name, to reopen after a new breakdown."""
@@ -761,8 +796,8 @@ class DetailDialog(QDialog):
                 current.text(0) if current is not None else None)
 
     def _shown(self, breakdowns, reason):
-        if self.sender() is not self.worker:
-            return
+        if self.sender() is not self.worker or self._pending is not None:
+            return                      # an older project's; the newest is next
         state = self._state()
         self.tabs.clear()
         self.views = []
@@ -770,6 +805,7 @@ class DetailDialog(QDialog):
             self.status.setText("This project could not be split: " + reason)
             return
         self.status.hide()
+        self._numbers = {b.measure: b.used for b in breakdowns}
         for b in breakdowns:
             view = MeasureView(b, self.model)
             view.open_owner.connect(self.open_owner)
@@ -796,8 +832,17 @@ class DetailDialog(QDialog):
             if found:
                 view.list.setCurrentItem(found[0])
 
+    def cancel_build(self):
+        """Stop the running breakdown where it is; the thread to wait for, or None.
+        Waits for nothing: the main window waits for it with the bar's (app.py)."""
+        worker = self.worker
+        if worker is None or not worker.isRunning():
+            return None
+        worker.cancel()
+        return worker
+
     def closeEvent(self, event):
-        if self.worker is not None and self.worker.isRunning():
-            self.worker.cancel()
-            self.worker.wait(5000)
+        self._pending = None
+        self._timer.stop()
+        self.cancel_build()          # its thread ends on its own; nothing waits here
         super().closeEvent(event)

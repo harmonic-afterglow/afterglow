@@ -4,6 +4,7 @@ so the CLI, the examples and the tests can all use it.
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
@@ -36,6 +37,19 @@ def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
     return None
 
 
+@contextmanager
+def build_lock():
+    """BUILD_LOCK, waited for in short steps: a build stopped while it waits (the space
+    bar's, the breakdown's - gui/space_meter.Stoppable) takes the stop at once instead
+    of after the build it waits for has ended."""
+    while not BUILD_LOCK.acquire(timeout=0.05):
+        pass
+    try:
+        yield
+    finally:
+        BUILD_LOCK.release()
+
+
 class ConfigBuildService:
     def __init__(self, root: Path, log: Callable[[str], None] | None = None,
                  record: bool = True):
@@ -50,7 +64,7 @@ class ConfigBuildService:
 
     def build_result(self, project: dict):
         """Build while retaining backend validation, change and provenance evidence."""
-        with BUILD_LOCK:
+        with build_lock():
             return self._build_result(project)
 
     def _build_result(self, project: dict):
