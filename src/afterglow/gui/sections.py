@@ -91,6 +91,56 @@ class SectionDialog(QDialog):
     def section_names(self) -> list[str]:
         return list(self._names)
 
+    def showEvent(self, event):
+        """Open wide enough for the widest section, and never bigger than the screen.
+
+        A section narrower than its page scrolls sideways, and macOS shows no scroll bar
+        until one scrolls: on the test Mac the device editor's Screen page, whose native
+        buttons and lists are wider than elsewhere, looked cut off at the right edge. So
+        the editor widens, once, to fit its widest page. Then, frame included, it is
+        made to fit the screen's free area - which also shrinks the 900 x 640 it opens
+        at on a small screen - and moved so the whole of it is on that screen. Where
+        every page fits and the screen is big enough (Linux, Windows) nothing changes.
+        """
+        super().showEvent(event)
+        if getattr(self, "_fitted", False):
+            return
+        self._fitted = True
+        self.layout().activate()
+        width, height = self.width(), self.height()
+        needed = max((_page_width(self.stack.widget(i))
+                      for i in range(self.stack.count())), default=0)
+        if needed > self.stack.width():
+            width += needed - self.stack.width()
+        screen = self.screen().availableGeometry() if self.screen() else None
+        if screen is not None:
+            frame = self.frameGeometry()
+            width = min(width, screen.width() - (frame.width() - self.width()))
+            height = min(height, screen.height() - (frame.height() - self.height()))
+        if (width, height) != (self.width(), self.height()):
+            self.resize(width, height)
+        if screen is not None:
+            frame = self.frameGeometry()
+            x = max(screen.left(), min(frame.left(), screen.right() + 1 - frame.width()))
+            y = max(screen.top(), min(frame.top(), screen.bottom() + 1 - frame.height()))
+            if (x, y) != (frame.left(), frame.top()):
+                self.move(x, y)          # move() places the frame's corner
+        self._show_scroll_bars()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._show_scroll_bars()
+
+    def _show_scroll_bars(self):
+        """A page the editor cannot widen enough for - the screen is too narrow - keeps
+        its sideways scroll bar on show: macOS hides an "as needed" one until one
+        scrolls, and the page looked cut off with nothing to say there is more."""
+        for i in range(self.stack.count()):
+            scroll = self.stack.widget(i)
+            fits = _page_width(scroll) <= scroll.viewport().width()
+            scroll.setHorizontalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAsNeeded if fits
+                else Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
 
     def show_section(self, name: str):
         for i in range(self.list.count()):
@@ -124,6 +174,14 @@ def _heading(widget: QWidget, label: str) -> tuple[str, str]:
     if isinstance(widget, QWizardPage):
         return widget.title() or label, widget.subTitle()
     return label, ""
+
+
+def _page_width(scroll) -> int:
+    """The width a section's page needs: its layout's minimum, or a minimum set on it."""
+    page = scroll.widget()
+    if page is None:
+        return 0
+    return max(page.minimumSizeHint().width(), page.minimumWidth())
 
 
 def _scrolled(widget: QWidget) -> QWidget:
