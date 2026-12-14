@@ -1002,10 +1002,14 @@ def connection_help(parent) -> None:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Information)
     box.setWindowTitle("Connecting a remote")
-    box.setText("<ol>" + "".join(f"<li>{step}</li>" for step in steps) + "</ol>")
+    # Numbered plain lines: an HTML list took Qt's list margins and indent, so the steps
+    # sat low and far right of the icon with empty bands above and below them.
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText("\n\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)))
     download = (box.addButton("Get the driver software", QMessageBox.ButtonRole.ActionRole)
                 if concord.needs_driver() else None)
-    box.addButton(QMessageBox.StandardButton.Ok)
+    ok = box.addButton(QMessageBox.StandardButton.Ok)
+    box.setEscapeButton(ok)              # the title bar's close works too (it was greyed)
     box.exec()
     if download is not None and box.clickedButton() is download:
         QDesktopServices.openUrl(QUrl(DRIVER_DOWNLOAD))
