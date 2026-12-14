@@ -409,9 +409,13 @@ class ActivityCard(_RowCard):
         self.spec = spec
         outer = QVBoxLayout(self)
         outer.setContentsMargins(8, 12, 8, 12 if not layouts else 6)
+        natural = outer.spacing()        # the style's, as a Devices row has
         outer.setSpacing(0)
         layout = QHBoxLayout()
         outer.addLayout(layout)
+        # nested layouts take their parent's spacing: 0 would have Edit and the menu
+        # button touching, and the name and its line tighter than on a Devices row
+        layout.setSpacing(natural)
 
         layout.addWidget(_grip())
         disp_lbl = devices_by_id.get(spec.get("display",""), {}).get("label")
@@ -433,6 +437,7 @@ class ActivityCard(_RowCard):
             layout.addWidget(glyph)
 
         info = QVBoxLayout()
+        info.setSpacing(natural)
         info.addWidget(bold(spec.get("label","?")))
         shown = type_names.get(atype, atype) if typed else ""
         # A role the activity does not fill is left out, not shown as "?".
