@@ -97,10 +97,11 @@ def test_a_900_activity_s_logos_are_in_its_size_and_a_shared_one_is_shared(tmp_p
         rows = {p.key: p for p in split[measure].parts if p.key}
         own = rows[("activity", str(watch["id"]))]
         assert own.pictures > 0
-        assert any("own.png" in c.name and c.pictures == c.size for c in own.children)
-        assert not any("both.png" in c.name for c in own.children)
+        assert any("own.png" in c.note and c.pictures == c.size for c in own.children)
+        assert any(c.name == "BBC One logo" for c in own.children)
+        assert not any("both.png" in c.note for c in own.children)
         shared = next(p for p in split[measure].parts if p.kind == space_detail.SHARED)
-        (item,) = [c for c in shared.children if "both.png" in c.name]
+        (item,) = [c for c in shared.children if c.name == "News logo"]
         assert set(item.users) == {f'Activity "{watch["label"]}"',
                                    f'Activity "{movie["label"]}"'}
         # each user is told what it also uses, without adding it to its number

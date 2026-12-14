@@ -86,14 +86,17 @@ def left_out(b: sd.Breakdown) -> str:
     return "Not shown in the picture: " + " and ".join(said) + "."
 
 
-def tooltip(part: sd.Part, b: sd.Breakdown) -> str:
-    lines = [part.name]
+def tooltip(part: sd.Part, b: sd.Breakdown, owner: sd.Part | None = None) -> str:
+    """What a part is, as the list and the picture say it on hover; `owner`, the
+    top-level part it is in."""
+    lines = [part.name if owner is None or owner is part else f"{part.name} - {owner.name}"]
     if b.counted:
         lines.append(f"{amount(b, part.size)} of the safe count ({part.size:,} of "
                      f"{b.safe:,})")
     else:
-        lines.append(f"{amount(b, part.size)} - {100 * part.size / b.safe:.1f}% of the "
-                     "safe size")
+        share = 100 * part.size / b.safe
+        lines.append(f"{amount(b, part.size)} - "
+                     f"{'<0.1' if 0 < share < 0.1 else f'{share:.1f}'}% of the safe size")
     if part.pictures and part.kind != sd.FREE:
         if b.counted:
             lines.append(f"Its pictures' names: {amount(b, part.pictures)} of it. The "
@@ -115,6 +118,8 @@ def tooltip(part: sd.Part, b: sd.Breakdown) -> str:
         lines.append(part.note)
     if part.kind in sd.OWNED:
         lines.append("Click to see what it is made of. Double-click to edit it.")
+    elif owner is not None and owner.kind in sd.OWNED:
+        lines.append("Double-click to edit " + owner.name + ".")
     return "\n".join(lines)
 
 
@@ -128,10 +133,14 @@ def flagged(b: sd.Breakdown) -> set:
 
 # --- colours --------------------------------------------------------------------------
 
-def colours(palette: QPalette) -> dict:
-    """A colour per kind of part, from the palette's highlight: devices in it,
-    activities and shared things a turn round the colour wheel."""
-    base = palette.color(QPalette.ColorRole.Highlight)
+def colours(palette: QPalette | None = None) -> dict:
+    """A colour per kind of part, from the application palette's highlight: devices in
+    it, activities and shared things a turn round the colour wheel. The application's,
+    not a widget's: an item view's highlight can be another colour in some styles."""
+    if palette is None:
+        from ..qt.QtWidgets import QApplication
+        palette = QApplication.palette()
+    base = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
     hue, sat, light, _a = base.getHsl()
     if hue < 0 or sat < 60:                # a grey highlight: a blue of the same light
         hue, sat = 210, 160
@@ -229,14 +238,15 @@ class Treemap(QWidget):
         self.selected = None
         self.hover = None
         self.empty_text = ""
-        self.kind, self.depth = None, 0
+        self.kind, self.depth, self.path_owner = None, 0, None
 
     def show_parts(self, breakdown, parts, flags=frozenset(), empty_text="", kind=None,
-                   depth=0):
+                   depth=0, owner=None):
         """`kind`: the owner's, when the parts are an owner's opened (`depth` levels
         down); else each part's own."""
         self.breakdown, self.parts, self.flags = breakdown, list(parts), set(flags)
         self.kind, self.depth = kind, depth
+        self.path_owner = owner
         self.empty_text = empty_text
         self.selected = self.hover = None
         self._layout()
@@ -291,7 +301,7 @@ class Treemap(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         palette = self.palette()
-        colour = colours(palette)
+        colour = colours()
         painter.fillRect(self.rect(), palette.color(QPalette.ColorRole.Base))
         if not self.cells:
             painter.setPen(palette.color(QPalette.ColorRole.PlaceholderText))
@@ -350,8 +360,9 @@ class Treemap(QWidget):
             self.set_hover(part)
             self.hovered.emit(part)
         if part is not None:
+            owner = self.path_owner or self.owner_of(part)
             QToolTip.showText(event.globalPosition().toPoint(),
-                              tooltip(part, self.breakdown), self)
+                              tooltip(part, self.breakdown, owner), self)
         else:
             QToolTip.hideText()
 
@@ -402,7 +413,7 @@ class _Delegate(QStyledItemDelegate):
             fill = QRectF(track.x(), track.y(), max(1.0, track.width() * share),
                           track.height())
             kind = self.view.kind_of(part)
-            painter.fillRect(fill, colours(palette).get(kind, palette.color(
+            painter.fillRect(fill, colours().get(kind, palette.color(
                 QPalette.ColorRole.Mid)))
         painter.restore()
 
@@ -442,7 +453,7 @@ class PartList(QTreeWidget):
             item.setData(0, PART_ROLE, part)
             item.setTextAlignment(1, int(Qt.AlignmentFlag.AlignRight
                                          | Qt.AlignmentFlag.AlignVCenter))
-            tip = tooltip(part, b)
+            tip = tooltip(part, b, top)
             for column in range(4):
                 item.setToolTip(column, tip)
             if id(part) in flags:
@@ -539,7 +550,8 @@ class MeasureView(QWidget):
         self.picture.show_parts(self.breakdown, parts,
                                 self.flags if not self.path else (), empty,
                                 kind=self.path[0].kind if self.path else None,
-                                depth=len(self.path))
+                                depth=len(self.path),
+                                owner=self.path[0] if self.path else None)
         names = ["All"] + [p.name for p in self.path]
         self.crumb.setText(" > ".join(names))
         self.back.setEnabled(bool(self.path))
@@ -602,20 +614,15 @@ class MeasureView(QWidget):
                 self.list.scrollToItem(item)
 
     def _cell_clicked(self, part):
-        """A cell clicked: its owner opens (or the part itself, a level down)."""
-        top = self.picture.owner_of(part) if not self.path else None
-        target = top if top is not None and top is not part and not part.children else part
+        """A cell clicked: at the top, its owner opens in both (and the part clicked is
+        the row chosen); further in, a part with parts of its own opens."""
+        target = part if self.path else (self.picture.owner_of(part) or part)
         if target.children:
             self.open_part(target)
-            if target is not part:
-                item = self.list.item_of(part)
-                if item is not None:
-                    self.list.setCurrentItem(item)
-        else:
-            item = self.list.item_of(part)
-            if item is not None:
-                self.list.setCurrentItem(item)
-                self.list.scrollToItem(item)
+        item = self.list.item_of(part)
+        if item is not None:
+            self.list.setCurrentItem(item)
+            self.list.scrollToItem(item)
 
     def _row_activated(self, item, _column=0):
         self._activate(item.data(0, PART_ROLE))

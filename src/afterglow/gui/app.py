@@ -279,7 +279,12 @@ class MainWindow(QMainWindow):
         self._space.update(report=report, problem=problem, stale=False, limits=rows)
         self._show_space_state()
         if self._detail is not None and self._detail.isVisible():
-            self._detail.measure(self.project)     # the project changed: split it again
+            from .. import space_detail
+            profile = self._profile()
+            if profile is None or not space_detail.available(profile):
+                self._detail.close()                # another remote: nothing to split
+            else:
+                self._detail.measure(self.project)  # the project changed: split it again
 
     def _show_space(self):
         """The bar or the marker clicked: each measure, and the counts nearest a limit."""

@@ -243,7 +243,8 @@ def _files(archive, root, owners, measure, whole) -> list:
                 fixed.append(Part("Pictures no device or activity names", n, pictures=n))
             elif len(keys) == 1:
                 (key,) = keys
-                owned.setdefault(key, []).append(Part(label, n, pictures=n))
+                owned.setdefault(key, []).append(Part(label, n, pictures=n,
+                                                      note=f"The picture file {base}."))
             else:
                 shared[(label, keys)] = shared.get((label, keys), 0) + n
         elif name == XML:
@@ -288,7 +289,7 @@ def _describe(users, base) -> str:
             if (channel.findtext("Image") or "").strip() == base:
                 station = (channel.findtext("Station") or "").strip()
                 if station:
-                    return f'Logo of "{station}" ({base})'
+                    return f"{station} logo"
     return f"Picture {base}"
 
 

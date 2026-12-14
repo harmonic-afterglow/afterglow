@@ -98,6 +98,14 @@ def test_a_double_click_opens_the_owner_s_editor_from_any_of_its_parts(view):
     assert opened == [("activity", "w"), ("device", "amp")]
 
 
+def test_a_click_inside_an_owner_opens_the_owner_not_the_part(view):
+    watch = _part(view, 'Activity "Watch TV"')
+    help_part = _part(view, "Help")
+    view.picture.clicked.emit(help_part)
+    assert view.path == [watch]
+    assert view.list.currentItem() is view.list.item_of(help_part)
+
+
 def test_a_real_click_in_the_picture_reaches_the_cell_under_it(view, qapp_or_skip):
     from afterglow.qt.QtCore import Qt
     from afterglow.qt.QtTest import QTest
@@ -137,6 +145,7 @@ def test_the_tooltip_says_how_much_is_pictures_and_what_is_shared():
     watch = next(p for p in b.parts if p.name == 'Activity "Watch TV"')
     watch.also_shared = [(4_000, ('Activity "Music"',))]
     text = tooltip(watch, b)
+    assert tooltip(watch.children[0], b, watch).startswith('Help - Activity "Watch TV"')
     assert "Pictures: 3.0 KB of it." in text
     assert 'Also uses 4.0 KB shared with Activity "Music", counted in Shared' in text
     assert text.isascii()
