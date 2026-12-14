@@ -71,12 +71,30 @@ def _said_for_the_person(path):
                                details=str(exc)) from exc
     except Exception as exc:
         details = f"{type(exc).__name__}: {exc}"
+        unknown = _unknown_remote(path)
+        if unknown is not None:                  # the payload sniffer hid it: say that
+            raise unknown from exc
         if _damaged(path):
             raise problems.Problem(problems.say("file.damaged", file=f"'{Path(path).name}'"),
                                    details=details) from exc
         raise problems.Fault(problems.say("import.not_understood",
                                           file=f"'{Path(path).name}'"),
                              details=details) from exc
+
+
+def _unknown_remote(path):
+    """The remotes.UnknownRemote the file's header names, if it names one no profile
+    has: unpacking asks the payload what it is when the header's remote is unknown, and
+    that answer, not the header's, is what stopped it."""
+    from . import ezhex
+    try:
+        header = ezhex.read(Path(path).read_bytes()).header
+        remotes.identify(header)
+    except remotes.UnknownRemote as exc:
+        return exc if getattr(exc, "identity", None) else None
+    except Exception:                                   # noqa: BLE001 - not this case
+        return None
+    return None
 
 
 def _damaged(path) -> bool:
