@@ -1550,3 +1550,53 @@ def test_a_glyph_is_squeezed_by_its_spare_rows_first():
     assert _squeezed(list(glyph), 2) == [dots, gap, top, stem, stem, foot]
     assert _squeezed(list(glyph), 4) == [dots, top, stem, foot]
     assert _squeezed(list(glyph), 0) == glyph
+
+
+def test_a_device_label_with_an_underscore_keeps_its_commands_and_its_label(tmp_path):
+    """A device's variables are named from its label with spaces as `_`, so "My_TV" read
+    back as "My TV", no page matched that, and every command, page label and key
+    binding was lost. It comes back as the same device named "My TV" does."""
+    from afterglow.backends.harmony_650 import compose
+
+    def read(label):
+        project = _household()
+        project["devices"][0]["label"] = label
+        built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+        folder = tmp_path / label
+        payloads.get("blob").unpack(built["image"], str(folder))
+        return backend.import_project(str(folder), remotes.get("harmony-650"),
+                                      {}).project["devices"][0]
+
+    spaced, underscored = read("My TV"), read("My_TV")
+    assert underscored["label"] == "My_TV"
+    assert underscored["commands"] == spaced["commands"]
+    assert underscored["signals"] == spaced["signals"]
+
+
+def test_characters_only_in_what_is_never_drawn_do_not_fill_the_fonts():
+    """Every non-ASCII character anywhere in the project went into every font: a save
+    path or a code's source of 200 Greek and Cyrillic letters stopped the build with
+    "byte must be in range(0, 256)"."""
+    from afterglow.backends.harmony_650 import compose
+    letters = "".join(chr(c) for c in [*range(0x391, 0x3CA), *range(0x410, 0x450)])
+    project = _household()
+    project.setdefault("settings", {})["out_file"] = f"/home/{letters}/remote.ezhex"
+    signal = next(iter(project["devices"][0]["signals"].values()))
+    signal["provenance"] = {"kind": "learned", "note": letters}
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    plain = compose.build(_household(), stamp_fields=(0, 0, 12, 0, 0, 2026))
+    assert len(built["image"]) == len(plain["image"])
+
+
+def test_more_drawn_characters_than_a_font_counts_is_refused_by_name():
+    from afterglow.backends.harmony_650 import compose
+    letters = [chr(c) for c in [*range(0x391, 0x3CA), *range(0x410, 0x450),
+                                *range(0xC0, 0x100), *range(0x100, 0x150)]
+               if chr(c).isprintable()]
+    project = _household()
+    project["devices"][0]["label"] = "".join(letters[:12])
+    for at in range(12, len(letters), 12):
+        project["activities"].append({**project["activities"][0], "id": f"x{at}",
+                                      "label": "".join(letters[at:at + 12])})
+    with pytest.raises(ValueError, match="holds at most 255"):
+        compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))

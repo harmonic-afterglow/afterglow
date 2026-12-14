@@ -32,12 +32,16 @@ class Generation:
     id: str
     releases: str                  # which Afterglow releases rendered this way
     sends_release: str             # "never", "silent" or "always"
+    # whether the press carries the hold frames a protocol's hold_minimum asks for
+    hold_minimum: bool = False
 
 
 GENERATIONS = (
     Generation("1100-render-press-only", "0.2.0-beta.2 to 0.3.0-beta.4", "never"),
     Generation("1100-render-silent-release", "0.3.0-beta.5", "silent"),
-    Generation("1100-render-release", "0.3.0-beta.6 and later", "always"),
+    Generation("1100-render-release", "0.3.0-beta.6 to 0.3.0-beta.8", "always"),
+    Generation("1100-render-hold-minimum", "after 0.3.0-beta.8", "always",
+               hold_minimum=True),
 )
 
 
@@ -56,13 +60,19 @@ def presses(signal: dict, library, generation: Generation) -> list[list[int]]:
     """The press, per toggle state, that `generation` rendered for `signal`."""
     variants: list[list[int]] = []
     state = None
+    minimum = ir_protocol.hold_minimum(ir_protocol.catalog(library)[signal["protocol"]],
+                                       signal.get("transmission")) \
+        if generation.hold_minimum else 0
     for _ in range(_MAX_VARIANTS):
         press, after = ir_protocol.render_transmission(signal, phase="press", state=state,
                                                        library=library)
-        ir_protocol.render_transmission(signal, phase="hold", state=after, library=library)
+        hold, _ignored = ir_protocol.render_transmission(signal, phase="hold", state=after,
+                                                         library=library)
         release, _ignored = ir_protocol.render_transmission(signal, phase="release",
                                                             state=after, library=library)
         pulses = list(press["pulses_us"]) if press else []
+        if hold and minimum:
+            pulses += list(hold["pulses_us"]) * minimum
         tail = list(release["pulses_us"]) if release else []
         silent = tail and not any(pulse > 0 for pulse in tail)
         if tail and (generation.sends_release == "always"

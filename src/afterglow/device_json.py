@@ -102,8 +102,12 @@ def _signal_reference(spec: dict, command: dict, library: Path | None) -> dict:
 
     reference = command["signal"]
     if isinstance(reference, dict):
+        reference = dict(reference)
+        if isinstance(reference.get("parameters"), dict):
+            reference["parameters"] = dict(reference["parameters"])
+            ir_signal.typed_parameters(reference)
         ir_signal.validate(reference)
-        return dict(reference)
+        return reference
     root = Path(library).resolve() if library is not None else None
     if root is None and spec.get("_source_file"):
         root = Path(spec["_source_file"]).resolve().parent.parent
@@ -154,8 +158,33 @@ def command_fields(signal: dict) -> tuple[str, str]:
     return _hex_field(address), _hex_field(command)
 
 
+def hex_cell(text, label: str = "value") -> int:
+    """A number typed in the command editor's address and command cells, which show
+    hexadecimal (`_hex_field`): "20" is 0x20. Stored as text, it was read as decimal by
+    every renderer but the 900's, so the same cell sent 0x14 from a One and 0x20 from a
+    900."""
+    if isinstance(text, int) and not isinstance(text, bool):
+        return text
+    cleaned = str(text).strip()
+    try:
+        return int(cleaned, 16)
+    except ValueError:
+        raise ValueError(f"{label} {cleaned!r} is not a hexadecimal number") from None
+
+
+def integer_parameters(device: dict) -> int:
+    """Turn a device's protocol parameters saved as typed text into the numbers the
+    editor showed them as (hexadecimal); returns how many changed. Older projects keep
+    the text the editor wrote; text that is no number is left for validation to name."""
+    from . import ir_signal
+    return sum(ir_signal.typed_parameters(signal)
+               for signal in (device.get("signals") or {}).values()
+               if isinstance(signal, dict))
+
+
 def update_signal_fields(signals: dict, commands: list) -> dict:
-    """Apply edited address/command cells back to their semantic protocol signals."""
+    """Apply edited address/command cells back to their semantic protocol signals, as
+    numbers read the way the cells show them (hexadecimal)."""
     updated = dict(signals or {})
     for row in commands:
         if len(row) < 4:
@@ -171,19 +200,21 @@ def update_signal_fields(signals: dict, commands: list) -> dict:
             parameters.get("code", parameters.get("payload", parameters.get("Code0"))),
         )
         if address and _hex_field(address) != _hex_field(old_address):
+            value = hex_cell(address, f"{name}'s address")
             if "address" in parameters:
-                parameters["address"] = address
+                parameters["address"] = value
             elif "address_low" in parameters:
-                parameters["address_low"] = address
+                parameters["address_low"] = value
         if command and _hex_field(command) != _hex_field(old_command):
+            value = hex_cell(command, f"{name}'s command")
             if "command" in parameters:
-                parameters["command"] = command
+                parameters["command"] = value
             elif "code" in parameters:
-                parameters["code"] = command
+                parameters["code"] = value
             elif "payload" in parameters:
-                parameters["payload"] = command
+                parameters["payload"] = value
             elif "Code0" in parameters:
-                parameters["Code0"] = command
+                parameters["Code0"] = value
         changed = dict(signal)
         changed["parameters"] = parameters
         updated[name] = changed

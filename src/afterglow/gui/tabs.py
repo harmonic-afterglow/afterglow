@@ -1,5 +1,6 @@
 """The four workflow tabs: Devices, Activities, Remote Settings and Flash."""
 
+import sys
 from pathlib import Path
 
 from ..qt.QtWidgets import (
@@ -242,16 +243,41 @@ class DevicesTab(QWidget):
         wiz.deleteLater()          # an editor is made for one use, not kept until exit
 
     def edit_device(self, idx):
+        from .project import NEW_DEVICE_PROPERTY
         spec = self.project["devices"][idx]
+        was_new = NEW_DEVICE_PROPERTY in (spec.get("properties") or {})
         wiz = DeviceEditor(
             self.templates, self, existing=spec, project=self.project,
             source_preferences=self.source_preferences)
         if wiz.exec() and wiz.result_spec:
+            # a flash that finished while the editor was open retired the device's
+            # one-time "new" flag; the editor's copy must not bring it back (#31)
+            if was_new and NEW_DEVICE_PROPERTY not in (spec.get("properties") or {}):
+                properties = dict(wiz.result_spec.get("properties") or {})
+                properties.pop(NEW_DEVICE_PROPERTY, None)
+                if properties:
+                    wiz.result_spec["properties"] = properties
+                else:
+                    wiz.result_spec.pop("properties", None)
             self.project["devices"][idx] = wiz.result_spec
-            # the activities' steps, keys and buttons follow a command renamed
+            # the activities' steps, keys and buttons follow a command renamed; the
+            # device itself the editor has renamed already, and a second pass moved a
+            # chain of renames one step too far
             from .. import project_devices
-            project_devices.rename_commands(wiz.result_spec, wiz.renames(),
+            ours = {"id": wiz.result_spec.get("id")}
+            # what used a removed command goes first, so a command renamed to its
+            # name does not take its uses over (the editor said which, and asked)
+            project_devices.remove_commands(
+                {"devices": [ours], "activities": self.project.get("activities") or []},
+                ours["id"], wiz.removed_commands())
+            project_devices.rename_commands(ours, wiz.renames(),
                                             self.project.get("activities") or [])
+            # and the activities switch to an input by the name it has now
+            project_devices.remove_inputs(
+                {"devices": [ours], "activities": self.project.get("activities") or []},
+                ours["id"], wiz.removed_inputs())
+            project_devices.rename_inputs(ours, wiz.input_renames(),
+                                          self.project.get("activities") or [])
             rf_set(self.project, wiz.result_spec.get("id"), wiz.rf_token())
             self.refresh()
             self.changed.emit()
@@ -498,40 +524,73 @@ class ActivitiesTab(QWidget):
                              remote=project_remote(self.project),
                              activities=self.project["activities"])
         if wiz.exec() and wiz.result_spec:
+            self._keep_assets(wiz)
             self.project["activities"].append(wiz.result_spec)
             one_activity_a_button(self.project["activities"], wiz.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(wiz)
             self.refresh()
             self.changed.emit()
         wiz.deleteLater()
 
-    def _keep_assets(self, dialog):
+    def _keep_assets(self, dialog, before=None):
         """Record any picture a favourite uses, so the build copies it in.
 
         A favourite names its logo in the configuration; the file itself has to be put
         alongside. Without this the config referred to images that were never
         included, and the remote drew an empty favourite.
         """
+        import hashlib
+        import shutil
         from pathlib import Path
         assets = self.project.setdefault("assets", [])
-        known = {a.get("name") for a in assets}
+        known = {a.get("name"): a for a in assets}
+
+        def contents(path):
+            try:
+                return Path(path).read_bytes()
+            except OSError:
+                return None
         for path in getattr(dialog, "_assets", []) or []:
             name = Path(path).name
             if name not in known:
-                assets.append({"source": str(path), "name": name})
-                known.add(name)
+                known[name] = {"source": str(path), "name": name}
+                assets.append(known[name])
+                continue
+            data = contents(path)
+            if data is None or data == contents(known[name].get("source") or ""):
+                continue
+            # A different picture under a name the project already has - an imported or
+            # bundled "bbcone.png" - was dropped, and the build sent the old one: the new
+            # one gets a name of its own, and the favourites this dialog set to it follow
+            unique = f"{Path(name).stem}-{hashlib.sha256(data).hexdigest()[:6]}{Path(name).suffix}"
+            target = Path(path).with_name(unique)
+            if not target.exists():
+                shutil.copyfile(path, target)
+            known[unique] = {"source": str(target), "name": unique}
+            assets.append(known[unique])
+            self._rename_new_logo(dialog, before, name, unique)
+
+    @staticmethod
+    def _rename_new_logo(dialog, before, name, unique):
+        """Point the favourites ``dialog`` added or changed at ``unique`` where they name
+        ``name``; one the activity already had (``before``) keeps the picture it had."""
+        spec = getattr(dialog, "result_spec", None) or {}
+        old = [tuple(entry) for entry in (before or {}).get("image_buttons") or []]
+        for at, entry in enumerate(spec.get("image_buttons") or []):
+            if len(entry) > 3 and entry[3] == name and tuple(entry) not in old:
+                spec["image_buttons"][at] = [*entry[:3], unique, *entry[4:]]
 
     def edit_activity(self, idx):
         editor = ActivityEditor(self.project["devices"], self,
                                 existing=self.project["activities"][idx],
                                 remote=project_remote(self.project),
                                 activities=self.project["activities"])
+        before = self.project["activities"][idx]
         if editor.exec() and editor.result_spec:
+            self._keep_assets(editor, before)
             self.project["activities"][idx] = editor.result_spec
             one_activity_a_button(self.project["activities"], editor.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(editor)
             self.refresh()
             self.changed.emit()
         editor.deleteLater()
@@ -552,7 +611,7 @@ class ActivitiesTab(QWidget):
             activities.insert(at + 1, editor.result_spec)
             one_activity_a_button(activities, editor.result_spec)
             project_devices.inputs_from_commands(self.project)
-            self._keep_assets(editor)
+            self._keep_assets(editor, copy)
             self.refresh()
             self.changed.emit()
         editor.deleteLater()
@@ -590,10 +649,6 @@ def remote_profiles():
     """
     from ..remotes import load_all
     return [p for p in load_all() if p.buildable]
-
-
-def remote_label(profile) -> str:
-    return profile.model if profile.verified else f"{profile.model} (experimental)"
 
 
 class SettingsTab(QWidget):
@@ -881,20 +936,38 @@ class SettingsTab(QWidget):
         self.assistant.setChecked(s.get("remote_assistant", True) not in (False, "false"))
         from .. import welcome
         self.welcome.setCurrentIndex(self.welcome.findData(welcome.setting(self.project)))
-        idx = self.locale.findData(s.get("locale", "enu"))
-        self.locale.setCurrentIndex(idx if idx >= 0 else 0)
+        _select_keeping(self.locale, s.get("locale"), "enu")
         self._refresh_blasters()
         # An imported config brings its own preferences; show those, not the defaults.
         definitions = prefs.definitions(profile) if profile else {}
         for key, widget in self.prefs.items():
             current = str(s.get(key, definitions[key]["default"]))
             if isinstance(widget, QComboBox):
-                idx = widget.findData(current)
-                widget.setCurrentIndex(idx if idx >= 0 else 0)
+                _select_keeping(widget, str(s[key]) if s.get(key) is not None else None,
+                                str(definitions[key]["default"]))
             elif current.lstrip("-").isdigit():
                 widget.setValue(int(current))
             else:
                 widget.setValue(int(definitions[key]["default"]))
+
+
+def bar_draws_text() -> bool:
+    """Whether the platform's style draws a progress bar's text. The macOS style never
+    does (QMacStyle draws nothing for CE_ProgressBarLabel, in every Qt version)."""
+    return sys.platform != "darwin"
+
+
+def _select_keeping(combo, stored, default) -> None:
+    """Show ``stored`` in ``combo``; one the combo does not offer - a language or a
+    setting another Afterglow or an import wrote - is listed as it is, so saving keeps
+    it rather than writing the first choice over it (#33). Nothing stored shows
+    ``default``."""
+    value = default if stored is None else stored
+    at = combo.findData(value)
+    if at < 0 and stored is not None:
+        combo.addItem(f"{stored} - as the project has it", stored)
+        at = combo.count() - 1
+    combo.setCurrentIndex(at if at >= 0 else 0)
 
 
 class UpdateTab(QWidget):
@@ -970,9 +1043,17 @@ class UpdateTab(QWidget):
             warning.setStyleSheet("color: #b26a00;")
             layout.addWidget(warning)
 
+        # The step and how far it is ("Writing configuration - 42%") are written inside
+        # the bar. The macOS style never draws a bar's text, so there the bar's text is
+        # off and a label above the bar says it instead (#40).
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
+        self.progress_text = QLabel()
+        self._text_in_bar = bar_draws_text()
+        self.progress.setTextVisible(self._text_in_bar)
+        self.progress_text.setVisible(False)
         self.progress.setVisible(False)
+        layout.addWidget(self.progress_text)
         layout.addWidget(self.progress)
 
         self.log_box = QTextEdit()
@@ -1027,12 +1108,23 @@ class UpdateTab(QWidget):
             return False
         return True
 
-    def _build(self, out_path: Path, then, project: dict | None = None) -> None:
+    def _build(self, out_path: Path, then, project: dict | None = None,
+               operation: str = "export") -> None:
         """Build the project as it is now to `out_path`, then call `then()`.
 
         Flash and Export both come through here, so a write is always of the project
-        on screen - saved or not - and there is no separate step to forget."""
+        on screen - saved or not - and there is no separate step to forget. The remote is
+        held from here (busy.py): an Export during a flash re-enabled the buttons
+        part-way through the write, and a project opened during the build before a write
+        had its own file written."""
         import copy
+
+        from . import busy
+        try:
+            busy.take(operation, self)
+        except busy.Busy as exc:
+            busy.say_busy(self, exc)
+            return
         self.log_box.clear()
         self._busy(True)
         self._building_new_device_ids = new_device_ids(self.project)
@@ -1045,12 +1137,17 @@ class UpdateTab(QWidget):
         self.worker.start()
 
     def _on_built(self, then):
+        from . import busy
         self._built_new_device_ids = self._building_new_device_ids
         self._busy(False)
+        if busy.current() != "build":
+            busy.give(self)                    # an Export ends here; a flash goes on
         then()
 
     def _on_failure(self, msg):
+        from . import busy
         self._busy(False)
+        busy.give(self)
         self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
 
     def export_to(self, path: Path) -> None:
@@ -1063,6 +1160,7 @@ class UpdateTab(QWidget):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
             button.setEnabled(not busy)
         self.progress.setVisible(busy)
+        self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
             self.cancel_btn.setVisible(False)
 
@@ -1073,21 +1171,39 @@ class UpdateTab(QWidget):
             self.cancel_btn.setEnabled(False)
 
     def running_operation(self) -> str | None:
-        """The remote operation under way - "write", "read", "identify"... - or None."""
+        """What holds the remote, window-wide - "write", "build", "read", "learn"... - or
+        None. It used to be this tab's worker alone, so the build before a write, and
+        anything a dialog was doing, counted as nothing."""
+        from . import busy
         worker = getattr(self, "_worker", None)
-        return worker.operation if worker is not None and worker.isRunning() else None
+        if worker is not None and worker.isRunning():
+            return worker.operation
+        return busy.current()
 
     def _run(self, operation, **kwargs):
-        """Start a remote operation on a worker thread and wire it to the log."""
+        """Start a remote operation on a worker thread and wire it to the log; None if
+        the remote is busy with something else (said in a box)."""
+        from . import busy
         from .remote_ops import RemoteWorker
         from .usb_driver import offer_before_operation
-        offer_before_operation(self)
+        if busy.holder() not in (None, self):
+            busy.say_busy(self, busy.Busy(busy.current()))
+            return None
+        offer_before_operation(self, owner=self)
+        try:
+            busy.take(operation, self)
+        except busy.Busy as exc:
+            busy.say_busy(self, exc)
+            return None
         self._warn_if_the_link_is_down()
         self._busy(True)
         # Connecting: the one stretch there is to cancel (not the build before a flash).
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setVisible(True)
         self._worker = RemoteWorker(operation, self, **kwargs)
+        # Busy until the worker has really stopped, not when it says how it went.
+        self._worker.finished.connect(
+            lambda worker=self._worker: self._remote_finished(worker))
         self._worker.log.connect(self.log_box.append)
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
@@ -1152,7 +1268,9 @@ class UpdateTab(QWidget):
         if box.clickedButton() is yes:
             accept = {{"other": "accept_mismatched", "skin": "accept_unknown_skin"}.get(
                 kind, "accept_unconfirmed"): True}
-            self._run(operation, **{**kwargs, **accept}).start()
+            worker = self._run(operation, **{**kwargs, **accept})
+            if worker is not None:
+                worker.start()
 
     def _warn_if_the_link_is_down(self):
         """Say in the log that the Linux USB link is not up, then carry on regardless.
@@ -1178,17 +1296,26 @@ class UpdateTab(QWidget):
     def _on_remote_progress(self, stage, current, total):
         if total:
             self.progress.setRange(0, total)
-            self.progress.setValue(current)
+            self.progress.setValue(min(current, total))
             self.progress.setFormat(f"{stage} - %p%")
+            self.progress_text.setText(f"{stage} - {min(current, total) * 100 // total}%")
         else:
             self.progress.setRange(0, 0)
             self.progress.setFormat(stage)
+            self.progress_text.setText(stage)
+
+    def _remote_finished(self, worker):
+        """The worker has stopped: the remote is free, unless another has started."""
+        from . import busy
+        if worker is getattr(self, "_worker", None):
+            self._busy(False)
+            busy.give(self)
 
     def _on_remote_done(self, ok, message):
         operation = getattr(getattr(self, "_worker", None), "operation", None)
-        self._busy(False)
         self.progress.setRange(0, 0)
         self.progress.setFormat("")
+        self.progress_text.setText("")
         # Words, not glyphs. A tick and a cross differ by one character in a proportional
         # -to-monospace fallback and are indistinguishable to a screen reader, and on
         # Windows a console font may have neither. `append` decides between rich and plain
@@ -1201,7 +1328,9 @@ class UpdateTab(QWidget):
     def check_connection(self):
         """Identify the attached remote. Reads nothing and changes nothing."""
         self.log_box.clear()
-        self._run("identify").start()
+        worker = self._run("identify")
+        if worker is not None:
+            worker.start()
 
     def read_from_remote(self):
         """Save the configuration currently on the remote. This is the way back."""
@@ -1212,6 +1341,8 @@ class UpdateTab(QWidget):
             return
         self.log_box.clear()
         worker = self._run("read", path=path)
+        if worker is None:
+            return
         worker.result.connect(self._name_what_was_read)
         worker.start()
 
@@ -1279,8 +1410,14 @@ class UpdateTab(QWidget):
             build = welcome.resolved(copy.deepcopy(self.project), "never")
             build["settings"]["out_file"] = str(out_path)
             options.update(welcome_project=build, build_root=str(user_folder("generated")))
-        self._build(out_path, lambda: self._run(
-            "write", path=str(out_path), **options).start(), project=build)
+        def write():
+            worker = self._run("write", path=str(out_path), **options)
+            if worker is not None:
+                worker.start()
+            else:
+                from . import busy
+                busy.give(self)
+        self._build(out_path, write, project=build, operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.

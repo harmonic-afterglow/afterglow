@@ -30,6 +30,22 @@ from .tabs import (
 from .widgets import load_repo_templates
 
 
+def start_summary(adopted: dict) -> str:
+    """One short sentence for what the start did (``{kind: [notes]}``): the status bar
+    shows that, and the log each note with its folders."""
+    library = adopted.get("library") or []
+    themes = adopted.get("themes") or []
+    if library:
+        return "Library brought over from an earlier version - the log has the details"
+    if any(note.startswith("could not") for note in themes):
+        return "An example theme could not be copied - the log says why"
+    if any(note.startswith("updated") for note in themes):
+        return "Example themes updated"
+    if themes:
+        return "Example themes copied"
+    return ""
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -46,20 +62,20 @@ class MainWindow(QMainWindow):
         # Documents - must not stop the window opening: `_folder_access_check` then says
         # why nothing can be saved, which a crash on first start never let it do.
         from .. import themes
-        self._adopted = []
-        for step, adopts in (
-                (lambda: paths.adopt_previous_library(previous_prepared_dir()), True),
-                (paths.prepare_user_folders, False),
+        self._adopted = {}
+        for step, kind in (
+                (lambda: paths.adopt_previous_library(previous_prepared_dir()), "library"),
+                (paths.prepare_user_folders, None),
                 (lambda: paths.user_library("devices").mkdir(parents=True, exist_ok=True),
-                 False),
-                (themes.seed_examples, True)):
+                 None),
+                (themes.seed_examples, "themes")):
             try:
                 done = step()
             except OSError as exc:
                 logging.getLogger(__name__).warning("user folder: %s", exc)
                 continue
-            if adopts:
-                self._adopted += done
+            if kind and done:
+                self._adopted.setdefault(kind, []).extend(done)
         library = paths.user_library()
         self.templates = (load_repo_templates(library) if (library / "devices").is_dir()
                           else [])
@@ -108,10 +124,13 @@ class MainWindow(QMainWindow):
         self._setup_menu()
         self._show_state()
         self._show_tabs()
-        # all of them at once: shown one after another, only the last was ever seen
-        if self._adopted:
-            notes = [note[0].upper() + note[1:] for note in self._adopted]
-            self.status.showMessage("; ".join(notes), 15000 + 5000 * (len(notes) - 1))
+        # what the start did, in a sentence; each step, with its folders, in the log
+        said = start_summary(self._adopted)
+        if said:
+            from ..applog import LOG
+            for note in (note for notes in self._adopted.values() for note in notes):
+                LOG.info("start-up: %s", note)
+            self.status.showMessage(said, 15000)
 
     # Menu bar
     def _setup_menu(self):
@@ -163,6 +182,7 @@ class MainWindow(QMainWindow):
         help_menu = mb.addMenu("Help")
         help_menu.addAction(_act("Connecting a Remote…", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
+        help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
         help_menu.addAction(_act("About", self._about))
 
     def setup_usb_link(self):
@@ -217,13 +237,15 @@ class MainWindow(QMainWindow):
         operation = self.update_tab.running_operation()
         if operation is None:
             return False
-        if operation == "write":
+        # the build before a write is part of the write: the file it makes is what goes
+        if operation in ("write", "build", "flash"):
             text = ("Afterglow is writing to the remote. Stopping part-way would leave "
                     "it without a working configuration until it is written again.\n\n"
                     "Wait for the write to finish; the Flash tab shows how far it has got.")
         else:
-            text = ("Afterglow is talking to the remote. Wait for it to finish; the "
-                    "Flash tab shows how far it has got.")
+            from .busy import describe
+            text = (f"Afterglow is {describe(operation)}. Wait for it to finish; the "
+                    "Flash tab or its own window shows how far it has got.")
         QMessageBox.information(self, "The remote is busy", text)
         return True
 
@@ -349,7 +371,10 @@ class MainWindow(QMainWindow):
         self.project.update(migrated)
         self._project_path = path
         self._reload_tabs()
-        self._write_project(path)
+        if not self._write_project(path):
+            # the moved project is only in the window: say so, as the close prompt will
+            self._mark_dirty()
+            return
         from .default_remote import offer_after_change
         offer_after_change(self, target, skin=migrated.get("settings", {}).get("skin"))
 
@@ -411,6 +436,7 @@ class MainWindow(QMainWindow):
         from .. import project_devices, recording_repair
         raw = drop_retired_fields(json.loads(Path(path).read_text(encoding="utf-8")))
         native = project_devices.native_only(raw)
+        typed = project_devices.typed_values_as_numbers(raw)
         data = project_devices.normalise_project(raw)
         repaired = recording_repair.repair(data)
         try:
@@ -427,22 +453,50 @@ class MainWindow(QMainWindow):
             self._reload_tabs()
             raise
         _remember_project(self._project_path)
+        self._say_dangling()
         converted = native - project_devices.native_only(self.project)
-        if converted > 0 or repaired > 0:
+        if converted > 0 or repaired > 0 or typed > 0:
             # Commands kept in a remote's own code (an older Afterglow left RC5/RC6 that
             # way) were made portable on reading, and recordings an older Afterglow
             # rendered wrongly became their protocols again; keep that, so the file says
             # what the window does. The save backs the old file up first, as every save does.
-            self._write_project(path)
-            done = []
+            if not self._write_project(path):
+                self._mark_dirty()
+            from ..applog import LOG
             if converted > 0:
-                done.append(f"Converted {converted} command(s) to portable protocols, so "
-                            "they work on every remote.")
+                LOG.info("opening %s: converted %d command(s) to portable protocols, so "
+                         "they work on every remote", path, converted)
             if repaired > 0:
-                done.append(f"Repaired {repaired} command(s) recorded from an older "
-                            "Afterglow build; they are protocols again.")
+                LOG.info("opening %s: repaired %d command(s) recorded from an older "
+                         "Afterglow build; they are protocols again", path, repaired)
+            if typed > 0:
+                LOG.info("opening %s: read %d typed address or command value(s) as the "
+                         "hexadecimal the editor shows", path, typed)
+            kinds = [(converted, "Converted"), (repaired, "Repaired"), (typed, "Read")]
+            counted = [(count, verb) for count, verb in kinds if count > 0]
+            count, verb = counted[0] if len(counted) == 1 else (
+                converted + repaired + typed, "Updated")
             self.status.showMessage(
-                " ".join(done) + " Saved; the previous version is in Backups.", 15000)
+                f"{verb} {count} command(s) and saved - the previous version is in "
+                f"Backups", 15000)
+
+    def _say_dangling(self):
+        """Say once, without waiting for an answer, what the opened project names but no
+        longer has. Opening changes nothing: it is Save's warning and the build that
+        leave a missing command out, and nothing is lost by opening a file."""
+        from .. import project_references
+        self._dangling_box = None
+        said = project_references.dangling_said(self.project)
+        if said is None:
+            return
+        from ..applog import LOG
+        LOG.info("opened project names what it does not have:\n%s", said)
+        box = QMessageBox(QMessageBox.Icon.Information, "Missing commands or devices",
+                          said, QMessageBox.StandardButton.Ok, self)
+        box.setModal(False)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._dangling_box = box
+        box.show()
 
     def reopen_last_project(self) -> bool:
         """Open the project worked on last time. Never raises: a project that was moved,
@@ -452,18 +506,21 @@ class MainWindow(QMainWindow):
             return False
         if not Path(path).is_file():
             _remember_project(None)
+            from ..applog import LOG
+            LOG.info("the last project, %s, is not there any more", path)
             self.status.showMessage(
-                f"The last project, {path}, is not there any more.", 15000)
+                f"The last project, {Path(path).name}, is not there any more", 15000)
             return False
         try:
             self._load_project_file(path)
         except Exception as exc:                 # noqa: BLE001 - start-up must go on
             from ..applog import LOG
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
-            self.status.showMessage(f"Could not reopen {Path(path).name}: {exc}", 15000)
+            self.status.showMessage(
+                f"Could not reopen {Path(path).name} - the log says why", 15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
-            self.status.showMessage(f"Reopened {path}", 5000)
+            self.status.showMessage(f"Reopened {Path(path).name}", 5000)
         return True
 
     def show_backups(self):
@@ -498,7 +555,7 @@ class MainWindow(QMainWindow):
         _remember_project(current)
         self._mark_dirty()
         self.status.showMessage(
-            f"Opened the version saved in {Path(path).name}. Save to keep it.", 15000)
+            f"Opened the version saved in {Path(path).name} - save to keep it", 15000)
 
     def open_bundle(self, path):
         """Unpack a shareable project into a folder of its own and work on it there."""
@@ -518,7 +575,9 @@ class MainWindow(QMainWindow):
         self.project.update(drop_retired_fields(data))
         self._project_path = str(folder / "project.json")
         self._reload_tabs()
-        self._write_project(folder / "project.json")
+        if not self._write_project(folder / "project.json"):
+            self._mark_dirty()          # only in the window; the failure was said
+            return
         QMessageBox.information(
             self, "Shareable project",
             f"Opened {Path(path).name}. It is saved as its own project in\n{folder}\n"
@@ -714,8 +773,14 @@ class MainWindow(QMainWindow):
             return False
         self._mark_clean()
         _remember_project(str(path))
-        self.status.showMessage(f"Saved {path}", 5000)
+        self.status.showMessage(f"Saved {Path(path).name}", 5000)
         return True
+
+    def _save_problem_report(self):
+        """One file to attach to a report: the log, libconcord's part of it, what this
+        is and the remote last connected - the project only if the person ticks it."""
+        from .problem_report import save_problem_report
+        save_problem_report(self, self.project)
 
     def _show_log(self):
         """Open the folder that holds the log, for attaching it to a bug report."""
@@ -1165,6 +1230,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Afterglow")
     app.setOrganizationName("Afterglow")
+    # before any worker thread starts: a cycle collected on one deletes widgets there
+    from .garbage import collect_on_gui_thread
+    collect_on_gui_thread()
     from .ui_helpers import keep_wrapped_labels_whole, let_form_fields_grow
     let_form_fields_grow(app)
     keep_wrapped_labels_whole(app)

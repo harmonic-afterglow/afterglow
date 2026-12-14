@@ -15,10 +15,13 @@ from . import ssir
 
 
 def _next_raw_index(spec: dict) -> int:
+    from ... import limits
     indexes = [int(index) for index in (spec.get("raw_ir") or {})]
     index = max(indexes, default=-1) + 1
-    if index > 0xFF:
-        raise ValueError("Harmony PK SsIr command indexes are limited to one byte")
+    # a device's recordings are numbered in a byte before the file renumbers them all
+    limits.count("recordings_per_device", "recorded commands", index + 1, 0x100,
+                 f'Device "{spec.get("label") or spec.get("id")}"',
+                 "Replace recorded commands with database codes, or remove some.")
     return index
 
 
@@ -144,6 +147,14 @@ def prepare_devices(specs: list[dict], profile, *, library=None) -> None:
                 if not code:
                     raise ValueError(
                         f"command {name!r} is opaque and has no {backend_name!r} code")
+                if ssir.is_raw(code):
+                    # An index into the SsIr.bin of the file it was read from, without
+                    # the recording: this build numbers its own recordings, so the index
+                    # would play another command's.
+                    raise ValueError(
+                        f"{spec.get('label') or spec.get('id')}: command {name!r} names "
+                        f"recording {ssir.raw_index(code)} of the configuration it was "
+                        "read from, which does not have it - learn it again or remove it")
                 block = native.get("protocol_block_id")
                 if block:
                     spec.setdefault("command_protocols", {})[name] = block

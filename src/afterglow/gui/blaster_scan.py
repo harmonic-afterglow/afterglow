@@ -23,6 +23,8 @@ visible without unpairing anything.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, wait
+
 from ..qt.QtCore import Qt, QTimer
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
                              QLabel, QListWidget, QListWidgetItem, QMessageBox,
@@ -31,6 +33,10 @@ from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
 from .. import hao
 
 DEFAULT_WINDOW = 60          # seconds; the remote's own dialog waits about this long
+
+
+# one reader for the dialog's once-a-second look at the remote's list (_tick)
+_READS = ThreadPoolExecutor(max_workers=1)
 
 
 def _receivers(link):
@@ -150,15 +156,28 @@ class BlasterScanDialog(QDialog):
         self._timer.start(1000)
 
     def _tick(self):
-        """Once a second: update the clock and re-read the remote's list.
+        """Once a second: update the clock and show the remote's list as last read.
 
-        The read is a sub-kilobyte HTTP GET, so polling it every second is cheap and
-        keeps the interface responsive - no thread needed for the waiting itself.
+        The read is a small HTTP GET, but on a remote that has stopped answering it
+        waits out its timeout, and done here it froze the window each second (#34): it
+        runs on a thread of its own, one at a time, and the list shows what it last
+        brought back.
         """
         self._clock.setText(f"Listening - {self._left}s left. "
                             "Press the pairing button on each blaster now.")
         self._bar.setValue(self._window - self._left)
-        self._refresh_list(_receivers(self._link))
+        reading = getattr(self, "_reading", None)
+        if reading is not None and reading.done():
+            self._refresh_list(reading.result())      # a slow read, finished since
+            reading = None
+        if reading is None:
+            reading = self._reading = _READS.submit(lambda: _receivers(self._link))
+            # a remote that answers at once is shown in this tick; one that does not
+            # costs the tick a tenth of a second, and a later tick shows its list
+            wait([reading], timeout=0.1)
+            if reading.done():
+                self._refresh_list(reading.result())
+                self._reading = None
         if self._left <= 0:
             self.finish()
             return

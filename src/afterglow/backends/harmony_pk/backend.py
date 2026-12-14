@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-from ... import ir_protocol, ir_signal, project_devices
+from ... import ir_protocol, ir_signal, press_minimum, project_devices
 from . import BACKEND_NAMES, NAME
 from . import ir_compile, protocol_json, ssir
 from .mappings import protocol as protocol_mapping
@@ -30,6 +30,18 @@ from .mappings import protocol as protocol_mapping
 SCREEN_GAPS = True
 
 
+
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
+
+def limits(project, profile) -> list:
+    """The project's recordings, protocols and (1100) sequence tables against what the
+    files can number (limits.Limit rows), from a scratch build."""
+    from .. import counted_by_building
+    return counted_by_building(profile, project)
 
 def rf_link():
     """This family's RF blaster pairing over the remote's event channel.
@@ -130,6 +142,12 @@ def sony_from_structural(signal: dict, definitions: dict) -> dict | None:
     did nothing, though its key - repeating while held - worked. Logitech's own build
     of the same command sends the frame four times. Kept only where one frame of the
     Sony protocol, for the code the press carries, is exactly the frame read.
+
+    Declines, as `_decode_protocol_code` does, a Sony protocol that neither the installed
+    library nor the device's own definitions hold: a project opened on a computer with
+    no protocols installed (a shared bundle) runs this again, and rendering the Sony
+    candidate against the empty library stopped the open with "no IR protocol
+    definitions are installed, so 'sony12' cannot be resolved".
     """
     from ... import ir_protocol
     if signal.get("kind") != "protocol" or signal.get("parameters"):
@@ -146,20 +164,23 @@ def sony_from_structural(signal: dict, definitions: dict) -> dict | None:
     (arguments,) = payloads
     if len(arguments) != 1 or not isinstance(arguments[0][1], int):
         return None
-    library = {**ir_protocol.catalog(), signal["protocol"]: definition}
+    library = {**ir_protocol.catalog(), **definitions, signal["protocol"]: definition}
     try:
         read, _ = ir_protocol.render_transmission(
             {**signal, "transmission": {"press": press[:1], "hold": [], "release": []}},
             phase="press", library=library)
-    except (KeyError, ValueError):
+    except (LookupError, ValueError):
         return None
     for codec in _SONY:
+        if codec not in library:
+            continue
         candidate = ir_signal.protocol_signal(
             codec, {"code": arguments[0][1]}, name=signal.get("name"),
             provenance={"kind": "decoded-native", "backend": NAME})
         try:
-            frame, _ = ir_protocol.render_transmission(candidate, phase="hold")
-        except ValueError:
+            frame, _ = ir_protocol.render_transmission(candidate, phase="hold",
+                                                       library=library)
+        except (LookupError, ValueError):
             continue
         if read and frame and read["pulses_us"] == frame["pulses_us"] \
                 and read.get("carrier_hz") == frame.get("carrier_hz"):
@@ -590,8 +611,11 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
                 signal = ir_signal.backend_opaque(
                     {NAME: native}, name=name,
                     provenance={"kind": "legacy-device", "backend": NAME})
-        elif value is not None and codec in ("nec", "necext", "samsung"):
-            if codec == "necext":
+        elif str(value or "").strip() and codec in ("nec", "necext", "samsung"):
+            # The first builder sent NEC-extended whenever the record had `necext_addr`,
+            # whatever its codec said (an Apple TV saved as codec "nec" with E5 87 and
+            # empty address cells); taking the codec alone made an address of "".
+            if codec == "necext" or source.get("necext_addr"):
                 address = encoding.get("address") or source.get("necext_addr") or []
                 parameters = {"address_low": address[0], "address_high": address[1],
                               "command": value}
@@ -600,11 +624,17 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
                 address = (encoding.get("address") or [row[2]])[0]
                 parameters = {"address": address, "command": value}
                 protocol_id = "samsung32" if codec == "samsung" else "nec1"
+            # an old record's address and command cells are the hexadecimal text its
+            # editor showed and its builder read (builder.codes._b)
+            ir_signal.typed_parameters({"kind": "protocol", "parameters": parameters})
             signal = ir_signal.protocol_signal(
                 protocol_id, parameters, name=name,
                 provenance={"kind": "legacy-device", "backend": NAME})
         else:
-            raise ValueError(f"command {name!r} has no portable signal or native evidence")
+            raise ValueError(
+                f"{source.get('label') or source.get('model') or device_id or 'a device'}: "
+                f"command {name!r} has no code - no address and command, no recorded or "
+                "native code. Remove it, or add the device again from its model")
 
         from ... import device_json
         address, command = device_json.command_fields(signal)
@@ -678,6 +708,11 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
     """
     from . import ssir_sequence
     lowered, problems = [], []
+    # the fewest frames a press sends, as the 900 sends it (lowered into the press)
+    from collections.abc import Mapping
+    devices = deepcopy(devices)
+    _press_minimum(devices, library if isinstance(library, Mapping)
+                   else ir_protocol.catalog(library))
     for source in devices:
         device = project_devices.clean(source)
         device.pop("schema", None)
@@ -743,32 +778,8 @@ def _recognise_recordings(devices: list[dict], library):
     return catalog
 
 
-def _expanded(occurrences: list[dict]) -> list[dict]:
-    return [{key: value for key, value in item.items() if key != "count"}
-            for item in occurrences for _ in range(item.get("count", 1))]
-
-
-def _press_minimum(devices: list[dict], library) -> None:
-    """A device's `press_minimum` - the fewest frames a press sends, as Logitech's
-    database says - made the press of each command whose press is its hold frame sent
-    fewer times: the hold frame that many times, which lowers to the Code's minimum
-    repeat count (builder.codes.transmission_plan), as Logitech's own 900s send Sony."""
-    for device in devices:
-        minimum = device.get("press_minimum")
-        if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 2:
-            continue
-        for signal in (device.get("signals") or {}).values():
-            if signal.get("kind") != "protocol" or signal["protocol"] not in library:
-                continue
-            sequence = signal.get("transmission") or library[signal["protocol"]].get(
-                "transmission") or {}
-            press, hold = _expanded(sequence.get("press") or []), _expanded(
-                sequence.get("hold") or [])
-            if (not hold or len(press) % len(hold)
-                    or press != hold * (len(press) // len(hold))
-                    or len(press) // len(hold) >= minimum):
-                continue
-            signal["transmission"] = {**sequence, "press": hold * minimum}
+# the fewest frames a press sends (press_minimum.py), shared with every remote
+_press_minimum = press_minimum.raise_presses
 
 
 def lower_devices(devices: list[dict], profile, *, library=None) -> list[dict]:
@@ -822,6 +833,14 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     """Explain whether this backend can faithfully lower one portable signal."""
     library = ir_protocol.LIBRARY if library is None else library
     ir_signal.validate(signal)
+    if signal["kind"] == "backend-opaque":
+        # a recording's index in the file it was read from, without the recording:
+        # renumbered by a build, it would play another command's (ir_compile refuses it)
+        recorded = ssir.raw_index(str(_native_evidence(signal).get("code") or ""))
+        if recorded is not None:
+            return {"supported": False, "strategy": "unsupported", "reason": (
+                f"it names recording {recorded} of the configuration it was read "
+                "from, which does not have it - learn it again")}
     probe = {
         "schema": project_devices.SCHEMA,
         "id": "capability-probe",
@@ -860,6 +879,11 @@ def capability(signal: dict, profile, *, library=None) -> dict:
             }
         mapping = protocol_mapping(signal["protocol"])
         validation = (mapping or {}).get("validation")
+        if (mapping or {}).get("code_codec"):
+            # the Code the build will frame, once: a value its codec cannot carry is
+            # refused here as it is there, not reported supported
+            from .builder import codes
+            codes.portable_code(signal, 0)
         # ``reason`` is shown to users, one row per command, in the Add Device wizard.
         # It used to read "portable protocol (vm validated)" - our evidence tier, printed
         # 77 times when adding a television. That is engineering bookkeeping, and it

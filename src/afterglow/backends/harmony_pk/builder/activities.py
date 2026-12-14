@@ -248,7 +248,71 @@ def _favourite_numbers(favourites) -> list[str]:
     return out
 
 
-def _gen_activity(act, by_id, remote=None):
+def _numeric_dials(numeric, number: str) -> list | None:
+    """What the remote sends to dial `number` through a device's <Numeric> block, as
+    `[(DeviceId, Command, Modifier, Duration)]`, by the firmware's own rules
+    (`Numeric.lua` generateActions: Start, zeros up to FixedDigits, GreaterTen or
+    GreaterHundred, each digit's First/Middle/Last action, Finish) - or None where it
+    would send something other than plain commands, or nothing."""
+    if numeric is None or not number.isascii() or not number.isdigit() or len(number) > 6:
+        return None
+
+    def actions(tag):
+        found = numeric.find(tag)
+        return [] if found is None else found.findall("Action")
+
+    digits = {}
+    for place in ("FirstDigit", "MiddleDigit", "LastDigit"):
+        for digit in numeric.findall(f"{place}/Digit"):
+            chosen = digit.findall("Action")
+            if chosen:                       # the last action of a digit is the one kept
+                digits.setdefault(digit.get("value"), {})[place] = chosen[-1]
+
+    def digit(value, order):
+        held = digits.get(value, {})
+        return next((held[place] for place in order if place in held), None)
+
+    first = ("FirstDigit", "MiddleDigit", "LastDigit")
+    middle = ("MiddleDigit", "LastDigit", "FirstDigit")
+    last = ("LastDigit", "MiddleDigit", "FirstDigit")
+    out = list(actions("Start"))
+    value = int(number)
+    out += [digit("0", first)] * max(0, int(numeric.findtext("FixedDigits") or 0)
+                                       - len(str(value)))
+    if value < 10:
+        out.append(digit(number[0], first))
+    else:
+        out += actions("GreaterTen") if value < 100 else actions("GreaterHundred")
+        width = len(str(value))
+        out.append(digit(number[0], first))
+        out += [digit(number[at], middle) for at in range(1, width - 1)]
+        out.append(digit(number[width - 1], last))
+    out += actions("Finish")
+    sends = []
+    for action in out:
+        if action is None or action.findtext("Operation/Name") != "SendCommand":
+            return None
+        params = {p.get("name"): p.text for p in action.findall("Operation/Parameter")}
+        sends.append((params.get("DeviceId"), params.get("Command"),
+                      params.get("Modifier"), params.get("Duration")))
+    return sends or None
+
+
+def _dialled_steps(by_id, ctrl, number: str, confirm) -> list | None:
+    """The `(DeviceId, Command)` sends a channel favourite's own steps make: the control
+    device's digit keys, then the key after the number."""
+    names = [digit_command(by_id[ctrl], d) for d in number]
+    if any(name is None for name in names):
+        return None
+    sends = [(str(ctrl), name) for name in names]
+    if isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
+        sends.append((str(confirm[0]), confirm[1]))
+    elif confirm:
+        sends.append((str(ctrl), confirm))
+    return sends
+
+
+def _gen_activity(act, by_id, remote=None, numerics=None):
     """An activity = a scene. `act` keys:
         id, label, type?,
         display  device id -> DISPLAY role (the screen),
@@ -353,9 +417,11 @@ def _gen_activity(act, by_id, remote=None):
     leave = "".join(_action(s) for s in act.get("leave", []))
     # favorite channels: [(Station, Number, ImageFile), ...] shown as tappable logos. The Flash
     # UI reads Station/Number/Slot/Image per <Channel> (logo from userconfig/image/<Image>).
-    # Tuning: default = SendAsCharacters (explicit digit macro to the control device); with
-    # channels_via_numeric=True we omit that so the firmware dials via the control device's
-    # <Numeric> block instead (which must exist on the control device).
+    # Tuning: Logitech's form - Station, Number, Slot and Image only - so the firmware
+    # dials through the tuning device's <Numeric> block, where that sends what the
+    # digit keys would (or always, with channels_via_numeric=True); otherwise
+    # SendAsCharacters with the digits as steps to the control device. Each step list
+    # costs the screen program about 40 nodes a favourite.
     # Favourites may be given either as full image buttons (what the GUI writes) or as
     # the shorthand `channels` list of (Station, Number, ImageFile). Accepting only the
     # first silently dropped every favourite while still shipping its logo, which is how
@@ -366,6 +432,23 @@ def _gen_activity(act, by_id, remote=None):
     confirm = act.get("channel_confirm")           # e.g. "Select" -> press OK after the digits
     via_numeric = act.get("channels_via_numeric")
     chan_xml = "<ChannelList />"
+    if image_buttons and not via_numeric and ctrl in by_id:
+        # Logitech's own form, a channel favourite with no steps of its own, which the
+        # remote dials through the tuning device's <Numeric> (HAO.lua expandChannel) -
+        # wherever that sends the same commands as the steps would, for every channel
+        # of the activity, so a rebuild of its import (channels_via_numeric) is the same.
+        tuner = (act.get("roles") or {}).get("TUNING") or ctrl
+        numeric = (numerics or {}).get(tuner)
+
+        # Commands and order, not the modifier: the steps send each digit as Hold, a
+        # <Numeric> as its own actions say (Press, as Logitech writes them).
+        def alike(number):
+            sends = _numeric_dials(numeric, number)
+            return (sends is not None and not any(send[3] for send in sends)
+                    and [send[:2] for send in sends]
+                    == _dialled_steps(by_id, ctrl, number, confirm))
+        via_numeric = all(alike(str(payload)) for _label, kind, payload, _image
+                          in image_buttons if kind == "channel")
     if image_buttons:
         entries = []
         numbers = _favourite_numbers(image_buttons)
@@ -380,6 +463,11 @@ def _gen_activity(act, by_id, remote=None):
                     f'<Slot>{slot + 1}</Slot>{picture}')
             
             if atype == "channel":
+                if ctrl not in by_id:
+                    raise ValueError(
+                        f"Favourite {label!r} in {act.get('label', act['id'])!r} dials a "
+                        "channel, but the activity has no control device to dial it on. "
+                        "Choose one on the activity's Devices page.")
                 if via_numeric:
                     entries.append(head + '</Channel>')          # -> dialed via control's Numeric
                 else:
@@ -392,7 +480,11 @@ def _gen_activity(act, by_id, remote=None):
                             "Give that device its digit commands, or set "
                             "channels_via_numeric to dial through its <Numeric> block.")
                     digits = "".join(_a_send(ctrl, name, "Hold") for name in names)
-                    if confirm:
+                    # the key after the number: the control device's, or [device,
+                    # command] for another one's (#36)
+                    if isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
+                        digits += _a_send(confirm[0], confirm[1], "Hold")
+                    elif confirm:
                         digits += _a_send(ctrl, confirm, "Hold")
                     entries.append(head + '<Option>SendAsCharacters</Option>'
                                    f'<Actions>{digits}</Actions></Channel>')
@@ -441,7 +533,9 @@ def _gen_activity(act, by_id, remote=None):
     power = ("".join(f'<On>{d}</On>' for d in power_devs)
              + "".join(f'<Off>{d}</Off>' for d in off_devs))
     
-    activity_type = act.get("type", "VirtualTelevisionN")
+    # a type of None is what the One, 650 and 5xx imports give (their files keep none):
+    # the same default as an activity with no type at all (#36)
+    activity_type = act.get("type") or "VirtualTelevisionN"
     _check_activity_type(activity_type, act.get("label", act["id"]), remote)
     xml = (f'<Activity><Id>{act["id"]}</Id><Type>{activity_type}</Type>'
            f'{_act_props(act, remote)}<Presentation><Label>{esc(act["label"])}</Label>{chan_xml}'

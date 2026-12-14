@@ -71,6 +71,7 @@ def protocol_signal(protocol: str, parameters: dict, *, name: str = "",
         out["provenance"] = dict(provenance)
     if native:
         out["native"] = dict(native)
+    typed_parameters(out)
     validate(out)
     return out
 
@@ -125,6 +126,33 @@ def backend_opaque(native: dict, *, name: str = "",
     return out
 
 
+def _typed(value) -> bool:
+    """A parameter written as text a person typed - the command editor's cells, an old
+    900 library record's: shown as hexadecimal, so "20" is 0x20. Text with an "0x" prefix
+    (the Logitech archive's) reads the same in either base and is left as it is."""
+    return isinstance(value, str) and not value.strip().lower().startswith("0x")
+
+
+def typed_parameters(spec: dict) -> int:
+    """Make a protocol signal's typed-text parameters the hexadecimal numbers they were
+    shown as, in place; how many. Every way a device enters a project runs it, so a
+    string can no longer reach a renderer, which read "20" as decimal while the 900's
+    builder read it as hex. Text that is no hexadecimal number is left for `validate`
+    to refuse by name."""
+    parameters = spec.get("parameters") if spec.get("kind") == "protocol" else None
+    if not isinstance(parameters, dict):
+        return 0
+    changed = 0
+    for key, value in list(parameters.items()):
+        if _typed(value):
+            try:
+                parameters[key] = int(value.strip(), 16)
+            except ValueError:
+                continue
+            changed += 1
+    return changed
+
+
 def normalise(spec: dict) -> dict:
     """Return the current signal shape, accepting the old capture schema on input.
 
@@ -135,6 +163,9 @@ def normalise(spec: dict) -> dict:
     """
     if spec.get("schema") == SCHEMA:
         out = dict(spec)
+        if isinstance(out.get("parameters"), dict):
+            out["parameters"] = dict(out["parameters"])
+            typed_parameters(out)
         validate(out)
         return out
     if spec.get("schema") not in (None, LEGACY_CAPTURE_SCHEMA):
@@ -172,6 +203,11 @@ def validate(spec: dict) -> None:
     if kind == "protocol":
         if not spec.get("protocol") or not isinstance(spec.get("parameters"), dict):
             raise ValueError("a protocol signal needs protocol and parameters")
+        typed = sorted(key for key, value in spec["parameters"].items() if _typed(value))
+        if typed:
+            raise ValueError(
+                f"protocol parameter(s) {', '.join(typed)} must be numbers, not text "
+                f"({', '.join(repr(spec['parameters'][key]) for key in typed)})")
         transmission = spec.get("transmission")
         if transmission is not None:
             if not isinstance(transmission, dict):

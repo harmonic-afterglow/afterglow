@@ -196,7 +196,16 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         ) != QMessageBox.StandardButton.Yes:
             return False
 
-    archive = _archive()
+    # the database's manifest is fetched afresh on opening it: on a thread, behind the
+    # same "please wait" as the look-up, not with the window frozen until it answers (#34)
+    try:
+        archive = background.call(parent, "Opening the IR database...", _archive,
+                                  title=TITLE)
+    except background.Cancelled:
+        return False
+    except Exception as exc:                       # offline, or the archive is down
+        QMessageBox.warning(parent, TITLE, f"The database could not be read: {exc}")
+        return False
 
     def work(device):
         try:
@@ -205,13 +214,11 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         except Exception as exc:                   # offline, or the archive is down
             return exc
 
-    try:
-        results = background.each(
-            parent, devices, work,
-            lambda index, device: f"Looking up {device.get('label') or 'a device'} "
-                                  f"({index + 1} of {len(devices)})...", title=TITLE)
-    except background.Cancelled:
-        return False
+    # a cancelled look-up hands back what it found so far
+    results = background.each(
+        parent, devices, work,
+        lambda index, device: f"Looking up {device.get('label') or 'a device'} "
+                              f"({index + 1} of {len(devices)})...", title=TITLE)
     errors = [result for result in results if isinstance(result, Exception)]
     if errors and len(errors) == len(results):
         QMessageBox.warning(parent, TITLE, f"The database could not be read: {errors[0]}")
@@ -293,13 +300,10 @@ def _records(parent, archive, models: list[dict]) -> list:
             logging.getLogger(__name__).warning("reading %s: %s", _model_name(model), exc)
             return None
 
-    try:
-        found = background.each(
-            parent, models, work,
-            lambda index, model: f"Reading {_model_name(model)}'s inputs "
-                                 f"({index + 1} of {len(models)})...", title=TITLE)
-    except background.Cancelled:
-        found = []
+    found = background.each(
+        parent, models, work,
+        lambda index, model: f"Reading {_model_name(model)}'s inputs "
+                             f"({index + 1} of {len(models)})...", title=TITLE)
     return list(found) + [None] * (len(models) - len(found))
 
 

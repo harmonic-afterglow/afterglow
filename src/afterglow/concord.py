@@ -101,7 +101,72 @@ LC_CALLBACK = ctypes.CFUNCTYPE(
 # characters here as well, so a user who connects all evening still sends a log that
 # fits in a bug report. The file itself rotates at a megabyte.
 TRACE_LOG = logging.getLogger("afterglow.libconcord")
+LOG = logging.getLogger("afterglow.concord")
+# libconcord's LC_CB_STAGE_SET_TIME: the last step of a configuration update
+STAGE_SET_TIME = 19
 TRACE_LIMIT = 16_000
+# And Afterglow's own: each call it made into libconcord in a session, what it passed
+# and what came back - never a file's or a configuration's contents, never a folder:
+# a path is its file name, bytes their length. A call repeated with the same answer
+# (waiting for the remote) is one line with a count. Kept to CALLS_LIMIT lines.
+CALLS_LIMIT = 400
+
+
+def _shown(value) -> str:
+    """An argument or a result as the call log says it."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return repr(value)
+    if isinstance(value, (bytes, bytearray)):
+        text = bytes(value)
+        try:
+            words = text.decode()
+        except UnicodeDecodeError:
+            words = None
+        if words is None or not words.isprintable():
+            return f"<{len(text)} bytes>"
+        if "/" in words or "\\" in words:                  # a path: its file name alone
+            return repr(words.replace("\\", "/").rsplit("/", 1)[-1])
+        return repr(words) if len(words) <= 48 else f"<{len(text)} bytes>"
+    if isinstance(value, str):
+        return _shown(value.encode(errors="replace"))
+    if callable(value):
+        return "<callback>"
+    return f"<{type(value).__name__}>"
+
+
+class CallLog:
+    """The calls of one session, in order (see CALLS_LIMIT)."""
+
+    def __init__(self):
+        self.lines: list[str] = []
+        self._last = None
+        self._repeats = 0
+
+    def add(self, name, args, result=None, error=None) -> None:
+        said = (f"{name}({', '.join(_shown(a) for a in args)}) -> "
+                + (f"raised {type(error).__name__}" if error is not None else _shown(result)))
+        if said == self._last:
+            self._repeats += 1
+            return
+        self._close()
+        self._last = said
+        if len(self.lines) < CALLS_LIMIT:
+            self.lines.append(said)
+        elif len(self.lines) == CALLS_LIMIT:
+            self.lines.append("... (more calls left out)")
+
+    def _close(self):
+        if self._repeats and self.lines and self.lines[-1] == self._last:
+            self.lines[-1] += f" (x{self._repeats + 1})"
+        self._repeats = 0
+
+    def text(self) -> str:
+        self._close()
+        return "\n".join(self.lines)
+
+
+# The last remote this session identified, for a problem report (problem_report).
+LAST_IDENTITY: dict | None = None
 
 
 class NotAvailable(RuntimeError):
@@ -285,44 +350,16 @@ def file_mismatches(path, identity: dict) -> list[str]:
     """How the configuration file at `path` was made for a remote other than `identity`.
 
     Only the file's own header is compared, so this works for any remote libconcord can
-    write, with or without an Afterglow profile. Empty when they agree.
+    write, with or without an Afterglow profile. Empty when they agree. The comparison
+    is `prewrite.differences`, under Flash a Configuration File's policy.
     """
-    from . import ezhex, remotes
-
-    try:
-        header = ezhex.read(Path(path).read_bytes()).header
-    except Exception:                                              # noqa: BLE001
+    from . import prewrite
+    plan = prewrite.read(path)
+    if plan.not_a_configuration is not None:
         return ["it is not a Harmony configuration file"]
-    stated = ezhex.stated(header)
-    wanted = remotes.identity_of(header)
-    try:
-        profile = remotes.identify(header)
-    except remotes.UnknownRemote:
-        profile = None
-    skins = set(profile.skins) if profile else set()
-    if profile:
-        # a remote in Safe Mode, or a backup read from one, is still that remote
-        wanted, identity = profile.normal_identity(wanted), profile.normal_identity(identity)
-    problems = []
-    for field in IDENTITY_FIELDS:
-        if field not in stated:
-            continue                        # a file of its kind cannot say it
-        theirs, ours = wanted.get(field), identity.get(field)
-        if field == "skin" and {theirs, ours} <= skins:
-            continue                        # one remote sold under several numbers
-        if field == "board" and profile and theirs is not None and ours is not None \
-                and profile.same_board(theirs, ours):
-            continue                        # another board revision of the same remote
-        if theirs is None:
-            problems.append(f"it does not say which {field} it is for")
-            continue
-        theirs, ours = remotes.comparable(field, theirs), remotes.comparable(field, ours)
-        if isinstance(theirs, str) and isinstance(ours, str):
-            theirs, ours = theirs.lower(), ours.lower()
-        if theirs != ours:
-            problems.append(f"{field}: the file says {wanted.get(field)}, the remote is "
-                            f"{identity.get(field)}")
-    return problems
+    return [f"it does not say which {d.field} it is for" if d.file is None else
+            f"{d.field}: the file says {d.file}, the remote is {d.remote}"
+            for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE)]
 
 
 # Every way of reaching the remote fails the same way and has the same answer, so they
@@ -584,14 +621,27 @@ class _LibraryThread:
     _queue = None
     _lock = threading.Lock()
 
-    def __init__(self, lib):
+    def __init__(self, lib, calls: CallLog | None = None):
         self._lib = lib
+        self._calls = calls
 
     def __getattr__(self, name):
         function = getattr(self._lib, name)
         if not callable(function):
             return function
-        return lambda *args: self.call(function, *args)
+        calls = self._calls
+        if calls is None or name in ("lc_get_trace", "lc_clear_trace"):
+            return lambda *args: self.call(function, *args)
+
+        def logged(*args):
+            try:
+                result = self.call(function, *args)
+            except BaseException as exc:
+                calls.add(name, args, error=exc)
+                raise
+            calls.add(name, args, result)
+            return result
+        return logged
 
     @classmethod
     def _serve(cls, jobs):
@@ -636,7 +686,8 @@ class Remote:
         # lc_cancel is called straight on the library, from whichever thread asks: on
         # the library's own thread it would wait behind the call it is meant to stop.
         self._direct = self.lib
-        self.lib = _LibraryThread(self.lib)
+        self.calls = CallLog()
+        self.lib = _LibraryThread(self.lib, self.calls)
         self._open = False
         self.cancelled = False
         # Called once the remote has said who it is, when nothing is left to cancel.
@@ -647,6 +698,9 @@ class Remote:
         # Set by restart(): libconcord's message when the remote was not seen coming
         # back. Not an error - see restart() - but worth showing once.
         self.last_restart_error = None
+        # Set by a write whose last step, setting the remote's clock, failed after the
+        # configuration was written. Not an error either.
+        self.last_clock_error = None
 
     # plumbing
     def _bind(self):
@@ -727,10 +781,13 @@ class Remote:
 
     def _callback(self, on_progress):
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
-        if on_progress is None:
-            return LC_CALLBACK(lambda *a: None)
+        self._last_stage = None
 
         def relay(stage, _count, current, total, _kind, _arg, _stages):
+            # the stage reached, so an error after the write can be told from one in it
+            self._last_stage = stage
+            if on_progress is None:
+                return
             try:
                 on_progress(STAGES.get(stage, f"stage {stage}"), current, total)
             except Exception:                 # a failing UI must not abort a flash
@@ -746,7 +803,15 @@ class Remote:
         return call() if call is not None else None
 
     def _log_trace(self, outcome):
-        """Put what libconcord did this session in the log, as it ended."""
+        """Put what libconcord did this session in the log, as it ended: Afterglow's
+        calls into it, then its own trace."""
+        calls = getattr(self, "calls", None)
+        if calls is not None and calls.lines:
+            TRACE_LOG.info("libconcord calls, %s:\n%s", outcome,
+                           "\n".join(f"    {line}" for line in calls.text().split("\n")))
+            self.calls = CallLog()
+            if isinstance(self.lib, _LibraryThread):
+                self.lib._calls = self.calls
         text = self._trace("lc_get_trace")
         if not text:
             return
@@ -891,6 +956,8 @@ class Remote:
             "can_read": self.lib.is_config_dump_supported() == 0,
             "can_write": self.lib.is_config_update_supported() == 0,
         }
+        global LAST_IDENTITY
+        LAST_IDENTITY = dict(identity)
         used, total = identity["config_used"], identity["config_total"]
         # a configuration said to end past the end of its area is not one: its cookie
         # survived and the rest did not (a Harmony 650 reported 16,580,406 bytes)
@@ -989,9 +1056,12 @@ class Remote:
     def flash_file(self, path, on_progress=None, force=False) -> None:
         """Write any configuration file, such as a backup, as `concordance -C` would.
 
-        Refuses a file made for a different remote, or one libconcord does not take for
-        a configuration, unless `force`. Forcing skips only those two checks.
+        Refuses a file made for a different remote unless `force`. Forcing skips only
+        that identity check: a file libconcord does not take for a configuration - a
+        firmware image, a learned-IR file - is refused whatever, since writing it into
+        the configuration region leaves the remote unable to start.
         """
+        from . import prewrite
         path = Path(path)
         if not path.is_file():
             raise RemoteError(f"no such file: {path}")
@@ -1000,12 +1070,15 @@ class Remote:
             raise RemoteError(f"{identity['model']} does not support configuration "
                               "updates through libconcord")
         if not force:
-            problems = file_mismatches(path, identity)
+            try:
+                problems = file_mismatches(path, identity)
+            except prewrite.Refused as exc:
+                raise RemoteError(str(exc)) from exc
             if problems:
                 raise RemoteError(
                     f"{path.name} was not made for this {identity.get('model') or 'remote'}"
                     f" ({'; '.join(problems)}). Nothing was written.")
-        self._apply_config(path, on_progress=on_progress, force=force)
+        self._apply_config(path, on_progress=on_progress)
 
     def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
         """Repeat every read-only first-write check on the current connection.
@@ -1037,9 +1110,12 @@ class Remote:
         if not identity["can_write"]:
             raise RemoteError(f"{identity['model']} does not support configuration updates")
 
-    def _apply_config(self, path, on_progress=None, reset=True, force=False) -> None:
+    def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
+        # the envelope and the backend's validator (prewrite), on every write, forced or
+        # not, and on the first-write tool's own apply and restore
+        _validate_payload(path)
 
         kind = ctypes.c_int()
         with staged_file("config.ezhex") as staged:
@@ -1047,7 +1123,7 @@ class Remote:
             self._check(self.lib.read_and_parse_file(native_path(staged),
                                                      ctypes.byref(kind)),
                         f"reading {path.name}")
-        if kind.value != LC_FILE_TYPE_CONFIGURATION and not force:
+        if kind.value != LC_FILE_TYPE_CONFIGURATION:
             self.lib.delete_opfile_obj()
             raise RemoteError(f"{path.name} is not a configuration file. Nothing was "
                               "written.")
@@ -1065,9 +1141,19 @@ class Remote:
             # must not be misled about on hardware that has no vendor recovery: the
             # natural response to "the flash failed" is to flash again. Splitting them
             # means a write error stays fatal and a restart error stays a warning.
-            self._check(self.lib.update_configuration(
-                self._callback(on_progress), None, 1),
-                "writing the configuration")
+            error = self.lib.update_configuration(self._callback(on_progress), None, 1)
+            self.last_clock_error = None
+            if error and getattr(self, "_last_stage", None) == STAGE_SET_TIME:
+                # The fork's update ends by setting the remote's clock and returns that
+                # step's error as its own. By then the configuration is written and
+                # verified, so this is a clock not set, not a failed flash: reported
+                # as such, for the reason the restart is split off above.
+                self.last_clock_error = (
+                    self.lib.lc_strerror(error) or b"").decode() or f"error {error}"
+                LOG.warning("the configuration was written; setting the remote's clock "
+                            "failed: %s", self.last_clock_error)
+            else:
+                self._check(error, "writing the configuration")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
@@ -1105,45 +1191,29 @@ class Remote:
         ``accept_unknown_skin``; an unconfirmed board revision or flash chip of the same one raises UnconfirmedRemote
         unless ``accept_unconfirmed`` (``accept_mismatched`` covers both). A file
         that is no configuration, or for no remote Afterglow writes, is always refused."""
-        from . import ezhex, remotes
+        from . import prewrite, remotes
+        policy = prewrite.EXPERIMENTAL if allow_experimental else prewrite.WRITE
         try:
-            header = ezhex.read(path.read_bytes()).header
-        except Exception as exc:
-            raise RemoteError(f"{path.name} is not a configuration file: {exc}") from exc
-        wanted = remotes.identity_of(header)
-        stated = ezhex.stated(header)
-        try:
-            profile = remotes.identify(header)
+            plan = prewrite.check(path, identity, policy)
+        except prewrite.Refused as exc:
+            raise RemoteError(str(exc)) from exc
         except remotes.UnknownRemote as exc:
             raise RemoteError(f"{path.name} has no supported remote profile: {exc}") from exc
-        try:
-            if allow_experimental:
-                profile.require_buildable()
-            else:
-                profile.require_writable()
         except (remotes.NotBuildable, remotes.NotWritable) as exc:
             raise RemoteError(str(exc)) from exc
+        if plan.not_a_configuration is not None:
+            raise RemoteError(
+                f"{path.name} is not a configuration file: {plan.not_a_configuration}")
+        profile, wanted, stated = plan.profile, plan.wanted, plan.stated
 
         artifact_problems = profile.identity_mismatches(wanted, require_all=True,
                                                         stated=stated)
         remote_problems = profile.identity_mismatches(identity, require_all=True)
-        # A remote in Safe Mode, or a file read from one, is the same remote
-        wanted, identity = profile.normal_identity(wanted), profile.normal_identity(identity)
-        disagreements = []
-        for field in ("arch", "skin", "flash", "board", "software_type"):
-            if field not in stated:
-                continue                    # the file cannot say it; the remote did
-            if field == "skin" and {wanted.get(field), identity.get(field)} <= \
-                    set(profile.skins):
-                continue                    # one remote sold under several numbers
-            if field == "board" and wanted.get(field) and identity.get(field) and \
-                    profile.same_board(wanted[field], identity[field]):
-                continue                    # another board revision of the same remote
-            if remotes.comparable(field, wanted.get(field)) != \
-                    remotes.comparable(field, identity.get(field)):
-                disagreements.append(
-                    f"{field} differs: file {wanted.get(field)!r}, remote "
-                    f"{identity.get(field)!r}")
+        # the one comparator (prewrite.differences); a remote in Safe Mode, or a file
+        # read from one, is the same remote
+        disagreements = [f"{d.field} differs: file {d.file!r}, remote {d.remote!r}"
+                         for d in plan.differences]
+        identity = profile.normal_identity(identity)
         problems = artifact_problems + remote_problems + disagreements
         cautions = [problem for problem in problems
                     if problem.split(" ", 1)[0] in CAUTION_FIELDS]
@@ -1155,6 +1225,12 @@ class Remote:
             remotes.comparable("skin", skin) in known_skins else \
             [problem for problem in remote_problems + disagreements
              if problem.split(" ", 1)[0] == "skin"]
+        # A skin no profile has but the catalogue names as another model is that model:
+        # an 1100 build on a Harmony 1000 is not "the same remote under another number".
+        other = remotes.listed_as_other_model(profile, skin) if unknown_skin else None
+        if other:
+            problems = problems + [f"skin {skin} is a {other}"]
+            unknown_skin = []
         refusals = [problem for problem in problems
                     if problem not in cautions and problem not in unknown_skin]
         if refusals and not accept_mismatched:
@@ -1174,10 +1250,6 @@ class Remote:
                 cautions)
         return profile
 
-    def reset(self, on_progress=None) -> None:
-        """Reboot the remote."""
-        self._check(self.lib.reset_remote(self._callback(on_progress), None),
-                    "restarting the remote")
 
     # learning
     def set_learning_mode(self, mode: int, timeout_ms: int) -> bool:
@@ -1280,3 +1352,20 @@ def needs_driver() -> bool:
     if sys.platform in ("darwin", "win32") and has_usb_link():
         return False
     return sys.platform in NEEDS_DRIVER
+
+
+def _validate_payload(path: Path) -> None:
+    """Refuse a damaged file, or a configuration its remote's backend does not accept,
+    before any write (prewrite.file_checks).
+
+    The backend's validator is the one check that knows a format's limits - the 5xx
+    configuration region's size above all, since libconcord erases as much flash as the
+    file is long. A file no profile names (no header, an unknown skin) has no validator;
+    libconcord's own parse is then all there is, as with `concordance -C`. A file whose
+    declared checksum does not hold is damaged and is never written.
+    """
+    from . import prewrite
+    try:
+        prewrite.file_checks(path)
+    except prewrite.Refused as exc:
+        raise RemoteError(str(exc)) from exc

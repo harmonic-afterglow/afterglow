@@ -226,9 +226,9 @@ def lowered_devices(project: dict, keypad: keys.Keypad, *, library=None) -> list
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        if len(signals) > 0xFF:
-            raise ValueError(f"device {label!r} has {len(signals)} commands; a 5xx keeps "
-                             "at most 255 for a device")
+        from ... import limits
+        limits.count("commands_per_device", "commands", len(signals), 0xFF,
+                     f'Device "{label}"', "Remove commands it does not need.")
         slots, unlabelled, labels, order = {}, set(), {}, []
         for entry in device.get("commands") or []:
             order.append(entry[0])

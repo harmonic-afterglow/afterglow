@@ -59,6 +59,9 @@ afterglow = [
     # A backend's translations of the words its remote draws: a gettext template and a
     # catalogue per language.
     "backends/*/locale/*",
+    # Modules a family of backends shares (`backends/_gspm/__init__.py`, `share()`): read
+    # as files and run in each member's namespace, so not a package setuptools finds.
+    "backends/*/shared/*.py",
 ]
 
 [project.scripts]

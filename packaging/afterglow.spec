@@ -263,9 +263,10 @@ else:
         info_plist={
             "CFBundleDisplayName": "Afterglow",
             "NSHighResolutionCapable": True,
-            # What the build was made for: 11.0 for the regular builds, 10.13 for the
-            # legacy Intel one. `minos.py` checks every binary in the app against it.
-            "LSMinimumSystemVersion": os.environ.get("AFTERGLOW_MACOS_MIN", "11.0"),
+            # What the build was made for: 13.0 for the regular (Qt 6) builds, 10.13
+            # for the legacy Intel one. `minos.py` checks every binary in the app
+            # against it.
+            "LSMinimumSystemVersion": os.environ.get("AFTERGLOW_MACOS_MIN", "13.0"),
             **icon_plist,
         },
     )

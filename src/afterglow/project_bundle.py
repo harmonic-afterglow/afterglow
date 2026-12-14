@@ -120,4 +120,5 @@ def open_bundle(source, folder) -> dict:
             (folder / "assets").mkdir(exist_ok=True)
             (folder / "assets" / name).write_bytes(archive.read(entry))
             asset["name"], asset["source"] = name, str(folder / "assets" / name)
+    project_devices.typed_values_as_numbers(project)
     return project_devices.normalise_project(project)

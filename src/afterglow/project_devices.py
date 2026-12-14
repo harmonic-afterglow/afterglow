@@ -270,7 +270,7 @@ def default_keys(devices, *, display=None, volume=None, control=None) -> dict:
     return out
 
 
-def screen_buttons(device: dict) -> list:
+def screen_buttons(device: dict, keys_off: bool = False) -> list:
     """The buttons on a device's own page of the remote's screen, in order: each
     ``[command, label]`` or ``[command, label, icon]``, or None for a gap.
 
@@ -278,7 +278,9 @@ def screen_buttons(device: dict) -> list:
     configuration or arranged in the editor. Logitech's pages show a chosen few commands
     in an order of their own - often under other names, now and then one command twice -
     and an older project has no such list. Its page is then every command with a label,
-    in the order of its commands, which is how it was always built. A button whose
+    in the order of its commands, which is how it was always built - less, with
+    ``keys_off``, every command a hard key sends, as a remote whose profile says
+    ``keys_off_device_page`` lays its pages out (Logitech's 900s). A button whose
     command the device no longer has is dropped, and so are gaps after the last button;
     gaps before the first are Logitech's own, and kept."""
     names = {str(row[0]) for row in device.get("commands") or [] if row}
@@ -287,7 +289,8 @@ def screen_buttons(device: dict) -> list:
         icons = device.get("icons") or {}
         page = [[row[0], row[1]] + ([icons[row[0]]] if row[0] in icons else [])
                 for row in device.get("commands") or []
-                if row and len(row) > 1 and row[1]]
+                if row and len(row) > 1 and row[1]
+                and not (keys_off and len(row) > 4 and row[4])]
     out = [list(entry) if entry else None for entry in page
            if entry is None or entry[0] in names]
     while out and out[-1] is None:
@@ -311,106 +314,26 @@ POWER_FIELDS = ("power_cmd", "power_on_cmd", "power_off_cmd")
 
 def rename_commands(device: dict, renames: dict, activities=()) -> None:
     """Follow commands renamed in the editor - {old: new} - everywhere the device and
-    the project's activities name them: its power, inputs, number keys and page, and the
-    activities' steps, keys and buttons. Renaming one used to keep the old name in all of
-    them, and the device was refused on Save for commands with no code."""
-    renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
-    if not renames:
-        return
+    the project's activities name them: its power, inputs, states, number keys, icons
+    and page, and the activities' steps, keys, buttons, screen pages, favourites, the
+    key after a favourite and Sound and Picture layouts (project_references). Renaming
+    one used to keep the old name in some of them, and the device was refused on Save
+    for commands with no code."""
+    from . import project_references
+    project = {"devices": [device], "activities": list(activities or [])}
+    project_references.rename(project, project_references.COMMAND, device.get("id"),
+                              renames)
 
-    def name(value):
-        return renames.get(value, value) if isinstance(value, str) else value
 
-    def sequence(value):
-        """A command, or device-local steps: names and ``{"command"}`` steps renamed."""
-        if not isinstance(value, list):
-            return name(value)
-        return [name(step) if isinstance(step, str)
-                else {**step, "command": name(step["command"])}
-                if isinstance(step, dict) and "command" in step else step
-                for step in value]
-
-    for field in POWER_FIELDS:
-        if device.get(field):
-            device[field] = name(device[field])
-    if device.get("power_off_steps"):
-        device["power_off_steps"] = sequence(device["power_off_steps"])
-    if device.get("inputs"):
-        device["inputs"] = [[entry[0], sequence(entry[1]), *entry[2:]] if len(entry) > 1
-                            else list(entry) for entry in device["inputs"]]
-    # the device's other states: the steps to each value, and around and between them
-    for state in device.get("control_states") or []:
-        for route in (state.get("select") or {}).values():
-            if isinstance(route, dict) and isinstance(route.get("steps"), list):
-                route["steps"] = sequence(route["steps"])
-        for key in ("next", "previous", "start", "finish"):
-            if isinstance(state.get(key), list):
-                state[key] = sequence(state[key])
-    cycle = device.get("input_cycle")
-    if isinstance(cycle, dict):
-        for key in ("next", "previous", "start", "finish"):
-            if cycle.get(key):
-                cycle[key] = sequence(cycle[key])
-    numeric = device.get("numeric")
-    if isinstance(numeric, dict):
-        if numeric.get("finish"):
-            numeric["finish"] = name(numeric["finish"])
-        if isinstance(numeric.get("digits"), dict):
-            numeric["digits"] = {digit: name(command)
-                                 for digit, command in numeric["digits"].items()}
-    if isinstance(device.get("icons"), dict):
-        device["icons"] = {name(command): icon for command, icon in device["icons"].items()}
-    for old, new in renames.items():
-        rename_screen_command(device, old, new)
-
-    ours = str(device.get("id"))
-
-    def step(entry):
-        if isinstance(entry, (list, tuple)) and len(entry) >= 3 and entry[0] == "command" \
-                and str(entry[1]) == ours:
-            return [entry[0], entry[1], name(entry[2]), *entry[3:]]
-        return entry
-
-    def steps(entries):
-        return [step(entry) for entry in entries or []]
-
-    for activity in activities or []:
-        for field in ("enter", "leave"):
-            if activity.get(field):
-                activity[field] = steps(activity[field])
-        if activity.get("hard_macros"):
-            activity["hard_macros"] = {key: steps(macro)
-                                       for key, macro in activity["hard_macros"].items()}
-        buttons = []
-        for button in activity.get("soft_buttons") or []:
-            if isinstance(button, dict):
-                button = dict(button)
-                if str(button.get("device")) == ours:
-                    button["command"] = name(button.get("command"))
-                if button.get("macro"):
-                    button["macro"] = steps(button["macro"])
-            elif isinstance(button, (list, tuple)) and len(button) >= 3 \
-                    and str(button[1]) == ours:
-                button = [button[0], button[1], name(button[2]), *button[3:]]
-            buttons.append(button)
-        if "soft_buttons" in activity:
-            activity["soft_buttons"] = buttons
-        favourites = []
-        for favourite in activity.get("image_buttons") or []:
-            favourite = list(favourite)
-            if len(favourite) > 2 and favourite[1] == "command" \
-                    and isinstance(favourite[2], (list, tuple)) \
-                    and str(favourite[2][0]) == ours:
-                favourite[2] = [favourite[2][0], name(favourite[2][1]), *favourite[2][2:]]
-            elif len(favourite) > 2 and favourite[1] == "macro":
-                favourite[2] = steps(favourite[2])
-            favourites.append(favourite)
-        if "image_buttons" in activity:
-            activity["image_buttons"] = favourites
-        confirm = activity.get("channel_confirm")
-        if isinstance(confirm, (list, tuple)) and len(confirm) >= 2 \
-                and str(confirm[0]) == ours:
-            activity["channel_confirm"] = [confirm[0], name(confirm[1]), *confirm[2:]]
+def remove_commands(project: dict, device_id, names) -> list[str]:
+    """Take every use of a device's removed commands out of the project - its own
+    power, inputs and states, the activities' steps, keys, buttons, favourites and
+    layouts - each by the rule of its place, and say each one: "<where> - <command>".
+    A use left behind named a command the device no longer had, and once another was
+    renamed to that name, sent that one instead."""
+    from . import project_references
+    gone = project_references.remove(project, project_references.COMMAND, device_id, names)
+    return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
 def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
@@ -445,39 +368,29 @@ def rename_state_values(device: dict, state_id: str, renames: dict) -> None:
 def rename_inputs(device: dict, renames: dict, activities=()) -> None:
     """Follow inputs renamed - {old: new} - everywhere the device and the project's
     activities name them: its inputs, online inputs and input cycle, and each activity's
-    ``["input", device, name]`` steps, so every activity still switches to the same one."""
+    input and input steps - starting, ending, on keys, buttons, screen pages, favourites
+    and layouts - so every activity still switches to the same one."""
+    from . import project_references
     renames = {old: new for old, new in (renames or {}).items() if old and new and old != new}
     if not renames:
         return
-    if device.get("inputs"):
+    inputs = device.get("inputs")
+    if inputs:
         device["inputs"] = [[renames.get(entry[0], entry[0]), *entry[1:]]
                             if isinstance(entry, (list, tuple)) and entry else entry
-                            for entry in device["inputs"]]
-    if device.get("online_inputs"):
-        device["online_inputs"] = [renames.get(name, name) for name in device["online_inputs"]]
-    cycle = device.get("input_cycle")
-    if isinstance(cycle, dict) and cycle.get("values"):
-        cycle["values"] = [renames.get(name, name) for name in cycle["values"]]
-    ours = str(device.get("id"))
+                            for entry in inputs]
+    project = {"devices": [device], "activities": list(activities or [])}
+    project_references.rename(project, project_references.INPUT, device.get("id"), renames)
 
-    def walk(node):
-        if isinstance(node, dict):
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            if len(node) == 3 and node[0] == "input" and str(node[1]) == ours \
-                    and isinstance(node[2], str):
-                node[2] = renames.get(node[2], node[2])
-            else:
-                for item in node:
-                    walk(item)
 
-    for activity in activities or []:
-        pair = activity.get("input")
-        if isinstance(pair, list) and len(pair) == 2 and str(pair[0]) == ours \
-                and isinstance(pair[1], str):
-            pair[1] = renames.get(pair[1], pair[1])
-        walk(activity)
+def remove_inputs(project: dict, device_id, names) -> list[str]:
+    """Take every use of a device's removed inputs out of the project - its online
+    inputs and input cycle, an activity's input and its input steps - and say each one:
+    "<where> - <input>". An activity left switching to an input the device no longer
+    had switched to nothing, or to the next input given that name."""
+    from . import project_references
+    gone = project_references.remove(project, project_references.INPUT, device_id, names)
+    return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
 def command_rows(device: dict) -> list[list]:
@@ -575,106 +488,55 @@ def remove_device(project: dict, device_id) -> list[str]:
     went: one line per activity that used it.
 
     A step, key or favourite that sends to it goes; a screen button leaves its place
-    empty; a role it played is left unset for the owner to choose again. Removing only
+    empty; a role it played is left unset for the owner to choose again; its RF blaster
+    assignment and its place in the Off lists go (project_references). Removing only
     the device left activities naming it, which the 900 and 1100 then wrote into the
     file. ``remove_device(deepcopy(project), id)`` says what a removal would take."""
-    ours = str(device_id)
+    from . import project_references as refs
+    ours = refs.canonical(device_id)
     project["devices"] = [d for d in project.get("devices") or []
-                          if str(d.get("id")) != ours]
-    for field in ("power_off_all", "power_off_order"):
-        if project.get(field) is not None:
-            project[field] = [d for d in project[field] if str(d) != ours]
+                          if refs.canonical(d.get("id")) != ours]
+    favourites = {id(a): len(a.get("image_buttons") or [])
+                  for a in project.get("activities") or []}
+    gone = [ref for ref in refs.walk(project) if ref.device == ours]
+    for ref in reversed(gone):
+        ref.drop()
+    refs.tidy(project)
     lines = []
     for activity in project.get("activities") or []:
+        mine = [ref for ref in gone if ref.holder is activity]
+        if not mine:
+            continue
         what = []
+
+        def where(container, kind=None):
+            return [ref for ref in mine if ref.container == container
+                    and (kind is None or ref.kind == kind)]
+        roles = {ref.part for ref in where("roles")}
         for role in ("display", "control", "volume"):
-            if str(activity.get(role)) == ours:
-                activity[role] = None
+            if role in roles:
                 # in the words its Devices page asks it in, where another is chosen
-                what.append(f"the device {ROLE_QUESTIONS[role]} (choose another on its Devices "
-                            f"page)")
-                if role == "control" and isinstance(activity.get("channel_confirm"), str):
-                    del activity["channel_confirm"]
-        roles = activity.get("roles") or {}
-        for name in [name for name, did in roles.items() if str(did) == ours]:
-            del roles[name]
-            what.append(f"its {name.lower()} role")
-        if isinstance(activity.get("input"), (list, tuple)) \
-                and str(activity["input"][0]) == ours:
-            del activity["input"]
+                what.append(f"the device {ROLE_QUESTIONS[role]} (choose another on its "
+                            f"Devices page)")
+        what += [f"its {ref.part.lower()} role" for ref in where("extra roles")]
+        if where("input", refs.DEVICE):
             what.append("its input")
-        for field in ("power_on_devices", "power_off_devices", "power_leave_devices"):
-            if activity.get(field) is not None:
-                activity[field] = [d for d in activity[field] if str(d) != ours]
-        steps = 0
-        for field in ("enter", "leave"):
-            kept = [s for s in activity.get(field) or [] if not _names(s, ours)]
-            steps += len(activity.get(field) or []) - len(kept)
-            if field in activity:
-                activity[field] = kept
+        steps = len({id(ref._drop) for ref in where("enter", refs.DEVICE)}
+                    | {id(ref._drop) for ref in where("leave", refs.DEVICE)})
         if steps:
             what.append(f"{steps} starting or ending step(s)")
-        macros = activity.get("hard_macros") or {}
-        keys = 0
-        for slot in list(macros):
-            kept = [s for s in macros[slot] or [] if not _names(s, ours)]
-            if len(kept) != len(macros[slot] or []):
-                keys += 1
-                if kept:
-                    macros[slot] = kept
-                else:
-                    del macros[slot]
+        keys = len({ref.part for ref in where("hard_macros")})
         if keys:
             what.append(f"steps on {keys} key(s)")
-        buttons, gone = [], 0
-        for button in activity.get("soft_buttons") or []:
-            if button is not None and isinstance(button, dict) and button.get("macro"):
-                kept = [s for s in button["macro"] if not _names(s, ours)]
-                if len(kept) != len(button["macro"]):
-                    gone += 1
-                    button = {**button, "macro": kept} if kept else None
-            elif button is not None and _names(button, ours):
-                gone += 1
-                button = None                          # its place stays, empty
-            buttons.append(button)
-        while buttons and buttons[-1] is None:
-            buttons.pop()
-        if "soft_buttons" in activity:
-            activity["soft_buttons"] = buttons
-        for group in activity.get("screen_groups") or []:
-            kept = [b for b in group[1] if b.get("blank") or not _names(b, ours)]
-            gone += len(group[1]) - len(kept)
-            group[1] = kept
-        if gone:
-            what.append(f"{gone} screen button(s)")
-        favourites = []
-        for favourite in activity.get("image_buttons") or []:
-            favourite = list(favourite)
-            if len(favourite) > 2 and favourite[1] == "command" \
-                    and isinstance(favourite[2], (list, tuple)) \
-                    and str(favourite[2][0]) == ours:
-                continue
-            if len(favourite) > 2 and favourite[1] == "macro":
-                favourite[2] = [s for s in favourite[2] or [] if not _names(s, ours)]
-                if not favourite[2]:
-                    continue
-            favourites.append(favourite)
-        lost = len(activity.get("image_buttons") or []) - len(favourites)
-        if "image_buttons" in activity:
-            activity["image_buttons"] = favourites
+        buttons = len({ref.where for ref in where("soft_buttons") + where("screen_groups")})
+        if buttons:
+            what.append(f"{buttons} screen button(s)")
+        lost = favourites.get(id(activity), 0) - len(activity.get("image_buttons") or [])
         if lost:
             what.append(f"{lost} favourite(s)")
-        # a Sound or Picture layout given to it goes back to the activity's default
-        layouts = activity.get("layouts") or {}
-        for kind in [k for k, layout in layouts.items()
-                     if str((layout or {}).get("device")) == ours]:
-            del layouts[kind]
-            what.append(f"its {kind.capitalize()} layout (back to the default)")
-        if "layouts" in activity and not layouts:
-            del activity["layouts"]
-        confirm = activity.get("channel_confirm")
-        if isinstance(confirm, (list, tuple)) and confirm and str(confirm[0]) == ours:
-            del activity["channel_confirm"]
+        for ref in where("layouts", refs.DEVICE):
+            what.append(f"its {ref.part.capitalize()} layout (back to the default)")
+        if where("channel_confirm", refs.DEVICE):
             what.append("the key pressed after a favourite's number")
         if what:
             lines.append(f"{activity.get('label') or 'Activity'}: " + ", ".join(what))
@@ -744,12 +606,43 @@ def normalise_project(project: dict) -> dict:
         name_keys(project)
     migrated = []
     for device in project.get("devices") or []:
+        # typed text first: a device with it is not yet valid, and is otherwise sent to
+        # the legacy migration as if it were an old 900 record
+        if isinstance(device, dict):
+            from . import device_json
+            device_json.integer_parameters(device)
         migrated.append(clean(device) if is_portable(device)
-                        else backend.migrate_legacy_device(device))
+                        else _migrated(device, backend))
     project["devices"] = migrated
     _promote_native_signals(migrated)
     inputs_from_commands(project)
     return project
+
+
+def _migrated(device: dict, backend) -> dict:
+    """A device that is not a valid portable one, made one by the backend that reads its
+    older format. Only the 900's backend has one (`migrate_legacy_device`); calling it on
+    any other remote's raised AttributeError, so the backend whose format the record is
+    (`backends.for_legacy_device`) is asked instead, and a device no backend claims is
+    refused with what is wrong with it."""
+    from . import backends
+    migrate = getattr(backend, "migrate_legacy_device", None)
+    if migrate is None:
+        try:
+            migrate = getattr(backends.for_legacy_device(device), "migrate_legacy_device")
+        except (LookupError, AttributeError):
+            validate(device)                  # raises, naming what the device lacks
+            return clean(device)
+    return migrate(device)
+
+
+def typed_values_as_numbers(project: dict) -> int:
+    """Protocol values an older editor saved as typed text, made the hexadecimal numbers
+    it showed (`device_json.integer_parameters`); how many. Run once on open: what it
+    writes back is numbers, which it leaves alone."""
+    from . import device_json
+    return sum(device_json.integer_parameters(device)
+               for device in project.get("devices") or [] if isinstance(device, dict))
 
 
 def native_only(project: dict) -> int:

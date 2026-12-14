@@ -67,10 +67,9 @@
       "Title",
       "Enter"
     ],
-    "_hard_key_aliases_comment": "The key left of 0 under the name each other remote gives it: NumberPlus on the One, 600/650/665, 700 and 900, NumberStar on the 515, 525 and Xbox 360, Clear on the 555. A project moved here keeps a command on it.",
+    "_hard_key_aliases_comment": "The key left of 0 under the name each other remote gives it: NumberPlus on the One, 600/650/665, 700 and 900, NumberStar on the 515, 525 and Xbox 360. A project moved here keeps a command on it. The 555 calls it Clear, but this case has a Clear key of its own, so Clear stays where it is.",
     "hard_key_aliases": {
-      "NumberPlus": "NumberStar",
-      "Clear": "NumberStar"
+      "NumberPlus": "NumberStar"
     },
     "hard_key_scans": {
       "Number3": 1,

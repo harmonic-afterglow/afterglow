@@ -53,6 +53,9 @@ def device_objects(
         device_index: int, command_count: int, first_object_id: int, kind: int,
 ) -> tuple[list[bytes], list[int]]:
     """Build command objects and their wrappers in measured B/A order."""
+    from ... import limits
+    limits.count("devices", "devices", device_index + 1, 0x100, "The project",
+                 "Remove devices.")
     for value, label, maximum in (
             (device_index, "device index", 0xFF),
             (command_count, "command count", 0x100),
@@ -89,8 +92,9 @@ def key_register(entries: list[tuple[int, int, int]]) -> bytes:
     uses is a rule for recognising a page while scanning section 9, not a rule of the
     format.
     """
-    if len(entries) > 0xFF:
-        raise ValueError("a Harmony One key register holds at most 255 entries")
+    from ... import limits
+    limits.count("keys_per_screen", "buttons and keys", len(entries), 0xFF,
+                 "A screen", "Put fewer buttons on one page.")
     if len({key for key, _object, _category in entries}) != len(entries):
         raise ValueError("a Harmony One key register cannot repeat a key code")
     if not entries:
@@ -151,8 +155,13 @@ def command_subtable(record_offsets: list[int]) -> bytes:
 
 def _align_window(out: bytearray, size: int) -> int:
     """Pad so a sequential native read stays inside one 64 KiB window."""
-    if size <= 0 or size > ADDRESS_WINDOW:
-        raise ValueError("native allocation must fit inside one 64 KiB window")
+    if size <= 0:
+        raise ValueError("native allocation must be at least one byte")
+    from ... import limits
+    # read through one 64 KiB window: the tables that grow with the activities reach it
+    limits.count("table_bytes", "bytes in one of the remote's tables (they grow with "
+                 "the activities and their buttons)", size, ADDRESS_WINDOW, "The project",
+                 "Remove activities or screen buttons.")
     if len(out) // ADDRESS_WINDOW != (len(out) + size - 1) // ADDRESS_WINDOW:
         out += bytes(ADDRESS_WINDOW - len(out) % ADDRESS_WINDOW)
     return len(out)

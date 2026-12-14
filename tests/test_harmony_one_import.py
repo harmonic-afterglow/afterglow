@@ -245,6 +245,34 @@ def test_a_favourite_s_logo_is_saved_and_composes_back_the_same(tmp_path):
     assert drawn(second) and drawn(second)[0] == drawn(first)[0]
 
 
+def test_an_opaque_logo_of_other_proportions_shows_no_button_beside_it(tmp_path,
+                                                                     monkeypatch):
+    # A 75x44 logo is 72x42 in the 73x42 box: the column left over showed the button, a
+    # border down one side that no breathing room took away. An opaque logo's own edge
+    # colour fills the box, as the favourite's dialog fills it.
+    from afterglow import imaging, paths
+    from afterglow.backends.harmony_one import assets, bitmap, pictures
+
+    monkeypatch.setattr(paths, "logos_dir", lambda: tmp_path)
+    white, black = (255, 255, 255, 255), (0, 0, 0, 255)
+    (tmp_path / "wide.png").write_bytes(imaging.encode(
+        [[black if 30 <= x < 45 and 15 <= y < 30 else white for x in range(75)]
+         for y in range(44)]))
+    directory = paths.scaffolds("harmony-one")
+    drawn = {}
+    role = pictures.favourite_picture(directory, assets.read_manifest(directory), drawn,
+                                      "wide.png", 0, [], "test")
+    rows = bitmap.decode(drawn[role], 0)["rows"]
+    left, top = 4, 4                                    # the box, centred on the button
+    box = [row[left:left + pictures.LOGO_BOX[0]]
+           for row in rows[top:top + pictures.LOGO_BOX[1]]]
+    background = box[0][0]
+    assert background == rows[top + 20][left + 2]
+    for row in box:
+        assert row[0] == row[-1] == background          # no button down either side
+    assert any(pixel != background for row in box for pixel in row)   # the mark is there
+
+
 def test_a_held_step_comes_back_held_as_long(tmp_path):
     # A held step is a record of its own - the code repeated for the hold - which reads
     # back as its command held that long, not as a command of its own.

@@ -1326,3 +1326,59 @@ def test_a_menu_input_keeps_its_way_in_and_out():
     assert corpus_provider._archive_input_cycle(inputs, names, {"inputDelay": 1000}) == {
         "next": ["DirectionDown"], "previous": ["DirectionUp"], "start": ["Source"],
         "finish": ["OK"], "values": ["DTV", "HDMI 1"], "delay_ms": 1000}
+
+
+def test_a_model_listed_without_codes_goes_on_to_be_learned(
+        tmp_path, qapp_or_skip, monkeypatch):
+    """Logitech's database lists devices it never had codes for: their own software
+    had those learned. Picking one ended at "has no commands" with Next disabled; it
+    is offered for learning instead, keeping its make, model and type."""
+    archive, _device = _archive(tmp_path)
+    _write(tmp_path / "codesets/ab/abcdef0123456789.json", {"commands": []})
+    from afterglow import corpus_provider
+    from afterglow.gui.device_wizard import DeviceWizard
+    from afterglow.gui.source_settings import SourcePreferences
+
+    catalog = corpus_provider.LogitechCatalog(archive)
+    with pytest.raises(corpus_provider.NoCodes) as refused:
+        catalog.materialize(catalog.models("Sony", "CDP")[0])
+    assert refused.value.device["model"] == "CDP222ES"
+    assert refused.value.device["commands"] == []
+
+    monkeypatch.setattr(corpus_provider, "online_logitech_catalog",
+                        lambda **_options: corpus_provider.LogitechCatalog(archive))
+    wizard = DeviceWizard([], project={"devices": [], "settings": {}},
+                          source_preferences=SourcePreferences(
+                              local_devices=False, logitech_online=True,
+                              flipper_irdb_online=False, irdb_online=False))
+    page = wizard.page_search
+    page.search_type.setCurrentIndex(page.search_type.findData("logitech_online"))
+    page._mfr_box.setText("Sony")
+    page._model_box.setText("CDP")
+    page._on_model_chosen(next(iter(page._archive_models)))
+
+    assert "without any codes" in page._status_lbl.text()
+    assert not page._learn_instead_btn.isHidden()
+    page._learn_instead_btn.click()
+
+    assert page.search_type.currentData() == "learn"
+    assert page.isComplete()
+    assert wizard.page_identity.model_edit.text() == "CDP222ES"
+    assert wizard.page_identity.mfr_edit.text() == "Sony"
+
+
+def test_one_unreadable_command_does_not_fail_its_device(tmp_path):
+    """A command whose protocol the archive lacks is that command's problem: the device
+    comes with its other commands, and the bad one says why (#18)."""
+    archive, device_relative = _archive(tmp_path)
+    device = archive.device(device_relative)
+    codeset = json.loads((tmp_path / device["codeset"]).read_text())
+    codeset["commands"].append({"name": "Broken", "protocol": "No Such Protocol",
+                                "keycode": "G:No Such Protocol:()(0x1)():3"})
+    _write(tmp_path / device["codeset"], codeset)
+    _device, converted, _protocols = logitech_archive.transform_device(
+        logitech_archive.Archive(tmp_path), device_relative)
+    by_name = {item["name"]: item for item in converted["commands"]}
+    assert "signal" in by_name["NextTrack"]
+    assert by_name["Broken"]["classification"] == "corrupt-source"
+    assert "could not be read" in by_name["Broken"]["reason"]

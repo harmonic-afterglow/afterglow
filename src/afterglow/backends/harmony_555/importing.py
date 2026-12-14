@@ -205,12 +205,19 @@ def join_lines(lines: list[str], words: bool = False) -> str:
     "Sony" over "PS4" is "Sony PS4", where a command's "Power" over "Toggle" is
     "PowerToggle". A name broken after a hyphen joins with none: "AUX-" over "Eingang"
     is "AUX-Eingang". A build splits a label only where this joins it back (generate.py)."""
+    # a space at a line's edge is a word ending there: "Movie " over "Night" is
+    # "Movie Night", as a build draws two words a name's join would run together
+    # (generate.corner_lines). No Logitech label line has one.
+    spaced = [line != line.strip() for line in lines]
+    lines = [line.strip() for line in lines]
     if words:
         return join_text(lines)
     out = ""
-    for line in lines:
+    for at, line in enumerate(lines):
         if not out:
             out = line
+        elif spaced[at - 1] or spaced[at]:
+            out += " " + line
         elif broken_at_hyphen(out):
             out += line
         # a name broken where its words meet - "Power" over "Toggle" - as Logitech's
@@ -447,7 +454,9 @@ def device_row_labels(image: Image) -> dict[int, str]:
 def _same_title(title: str, label: str) -> bool:
     """Whether a page's title is ``label``, perhaps cut short to fit - which Logitech
     marks with "..": a title that is whole is that label only, so "Watch Smarthub" is not
-    "Watch Smarthub Stereo"."""
+    "Watch Smarthub Stereo". A label read from a variable's name has its `_` as spaces
+    ("My_TV" names `My_TV_Power_2`), so the two are alike here."""
+    title, label = title.replace("_", " "), label.replace("_", " ")
     if not title.endswith(".."):
         return label == title
     title = title.removesuffix("..")
@@ -893,6 +902,10 @@ def _state(states: dict, record: dict, power, image: Image, gates=None, others=N
     stepping = _stepping(transitions, image, count)
     if stepping:
         states["inputs"] = stepping
+    elif count > 1 and not any(item["category"] for item in record["transitions"]):
+        # inputs no command selects - a PC's, set by hand: activities still choose one,
+        # and Help asks for it to be set (the One's reader since 2c66a08)
+        states["inputs"] = {"direct": [None] * count}
 
 
 def _stepping(transitions: dict, image: Image, count: int) -> dict | None:
@@ -1021,6 +1034,13 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
     # a device with no page of commands is named by its Devices list row
     named = {**device_list_order(image)[1], **named}
     pages = read_pages(image, named)
+    # a label with `_` comes back from its variable's name with a space; its page's title
+    # has it as it was
+    for index, page in pages.items():
+        title = page.get("title")
+        if title and index in named and title != named[index] \
+                and title.replace("_", " ") == named[index]:
+            named[index] = title
     states = read_states(image)
     rows = device_row_labels(image)
     helped = help_holds(image)
@@ -1127,7 +1147,11 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         if state.get("always_on") and "Toggle" not in names[state["power"]["on"]]:
             state = {key: value for key, value in state.items()
                      if key not in ("power", "always_on")}
-        project.update(_state_fields(state, names))
+        missing = []
+        project.update(_state_fields(state, names, missing))
+        if missing and notes is not None:
+            notes.append(f"{project['label']}: {len(missing)} power or input step(s) send a "
+                         "command that could not be read, and were left out")
         _name_from_help(project, {(names[command], state): name
                                   for (command, state), name in asked.items()
                                   if command in names})
@@ -1424,9 +1448,21 @@ def _command_names(ids: dict[int, str], page: dict, state: dict,
     return out
 
 
-def _state_fields(state: dict, names: dict[int, str]) -> dict:
+def _kept(names: dict[int, str], command: int, missing: list | None) -> bool:
+    """Whether a command a power or input transition sends has a name. The reader leaves
+    some records out - a silent press, a record it cannot read, one shared with another
+    device - and indexing them raised KeyError, which failed the whole import; the step
+    is left out instead, and counted in ``missing`` for a note."""
+    if command in names:
+        return True
+    if missing is not None:
+        missing.append(command)
+    return False
+
+
+def _state_fields(state: dict, names: dict[int, str], missing: list | None = None) -> dict:
     """A device's power and inputs in the project's fields (generate.device_states reads
-    them back)."""
+    them back). A command the reader left out is left out here too (``_kept``)."""
     out = {}
     if state.get("interkey_ms") is not None:
         out["press_interkey"] = state["interkey_ms"]
@@ -1435,13 +1471,18 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
     power = state.get("power")
     if power:
         if power["on"] == power["off"]:
-            out["power_cmd"] = names[power["on"]]
+            if _kept(names, power["on"], missing):
+                out["power_cmd"] = names[power["on"]]
         else:
-            out["power_on_cmd"], out["power_off_cmd"] = names[power["on"]], names[power["off"]]
+            if _kept(names, power["on"], missing):
+                out["power_on_cmd"] = names[power["on"]]
+            if _kept(names, power["off"], missing):
+                out["power_off_cmd"] = names[power["off"]]
         if power["delay_ms"] is not None:         # a device kept on names none
             out["power_delay"] = power["delay_ms"]
         if power.get("off_steps"):
-            out["power_off_steps"] = [names[command] for command in power["off_steps"]]
+            out["power_off_steps"] = [names[command] for command in power["off_steps"]
+                                      if _kept(names, command, missing)]
     if state.get("inter_device_ms") is not None:
         out["inter_device_delay"] = state["inter_device_ms"]
     inputs = state.get("inputs")
@@ -1453,7 +1494,10 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
             elif isinstance(chosen, list):
                 # a sequence, as the project's inputs take one: commands, waits and the
                 # device's other states set
-                out["inputs"].append([f"Input {value + 1}", _project_steps(chosen, names)])
+                out["inputs"].append([f"Input {value + 1}",
+                                      _project_steps(chosen, names, missing)])
+            elif not _kept(names, chosen, missing):
+                out["inputs"].append([f"Input {value + 1}"])
             else:
                 out["inputs"].append([names[chosen].removesuffix(" (press)"), names[chosen]])
         if inputs.get("delay_ms"):
@@ -1461,15 +1505,16 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
         if inputs.get("online"):
             out["online_inputs"] = [out["inputs"][value][0] for value in inputs["online"]]
             out["app_power_delay"] = inputs["app_delay_ms"]
-    elif inputs:
+    elif inputs and _kept(names, inputs["next"], missing):
         out["input_cycle"] = {"next": names[inputs["next"]], "delay_ms": inputs["delay_ms"],
                               "values": [f"Input {value + 1}"
                                          for value in range(inputs["count"])]}
-        if inputs.get("previous") is not None:
+        if inputs.get("previous") is not None and _kept(names, inputs["previous"], missing):
             out["input_cycle"]["previous"] = names[inputs["previous"]]
         for key in ("start", "finish"):
             if inputs.get(key):
-                out["input_cycle"][key] = [names[code] for code in inputs[key]]
+                out["input_cycle"][key] = [names[code] for code in inputs[key]
+                                           if _kept(names, code, missing)]
     # the device's other states, as Logitech's database declares them (corpus_provider,
     # `_archive_states`): values, a route to each, or the steps to the next
     control = []
@@ -1477,23 +1522,24 @@ def _state_fields(state: dict, names: dict[int, str]) -> dict:
         entry = {"id": other["id"],
                  "values": [str(value + 1) for value in range(other["count"])]}
         if other.get("select"):
-            entry["select"] = {str(value + 1): {"steps": _project_steps(steps, names)}
+            entry["select"] = {str(value + 1): {"steps": _project_steps(steps, names, missing)}
                                for value, steps in sorted(other["select"].items())}
         if other.get("next"):
-            entry["next"] = _project_steps(other["next"], names)
+            entry["next"] = _project_steps(other["next"], names, missing)
         control.append(entry)
     if control:
         out["control_states"] = control
     return out
 
 
-def _project_steps(steps, names: dict[int, str]) -> list:
+def _project_steps(steps, names: dict[int, str], missing: list | None = None) -> list:
     """Steps as a project's device-local ones: a command's name, ``{"delay_ms"}``, and
     ``{"set", "to"}`` for another of the device's states, its values named 1 upwards."""
     out = []
     for step in steps:
         if step[0] == SEND:
-            out.append(names[step[1]])
+            if _kept(names, step[1], missing):
+                out.append(names[step[1]])
         elif step[0] == WAIT:
             out.append({"delay_ms": step[1]})
         else:
@@ -1617,6 +1663,15 @@ class Activities:
         a macro cannot say."""
         out = []
         for step in steps:
+            if step[0] == WRITE and step[1] in self.variables:
+                # a device's input, as an input step where it runs (an activity's way
+                # out, a key's or a button's macro); its power the project says another
+                # way, as the activity's power lists
+                device, kind = self.variables[step[1]]
+                if kind == "input" and (self.devices[device].get("inputs")
+                                        or self.devices[device].get("input_cycle")):
+                    out.append(["input", self.ids[device], self._input_name(device, step[2])])
+                continue
             if step[0] == WRITE and step[1] not in self.variables:
                 # a state of its own - an activity's channel mode - not a device's power
                 # or input, which the project says another way
@@ -1674,7 +1729,7 @@ class Activities:
         enter = hooks.get(activity_index.ENTER, [])
         # the enter steps in the order they run: inputs and sends interleave, and the
         # order matters to the devices - an input after a command that wakes the device
-        on, inputs, steps, ordered = [], [], [], []
+        on, off, inputs, steps, ordered = [], set(), [], [], []
 
         def flush():
             if steps:
@@ -1685,6 +1740,8 @@ class Activities:
                 device, kind = self.variables[step[1]]
                 if kind == "power" and step[2] == 1:
                     on.append(self.ids[device])
+                elif kind == "power" and step[2] == 0:
+                    off.add(self.ids[device])
                 elif kind == "input" and (self.devices[device].get("inputs")
                                           or self.devices[device].get("input_cycle")):
                     # a device whose inputs could not be read has none to set (its note
@@ -1699,9 +1756,12 @@ class Activities:
         label = label or f"Activity {ordinal}"
         out = {"id": str(ordinal), "label": label, "type": None,
                "power_on_devices": list(dict.fromkeys(on)),
+               **self._left_alone(on, off),
                "enter": ordered,
                "leave": self.macro([step for step in hooks.get(activity_index.LEAVE, [])
-                                    if step[0] in (SEND, WAIT)]) or []}
+                                    if step[0] in (SEND, WAIT)
+                                    or step[0] == WRITE and step[1] in self.variables])
+               or []}
         out.update(self.key_fields(hooks))
         button = self.activity_buttons().get(ordinal)
         if button:
@@ -1808,6 +1868,18 @@ class Activities:
         device = max(dict.fromkeys(sent), key=sent.count)
         return {"device": device, "hard_macros": keys_, "soft_buttons": buttons}
 
+    def _left_alone(self, on: list[str], off: set[str]) -> dict:
+        """The devices an activity leaves as they are, as `power_leave_devices`: one with
+        power that its start neither switches on nor off, where every other device is
+        written 1 or 0 (as the 650's reader finds them). One kept always on is that
+        already, and an activity that leaves nothing says nothing."""
+        powered = {device for device, kind in self.variables.values()
+                   if kind == "power" and not self.devices[device].get("always_on")}
+        # in the project's order of devices, which a rebuild keeps and its variables not
+        left = [self.ids[device] for device in sorted(powered)
+                if self.ids[device] not in on and self.ids[device] not in off]
+        return {"power_leave_devices": left} if left else {}
+
     def _display(self, on: list[str], inputs: list[list]) -> str | None:
         """The device an activity watches: one it switches on that shows a picture,
         else the first it sets an input on."""
@@ -1877,10 +1949,22 @@ class Activities:
                             if _is_title(item)}
             self._names = set(self.menu_rows().values())
 
+        def cut_alike(title: str) -> bool:
+            # the menu's row and the pages' title both cut, at different places: "Watch
+            # a Movie in t.." on the menu, "Watch a Movie in the.." over its pages - the
+            # activity's when no other row's name begins the same way
+            stem = label.removesuffix("..")
+            return (label.endswith("..") and title.endswith("..") and len(stem) >= 4
+                    and title.removesuffix("..").startswith(stem)
+                    and not any(other != label and other.removesuffix("..").startswith(stem)
+                                for other in self._names))
+
         def titled(title: str) -> bool:
             # a title cut short is the activity's, unless another's name fits it too and
             # this one's own pages show its name whole - a name that fits is never cut:
             # "Watch Smarthu.." is "Watch Smarthub Stereo", not "Watch Smarthub"
+            if cut_alike(title):
+                return True
             if not _same_title(title, label):
                 return False
             # a Sound or Picture layout's title cut short - "Backup Tivi Mate.." for
@@ -1913,7 +1997,10 @@ class Activities:
                     if position is None:
                         continue
                     steps = self.image.row(entry)
-                    if not any(step[0] == SEND for step in steps):
+                    # a button sends, or sets a device's input (an input step alone)
+                    if not any(step[0] == SEND or step[0] == WRITE
+                               and self.variables.get(step[1], (None, None))[1] == "input"
+                               for step in steps):
                         continue
                     if any(step[0] == MODE for step in steps):
                         found = None

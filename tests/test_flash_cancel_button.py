@@ -7,7 +7,7 @@ def tab(qapp_or_skip, monkeypatch):
     from afterglow.qt.QtWidgets import QMessageBox
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
     from afterglow.gui import usb_driver
-    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda *_a: None)
+    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda *_a, **_k: None)
     from afterglow.gui.app import MainWindow
     from afterglow.gui.tabs import UpdateTab
     win = MainWindow()

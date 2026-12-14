@@ -313,18 +313,8 @@ def pointer_fields(block_id: str) -> tuple:
     return tuple(spec["pointer_fields"]) if spec else irproto.NEC_OFFSET_FIELDS
 
 
-def names() -> dict:
-    return {bid: spec.get("name", bid) for bid, spec in catalog().items()}
-
-
 def load(path) -> dict:
     return json.loads(Path(path).read_text())
-
-
-def save(spec: dict, path) -> None:
-    Path(path).write_text(json.dumps(spec, indent=2) + "\n")
-
-
 
 
 def main(argv=None):

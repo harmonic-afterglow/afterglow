@@ -165,13 +165,15 @@ class RemoteWorker(QThread):
             remote.check_write(path, identity, **accept)
             if identity.get("safe_mode"):
                 self.log.emit(SAFE_MODE_NOTE)
-            if backup and identity.get("config_valid") is False:
+            from .. import prewrite
+            blocker = prewrite.backup_blocker(identity)
+            if backup and blocker == "damaged":
                 # nothing whole to keep: the write is what repairs it
                 self.log.emit(DAMAGED_CONFIG_NOTE)
                 self.log.emit("No backup was taken: there is no whole configuration on "
                               "the remote to save.")
                 backup = None
-            if backup and identity.get("can_read") is False:
+            if backup and blocker == "unreadable":
                 # nothing can be saved first: say so, and write anyway, as Logitech's
                 # software did - a written 1000 recovers through its Safe Mode
                 self.log.emit(UNREADABLE_CONFIG_NOTE)
@@ -199,6 +201,9 @@ class RemoteWorker(QThread):
             # failed will flash again, which is the wrong instinct on a remote with no
             # vendor recovery.
             missed_restart = remote.last_restart_error
+            if getattr(remote, "last_clock_error", None):
+                self.log.emit("(the configuration was written; setting the remote's clock "
+                              f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
     def _welcome(self, remote, identity, backup) -> None:
@@ -243,6 +248,9 @@ class RemoteWorker(QThread):
                           f"{' (forced)' if force else ''}...")
             remote.flash_file(path, self._on_progress, force=force)
             missed_restart = remote.last_restart_error
+            if getattr(remote, "last_clock_error", None):
+                self.log.emit("(the configuration was written; setting the remote's clock "
+                              f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
     def _written(self, missed_restart):
@@ -305,11 +313,30 @@ def run_with_progress(parent, operation: str, title: str, message: str, **kwargs
     stays alive and the caller still reads as a straight line. Returns
     `(ok, message, result)`.
     """
-    from ..qt.QtCore import QEventLoop, Qt
+    from ..qt.QtCore import QEventLoop, Qt, QTimer
     from ..qt.QtWidgets import QProgressDialog
 
+    from . import busy
     from .usb_driver import offer_before_operation
+    if busy.current() is not None:
+        return False, f"{busy.Busy(busy.current())}. Nothing was started.", None
     offer_before_operation(parent)
+    # One session at a time, window-wide (busy.py): this one is held until the worker
+    # has really stopped, after the dialog is gone.
+    owner = object()
+    try:
+        busy.take(operation, owner)
+    except busy.Busy as exc:
+        return False, f"{exc}. Nothing was started.", None
+    try:
+        return _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
+                         QProgressDialog, **kwargs)
+    finally:
+        busy.give(owner)
+
+
+def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
+              QProgressDialog, **kwargs):
     dialog = QProgressDialog(message, "Cancel", 0, 0, parent)
     dialog.setWindowTitle(title)
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -322,8 +349,14 @@ def run_with_progress(parent, operation: str, title: str, message: str, **kwargs
 
     worker = RemoteWorker(operation, parent, **kwargs)
     # Cancel stops the wait for the remote; once it has answered there is no stopping.
-    dialog.canceled.connect(worker.cancel)
-    dialog.canceled.connect(lambda: dialog.setLabelText(f"{message}\n\nCancelling..."))
+    # A progress dialog hides itself on Cancel, which unlocked the window while the
+    # worker ran on: it is shown again, saying so, until the worker has stopped.
+    def cancelled():
+        worker.cancel()
+        dialog.setCancelButton(None)
+        dialog.setLabelText(f"{message}\n\nCancelling...")
+        QTimer.singleShot(0, dialog.show)
+    dialog.canceled.connect(cancelled)
     worker.identified.connect(lambda: dialog.setCancelButton(None))
     worker.log.connect(lambda line: dialog.setLabelText(f"{message}\n\n{line}"))
 

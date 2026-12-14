@@ -445,14 +445,11 @@ class ActivityRolesPage(QWizardPage):
         for r_name, r_dev in extra_roles.items():
             add_extra_role_row(r_name, r_dev)
 
-        self._add_extra_role_row = add_extra_role_row
         self.add_role_btn = QPushButton(symbol("add"), "Add a device")
         self.add_role_btn.setToolTip(
             "A device the activity also uses - an amplifier or a switch the signal "
             "passes through - that must be on, but is not its screen, volume or control.")
         self.add_role_btn.clicked.connect(lambda: add_extra_role_row())
-        # kept for what reads it: the one button now does what both did
-        self.add_passthrough_btn = self.add_role_btn
 
         buttons = QHBoxLayout()
         buttons.addWidget(self.add_role_btn)
@@ -922,6 +919,9 @@ class ActivityEditor(SectionDialog):
         link_activity_key(self.p0, self.p4)
         link_favourites_button(self.p3, self.p3b, profile)
         self._share_participation()
+        # the devices the activity was opened with: one chosen after this joins its
+        # power plan (ActivityPowerPage.set_baseline)
+        self.power.set_baseline(self._participating())
 
     def section_shown(self, _name):
         self._share_participation()
@@ -979,6 +979,8 @@ class ActivityEditor(SectionDialog):
         spec["properties"] = p6.values()
         # after the properties: an activity's tabs are switched on by properties of it
         screen.apply(spec)
+        # the roles as they are now, even when the Power page was never opened
+        self.power.set_participating(self._participating())
         apply_plan(spec, self.power.get_plan(), self.power.leave())
         self._assets = p3.get_assets()
         return spec

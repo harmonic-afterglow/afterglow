@@ -141,7 +141,7 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
     if not isinstance(interface.get("favourites_button", ""), str):
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
-    for flag in ("favourite_logos", "screen_icons", "activity_layouts"):
+    for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
     without = interface.get("skins_without_layouts", [])
@@ -299,6 +299,12 @@ class RemoteProfile:
         Movie and Listen to Music - as (label, the project's `activity_button` value);
         none on a remote whose activities have no keys of their own."""
         return tuple(tuple(pair) for pair in self.interface.get("activity_buttons") or ())
+
+    @property
+    def keys_off_device_page(self) -> bool:
+        """Whether a device's own page, until it is arranged, leaves out the commands its
+        hard keys send, as Logitech's 900 pages do (`project_devices.screen_buttons`)."""
+        return bool(self.interface.get("keys_off_device_page", False))
 
     @property
     def screen_icons(self) -> bool:
@@ -978,6 +984,32 @@ def models(library: Path | str = LIBRARY) -> dict:
     """skin id -> {model, manufacturer} for every remote the format knows about."""
     path = Path(library) / "models.json"
     return json.loads(path.read_text(encoding="utf-8"))["models"] if path.is_file() else {}
+
+
+def listed_as_other_model(profile: RemoteProfile, skin) -> str | None:
+    """The model models.json names `skin` as, when that is a remote other than
+    `profile`'s - "Harmony 1000" for skin 49 against the 1100 - else None.
+
+    A skin no profile has is asked about as probably the same remote under another
+    number, which is right only when nothing says otherwise: the catalogue names most
+    skins, and one it names as a different model is that model. A European or
+    `on_remote` variant of the profile's own model is the same remote."""
+    def base(entry):
+        name = (entry or {}).get("on_remote") or (entry or {}).get("model") or ""
+        return name.removesuffix(" (EMEA)").strip()
+
+    listed = models()
+    try:
+        named = base(listed.get(str(int(skin))))
+    except (TypeError, ValueError):
+        return None
+    if not named or named.isdigit():
+        return None
+    own = {base(listed.get(str(int(each)))) for each in profile.skins}
+    own |= {name.strip() for name in profile.model.split(" / ")}
+    if named in own:
+        return None
+    return (listed.get(str(int(skin))) or {}).get("model") or named
 
 
 def model_name(profile: RemoteProfile, skin=None) -> str:

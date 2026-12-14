@@ -52,6 +52,20 @@ def chunks(words: list[int]) -> list[tuple[int, ...]]:
     return [tuple(chunk) for chunk in out]
 
 
+def distinct(waveform: bytes) -> int:
+    """How many different pulse blocks one waveform has: each a symbol of its table."""
+    return len(set(chunks(words_of(waveform))))
+
+
+def check(waveform: bytes) -> None:
+    """ValueError, saying why, when one waveform has more distinct pulse blocks than a
+    symbol table holds: a body names its symbols with one byte each, from one table."""
+    distinct = len(set(chunks(words_of(waveform))))
+    if distinct > MOST_SYMBOLS:
+        raise ValueError(f"the code has {distinct} different pulse blocks; a 5xx command "
+                         f"can use at most {MOST_SYMBOLS}")
+
+
 class Dictionary:
     """One device's symbols, as many tables as it needs, each at most 255 symbols."""
 
@@ -61,6 +75,7 @@ class Dictionary:
 
     def spell(self, waveform: bytes) -> tuple[int, list[int]]:
         """The table a waveform is spelled from and the symbols it plays."""
+        check(waveform)
         parts = chunks(words_of(waveform))
         table = len(self.tables) - 1
         new = {part for part in parts if part not in self.at[table]}

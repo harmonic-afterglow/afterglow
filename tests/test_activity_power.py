@@ -116,3 +116,44 @@ def test_a_device_left_as_it_is_is_in_neither_list_of_a_built_activity(build):
         built = dict(project, settings={"remote": remote})
         planned = activities.plan(built, devices.lowered_devices(built))["activities"][0]
         assert (planned["on"], planned["off"]) == ([0], [1]), backend
+
+
+def _imported_watch():
+    return {"id": "10000001", "label": "Watch TV", "type": "VirtualTelevisionN",
+            "display": "1", "volume": "2", "control": "1",
+            "power_on_devices": ["1", "2"], "power_off_devices": ["3", "4", "5"]}
+
+
+def test_a_device_chosen_for_an_imported_activity_is_switched_on_with_it(qapp_or_skip):
+    """An imported (or duplicated) activity has a plan of its own, handed back as it
+    came: choosing the Player to watch on left it in the off list, so starting the
+    activity switched off the very device it was now watched on."""
+    from afterglow.gui.activity_wizard import ActivityEditor
+    editor = ActivityEditor(DEVICES, existing=_imported_watch())
+    roles = editor.p1
+    roles.disp_combo.setCurrentIndex(roles.disp_combo.findData("3"))
+    spec = editor._collect()
+    assert spec["display"] == "3"
+    assert spec["power_on_devices"] == ["1", "2", "3"]
+    assert "3" not in spec["power_off_devices"]
+
+
+def test_an_untouched_imported_activity_keeps_its_plan_exactly(qapp_or_skip):
+    from afterglow.gui.activity_wizard import ActivityEditor
+    spec = ActivityEditor(DEVICES, existing=_imported_watch())._collect()
+    assert (spec["power_on_devices"], spec["power_off_devices"]) == (["1", "2"],
+                                                                     ["3", "4", "5"])
+
+
+def test_a_device_switched_off_again_after_being_chosen_stays_off(qapp_or_skip):
+    """Added once: what the Power page is then told stands."""
+    from afterglow.gui.activity_power import OFF, ActivityPowerPage
+    page = ActivityPowerPage(DEVICES, _imported_watch())
+    page.set_baseline(["1", "2"])
+    page.set_participating(["1", "2", "3"])
+    row = next(r for r in range(page.table.rowCount())
+               if page.table.item(r, 0).data(256) == "3")
+    choice = page.table.cellWidget(row, 1)
+    choice.setCurrentIndex(choice.findData(OFF))
+    page.set_participating(["1", "2", "3"])
+    assert "3" in page.get_plan()[1]

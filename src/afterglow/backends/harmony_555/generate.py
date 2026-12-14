@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import activities as activities_module, artwork, catalogue, \
     devices as devices_module, drawing, gspm, infrared, keys, pixels, records, typeface
-from ... import activity_layouts, project_devices
+from ... import activity_layouts, limits, project_devices
 from .link import Pieces
 from .structures import (
     context_record, engine_record, name_chain, object_body, stamp, stamp_weekday,
@@ -74,6 +74,16 @@ START, LEAVE, AGAIN = 0x01, 0x02, 0x05
 # a command that starts a film: Play or Pause, "Play (press)" too
 START_PLAY = re.compile(r"^(Play|Pause)\b")
 SWITCH, TEST, SYSTEM, PAUSE = 0x72, 0x71, 0x1F, 0x3F
+# The action queue holds 40 instructions and drops what does not fit; running an object
+# puts all of its atoms in it at once (harmony-555.md, model fact 8, as the One). Logitech's
+# own 5xx objects reach 14 atoms, so an object is left as it is up to the queue's size,
+# and only a longer one - an activity of 41 steps or more - is made a chain: parts small
+# enough that a part and the calls still to come fit the queue together. Not run on a 5xx.
+QUEUE_ATOMS = 40
+CHAIN_PART = 32
+# atoms that must stay next to the one after them: a test drops the next instruction,
+# and `07 FFFF` silences the next write
+_TIED = {0x70, TEST}
 SELECT_CONTEXT = 0xFF00          # `1F FFnn`: select context nn
 # How every chain Logitech's 5xx configurations end a start or a stop on: a pause, the byte
 # register cleared, and a test of the battery variable that shows "Replace the batteries"
@@ -124,21 +134,13 @@ def drawn(text: str) -> str:
     return text.replace(SOFT_HYPHEN, "")
 
 
+# The characters one font draws: each has a one-byte code (1..127) in a line of text
+MOST_GLYPHS = 127
+
+
 class TooLarge(ValueError):
     """A built image too large for the remote's configuration region."""
 
-
-# What a build that does not fit leaves out, in turn: extras of Afterglow's that the
-# remote works without - Help's second asking of a question (a "Now is..." No asks
-# again where Logitech's ask it from a copy), then the Sound and Picture layouts of a
-# device's own screen. Logitech's own images draw neither, and are smaller for it.
-LEAN = ((), ("help retries",), ("help retries", "device layouts"))
-LEFT_OUT_NOTES = {
-    "help retries": "Help asks a question again from its \"Now is...\" screen, not from "
-                    "a copy of its own, so the configuration fits the remote",
-    "device layouts": "a device's own screen has no Sound or Picture layouts, so the "
-                      "configuration fits the remote",
-}
 
 # The backlight times a build takes, in seconds (the GUI offers the same range)
 BACKLIGHT_SECONDS = (2, 120)
@@ -199,9 +201,6 @@ class Image:
         self.layout_scans = dict((profile.vocabulary or {}).get("layout_key_scans") or {})
         self.devices: list[dict] = []
         self.skipped: list[str] = []
-        # what a build leaves out to fit the remote (LEAN): Help's second asking of a
-        # question, then the Sound and Picture layouts of a device's own screen
-        self.left_out: set[str] = set()
 
     # -- a model derived from another's platform
 
@@ -377,7 +376,32 @@ class Image:
         self.place_backlight()
         self.place_devices()
         self.place_activities()
+        self.chain_long_objects()
         return self.lay_out()
+
+    def chain_long_objects(self) -> None:
+        """Every object longer than the queue holds made a chain (QUEUE_ATOMS): its atoms
+        in objects of CHAIN_PART, run one after another from the original, which keeps
+        its index. A cut never falls after a test or a silent mark."""
+        def tied(atom) -> bool:
+            return atom[1] in _TIED or tuple(atom) == (0xFFFF, 0x07)
+
+        index = 0
+        while index < len(self.objects):
+            atoms = self.objects[index]
+            if len(atoms) <= QUEUE_ATOMS:
+                index += 1
+                continue
+            parts, part = [], []
+            for atom in atoms:
+                part.append(atom)
+                if len(part) >= CHAIN_PART and not tied(atom):
+                    parts.append(part)
+                    part = []
+            if part:
+                parts.append(part)
+            self.objects[index] = [(self.new_object(part), OBJECT) for part in parts]
+            # the chain itself is looked at again, should it be longer than the queue
 
     def place_backlight(self) -> None:
         """How long the screen stays lit (``settings.backlight_timeout``, seconds): the
@@ -415,7 +439,8 @@ class Image:
             text = text[:-1]
         return text.rstrip() + ELLIPSIS
 
-    def corner_lines(self, text: str, words: bool = False) -> list[str]:
+    def corner_lines(self, text: str, words: bool = False, right: bool = False,
+                     spaced_words: bool = False) -> list[str]:
         """A corner label in one line, or two: split at a space, after a word's hyphen
         ("AUX-" over "Eingang"), at a soft hyphen, or where a capital starts a word inside
         a name ("ChannelSelect"), but only where an import joins the two lines back into
@@ -447,11 +472,24 @@ class Image:
             lines = [first, self.fit(second, CORNER_ROOM)]
             if text[at] == SOFT_HYPHEN or join_lines(lines, words) == drawn(text):
                 return lines
+            # An activity's screen button "Movie" over "Night" reads back as a name's
+            # "MovieNight": with ``spaced_words`` a space on the second line says a word
+            # ends there - after it in a left corner, before it in a right one (drawn from
+            # its right edge) - where it draws nothing. Not on the first line: a space's
+            # paper clears what is beside it, and the bottom row's first line has the
+            # dotted rule beside it. Not on a device's page, where a command drawn
+            # "Service Menu" is read back as its name.
+            spaced = [first, " " + lines[1]] if right else [first, lines[1] + " "]
+            if spaced_words and text[at - 1] == " " and all(self.face.width(line) <= CORNER_ROOM
+                                           for line in spaced) \
+                    and join_lines(spaced, words) == drawn(text):
+                return spaced
             fallback = fallback or lines
         return fallback or [self.fit(text, CORNER_ROOM)]
 
     def page(self, title: str, labels: list[str], number: int, count: int, *,
-             title_align: str = "centre", words: bool = False) -> dict:
+             title_align: str = "centre", words: bool = False,
+             spaced_words: bool = False) -> dict:
         """A page of four corners: ``labels`` top left, top right, bottom left, bottom
         right, under ``title``, with "n OF m" when there is more than one page. The
         dotted line between the rows is drawn only when the bottom row has a label, as
@@ -464,7 +502,8 @@ class Image:
                 continue
             row = "top" if corner < 2 else "bottom"
             align = "left" if corner % 2 == 0 else "right"
-            shown = self.corner_lines(label, words)
+            shown = self.corner_lines(label, words, right=align == "right",
+                                      spaced_words=spaced_words)
             drawn_as.setdefault(tuple(shown), []).append(label)
             for y, text in zip(CORNER_Y[row], shown):
                 lines.append({"attribute": LABEL, "x": 0, "y": y, "align": align,
@@ -697,6 +736,10 @@ class Image:
         if self.variables[-1]["limit"] <= WIDE:
             raise ValueError("the platform's variables do not end with the terminator")
         at = len(self.variables) - 1
+        # written as `0x80 | at`: past 127 it would write another variable
+        limits.count("state_variables", "state variables (each device has two: its "
+                     "power and its input)", at + 1, 0x80, "The project",
+                     "Use fewer devices.")
         self._renumber_variable(at, at + 1)
         self.variables.insert(at, record)
         if name:
@@ -784,7 +827,22 @@ class Image:
         held = self.__dict__.setdefault("held", {})
         source = next(command for command in self.devices[device]["commands"]
                       if command["command_id"] == command_id)
-        press, frame = _frame(self.project["devices"][device]["signals"][source["name"]])
+        spec = self.project["devices"][device]
+        signal = spec["signals"][source["name"]]
+        if signal.get("kind") == "protocol":
+            # a protocol command has no pulses of its own: its press and its repeat frame
+            # as rendered. Counted from the pulses it has not, a held step was sent once.
+            from ... import ir_protocol
+            library = {**ir_protocol.catalog(),
+                       **(spec.get("portable_protocol_definitions") or {})}
+            pressed, after = ir_protocol.render_transmission(signal, phase="press",
+                                                             library=library)
+            repeat, _state = ir_protocol.render_transmission(signal, phase="hold",
+                                                             state=after, library=library)
+            press = list(pressed["pulses_us"]) if pressed else []
+            frame = list(repeat["pulses_us"]) if repeat else press
+        else:
+            press, frame = _frame(signal)
         press_ms = sum(abs(pulse) for pulse in press) / 1000
         frame_ms = sum(abs(pulse) for pulse in frame) / 1000 or press_ms
         # the count of sends whose length is nearest the hold
@@ -1048,7 +1106,7 @@ class Image:
         because what their keys go back to differs. Which layouts a device has goes by its
         type, or the project's list (activity_layouts.device_kinds)."""
         layout_keys = self.layout_keys()
-        if not layout_keys or "device layouts" in self.left_out:
+        if not layout_keys:
             return
         specs = self.project.get("devices") or []
         for device in self.devices:
@@ -1203,9 +1261,9 @@ class Image:
         for fill, resend, ask, again in reversed(questions):
             fixed = self.question(self.words("help.fixed"), home, after, home)
             now = self.question(self.words(again, **fill), fixed, None, home)
-            retry = (now if "help retries" in self.left_out else
-                     self.question(self.words(ask, **fill), fixed, resend + [(now, SCREEN)],
-                                   home))
+            # "Now is..." No asks again from a copy of the question, as Logitech's do
+            retry = self.question(self.words(ask, **fill), fixed, resend + [(now, SCREEN)],
+                                  home)
             self.screens[now]["pages"][0]["keys"][1] = self._answer(
                 NO_KEY, resend + [(retry, SCREEN)])
             after = self.question(self.words(ask, **fill), after, resend + [(now, SCREEN)],
@@ -1300,7 +1358,7 @@ class Image:
         pages = []
         for number, chunk in enumerate(chunks):
             page = self.page(act["label"], [button and button[0] for button in chunk],
-                             number, len(chunks))
+                             number, len(chunks), spaced_words=True)
             for corner, button in enumerate(chunk):
                 if button is None:
                     continue
@@ -1400,8 +1458,17 @@ class Image:
                     sets.append(("other:", command["alternate_phases"]))
                 for prefix, phases in sets:
                     for phase, waveform in phases.items():
-                        self.spelled[(command["command_id"], prefix + phase)] = \
-                            dictionary.spell(waveform)
+                        limits.count(
+                            "pulse_blocks", "different pulse blocks in its code",
+                            infrared.distinct(waveform), infrared.MOST_SYMBOLS,
+                            f'Command "{command["name"]}" of device "{device["label"]}"',
+                            "Use a database code for it, or record it again.")
+                        try:
+                            spelled = dictionary.spell(waveform)
+                        except ValueError as error:
+                            raise ValueError(f"{device['label']}: {command['name']}: "
+                                             f"{error}") from error
+                        self.spelled[(command["command_id"], prefix + phase)] = spelled
             for table, symbols in enumerate(dictionary.tables):
                 for index, words in enumerate(symbols):
                     pieces.add(f"symbol:{device['index']}:{table}:{index}",
@@ -1454,6 +1521,14 @@ class Image:
             p.pointer(f"commands:{device['index']}") for device in self.devices)
 
     def lay_out(self) -> bytes:
+        # what sections 5, 10 and 15 count in a byte, before anything is written
+        limits.count("devices", "devices", len(self.devices), 0xFF, "The project",
+                     "Remove devices.")
+        limits.count("contexts", "activities and screens that switch (one an activity "
+                     "and its layouts, and the remote's own)", len(self.contexts), 0xFF,
+                     "The project", "Remove activities.")
+        limits.count("switch_tables", "switch tables (about two a device)",
+                     len(self.tables), 0xFF, "The project", "Use fewer devices.")
         pieces = Pieces(self.header)
         self.pieces = pieces
         self._plan_section9()
@@ -1550,7 +1625,18 @@ class Image:
         for attribute, characters in sorted(used.items()):
             missing = sorted(c for c in characters if not self.face.has(c))
             if missing:
-                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}")
+                # where it is written, so the label can be found and changed
+                where = sorted({line["text"] for screen in placed for lines in screen
+                                for line in lines if set(line["text"]) & set(missing)})
+                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}, used in "
+                                 + ", ".join(repr(text) for text in where[:5]))
+            # A code past 127 would be written in two bytes, which no Logitech 5xx image
+            # does: their fonts hold at most 115 characters (a Russian 550's, codes to
+            # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
+            limits.count("characters_per_font", "different characters", len(characters),
+                         MOST_GLYPHS, f"The names drawn in font {attribute + 1}",
+                         "Use fewer different letters: another alphabet in a few names "
+                         "adds many.")
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 
@@ -1733,17 +1819,7 @@ def build(project: dict, *, directory=None, stamp_fields=None, words=None,
 
 
 def build_fitting(project: dict, directory, stamp_fields, words=None, theme=None) -> tuple:
-    """The image, and its bytes, with as much as fits: built whole, then leaving out
-    Afterglow's extras in turn (LEAN) - each said in the image's ``skipped`` notes. The
-    pictures and typeface are `theme`'s (a folder) where it has them."""
-    for left_out in LEAN:
-        image = Image(project, Path(directory), stamp_fields, words, theme)
-        image.left_out = set(left_out)
-        try:
-            payload = image.build()
-        except TooLarge as error:
-            last = error
-            continue
-        image.skipped += [LEFT_OUT_NOTES[name] for name in left_out]
-        return image, payload
-    raise last
+    """The image, and its bytes; TooLarge, naming both sizes, when it does not fit the
+    remote. The pictures and typeface are `theme`'s (a folder) where it has them."""
+    image = Image(project, Path(directory), stamp_fields, words, theme)
+    return image, image.build()

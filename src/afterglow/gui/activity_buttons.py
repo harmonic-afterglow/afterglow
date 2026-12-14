@@ -115,6 +115,14 @@ class _Preview(QLabel):
         self.setText("")
 
 
+class _Missing:
+    """A device or command a button names that is no longer there: shown as such and
+    refused, rather than the first entry of the list taking its place unseen."""
+
+    def __init__(self, name):
+        self.name = name
+
+
 class _ActionEditor(QWidget):
     """Pick what a button does: a command, or a macro. Shared by both dialogs."""
 
@@ -177,9 +185,15 @@ class _ActionEditor(QWidget):
         if kind == "channel":
             self.channel.setText(str(payload or ""))
         elif kind == "command" and isinstance(payload, (list, tuple)):
-            self.device.select_data(payload[0])
+            # A device or command deleted or renamed since is kept in view, as missing,
+            # rather than left to the list's first entry: OK would then quietly send that.
+            if not self.device.select_data(payload[0]):
+                self.device.insertItem(0, f"(missing) {payload[0]}", _Missing(payload[0]))
+                self.device.setCurrentIndex(0)
             self._device_changed()
-            self.command.select_data(payload[1])
+            if not self.command.select_data(payload[1]):
+                self.command.insertItem(0, f"(missing) {payload[1]}", _Missing(payload[1]))
+                self.command.setCurrentIndex(0)
         elif kind == "macro":
             self.macro.load(payload or [])
 
@@ -193,6 +207,12 @@ class _ActionEditor(QWidget):
         kind, payload = self.value()
         if kind == "channel" and not re.fullmatch(r"\d+([.-]\d+)?", payload):
             return "Give the channel's number, in digits - 101, for example."
+        if kind == "command" and isinstance(payload[0], _Missing):
+            return (f"The device this sent, {payload[0].name}, is not in the project any "
+                    "more. Choose a device and one of its commands.")
+        if kind == "command" and isinstance(payload[1], _Missing):
+            return (f"The command this sent, {payload[1].name}, is not on the device any "
+                    "more. Choose one of its commands.")
         if kind == "command" and (payload[0] is None or not payload[1]):
             return ("Choose a device and one of its commands. A device with no "
                     "commands has nothing to send: learn or add one first.")

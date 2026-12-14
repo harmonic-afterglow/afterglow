@@ -517,7 +517,7 @@ def test_device_translation_produces_only_portable_fields(tmp_path):
     built = device_json.to_project_device(source, "40009001", library=tmp_path)
     volume = built["signals"]["VolumeUp"]
     assert volume["protocol"] == "nec1"
-    assert volume["parameters"] == {"address": "7A", "command": "1A"}
+    assert volume["parameters"] == {"address": 0x7A, "command": 0x1A}
     assert portable_code(volume, 0) == "0x0000E8030101005EA158A7010100"
     assert built["commands"] == [["VolumeUp", "VOL+", "7A", "1A", "VolumeUp"]]
     assert "codec" not in built and "protocol" not in built

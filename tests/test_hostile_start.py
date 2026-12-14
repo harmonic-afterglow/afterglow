@@ -48,13 +48,18 @@ def test_the_window_opens_with_two_verified_remotes_and_none_chosen(qapp_or_skip
     window.close()
 
 
-def test_every_note_from_the_start_is_shown(qapp_or_skip, monkeypatch):
+def test_every_note_from_the_start_is_kept(qapp_or_skip, monkeypatch, caplog):
+    # the status bar says what the start did in one sentence, without folders, and the
+    # log keeps every note with its folder
+    import logging
+
     from afterglow import themes
     monkeypatch.setattr(themes, "seed_examples",
                         lambda: ["copied the example theme in A", "copied the example theme in B"])
     from afterglow.gui.app import MainWindow
-    window = MainWindow()
-    shown = window.status.currentMessage()
-    assert "theme in A" in shown and "theme in B" in shown
+    with caplog.at_level(logging.INFO, logger="afterglow"):
+        window = MainWindow()
+    assert window.status.currentMessage() == "Example themes copied"
+    assert "theme in A" in caplog.text and "theme in B" in caplog.text
     window._dirty = False
     window.close()

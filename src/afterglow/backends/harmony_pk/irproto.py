@@ -26,7 +26,6 @@ the leader-mark count 16 -> 8, then appending it as a new protocol index.
 """
 import struct
 import zlib
-import sys
 
 PREFIX = bytes.fromhex("010105000001")     # 6-byte protocol-table prefix
 PROTOCOL_BASE = 5                           # firmware's base for every stored pointer
@@ -95,41 +94,11 @@ def relocate_block(block, old_pos, new_pos, offset_fields=NEC_OFFSET_FIELDS):
                 struct.pack_into("<H", b, o, (U16(b, o) + delta) & 0xffff)
     return bytes(b)
 
-def build_proto(blocks, starts=None, offset_fields=NEC_OFFSET_FIELDS):
-    """Reassemble a payload from a list of block bodies. `starts` = each block's ORIGINAL position
-    (from parse_proto); a block only gets its offsets relocated if its new position differs. When
-    `starts` is omitted, every block is assumed to have come from CANON_POS (our NEC/Samsung case)."""
-    if starts is None:
-        starts = [CANON_POS] * len(blocks)
-    count = len(blocks)
-    out = bytearray(PREFIX + struct.pack("<H", count))
-    pos = 8 + 2 * count
-    placed, offs = [], []
-    for i, b in enumerate(blocks):
-        offs.append(pos - 5)                   # block start = stored offset + 5
-        placed.append(relocate_block(b, starts[i], pos, offset_fields))
-        pos += len(b)
-    for o in offs:
-        out += struct.pack("<H", o)
-    for b in placed:
-        out += b
-    return bytes(out)
-
 
 # multi-protocol ASSEMBLER (donor blocks)
 # Combine generated programs and legacy evidence into one IrProto. Each block's
 # element-offset fields are relocated to its assembled position using its verified
 # per-block pointer set. Runtime protocol index = list order.
-def load_offset_fields(lib_dir=None):
-    """{block_id: [pointer field offsets]} from the protocol library."""
-    from . import protocol_json
-    return {bid: list(spec["pointer_fields"]) for bid, spec in protocol_json.catalog().items()}
-
-def load_block(block_id, lib_dir=None):
-    """A canonical block (at CANON_POS), generated from its JSON definition."""
-    from . import protocol_json
-    return protocol_json.block(block_id, CANON_POS)
-
 def assemble(block_ids, definitions=None, lib_dir=None):
     """Assemble an IrProto payload from an ordered list of canonical block IDs.
 
@@ -166,26 +135,6 @@ def assemble(block_ids, definitions=None, lib_dir=None):
     return protocol_json.assemble([cat[bid] for bid in block_ids])
 
 
-def _assemble_from_binaries(block_ids, lib_dir=None):
-    """Historical path, kept only as the cross-check the tests compare against."""
-    offsets_map = load_offset_fields(lib_dir)
-    count = len(block_ids)
-    out = bytearray(PREFIX + struct.pack("<H", count))
-    pos = 8 + 2 * count
-    offs, placed = [], []
-    for bid in block_ids:
-        block = load_block(bid, lib_dir)
-        fields = tuple(offsets_map.get(bid, NEC_OFFSET_FIELDS))
-        offs.append(pos - 5)                                  # block start = stored offset + 5
-        placed.append(relocate_block(block, CANON_POS, pos, fields))
-        pos += len(block)
-    for o in offs:
-        out += struct.pack("<H", o)
-    for b in placed:
-        out += b
-    return bytes(out)
-
-
 def write_payload(path, payload):
     """Write payload back with a correct [CRC32][len] header (rehash still syncs the XML)."""
     crc = zlib.crc32(payload) & 0xffffffff
@@ -196,7 +145,7 @@ def write_payload(path, payload):
     return crc
 
 
-# leader duration edit (VERIFIED on hardware)
+# leader durations (VERIFIED on hardware)
 # The IR emitter (IrgenIntrHandler) plays durations as u16 words read from the block:
 #   bit 15 = mark(1)/space(0),  bits 0..14 = microseconds.
 # The leader's two durations are a plain u16 pair at block-rel 28 (mark) and 30 (space):
@@ -205,29 +154,9 @@ def write_payload(path, payload):
 # Confirmed on the remote: editing block[30:32] moved the emitted leader space 4490->3000,
 # and setting block[28:30]=0x9194 made the TV/capture decode genuine Samsung (addr 0x07).
 LEADER_MARK_OFF, LEADER_SPACE_OFF = 28, 30      # block-relative u16 offsets
-ELEM_COUNT_OFF = 6                              # block-relative: number of elements
 
-def _dur(us, mark):
-    return (us & 0x7fff) | (0x8000 if mark else 0)
 
-ELEM0_OFF, ELEM1_OFF = 7, 9                    # block-rel u16 element-table slots (elem0, elem1)
 
-def samsung_from_nec(nec_block, mark_us=4500, space_us=4500, full_frame_repeat=True):
-    """Clone the working NEC block into a Samsung block (VERIFIED end-to-end on hardware):
-      * leader 9000/4500 -> 4500/4500  (block-rel 28/30 u16 durations, bit15 = mark flag), and
-      * full_frame_repeat: point the HOLD-repeat element (element-table slot 1) at the main
-        element (slot 0), so on hold the frame is re-played as a full 4500-leader frame instead
-        of the dataless NEC short-repeat that Samsung ignores.
-    For the repeat to carry the real command data, the Code must include a SECOND copy of the
-    data at the repeat cursor (build_config.samsung_code repeat=True does this). Together: hold
-    ramps volume/channel like a real Samsung remote. Carrier/bit timing untouched; NEC gear on
-    Protocol 0 unaffected."""
-    b = bytearray(nec_block)
-    struct.pack_into("<H", b, LEADER_MARK_OFF, _dur(mark_us, True))
-    struct.pack_into("<H", b, LEADER_SPACE_OFF, _dur(space_us, False))
-    if full_frame_repeat:
-        b[ELEM1_OFF], b[ELEM1_OFF + 1] = b[ELEM0_OFF], b[ELEM0_OFF + 1]   # elem1 slot -> elem0
-    return bytes(b)
 
 def block_info(block):
     period = struct.unpack_from("<I", block, 1)[0]
@@ -235,21 +164,3 @@ def block_info(block):
     return dict(flag=block[0], period_ns=period, khz=1e9 / period / 1000,
                 pwm_parameter=block[5], element_count=block[6],
                 lead_mark_us=lm & 0x7fff, lead_space_us=ls & 0x7fff, size=len(block))
-
-
-if __name__ == "__main__":
-    # self-test: round-trip the dump payload and print block info
-    p = sys.argv[1] if len(sys.argv) > 1 else "configs/mine/extracted/userconfig/IrProto.bin"
-    payload = read_payload(p)
-    blocks, starts = parse_proto(payload)
-    if build_proto(blocks, starts) != payload:
-        raise SystemExit("round-trip FAILED")
-    print(f"round-trip OK: {len(blocks)} block(s), payload {len(payload)} B")
-    for i, b in enumerate(blocks):
-        info = block_info(b)
-        print(f"  block {i}: {info['size']}B  {info['khz']:.2f}kHz  "
-              f"pwm={info['pwm_parameter']} elements={info['element_count']}  "
-              f"leader {info['lead_mark_us']}us mark / {info['lead_space_us']}us space")
-    sam = samsung_from_nec(blocks[0])
-    si = block_info(sam)
-    print(f"  samsung clone: leader -> {si['lead_mark_us']}us mark / {si['lead_space_us']}us space")

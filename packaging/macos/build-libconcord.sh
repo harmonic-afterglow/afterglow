@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build libconcord for a macOS bundle, for a chosen oldest macOS.
 #
-#     packaging/macos/build-libconcord.sh <oldest macOS, e.g. 10.13 or 11.0> <output dir>
+#     packaging/macos/build-libconcord.sh <oldest macOS, e.g. 10.13 or 13.0> <output dir>
 #
 # Needs Xcode's command line tools, cmake, and autoconf/automake/libtool/pkg-config (from
 # Homebrew - they only run during the build, nothing of theirs ends up in the result).

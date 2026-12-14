@@ -112,8 +112,10 @@ def validate(payload: bytes) -> dict:
         raise ValueError(f"GSGD magic is {payload[:4]!r}, expected {MAGIC!r}")
     payload = trimmed(payload)
     if len(payload) > PARTITION_SIZE:
-        raise ValueError(f"GSGD image is {len(payload):#x} bytes; /cfg/usercfg holds "
-                         f"{PARTITION_SIZE:#x}")
+        raise ValueError(
+            f"The configuration is {len(payload):,} bytes, {len(payload) - PARTITION_SIZE:,} "
+            f"more than the {PARTITION_SIZE:,} a Harmony 800 has room for. Remove devices, "
+            "activities, favourites or pictures until it fits.")
     constant = struct.unpack_from("<I", payload, 8)[0]
     if constant != HEADER_CONSTANT:
         raise ValueError(f"GSGD header constant is {constant:#x}, expected {HEADER_CONSTANT:#x}")

@@ -36,6 +36,18 @@ DESCRIPTION = (
     'NAME="Result.EzHex" RESET="true"/></ORDER></DATA>')
 
 
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
+
+def limits(project, profile) -> list:
+    """Commands, state variables, devices and the activities' tables against what the
+    image counts in a byte (limits.Limit rows), from a scratch build."""
+    from .. import counted_by_building
+    return counted_by_building(profile, project)
+
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gsgd.validate(payload)
 
@@ -119,6 +131,9 @@ def import_project(source, profile, context) -> ImportResult:
 def build_project(project, profile, context) -> BuildResult:
     """Generate a configuration from the project alone and write it as the 800 takes one.
     The safety gate comes first: a read-only profile produces nothing."""
+    # a device's fewest frames a press sends, as Logitech's own files send it
+    from ... import press_minimum
+    project = press_minimum.applied(project)
     from . import generate
 
     profile.require_buildable()

@@ -34,10 +34,6 @@ def status_meaning(profile) -> str:
     return STATUS_MEANING.get(profile.status, "")
 
 
-def status_text(profile) -> str:
-    return f"{profile.model} - {profile.status}"
-
-
 class RemoteBar(QFrame):
     """The remote this project is built for, and the one way to change it."""
 

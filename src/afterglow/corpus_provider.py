@@ -32,6 +32,20 @@ from . import (backends, device_json, harmony_archive, logitech_archive, paths,
 LOGITECH_ARCHIVE_URL = "https://harmonic-afterglow.github.io/harmony-ir-archive"
 
 
+class NoCodes(ValueError):
+    """A catalogue device listed without a single code.
+
+    Logitech's database names devices it never had codes for - their own software had
+    them learned from the original remote. Such a device is still a make, a model and a
+    type, so `device` carries those for adding it and learning its commands; refusing it
+    outright left the user at a dead end.
+    """
+
+    def __init__(self, message: str, device: dict):
+        super().__init__(message)
+        self.device = device
+
+
 def logitech_archive_url() -> str:
     """Where the archive's API is read from, honouring the override."""
     return os.environ.get("AFTERGLOW_ARCHIVE_URL") or LOGITECH_ARCHIVE_URL
@@ -203,8 +217,18 @@ class LogitechCatalog:
         """Return `{template, commands, counts}` for one archive catalogue device."""
         device, codeset, protocols = logitech_archive.transform_device(
             self.archive, model.relative_path)
-        if codeset is None:
-            raise ValueError(f"{model.manufacturer} {model.name} has no commands")
+        if codeset is None or not codeset.get("commands"):
+            raise NoCodes(
+                f"{model.manufacturer} {model.name} is listed without any codes",
+                device_json.to_project_device({
+                    "schema": device_json.PORTABLE_SCHEMA,
+                    "manufacturer": device["manufacturer"],
+                    "model": device["model"],
+                    "names": [device["model"]],
+                    "type": DEVICE_TYPES.get(device["device_type"], "HomeAppliance"),
+                    "source": device["source"],
+                    "commands": [],
+                }, device_id=""))
 
         # The definitions this device's commands refer to. A protocol record carries a
         # reviewed `portable` definition, a `generic_portable` one generated from the

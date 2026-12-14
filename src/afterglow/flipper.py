@@ -7,7 +7,6 @@ newer Flipper file does not silently erase evidence.
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 
 def parse_ir_text(text: str) -> list[dict]:
@@ -46,5 +45,3 @@ def parse_ir_text(text: str) -> list[dict]:
     return records
 
 
-def parse_ir(path) -> list[dict]:
-    return parse_ir_text(Path(path).read_text(encoding="utf-8", errors="replace"))

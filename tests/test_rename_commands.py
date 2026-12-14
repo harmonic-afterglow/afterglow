@@ -103,3 +103,114 @@ def test_a_renamed_command_is_followed_into_sequences_and_states():
                                              {"set": "Screen", "to": "1"}]]]
     assert device["control_states"][0]["select"] == {"1": {"steps": ["Wide"]}}
     assert device["control_states"][0]["next"] == [{"command": "Wide", "hold_ms": None}]
+
+
+# A code is the row's, not the name's (device_wizard.CODE_KEY).
+
+def _recording(number):
+    """A captured code, told apart by its last space; a captured code has no address
+    and command cells, which for a protocol code overwrote whatever was looked up."""
+    return dict(WAVE, pulses_us=WAVE["pulses_us"][:-1] + [-40000 - number])
+
+
+def _codes(names):
+    return {"schema": "afterglow-project-device/1", "id": "7", "label": "TV",
+            "type": "Television", "mfr": "", "model": "",
+            "commands": [[n, n, "", "", None] for n in names],
+            "signals": {n: dict(_recording(i), name=n) for i, n in enumerate(names)}}
+
+
+def _editor(device):
+    from afterglow.gui.device_wizard import DeviceEditor
+    project = {"settings": {"remote": "harmony-900"}, "devices": [device], "activities": []}
+    return DeviceEditor([], existing=device, project=project)
+
+
+def _command_of(spec, name):
+    return -40000 - spec["signals"][name]["pulses_us"][-1]
+
+
+def test_a_rename_onto_a_removed_name_keeps_the_renamed_row_s_code(qapp_or_skip):
+    """Remove Power, rename PowerToggle to Power: Power took the removed row's code."""
+    editor = _editor(_codes(["Power", "PowerToggle"]))
+    page = editor.page_cmds
+    page.table.selectRow(0)
+    page._remove_selected()
+    page.table.item(0, 0).setText("Power")
+    spec = editor._collect()
+    assert _command_of(spec, "Power") == 1            # PowerToggle's, not the removed 0
+    assert set(spec["signals"]) == {"Power"}
+
+
+def test_a_chain_of_renames_keeps_each_row_s_code(qapp_or_skip):
+    """Back to Return, then Exit to Back: the old Exit row sent Back's code."""
+    editor = _editor(_codes(["Back", "Exit"]))
+    table = editor.page_cmds.table
+    table.item(0, 0).setText("Return")
+    table.item(1, 0).setText("Back")
+    spec = editor._collect()
+    assert _command_of(spec, "Return") == 0 and _command_of(spec, "Back") == 1
+
+
+def test_power_follows_its_row_through_a_chain_of_renames(qapp_or_skip):
+    device = dict(_codes(["A", "B"]), power_on_cmd="A", power_off_cmd="B")
+    editor = _editor(device)
+    table = editor.page_cmds.table
+    table.item(1, 0).setText("C")                    # B to C first,
+    table.item(0, 0).setText("B")                    # then A to B
+    spec = editor._collect()
+    assert (spec["power_on_cmd"], spec["power_off_cmd"]) == ("B", "C")
+
+
+def test_the_device_s_own_references_are_renamed_once(qapp_or_skip):
+    """The editor renamed the carried fields, then DevicesTab renamed the device again."""
+    from afterglow.gui import tabs
+    device = dict(_codes(["A", "B"]), numeric={"digits": {"1": "A"}})
+    project = {"settings": {"remote": "harmony-900"}, "devices": [device],
+               "activities": [{"id": "1001", "label": "Watch",
+                               "enter": [["command", "7", "A"]]}]}
+    real_exec = tabs.DeviceEditor.exec
+
+    def exec_(editor):
+        editor.page_cmds.table.item(1, 0).setText("C")
+        editor.page_cmds.table.item(0, 0).setText("B")
+        editor.accept()
+        return 1
+    tabs.DeviceEditor.exec = exec_
+    try:
+        tab = tabs.DevicesTab(project, [])
+        tab.edit_device(0)
+    finally:
+        tabs.DeviceEditor.exec = real_exec
+    saved = project["devices"][0]
+    assert saved["numeric"] == {"digits": {"1": "B"}}
+    assert project["activities"][0]["enter"] == [["command", "7", "B"]]
+
+
+def test_a_code_brought_in_keeps_with_its_row_when_renamed(qapp_or_skip):
+    """A code learned as a new row was kept under the name it was learned as; renamed,
+    the row had no code and Save was refused for good."""
+    editor = _editor(_codes(["Power"]))
+    page = editor.page_cmds
+    page._put_code("Menu", _recording(9), "learned", "Learned")
+    page.table.item(1, 0).setText("Home")
+    spec = editor._collect()
+    assert _command_of(spec, "Home") == 9 and "Menu" not in spec["signals"]
+
+
+def test_a_code_brought_in_goes_with_its_row_when_removed(qapp_or_skip):
+    editor = _editor(_codes(["Power"]))
+    page = editor.page_cmds
+    page._put_code("Menu", _recording(9), "learned", "Learned")
+    page.table.selectRow(1)
+    page._remove_selected()
+    assert set(editor._collect()["signals"]) == {"Power"}
+
+
+def test_copy_from_onto_a_name_renamed_away_keeps_both_codes(qapp_or_skip):
+    editor = _editor(_codes(["Back"]))
+    page = editor.page_cmds
+    page.table.item(0, 0).setText("Return")
+    page.copy_commands([("Back", _recording(5))])
+    spec = editor._collect()
+    assert _command_of(spec, "Return") == 0 and _command_of(spec, "Back") == 5

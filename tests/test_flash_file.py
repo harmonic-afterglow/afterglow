@@ -54,8 +54,8 @@ class _Remote(concord.Remote):
     def identity(self, on_progress=None):
         return dict(self._identity)
 
-    def _apply_config(self, path, on_progress=None, reset=True, force=False):
-        self.applied.append((path.name, force))
+    def _apply_config(self, path, on_progress=None, reset=True):
+        self.applied.append(path.name)
 
 
 def test_flash_refuses_another_remote_and_writes_nothing(tmp_path):
@@ -68,13 +68,13 @@ def test_flash_refuses_another_remote_and_writes_nothing(tmp_path):
 def test_force_writes_it_anyway(tmp_path):
     remote = _Remote(ONE)
     remote.flash_file(_file(tmp_path), force=True)
-    assert remote.applied == [("b.ezhex", True)]
+    assert remote.applied == ["b.ezhex"]
 
 
 def test_flash_writes_a_matching_backup(tmp_path):
     remote = _Remote(H900)
     remote.flash_file(_file(tmp_path))
-    assert remote.applied == [("b.ezhex", False)]
+    assert remote.applied == ["b.ezhex"]
 
 
 def test_force_does_not_bypass_a_remote_that_cannot_be_written(tmp_path):
@@ -82,6 +82,69 @@ def test_force_does_not_bypass_a_remote_that_cannot_be_written(tmp_path):
     with pytest.raises(concord.RemoteError, match="does not support"):
         remote.flash_file(_file(tmp_path), force=True)
     assert remote.applied == []
+
+
+class _Library:
+    """libconcord as far as `_apply_config` uses it: the file parses as `kind`."""
+
+    def __init__(self, kind):
+        self.kind, self.written = kind, False
+
+    def read_and_parse_file(self, _path, kind):
+        kind._obj.value = self.kind
+        return 0
+
+    def update_configuration(self, *_args):
+        self.written = True
+        return 0
+
+    def delete_opfile_obj(self):
+        pass
+
+
+class _LibraryRemote(concord.Remote):
+    """A Remote whose own `_apply_config` runs, over `_Library`."""
+
+    def __init__(self, identity):
+        self._identity = identity
+        self.last_restart_error = None
+
+    def identity(self, on_progress=None):
+        return dict(self._identity)
+
+
+@pytest.mark.parametrize("forced", [False, True])
+def test_force_never_writes_a_file_that_is_not_a_configuration(tmp_path, forced):
+    """Force is for a configuration made for another remote. A firmware image or a
+    learned-IR file written into the configuration region leaves the remote unable to
+    start, so that check stays whatever Force says."""
+    firmware = tmp_path / "firmware.ezhex"
+    firmware.write_bytes(bytes(64))
+    remote = _LibraryRemote(H900)
+    remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION + 1)
+    with pytest.raises(concord.RemoteError, match="Nothing was written"):
+        remote.flash_file(firmware, force=forced)
+    assert not remote.lib.written
+
+
+def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path):
+    """libconcord erases as much flash as the file is long. A 5xx file past the
+    configuration region erases what follows it, so the backend's own validator runs
+    on the way to the remote, not only at build."""
+    from afterglow import ezhex, remotes
+    from afterglow.backends.harmony_555 import gspm
+
+    profile = remotes.get("harmony-555")
+    payload = gspm.MAGIC + bytes(gspm.MAX_SAFE_SIZE)
+    path = tmp_path / "big.ezhex"
+    path.write_bytes(ezhex.header_for_profile(profile, bds=len(payload),
+                                              cks=ezhex.checksum(payload)) + payload)
+    remote = _LibraryRemote({"arch": 9, "skin": 48, "flash": "0xFF:0x12",
+                             "model": "Harmony 555", "can_write": True})
+    remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION)
+    with pytest.raises(concord.RemoteError, match="configuration region ends"):
+        remote.flash_file(path, force=True)
+    assert not remote.lib.written
 
 
 @pytest.mark.parametrize("ok, message", [
@@ -100,7 +163,7 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
     monkeypatch.setattr(flash_file.FlashFileDialog, "chosen", lambda self: (path, False))
     monkeypatch.setattr(QMessageBox, "warning",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda parent: None)
+    monkeypatch.setattr(usb_driver, "offer_before_operation", lambda parent, **_k: None)
 
     def write(worker):
         worker._on_progress("Writing", 50, 100)

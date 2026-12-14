@@ -30,13 +30,13 @@ from pathlib import Path
 
 from . import activities, activity_index, catalogue, drawing, keys, platform_text, scaffold, \
     structures
-from ... import project_devices
+from ... import limits, project_devices
 from .actions import Actions
-from .devices import device_state_records, waits
+from .devices import device_state_records, object_body, waits
 from .link import Pieces
 from .structures import (
     COMPARE, DRAW_OVERLAY, ENTER_MODE, OBJECT_ATOM, engine_record, name_chain,
-    name_record, object_body, timer_record)
+    name_record, timer_record)
 
 SCREEN = 128
 CORNERS = 4                         # a page's labels, one beside each key at the screen
@@ -188,6 +188,12 @@ def load_json(directory: Path, name: str) -> dict:
     return json.loads((directory / name).read_text("utf-8"))
 
 
+def _read_back(lines: list[str]) -> str:
+    """A label's lines as the 650 reader joins them back (importing.Image.join)."""
+    from .importing import Image as Read
+    return Read.join(None, lines)
+
+
 @dataclass
 class Fonts:
     """The image's font slots, by attribute, and how to set text in them."""
@@ -237,6 +243,24 @@ class Fonts:
         return bytes(glyphs).hex(), width
 
 
+# What a project holds that no screen draws: codes and their sources, and settings other
+# than the owner's name (where a file was saved, the theme folder)
+NEVER_DRAWN = {"signals", "portable_protocol_definitions", "provenance", "assets",
+               "repairs", "saved_by"}
+DRAWN_SETTINGS = {"first_name", "last_name"}
+
+
+def _drawable(value):
+    """``value`` without what is never drawn (NEVER_DRAWN), for the fonts' characters."""
+    if isinstance(value, dict):
+        return {key: (_drawable(item) if key != "settings" or not isinstance(item, dict)
+                      else {k: v for k, v in item.items() if k in DRAWN_SETTINGS})
+                for key, item in value.items() if key not in NEVER_DRAWN}
+    if isinstance(value, list):
+        return [_drawable(item) for item in value]
+    return value
+
+
 def load_fonts(directory: Path, manifest: dict, extra: str = "") -> Fonts:
     """The scaffold's font slots, each carrying printable ASCII and ``extra``: the
     characters a household's own names add - a Polish 600's "Słuchanie radia"."""
@@ -258,6 +282,14 @@ def load_fonts(directory: Path, manifest: dict, extra: str = "") -> Fonts:
     return Fonts(records, roles)
 
 
+# Atoms in one object: its count is a byte (structures.object_body). Unlike the One's,
+# this builder does not chain a longer sequence over several objects.
+MOST_ATOMS = 0xFF
+# Section 10 counts the contexts, section 15 the switch tables: each in a byte.
+MOST_CONTEXTS = 0xFF
+MOST_GROUPS = 0xFF
+
+
 @dataclass
 class Numbers:
     """Every number the image hands out, in the order it hands them out."""
@@ -267,9 +299,16 @@ class Numbers:
     contexts: list = field(default_factory=list)         # context records
     narrow: list = field(default_factory=list)           # (name, record)
     wide: list = field(default_factory=list)
+    # whose objects are being made - 'activity "Watch TV"', 'button "Movie" on ...' -
+    # and the most atoms one of its objects has (limits: an object counts them in a byte)
+    place: str = "The remote's own screens"
+    atoms: dict = field(default_factory=dict)
 
     def object(self, atoms) -> int:
-        self.objects.append(object_body(atoms))
+        atoms = list(atoms)
+        self.atoms[self.place] = max(self.atoms.get(self.place, 0), len(atoms))
+        # past the byte a build is refused (Image.limits); counting goes on to the end
+        self.objects.append(object_body(atoms[:MOST_ATOMS]))
         return len(self.objects) - 1
 
 
@@ -285,8 +324,9 @@ class Image:
         self.manifest = assets.read_manifest(directory)
         self.pictures = {role: item["body"]
                          for role, item in assets.load(directory)["pictures"].items()}
-        # the characters past ASCII the household's names and the remote's words use
-        extra = {char for char in json.dumps(project, ensure_ascii=False)
+        # the characters past ASCII the household's names and the remote's words use -
+        # not those of what is never drawn: codes, where a file was saved
+        extra = {char for char in json.dumps(_drawable(project), ensure_ascii=False)
                  if ord(char) > 0x7E and char.isprintable()}
         extra |= {char for char in catalogue.characters(words)
                   if ord(char) > 0x7E and char.isprintable()}
@@ -410,6 +450,8 @@ class Image:
         """A variable's number: firmware's first, then the narrow, then the wide."""
         for number, (_name, item) in enumerate(self.n.narrow):
             if item is record:
+                # written as `0x80 | index`: past 127 it would write another variable,
+                # which limits() refuses before anything is laid out
                 return self.firmware_count + number
         for number, (_name, item) in enumerate(self.n.wide):
             if item is record:
@@ -599,6 +641,12 @@ class Image:
     # -- building
 
     def build(self) -> bytes:
+        self.compose()
+        limits.check(self.limits())
+        return self.lay_out()
+
+    def compose(self) -> None:
+        """Hand out every number and make every object, as far as counting goes."""
         self.place_corners()
         self.variables()
         self.place_countdowns()
@@ -607,7 +655,36 @@ class Image:
         self.place_devices()
         self.place_hub()
         self.place_activities()
-        return self.lay_out()
+        self.n.place = "The remote's own screens"
+
+    def limits(self) -> list:
+        """What the composed image counts in a byte, against the byte (limits.py)."""
+        Limit = limits.Limit
+        rows = []
+        for place, used in self.n.atoms.items():
+            rows.append(Limit(
+                "steps_per_sequence", "steps in one sequence (each wait and each power or "
+                "input change counts as one)", used, MOST_ATOMS, place,
+                "Split it into two buttons, or remove steps or waits."))
+        platform = len(self.n.contexts) - len(self.acts)
+        rows.append(Limit("activities", "activities", len(self.acts),
+                          MOST_CONTEXTS - platform, "The project",
+                          "Remove activities."))
+        rows.append(Limit("switch_tables", "power, input and delay tables (about four a "
+                          "device and one an activity)", len(self.n.groups), MOST_GROUPS,
+                          "The project", "Use fewer devices or activities."))
+        rows.append(Limit("state_variables", "state variables (each device has two: its "
+                          "power and its input)", self.firmware_count + len(self.n.narrow),
+                          0x80, "The project", "Use fewer devices."))
+        rows.append(Limit("byte_variables", "variables in all (the devices' power, inputs "
+                          "and delays)", self.firmware_count + len(self.n.narrow)
+                          + len(self.n.wide), 0x100, "The project", "Use fewer devices."))
+        for attribute, font in enumerate(self.fonts.records):
+            rows.append(Limit(
+                "characters_per_font", "different characters", max(font["glyphs"]), 0xFF,
+                f"The names drawn in font {attribute + 1}",
+                "Use fewer different letters: another alphabet in a few names adds many."))
+        return rows
 
     # -- devices
 
@@ -617,6 +694,7 @@ class Image:
         self.device_screen = {}
         self.command_gate = {}          # each device's wait before its next, which every send
         for device, record in zip(self.devices, self.inter_device):
+            self.n.place = f'device "{device["label"]}"'
             group = len(self.n.groups)
             self.n.groups.append([(value, [(0x100 | value, WAIT_TENTHS)])
                                   for value in range(INTER_DEVICE_CASES)])
@@ -649,6 +727,7 @@ class Image:
         # power and inputs: the One's transitions, which arch 14 runs the same - a send is
         # the command's object, a wait `7C` in tenths (devices.device_state_records)
         for device, slots in zip(self.devices, self.state_records):
+            self.n.place = f'The power and inputs of device "{device["label"]}"'
             online = self.var(slots["online"]) if "online" in slots else None
             states = {kind.split(":", 1)[1]: self.var(record) for kind, record in slots.items()
                       if kind.startswith("state:")}
@@ -676,17 +755,14 @@ class Image:
     def switch(self, cases, record) -> tuple[int, int]:
         """A switch on ``record`` over a table of its own: `72 ggvv`, both a byte."""
         group, variable = len(self.n.groups), self.variable_index(record)
-        if group > 0xFF or variable > 0xFF:
-            raise ValueError("a switch past the 256 tables or variables a `72` names")
         self.n.groups.append(cases)
-        return group << 8 | variable, 0x72
+        # each a byte of `72 ggvv`: past them limits() refuses the build
+        return (group & 0xFF) << 8 | (variable & 0xFF), 0x72
 
     def byte_var(self, record) -> int:
         """A variable an instruction names in a byte: `1F EDvv`, `70 0cvv`."""
-        variable = self.variable_index(record)
-        if variable > 0xFF:
-            raise ValueError("a delay variable past the 256 an instruction can name")
-        return variable
+        # a byte: past it limits() refuses the build
+        return self.variable_index(record) & 0xFF
 
     @property
     def delay_keys(self) -> list[int]:
@@ -729,19 +805,22 @@ class Image:
         self.n.objects.append(body)
         return len(self.n.objects) - 1
 
-    def label_lines(self, text: str, attribute: int,
-                    room: int = LABEL_ROOM) -> tuple[int, list[str]]:
+    def label_lines(self, text: str, attribute: int, room: int = LABEL_ROOM,
+                    spaced_words: bool = False, right: bool = False
+                    ) -> tuple[int, list[str]]:
         """A label in at most two lines that fit a corner, and the font it is set in: the
         page's, or as Logitech's pages do with one too wide for it, the next size down
         (Fonts.step_down); cut with ".." in the page's font when none holds it."""
         for font in self.fonts.step_down(attribute):
-            lines = self._lines(text, font, room)
+            lines = self._lines(text, font, room, spaced_words, right)
             if all(self.fonts.width(line, font) <= room for line in lines):
                 return font, lines
         return attribute, [self._fit(line, attribute, room)
-                           for line in self._lines(text, attribute, room)]
+                           for line in self._lines(text, attribute, room, spaced_words,
+                                                   right)]
 
-    def _lines(self, text: str, attribute: int, room: int) -> list[str]:
+    def _lines(self, text: str, attribute: int, room: int,
+               spaced_words: bool = False, right: bool = False) -> list[str]:
         """A label's lines: whole if it fits, else broken in two. A command's name is
         broken where its words meet, as Logitech's 700 pages draw `PowerToggle` - "Power"
         over "Toggle" - and nothing is added, so an import joins it back; a label with
@@ -758,7 +837,17 @@ class Image:
         best = min(range(1, len(parts)), key=lambda at: max(
             self.fonts.width(glue.join(parts[:at]), attribute),
             self.fonts.width(glue.join(parts[at:]), attribute)))
-        return [glue.join(parts[:best]), glue.join(parts[best:])]
+        lines = [glue.join(parts[:best]), glue.join(parts[best:])]
+        if glue and spaced_words and _read_back(lines) != text:
+            # An activity's screen button "Movie" over "Night" reads back as a name's
+            # "MovieNight": a space on the second line says a word ends there
+            # (importing.Image.join) - after it in a left corner, before it in a right
+            # one, drawn from its right edge - so neither line moves. Not for a command
+            # on a device's page, whose drawn label is read back as its name.
+            spaced = [lines[0], " " + lines[1]] if right else [lines[0], lines[1] + " "]
+            if self.fonts.width(spaced[1], attribute) <= room:
+                return spaced
+        return lines
 
     def _fit(self, text: str, attribute: int, room: int) -> str:
         while self.fonts.label(text, attribute, 10_000)[1] > room and len(text) > 1:
@@ -1133,17 +1222,26 @@ class Image:
             "top-left", "top-right", "bottom-left", "bottom-right")]
         actions = self.actions
 
-        def button_pages(title: str, buttons: list, tag: str) -> list[tuple[list, str]]:
+        def button_pages(title: str, buttons: list, tag: str,
+                         owner: str = "") -> list[tuple[list, str]]:
             # four buttons a page; a button whose steps are a screen's number opens it
             chunks = [buttons[at:at + CORNERS]
                       for at in range(0, len(buttons), CORNERS)] or [[]]
             pages = []
             for number, chunk in enumerate(chunks):
-                rows = [(corner_keys[corner], steps, ENTER_MODE) if isinstance(steps, int)
-                        else (corner_keys[corner], actions.key_target(steps), OBJECT_ATOM)
-                        for corner, (_label, steps) in enumerate(chunk)]
-                corners = [(corner, *self.label_lines(label, attribute))
-                           for corner, (label, _steps) in enumerate(chunk)]
+                rows = []
+                for corner, (label, steps) in enumerate(chunk):
+                    if isinstance(steps, int):
+                        rows.append((corner_keys[corner], steps, ENTER_MODE))
+                        continue
+                    self.n.place = f'Button "{label}" on {owner}'
+                    rows.append((corner_keys[corner], actions.key_target(steps), OBJECT_ATOM))
+                # a button that opens a screen (Favorite Channels) is drawn as Logitech's;
+                # it is read back by what it opens, not by its name
+                corners = [(corner, *self.label_lines(
+                               label, attribute, spaced_words=not isinstance(steps, int),
+                               right=corner % 2 == 1))
+                           for corner, (label, steps) in enumerate(chunk)]
                 name = f"{tag}:{number}"
                 self.blocks[name] = self.page(
                     backdrop=self.backdrop("activity", len(chunk)), title=title,
@@ -1163,8 +1261,10 @@ class Image:
             if index in self.favourite_screens:
                 buttons.insert(0, (self.words("activity.favourites"),
                                    self.favourite_screens[index]))
+            owner = f'activity "{act["label"]}"'
             self.screen([(centre, to_devices, OBJECT_ATOM)],
-                        button_pages(title, buttons, f"activity:{index}"))
+                        button_pages(title, buttons, f"activity:{index}", owner))
+            self.n.place = f"The start of {owner}"
             shown = (screen, ENTER_MODE)
             # as Logitech's enter lists: the start-up screen, the devices' writes, the
             # activity's number, its steps, and once their codes have gone its own screen
@@ -1188,7 +1288,9 @@ class Image:
                 rows.append((HELP, self.help_chains[index]["attempt"], ENTER_MODE))
             rows += self.held_help()
             if act["leave"]:
+                self.n.place = f"The end of {owner}"
                 rows.append((activity_index.LEAVE, self.n.object(actions.atoms(act["leave"]))))
+            self.n.place = f"A key of {owner}"
             rows += [(code, actions.key_target(steps)) for code, steps in act["keys"].items()]
             self.n.contexts.append(self.context(rows))
         # each activity's own Devices list, whose softkey goes back to the activity
@@ -1219,7 +1321,7 @@ class Image:
                 titles[index],
                 [(self.words("favourites.commands"), self.activity_screens[index])]
                 + favourites,
-                f"favourites:{index}"))
+                f"favourites:{index}", f'the favourites of activity "{self.acts[index]["label"]}"'))
         for index, ordinal in self.assistant_screens.items():
             if len(self.screens) != ordinal:
                 raise ValueError("an activity's Remote Assistant is not where its start goes")
@@ -2063,6 +2165,7 @@ class Image:
             (gspm.BASE + tail + offset).to_bytes(3, "little") for offset in offsets)
 
     def _font(self, attribute, font):
+        # the header counts the font's codes in one byte (limits(): characters_per_font)
         def produce(p: Pieces) -> bytes:
             count = max(font["glyphs"])
             out = bytearray([font["height"], 1, count])
@@ -2147,14 +2250,6 @@ def _atoms_program(atoms) -> bytes:
          for operand, category in atoms] + [{"opcode": "end"}])
 
 
-def _has(words, key: str) -> bool:
-    try:
-        words(key)
-        return True
-    except (KeyError, ValueError):
-        return False
-
-
 def build_stamp(now=None) -> tuple:
     """The clock a configuration starts with: when it was built, as section 3 and the
     clock variables hold it (day and month counted from 0)."""
@@ -2174,6 +2269,21 @@ def build(project: dict, *, directory=None, stamp_fields=None, look=None,
     words = catalogue.for_project(project)
     image = Image(project, directory, stamp_fields, words, look=look, model=model)
     return {"image": image.build(), "skipped": list(image.plan["skipped"])}
+
+
+def measure(project: dict, *, directory=None, look=None, model=None) -> list:
+    """The image's counts against their bytes (limits.Limit rows), without laying it out."""
+    directory = Path(_default_scaffold() if directory is None else directory)
+    made = []
+
+    def compose():
+        image = Image(project, directory, build_stamp(), catalogue.for_project(project),
+                      look=look, model=model)
+        image.compose()
+        made.append(image)
+    # the counts made on the way (commands, devices, screens), then the image's own
+    rows = limits.measured(compose)
+    return rows + (made[0].limits() if made else [])
 
 
 def _default_scaffold():

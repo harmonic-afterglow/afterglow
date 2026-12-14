@@ -246,6 +246,13 @@
       "label": "Backlight timeout (s)",
       "default": "10",
       "range": [1, 300]
+    },
+    "sound": {
+      "_comment": "Whether the screen's touch sounds start on, as Options > Turn Screen Sounds Off/On switches them; start-up writes it, as on the Harmony One. The Harmony 900's key, so moving a project keeps it.",
+      "compiled": true,
+      "label": "Screen sounds",
+      "default": "1",
+      "choices": [["On", "1"], ["Off", "0"]]
     }
   },
   "interface": {

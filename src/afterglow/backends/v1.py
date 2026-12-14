@@ -134,7 +134,18 @@ class Backend:
         finally:
             os.chdir(original_cwd)
             shutil.rmtree(work, ignore_errors=True)
+        # the file as the remote's own checks see it, before anyone can write it: the
+        # write runs them too, but an exported file was never checked
+        artifact = context.root / output
+        validate = getattr(self.module, "validate_payload", None)
+        if validate is not None and artifact.is_file():
+            try:
+                validate(ezhex.read(artifact.read_bytes()).payload, profile)
+            except ValueError as exc:
+                artifact.unlink()
+                raise ValueError(f"the built configuration failed its own check, so it "
+                                 f"was not kept: {exc}") from exc
         return BuildResult(
-            artifact=context.root / output,
+            artifact=artifact,
             metadata={"contract": "v1-adapter", "backend": profile.backend},
         )

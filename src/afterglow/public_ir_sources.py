@@ -8,6 +8,7 @@ portable device schema. Unsupported protocols stay explicit in the capability re
 """
 from __future__ import annotations
 
+import http.client
 import csv
 from dataclasses import dataclass
 import io
@@ -54,7 +55,8 @@ def _fetch_text(url: str) -> str:
     try:
         with urlopen(request, timeout=60) as response:
             return response.read().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, http.client.HTTPException) as exc:
+        # IncompleteRead, a connection dropped mid-file, is an HTTPException (#28)
         raise ValueError(f"could not read online IR source: {exc}") from exc
 
 
@@ -166,6 +168,14 @@ def _flipper_signal(record: dict) -> tuple[dict | None, str]:
                 "nec1", {"address": address_low, "command": command},
                 provenance=provenance), "parsed protocol"
         if protocol in {"necext", "necextended"}:
+            # Flipper's NECext command is two bytes. Nearly always the second is 0 or
+            # the first's complement, which nec-ext sends; otherwise (253 of 144,290 in
+            # Flipper-IRDB) it is a 16-bit command, sent as written (NEC1-f16)
+            second = _byte(record.get("command_bytes", record.get("command", "")), 1)
+            if second not in (0, ~command & 0xFF):
+                return _from_irp(irp.definitions()["nec1-f16"],
+                                 {"D": address_low, "S": address_high, "F": command,
+                                  "E": second}, provenance, str(record.get("name")))
             return ir_signal.protocol_signal(
                 "nec-ext", {
                     "address_low": address_low,
@@ -403,7 +413,7 @@ def _irdb_signal(row: dict) -> tuple[dict | None, str]:
         return _by_irp("irdb", row["protocol"], {
             "D": device, "S": subdevice if subdevice >= 0 else None, "F": function},
             provenance)
-    except (KeyError, TypeError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
         return None, f"invalid IRDB row: {exc}"
 
 

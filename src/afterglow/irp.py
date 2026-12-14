@@ -716,9 +716,11 @@ def resolve(source: str, name: str, given: dict) -> tuple[dict, dict]:
     for parameter, expression in ((alias or {}).get("set") or {}).items():
         reader = _Reader(str(expression))
         values[parameter] = int(_Env(parse(entry["irp"]), values).eval(reader.expression()))
+    # only what the protocol takes as a parameter: a name it defines itself is its own -
+    # Zenith5's D is its bit count, which an IRDB row's D replaced (#30) - and Flipper's
+    # address and command were only read to work out the rest
     declared = set(parse(entry["irp"]).parameters)
-    if source == "flipper":                      # the address and command were only read
-        values = {k: v for k, v in values.items() if k in declared}
+    values = {k: v for k, v in values.items() if k in declared}
     return entry, values
 
 

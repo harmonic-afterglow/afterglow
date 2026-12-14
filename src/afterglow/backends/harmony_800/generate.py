@@ -56,7 +56,7 @@ def skeleton(*, buttons: int = HOUSEHOLD_BUTTONS, stamp: bytes | None = None,
              system: dict | None = None, words=None, activities: dict | None = None,
              project: dict | None = None,
              light: int = idle_machine.OFF_DURATION, hours: int = 12,
-             skin: int | None = None) -> bytes:
+             sounds: bool = True, skin: int | None = None) -> bytes:
     """Lay out a whole image from what a build has prepared, marked with ``project``, the
     project it was built from (mark.py) - an empty one when none is given.
 
@@ -91,7 +91,7 @@ def skeleton(*, buttons: int = HOUSEHOLD_BUTTONS, stamp: bytes | None = None,
     # The charging screens are the idle layer's, so only an image with it has them.
     charging_pictures = (charging.roles(pictures) if hub and options
                          and isinstance(pictures, dict) else [])
-    model = (idle_machine.attach(options, system, len(charging_pictures), light)
+    model = (idle_machine.attach(options, system, len(charging_pictures), light, sounds)
              if hub and options else None)
     numbers = ordinals.hub(platform=platform.count, hub=hub,
                            carried_modes=len(model["modes"]) if model else None,
@@ -354,6 +354,14 @@ def configuration(project: dict, **options) -> bytes:
     return build(project, **options)["image"]
 
 
+def _input_names(device: dict) -> list[str]:
+    """A device's input names, as Help asks about them ("Is the TV set to Video 1?")."""
+    names = [str(entry[0]) for entry in device.get("inputs") or []
+             if isinstance(entry, (list, tuple)) and entry and entry[0]]
+    cycle = device.get("input_cycle") or {}
+    return names + [str(value) for value in cycle.get("values") or [] if value]
+
+
 def build(project: dict, *, directory=None, library=None,
           stamp_fields=None, buttons: int = HOUSEHOLD_BUTTONS) -> dict:
     """Build a whole configuration for a project from the scaffold, and nothing else.
@@ -368,6 +376,10 @@ def build(project: dict, *, directory=None, library=None,
     directory = Path(paths.scaffolds("harmony-800") if directory is None else directory)
     if stamp_fields is None:
         stamp_fields = build_stamp()
+    from ... import limits
+    # the Activities menu switches on an activity's number as a case value, a byte
+    limits.count("activities", "activities", len(project.get("activities") or []), 0xFF,
+                 "The project", "Remove activities.")
     words = catalogue.for_project(project)
     manifest = assets.read_manifest(directory)
     # Each font carries only the characters it draws, as Logitech's builder did: a build
@@ -377,13 +389,17 @@ def build(project: dict, *, directory=None, library=None,
         character for device in project.get("devices") or []
         for text in [device.get("label") or ""] + list(device.get("signals") or {}) + [
             entry[1] or "" for entry in project_devices.screen_buttons(device) if entry]
+        + _input_names(device)
         for character in text} | {
         character for activity in project.get("activities") or []
         for text in [activity.get("label") or ""] + [
             button.get("label") or "" if isinstance(button, dict) else button[0]
             for button in (activity.get("soft_buttons") or []) + [
                 entry for _name, entries in activity.get("screen_groups") or []
-                for entry in entries] if button is not None]
+                for entry in entries] if button is not None] + [
+            str(favourite[0] if isinstance(favourite, (list, tuple))
+                else (favourite or {}).get("label") or "")
+            for favourite in activity.get("image_buttons") or [] if favourite]
         for character in text} | set(project.get("power_off_label") or "")
     first = _configuration(project, directory, manifest, assets.load(directory, candidates),
                            stamp_fields, buttons, library, words)
@@ -468,15 +484,17 @@ def build_stamp(now=None) -> tuple:
 
 def preferences(project: dict) -> dict:
     """The remote's own settings a project chooses (the profile's `preferences`, the keys
-    the Harmony 1100's are under): how long the screen stays lit after the last key, and
-    a 12- or 24-hour clock. A project that chooses neither gets Logitech's: 10 seconds
-    and twelve hours."""
+    the Harmony 1100's are under): how long the screen stays lit after the last key, a
+    12- or 24-hour clock, and whether the screen sounds start on (`sound`, the Harmony
+    900's key). A project that chooses none gets Logitech's: 10 seconds, twelve hours and
+    sounds on."""
     settings = project.get("settings") or {}
     light = str(settings.get("backlight_timeout") or idle_machine.OFF_DURATION)
     if not light.isdigit() or not 1 <= int(light) <= LIGHT_LIMIT:
         raise ValueError(f"the screen stays lit 1 to {LIGHT_LIMIT} seconds, not {light!r}")
     return {"light": int(light),
-            "hours": 24 if settings.get("time_format") == "Military" else 12}
+            "hours": 24 if settings.get("time_format") == "Military" else 12,
+            "sounds": str(settings.get("sound", "1")) != "0"}
 
 
 # The longest the profile offers: five minutes.

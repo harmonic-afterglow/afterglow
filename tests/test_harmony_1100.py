@@ -285,6 +285,40 @@ def test_a_device_from_anywhere_is_rendered_into_sequences(tmp_path):
     assert xml.find("Device/ControllerId").text == "0"
 
 
+def test_a_device_with_more_than_a_table_holds_goes_on_in_the_next(tmp_path):
+    """A table holds at most 255 sequences, as in every Logitech 1100 configuration: a
+    receiver with 130 commands (260 sequences) is 255 there and 5 in the next table, and
+    the devices after it move down a table. Written as one table of 260, the remote
+    played none of that receiver's commands."""
+    many = {f"Key{n}": ir_signal.protocol_signal("nec1", {"address": 4, "command": n})
+            for n in range(130)}
+    project = {"settings": {}, "activities": [], "devices": [
+        _device("1", many),
+        _device("2", {"PowerToggle": ir_signal.protocol_signal(
+            "nec1", {"address": 7, "command": 1})})]}
+    built = _build(project, tmp_path / "spilled.ezhex")
+    tables = ssir_sequence.parse(built.read("userconfig/SsIr.bin"))
+    assert [len(table) for table in tables] == [255, 5, 2]
+    xml = _xml(built)
+
+    def place(device, name, phase):
+        data = xml.find(f"Device[Id='{device}']/Commands/Command[Name='{name}']/Data")
+        return (int(data.findtext(f"{phase}/DeviceIndex")),
+                int(data.findtext(f"{phase}/SequenceIndex")))
+    assert place("1", "Key0", "Press") == (0, 0)
+    assert place("1", "Key129", "Press") == (0, 129)
+    assert place("1", "Key0", "Hold") == (0, 130)
+    assert place("1", "Key124", "Hold") == (0, 254)
+    assert place("1", "Key125", "Hold") == (1, 0)
+    assert place("1", "Key129", "Hold") == (1, 4)
+    assert place("2", "PowerToggle", "Press") == (2, 0)
+    assert place("2", "PowerToggle", "Hold") == (2, 1)
+    # and each place holds that command's own sequence
+    assert ssir_sequence.first_frame(tables[1][4]) == \
+        ssir_sequence.first_frame(tables[0][129]) != \
+        ssir_sequence.first_frame(tables[0][128])
+
+
 def test_a_build_for_the_skin_it_was_imported_from(tmp_path):
     """The same remote sold as 62 and 63: the header names the one it is."""
     project = {"settings": {"skin": 62}, "activities": [], "devices": [_device("1", {
