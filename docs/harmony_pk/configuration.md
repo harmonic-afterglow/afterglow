@@ -73,10 +73,23 @@ on a 900, firmware 7.5, 2026-11-16).
 Numbers. The Lua handler passes a command's `DeviceId` to the native `sendCommand` as its
 first argument (`HAO.lua`), which takes a number: Lua converts `"40009001"`, but
 `"harmony-one-0"` fails with `bad argument #1 to 'sendCommand' (number expected, got
-string)`, and activities spin as they do with an empty model. The UI and the rest of the
-Lua treat ids as text, so nothing else notices. A device whose project id is not a number
-is given one from 40009001 up at build time, and every activity, step and Off list that
-names it follows (seen on a 900, firmware 7.5, 2026-11-16).
+string)`, and activities spin as they do with an empty model. The rest of the Lua treats
+device ids as text. A device whose project id is not a number is given one from 40009001
+up at build time, and every activity, step and Off list that names it follows (seen on a
+900, firmware 7.5, 2026-11-16).
+
+### Activity ids
+
+Positive whole numbers, written without leading zeros. The screen program reads an
+activity id with `Number()` and compares it with the activity running, which is 0 when
+none is (`Activities.as`, `ButtonListener.as`, `StateTracker.as`). `act0` is NaN: a tap
+takes the input lock and asks the engine to start activity `NaN`, which it does not have,
+so the start never finishes and no key answers again until a restart. `0` equals "none
+running", so the activity is taken to be on already and never starts. The engine keys
+activities by the text, so `007` would differ from the 7 the screen sends back. Logitech
+writes eight-digit numbers; the PowerOff activity is `-1`. An activity whose project id is
+none of these is given one from 10000001 up at build time, and the action lists named
+after it follow (900 emulator with firmware 61.7.5, 2026-12-13, and on a 900).
 
 ### Device states
 

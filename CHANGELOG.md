@@ -44,6 +44,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900 and 1100: an activity whose id is not a number no longer freezes the
+  remote.** A project written by a script or by hand could give an activity an id such
+  as "act0" or "0"; tapping it locked every key, or it never started. A build now gives
+  such an activity a number of its own.
 - **Status bar messages are short and leave the project's fields in view.** The first
   start said "Copied the example theme in ..." with every folder, one after another,
   and filled the strip; it now says "Example themes copied". Saves, reopening and
