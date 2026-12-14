@@ -19,6 +19,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Harmony 900: a device's page no longer repeats what its hard keys send.** Logitech's
+  900 pages leave those commands to their keys, and the 900's screen has a fixed amount
+  of memory for every button it is given: a household of 15 database devices loses
+  about 400 page buttons. A page you arranged on the device's Screen page, or one read
+  from a configuration, is kept as it is. The 1100 is unchanged.
+- **Harmony 900: a favourite channel is written the way Logitech wrote it.** Where the
+  tuning device's number block dials the channel with the same keys, the favourite
+  keeps only its name, number and logo and the remote dials it through that block, as
+  Logitech's favourites did. Each one used to carry its own list of key presses, about
+  40 elements of the screen's fixed memory. Where the number block would press
+  something else (an Enter the favourite never sent, leading zeros), nothing changes.
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.
@@ -43,6 +54,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 600/650/665/700 import: a device page that shows a key's own command keeps
+  it.** A Logitech page with Guide, Menu or Info on it as well as on their keys lost
+  those buttons when rebuilt; the page is now kept as it was read.
+- **A write whose last step, setting the remote's clock, fails is no longer reported as a
+  failed flash.** The configuration was already written and verified; the Flash tab now
+  says the clock was not set, so nobody flashes again for nothing.
+- **Harmony 5xx import: a letter that cannot be read shows as unread, not a wrong guess.**
+  A 510 came back with "jaraoke" and "+ump"; such letters now read as "?" and the import
+  says so, as it does for every other unread letter.
+- **Harmony One, 600/650/665/700 and 5xx import: a screen button that only sets an input
+  comes back.** It was skipped, with no note, because it sends no code of its own.
+- **Harmony One and 800: a letter only a favourite or an input name uses no longer stops
+  the build.** "this font cannot draw" came for a favourite without a logo, an input Help
+  asks about, or (on the One) a device's screen-button label with a letter nothing else
+  used.
+- **Harmony 600/650/665/700: a save path or a code's source with letters past ASCII no
+  longer stops the build.** Every such letter anywhere in the project went into every
+  font, and past 255 the build stopped with a raw error; now only drawn names count, and
+  too many is refused by name.
+- **Harmony One, 600/650/665/700 and 5xx import: a device whose name has "_" keeps its
+  commands.** "My_TV" came back as "My TV" with every command name, page and key lost.
 - **Harmony 5xx import: commands that could not be read are named.** A device came in
   with commands missing and nothing said; the import notes now name the device and how
   many.

@@ -80,3 +80,37 @@ def test_a_command_record_the_reader_cannot_read_is_said_by_device(tmp_path):
     payloads.get("blob").unpack(gspm.seal(bytes(image)), str(source))
     result = backend.import_project(str(source), remotes.get("harmony-555"), {})
     assert "Amp: 1 of its 2 commands could not be read and are missing" in result.warnings
+
+
+def test_a_logitech_5xx_image_is_never_read_through_the_ones_code_tables(monkeypatch):
+    """A 5xx numbers its own characters. Reading an unknown glyph through a Harmony One
+    code table chosen by slot count gave a real 510 "jaraoke" and "+ump" for "?araoke"
+    and "?ump", so the import did not say a letter was unread."""
+    from afterglow.backends.harmony_555 import labels
+    from test_harmony_5xx import _device as named_device
+
+    image = _built(_project([named_device("Karaoke", 0x20, ["Jump", "Quick"])]))
+    drawn = {glyph["shape"] for font in labels.font_index.fonts(image)
+             for glyph in font["glyphs"].values()}
+    monkeypatch.setattr(labels, "logitech_shapes", lambda: drawn)   # read as Logitech's
+
+    def refuse(_payload):
+        raise AssertionError("a 5xx image was read through the One's code tables")
+    monkeypatch.setattr(labels.glyph_codec, "inspect", refuse)
+    text = labels.Text(image, shapes={})                 # no shape known: all unread
+    assert text.logitech and text.layout == {}
+
+
+def test_a_real_510s_unknown_letters_read_as_unknown(tmp_path):
+    from conftest import donors_of
+    from afterglow import importer
+    found = [path for path in donors_of("harmony-510") if "my-remote_510" in path
+             and "2nd" not in path]
+    if not found:
+        pytest.skip("the real 510 configuration is not here")
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        names = [row[0] for device in importer.import_file(found[0]).project["devices"]
+                 for row in device["commands"]]
+    assert not {"jaraoke", "+ump", "JuickMemo"} & set(names)

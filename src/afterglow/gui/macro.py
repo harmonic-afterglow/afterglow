@@ -53,10 +53,13 @@ class CommandPicker(QDialog):
         self.held.setSingleStep(100)
         self.held.setSuffix(" ms")
         self.held.setSpecialValueText("not held")
+        # Logitech's own files give a long press as Press with a held time, never Hold
+        # with one; every builder writes the time for either (harmony_pk/builder/
+        # actions.py `_a_send`), so both stay open
         self.held.setToolTip("How long the remote keeps sending the code, as if the key "
-                             "were held that long. A device that wants a long press "
-                             "(an Apple TV's Home for Control Center) needs about "
-                             "1500 ms.")
+                             "were held that long. A long press is Press with a time "
+                             "here, as Logitech's own setups write it: an Apple TV's "
+                             "Home for Control Center needs about 1500 ms.")
         layout.addRow("Held for:", self.held)
         
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

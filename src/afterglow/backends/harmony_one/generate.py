@@ -27,6 +27,7 @@ from . import (
     assemble, catalogue, charging, firmware_screens, font_index, keys, ordinals, platform_text,
     scaffold, structures)
 from . import idle as idle_machine
+from ... import project_devices
 from .actions import Actions
 from .activity_screens import Flow
 from .carried import Carried
@@ -339,6 +340,14 @@ def configuration(project: dict, **options) -> bytes:
     return build(project, **options)["image"]
 
 
+def _input_names(device: dict) -> list[str]:
+    """A device's input names, as Help asks about them ("Is the TV set to Video 1?")."""
+    names = [str(entry[0]) for entry in device.get("inputs") or []
+             if isinstance(entry, (list, tuple)) and entry and entry[0]]
+    cycle = device.get("input_cycle") or {}
+    return names + [str(value) for value in cycle.get("values") or [] if value]
+
+
 def build(project: dict, *, directory=None, library=None,
           stamp_fields=None, buttons: int = HOUSEHOLD_BUTTONS) -> dict:
     """Build a whole configuration for a project from the scaffold, and nothing else.
@@ -360,14 +369,19 @@ def build(project: dict, *, directory=None, library=None,
     # image is then built with exactly those, numbered from 1 in each slot.
     candidates = catalogue.characters(words) | {
         character for device in project.get("devices") or []
-        for text in [device.get("label") or ""] + list(device.get("signals") or {})
+        for text in [device.get("label") or ""] + list(device.get("signals") or {}) + [
+            entry[1] or "" for entry in project_devices.screen_buttons(device) if entry]
+        + _input_names(device)
         for character in text} | {
         character for activity in project.get("activities") or []
         for text in [activity.get("label") or ""] + [
             button.get("label") or "" if isinstance(button, dict) else button[0]
             for button in (activity.get("soft_buttons") or []) + [
                 entry for _name, entries in activity.get("screen_groups") or []
-                for entry in entries] if button is not None]
+                for entry in entries] if button is not None] + [
+            str(favourite[0] if isinstance(favourite, (list, tuple))
+                else (favourite or {}).get("label") or "")
+            for favourite in activity.get("image_buttons") or [] if favourite]
         for character in text} | set(project.get("power_off_label") or "")
     first = _configuration(project, directory, manifest, assets.load(directory, candidates),
                            stamp_fields, buttons, library, words)

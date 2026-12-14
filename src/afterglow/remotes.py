@@ -141,7 +141,7 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
     if not isinstance(interface.get("favourites_button", ""), str):
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
-    for flag in ("favourite_logos", "screen_icons", "activity_layouts"):
+    for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
     without = interface.get("skins_without_layouts", [])
@@ -299,6 +299,12 @@ class RemoteProfile:
         Movie and Listen to Music - as (label, the project's `activity_button` value);
         none on a remote whose activities have no keys of their own."""
         return tuple(tuple(pair) for pair in self.interface.get("activity_buttons") or ())
+
+    @property
+    def keys_off_device_page(self) -> bool:
+        """Whether a device's own page, until it is arranged, leaves out the commands its
+        hard keys send, as Logitech's 900 pages do (`project_devices.screen_buttons`)."""
+        return bool(self.interface.get("keys_off_device_page", False))
 
     @property
     def screen_icons(self) -> bool:

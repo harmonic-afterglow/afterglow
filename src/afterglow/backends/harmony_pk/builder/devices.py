@@ -13,8 +13,9 @@ from .codes import CODECS, code_pre, esc, necext_code, portable_code
 APPS_STATE = "OnlineApps"
 
 
-def _gen_device(spec):
-    """Return (device_xml, actionlists_fragment) for one device spec."""
+def _gen_device(spec, keys_off=False):
+    """Return (device_xml, actionlists_fragment) for one device spec. ``keys_off``: the
+    remote's pages leave out what a hard key sends (`RemoteProfile.keys_off_device_page`)."""
     did = spec["id"]; cmds = spec["commands"]; inputs = spec.get("inputs", [])
     necext = spec.get("necext_addr")
     default_proto = spec.get("_proto_idx", 0)
@@ -79,13 +80,17 @@ def _gen_device(spec):
                  f'<Property name="HoldInterKey">{hold_int}</Property></Properties>')
 
     # The device's own page: the buttons it was given, in their order. A gap is a
-    # position left empty, as Logitech's pages leave them.
+    # position left empty, as Logitech's pages leave them. One never arranged is its
+    # labelled commands - on a 900 less those on a hard key, as Logitech's pages are:
+    # in 16 different Logitech 900 configurations, 2,984 of 3,063 hard-keyed commands
+    # are on no page; the rest are mostly a command on another key's place (Subtitle
+    # on NumberPlus), which an imported page keeps as read.
     misc = "".join(
         f"<Button><Label>{esc(entry[1])}</Label>"
         + (f"<Icon>{esc(entry[2])}</Icon>" if len(entry) > 2 and entry[2] else "")
         + f"<Position>{i}</Position>"
         f"<ActionId>{did}_{esc(entry[0])}_Hold</ActionId></Button>"
-        for i, entry in enumerate(project_devices.screen_buttons(spec)) if entry)
+        for i, entry in enumerate(project_devices.screen_buttons(spec, keys_off)) if entry)
     hard = ""
     for n,_l,_a,_c,h in cmds:
         if not h: continue
