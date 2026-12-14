@@ -48,9 +48,9 @@ class DeviceCard(QWidget):
         labels = profile.device_types
         # A remote with no device types (a 5xx: its menus draw no icons) shows no type
         # and no icon - not the raw id a device brought from another remote, nor the
-        # stand-in an import gave it.
-        # and leaves no empty column where an icon would be
-        if labels:
+        # stand-in an import gave it. One whose menus draw no icon for a type (the 650,
+        # the 700) shows its type in words. Neither leaves an empty column for an icon.
+        if labels and profile.draws_type_icons:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(spec.get("type", ""), 34, profile))
             glyph.setFixedWidth(42)
@@ -380,9 +380,11 @@ class ActivityCard(QWidget):
                    if spec.get("volume") not in (None, spec.get("display")) else None)
         atype    = spec.get("type","VirtualTelevisionN")
 
-        # no activity types on this remote (a 5xx): no type and no icon, as for devices
+        # no activity types on this remote (a 5xx): no type and no icon, as for devices;
+        # types but no pictures of them (the 650, the 700): the type in words, no icon
         typed = bool(type_names)
-        if typed:
+        pictured = typed and (remote is None or remote.draws_type_icons)
+        if pictured:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(atype, 34, remote))
             glyph.setFixedWidth(42)
@@ -417,7 +419,7 @@ class ActivityCard(QWidget):
         self.layout_buttons = {}
         # under the activity's name, where its text starts: past the grip, and the icon
         # where the remote draws one
-        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if typed else 0)
+        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if pictured else 0)
         for n, kind in enumerate(layouts):
             from .. import activity_layouts
             text, has = summary(spec, devices, kind)
