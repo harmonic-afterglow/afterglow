@@ -143,7 +143,8 @@ def build_project(project, profile, context) -> BuildResult:
     # the 800 sold in Europe (skin 87) builds as one: its description and image say 87
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     built = generate.build(project, directory=directory)
     payload = built["image"]
     validation = validate_payload(payload, profile)

@@ -192,8 +192,8 @@ def build_project(project, profile, context) -> BuildResult:
     directory = context.find_scaffold(profile.id, context.root)
     if directory is None or not any((Path(directory) / name).is_file()
                                     for name in (generate.WIRING_FILE, generate.DERIVED_FILE)):
-        raise ValueError(f"Afterglow cannot build for the {profile.model} yet: its platform "
-                         "has not been read from an empty configuration of its own")
+        from ...problems import Problem, say
+        raise Problem(say("build.no_platform", model=profile.model))
     settings = dict(project.get("settings") or {}, remote=profile.id)
     folder = themes.build_folder(settings, profile.id, context)
     theme = settings.get("theme_folder") if folder else None

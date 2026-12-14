@@ -90,6 +90,17 @@ MILLISECOND_FIELDS = ("power_delay", "press_presilence", "press_interkey", "hold
                       "hold_interkey", "input_delay", "app_power_delay", "inter_device_delay")
 
 
+# each as the device editor's Timing page names it (gui/device_wizard.py)
+FIELD_NAMES = {"power_delay": "Ready after switching on",
+               "press_presilence": "Pause before a command",
+               "press_interkey": "Pause between commands",
+               "hold_presilence": "Pause before a held key",
+               "hold_interkey": "Repeat gap while held",
+               "input_delay": "Ready after changing input",
+               "app_power_delay": "Apps ready after switching on",
+               "inter_device_delay": "Pause before the next device"}
+
+
 def _milliseconds(device: dict) -> None:
     for field in MILLISECOND_FIELDS:
         value = device.get(field)
@@ -100,8 +111,10 @@ def _milliseconds(device: dict) -> None:
         except ValueError:
             number = None
         if number is None or number != int(number) or number < 0:
-            raise ValueError(f"device {device.get('label') or device.get('id')!r}: {field} "
-                             f"is {value!r}, not a number of milliseconds")
+            from .problems import Problem, say
+            raise Problem(say("build.not_milliseconds",
+                              device=device.get("label") or device.get("id"),
+                              field=FIELD_NAMES.get(field, field), value=value))
         device[field] = int(number)
 
 

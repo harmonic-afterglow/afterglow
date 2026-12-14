@@ -161,8 +161,8 @@ def _directory(project, profile, find_scaffold, find_theme, root) -> Path:
         if not directory.is_absolute():
             directory = Path(root) / directory
         if not (directory / "assets.json").is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
+            from ...problems import Problem, say
+            raise Problem(say("build.theme_gone", theme=theme))
     return directory
 
 
@@ -208,7 +208,8 @@ def build_project(project, profile, context) -> BuildResult:
     # One remote sold under several skins builds for the one the project names
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     from ... import remotes
     built = compose.build(project, directory=directory,
                           look=profile.looks.get(skin) if skin is not None else None,

@@ -238,7 +238,9 @@ class Fonts:
             text = text[:-3].rstrip() + ".." if not text.endswith("..") else text[:-3] + ".."
             width = sum(font["widths"][codes[char]] for char in text)
         if width > room:
-            raise ValueError(f"{text!r} is {width} pixels, past its {room}")
+            from ...problems import Problem, say
+            raise Problem(say("build.too_wide", name=text),
+                          details=f"{width} pixels, past its {room}")
         glyphs = drawing.GlyphCodes.of(codes[char] for char in text)
         return bytes(glyphs).hex(), width
 

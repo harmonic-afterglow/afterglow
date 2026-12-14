@@ -21,29 +21,30 @@ def check(specs, activities) -> None:
     built without that button (project_devices.screen_buttons) and an icon sends
     nothing."""
     from .... import project_references as refs
+    from ....problems import Problem, say, sentence_start
     by_id = {refs.canonical(spec.get("id")): spec for spec in specs or []}
 
     def label(did) -> str:
-        return repr(by_id[did].get("label") or did)
+        return str(by_id[did].get("label") or did)
 
     for ref in refs.walk({"devices": list(specs or []), "activities": list(activities or [])}):
         if ref.container in ("screen", "icons") or ref.kind == refs.INPUT:
             continue
         if ref.device not in by_id:
-            raise ValueError(f"{ref.where} names device {ref.device!r}, which the project "
-                             "does not have")
+            raise Problem(say("build.device_gone", where=ref.where),
+                          details=f"{ref.where} names device {ref.device!r}")
         if ref.kind != refs.COMMAND:
             continue
         if not isinstance(ref.name, str) or not ref.name:
-            raise ValueError(f"{ref.where} sends no command to {label(ref.device)}: "
-                             "choose one")
+            raise Problem(say("build.no_command", where=sentence_start(ref.where),
+                              device=label(ref.device)))
         if refs.canonical(ref.name) not in refs.commands_of(by_id[ref.device]):
-            raise ValueError(f"{ref.where} sends {ref.name!r} to {label(ref.device)}, "
-                             "which has no such command")
+            raise Problem(say("build.command_gone", where=ref.where,
+                              device=label(ref.device), command=ref.name))
 
     for act in activities or []:
         where = f"activity {act.get('label') or act.get('id')!r}"
         for favourite in act.get("image_buttons") or []:
             if favourite[1] == "channel" and not str(favourite[2] or "").strip():
-                raise ValueError(f"{where}, favourite {favourite[0]!r} has no channel "
-                                 "number")
+                raise Problem(say("build.favourite_no_number", where=where,
+                                  favourite=favourite[0]))

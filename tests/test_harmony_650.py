@@ -1453,7 +1453,7 @@ def test_the_665_is_the_650_under_another_skin(tmp_path):
     header, start, size, _checksum = ezhex._split(raw)
     assert remotes.identity_of(header)["skin"] == 75
     assert raw[start:start + size][gspm.section_ranges(raw[start:start + size])[1][0] + 2] == 75
-    with pytest.raises(ValueError, match="skin 66"):
+    with pytest.raises(ValueError, match="Logitech model number 66"):
         backends.for_profile(promoted).build_project(
             {**project, "settings": {"skin": 66}}, promoted, context)
 

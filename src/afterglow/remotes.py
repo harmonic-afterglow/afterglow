@@ -635,18 +635,13 @@ class RemoteProfile:
         first (UpdateTab.flash): a separate test-write flow with typed phrases and
         byte-exact read-back checks only failed good writes, and stopped no one."""
         if not self.buildable:
-            raise NotWritable(
-                f"{self.model} (skin {self.skin}) is {self.status}: its configurations "
-                "can be read and inspected, but Afterglow does not build or write them."
-            )
+            from .problems import say
+            raise NotWritable(say("build.read_only_write", model=self.model))
 
     def require_buildable(self) -> None:
         if not self.buildable:
-            raise NotBuildable(
-                f"{self.model} (skin {self.skin}) is {self.status}: its identity may be "
-                "read and inspected, but configs cannot be built until the profile is "
-                "explicitly promoted to \"experimental\" for controlled testing."
-            )
+            from .problems import say
+            raise NotBuildable(say("build.read_only", model=self.model))
 
     def identity_mismatches(self, identity: dict, *, require_all: bool = False,
                             stated=None) -> list[str]:

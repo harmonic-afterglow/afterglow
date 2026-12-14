@@ -79,6 +79,56 @@ TEXT = {
     "unsupported.project": (
         "This project is for a remote this copy of Afterglow does not know ('{remote}'). "
         "It may have been made by a newer Afterglow - update Afterglow to open it."),
+    # building: what a project names must be there
+    "build.device_gone": (
+        "A device that is no longer in the project is still used here: {where}. Open it, "
+        "take the missing device out, and build again."),
+    "build.command_gone": (
+        "'{device}' has no command '{command}' any more, but it is still sent here: "
+        "{where}. Choose another command there, or add '{command}' back to '{device}'."),
+    "build.no_command": "{where} sends nothing to '{device}'. Choose one of its commands.",
+    "build.favourite_no_number": (
+        "The favourite '{favourite}' in {where} has no channel number. Give it one in the "
+        "activity's Favourites."),
+    "build.read_only": (
+        "Afterglow cannot build for the {model} yet - it can only read its "
+        "configurations. This is a limit of Afterglow, not of your project."),
+    "build.read_only_write": (
+        "Afterglow cannot write to the {model} yet - it can only read its "
+        "configurations. Nothing was written."),
+    "build.read_only_move": (
+        "Afterglow cannot build for the {model} yet, so the project cannot be moved to "
+        "it. Your project is unchanged."),
+    "build.no_platform": (
+        "Afterglow cannot build for the {model} yet: it first needs a copy of that "
+        "model's own configuration. If you have one (made with Read from Remote), please "
+        "share it with us on Discord or GitHub."),
+    "build.missing_part": (
+        "Part of Afterglow's own files is missing (the {model}'s starting configuration), "
+        "so nothing can be built for it. Reinstalling Afterglow should fix this."),
+    "build.failed_check": (
+        "The configuration Afterglow built did not pass its own check, so it was not "
+        "kept. This is a fault in Afterglow, not in your project. " + REPORT),
+    "build.theme_gone": (
+        "The theme '{theme}' chosen in Remote Settings is no longer in the Themes "
+        "folder. Choose another theme in Remote Settings, or put the theme's folder back "
+        "in Documents/Afterglow/Themes."),
+    "build.wrong_model": (
+        "This project is set for a remote model Afterglow cannot build for this way "
+        "(Logitech model number {skin}). Use File > Change Remote to choose the model "
+        "again."),
+    "build.old_device": (
+        "Device '{device}' was saved by an older Afterglow in a form this one cannot "
+        "read. Import it again from the configuration it came from, or add it again with "
+        "Find model."),
+    "build.not_milliseconds": (
+        "Device '{device}': '{field}' is '{value}', which is not a number of "
+        "milliseconds. Set it again in the device's Timing."),
+    "build.cannot_show": (
+        "The name '{name}' uses characters this remote cannot show: {characters}. Rename "
+        "it without them."),
+    "build.too_wide": ("The name '{name}' is too wide for the remote's screen. Use a "
+                       "shorter name."),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),

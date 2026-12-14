@@ -215,15 +215,16 @@ def build_project(project, profile, context) -> BuildResult:
         if not directory.is_absolute():
             directory = Path(context.root) / directory
         if not (directory / "assets.json").is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
+            from ...problems import Problem, say
+            raise Problem(say("build.theme_gone", theme=theme))
     from ... import remotes            # the model the project names: a 600, not "600 / 650 / 665"
     context.log(f"Building for {remotes.model_name(profile, (project.get('settings') or {}).get('skin'))}"
                 + (f" with the theme {theme!r}" if theme else ""))
     # the One sold in Europe (skin 59) builds as one: its header and image say 59
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     built = generate.build(project, directory=directory)
     payload = built["image"]
     validation = validate_payload(payload, profile)

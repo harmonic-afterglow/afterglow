@@ -554,7 +554,7 @@ def test_a_build_is_refused_while_the_profile_is_read_only_and_wrapped_once_it_i
     bare = tmp_path / "bare"
     bare.mkdir()
     nowhere = dataclasses.replace(context, find_scaffold=lambda *_a: str(bare))
-    with pytest.raises(ValueError, match="platform"):
+    with pytest.raises(ValueError, match="first needs a copy of that model's own"):
         backend.build_project(project, trying, nowhere)
 
 
@@ -922,7 +922,8 @@ def test_a_build_too_large_is_refused_naming_its_size_and_the_limit(monkeypatch)
     stamp = (48, 27, 21, 27, 9, 2020)
     whole = len(generate.build_fitting(_household(), directory, stamp)[1])
     monkeypatch.setattr(gspm, "MAX_SAFE_SIZE", whole)
-    with pytest.raises(generate.TooLarge, match=f"{whole:,} bytes; a 5xx holds {whole - 1:,}"):
+    with pytest.raises(generate.TooLarge, match=f"The configuration is {whole:,} bytes, 1 more "
+                       f"than the {whole - 1:,} this remote has room for. Remove "):
         generate.build_fitting(_household(), directory, stamp)
 
 

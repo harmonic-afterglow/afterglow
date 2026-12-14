@@ -112,7 +112,8 @@ def validate(payload: bytes) -> dict:
         raise ValueError(f"GSGD magic is {payload[:4]!r}, expected {MAGIC!r}")
     payload = trimmed(payload)
     if len(payload) > PARTITION_SIZE:
-        raise ValueError(
+        from ...problems import Problem
+        raise Problem(
             f"The configuration is {len(payload):,} bytes, {len(payload) - PARTITION_SIZE:,} "
             f"more than the {PARTITION_SIZE:,} a Harmony 800 has room for. Remove devices, "
             "activities, favourites or pictures until it fits.")

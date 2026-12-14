@@ -21,6 +21,7 @@ from pathlib import Path
 from . import activities as activities_module, artwork, catalogue, \
     devices as devices_module, drawing, gspm, infrared, keys, pixels, records, typeface
 from ... import activity_layouts, limits, project_devices
+from ...problems import Problem, say
 from .link import Pieces
 from .structures import (
     context_record, engine_record, name_chain, object_body, stamp, stamp_weekday,
@@ -138,8 +139,9 @@ def drawn(text: str) -> str:
 MOST_GLYPHS = 127
 
 
-class TooLarge(ValueError):
-    """A built image too large for the remote's configuration region."""
+class TooLarge(Problem):
+    """A built image too large for the remote's configuration region, said in plain
+    words (problems.Problem): how far over, and what to remove."""
 
 
 # The backlight times a build takes, in seconds (the GUI offers the same range)
@@ -363,7 +365,8 @@ class Image:
                 text = self.fit(text, WIDTH)      # a title, cut as Logitech's are
             width = self.face.width(text)
             if width > WIDTH:
-                raise ValueError(f"{text!r} is {width} px, wider than the screen")
+                raise Problem(say("build.too_wide", name=text),
+                              details=f"{width} px, wider than the screen")
             x = ((WIDTH - width) // 2 if line["align"] == "centre"
                  else WIDTH - width if line["align"] == "right" else line["x"])
             out.append({"attribute": line["attribute"], "x": x, "y": line["y"], "text": text})
@@ -1592,8 +1595,11 @@ class Image:
         out = pieces.lay_out()
         image = gspm.seal(bytes(out))
         if len(image) >= gspm.MAX_SAFE_SIZE:
-            raise TooLarge(f"the configuration is {len(image):,} bytes; a 5xx holds "
-                           f"{gspm.MAX_SAFE_SIZE - 1:,}")
+            room = gspm.MAX_SAFE_SIZE - 1
+            raise TooLarge(
+                f"The configuration is {len(image):,} bytes, {len(image) - room:,} more "
+                f"than the {room:,} this remote has room for. Remove devices, activities, "
+                "favourites or pictures until it fits.")
         gspm.validate(image)
         return image
 
@@ -1628,8 +1634,9 @@ class Image:
                 # where it is written, so the label can be found and changed
                 where = sorted({line["text"] for screen in placed for lines in screen
                                 for line in lines if set(line["text"]) & set(missing)})
-                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}, used in "
-                                 + ", ".join(repr(text) for text in where[:5]))
+                raise Problem(say("build.cannot_show",
+                                  name="', '".join(where[:5]),
+                                  characters=" ".join(missing)))
             # A code past 127 would be written in two bytes, which no Logitech 5xx image
             # does: their fonts hold at most 115 characters (a Russian 550's, codes to
             # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.

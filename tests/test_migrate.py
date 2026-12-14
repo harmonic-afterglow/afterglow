@@ -116,7 +116,7 @@ def test_commands_the_target_cannot_send_go_with_whatever_sends_them():
     assert all(not device["commands"] for device in migrated["devices"])
     watch = migrated["activities"][0]
     assert watch["hard_macros"] == {} and watch["soft_buttons"] == []
-    lost = [row["detail"] for row in report if row["detail"].startswith("command ")]
+    lost = [row["detail"] for row in report if "cannot send this command" in row["detail"]]
     assert len(lost) == 4
 
 

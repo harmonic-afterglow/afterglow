@@ -87,7 +87,8 @@ def validate(payload: bytes) -> dict:
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC) + 1:
         raise ValueError("GSPM payload is shorter than its fixed header")
     if len(payload) > MAX_SAFE_SIZE:
-        raise ValueError(
+        from ...problems import Problem
+        raise Problem(
             f"The configuration is {len(payload):,} bytes, {len(payload) - MAX_SAFE_SIZE:,} "
             f"more than the {MAX_SAFE_SIZE:,} a Harmony 600, 650, 665 or 700 has room for. "
             "Remove devices, activities, favourites or pictures until it fits.")

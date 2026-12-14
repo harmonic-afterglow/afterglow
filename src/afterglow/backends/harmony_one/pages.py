@@ -60,8 +60,9 @@ def fit_label(label: str, font: dict, room: int, lines: int = 2) -> list[bytes]:
     widths, codes = measure(font)
     missing = sorted(set(label) - set(codes))
     if missing:
-        raise ValueError(
-            f"this font cannot draw {', '.join(repr(item) for item in missing)}")
+        from ...problems import Problem, say
+        raise Problem(say("build.cannot_show", name=label,
+                          characters=" ".join(missing)))
 
     def width(text):
         return sum(widths[codes[character]] for character in text)
@@ -129,8 +130,9 @@ def pad_label(label: str, font: dict) -> list[bytes]:
     widths, codes = measure(font)
     missing = sorted(set(label) - set(codes))
     if missing:
-        raise ValueError(
-            f"this font cannot draw {', '.join(repr(item) for item in missing)}")
+        from ...problems import Problem, say
+        raise Problem(say("build.cannot_show", name=label,
+                          characters=" ".join(missing)))
 
     def width(text):
         return sum(widths[codes[character]] for character in text)
