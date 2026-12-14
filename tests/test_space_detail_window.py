@@ -198,3 +198,48 @@ def test_a_count_over_its_safe_limit_is_said_as_the_bar_says_it():
     assert space.bar_text(reading) == "Over by 3%"
     assert heading(b, "Harmony 900") == ("Memory the Harmony 900 needs to load it: 103% "
                                          "of what it is known to handle - over by 3%")
+
+
+NAMES = ['Device "Console d\'eclairage"', 'Device "Tom & <b>Jerry</b>"']
+
+
+def test_names_with_quotes_ampersands_and_angle_brackets_show_as_they_are(qapp_or_skip):
+    """A name is never read as markup: not in a row, a label, the breadcrumb or a
+    tooltip, where Qt would otherwise guess rich text from "<b>"."""
+    from afterglow.gui.space_detail import MeasureView
+    odd = [sd.Part(name, 5_000, sd.DEVICE, key=("device", str(i)),
+                   children=[sd.Part("Commands & codes <1>", 5_000)])
+           for i, name in enumerate(NAMES)]
+    b = sd.Breakdown("image", 10_000, 100_000, 105_000,
+                     odd + [sd.Part("Free, up to the safe size", 90_000, sd.FREE)])
+    view = MeasureView(b, 'Harmony "650" & <i>co</i>')
+    rows = [view.list.topLevelItem(i) for i in range(2)]
+    assert [r.text(0) for r in rows] == NAMES
+    for row, name in zip(rows, NAMES):
+        tip = row.toolTip(0)
+        assert tip.startswith("<qt>")                 # rich text, every name escaped
+        from html import escape
+        assert escape(name, quote=False) in tip and name not in tip.replace(
+            escape(name, quote=False), "")
+    view.open_part(odd[1])
+    assert view.crumb.text() == f"All > {NAMES[1]}"
+    from afterglow.qt.QtCore import Qt
+    for label in (view.crumb, view.heading, view.left_out):
+        assert label.textFormat() == Qt.TextFormat.PlainText
+    assert '"650" & <i>co</i>' in view.heading.text()
+
+
+def test_each_bar_is_compared_with_the_largest_beside_it(view):
+    """The bars compare parts with each other; the size column keeps the number and the
+    header the relation to the safe size."""
+    lst = view.list
+    tv, amp = _part(view, 'Device "TV"'), _part(view, 'Device "Amp"')
+    fixed = _part(view, "Fixed: every configuration carries it")
+    free = _part(view, "Free, up to the safe size")
+    assert lst.compared(tv) == 1.0 and lst.compared(amp) == pytest.approx(1 / 3)
+    assert lst.compared(fixed) == pytest.approx(6_000 / 30_000)
+    assert lst.compared(free) == 1.0                  # 40 KB on the 30 KB scale: capped
+    commands, pages = tv.children
+    assert lst.compared(commands) == 1.0 and lst.compared(pages) == 0.5
+    assert lst.headerItem().text(2) == "Compared"
+    assert lst.item_of(tv).text(1) == "30 KB"

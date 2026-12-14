@@ -3,7 +3,8 @@
 Opened by clicking the space bar, for a remote whose builds can be split. Each measure the
 bar shows is a tab (the 900's and 1100's memory and file sizes):
 
-- the **list** has every part, largest first, with a bar against the safe size; a device
+- the **list** has every part, largest first, with a bar against the largest beside it
+  (the header keeps the relation to the safe size); a device
   or activity opens to what it is made of. Fixed, Shared, Free and the rows that belong
   to no one are in it, so it adds up to the bar;
 - the **picture** (a treemap) shows only what the owner made and can change: the devices
@@ -123,6 +124,13 @@ def tooltip(part: sd.Part, b: sd.Breakdown, owner: sd.Part | None = None) -> str
     elif owner is not None and owner.kind in sd.OWNED:
         lines.append("Double-click to edit " + owner.name + ".")
     return "\n".join(lines)
+
+
+def as_tip(text: str) -> str:
+    """A tooltip that is never read as markup: Qt guesses rich text from a name such as
+    "<b>", so the text is escaped and handed over as rich text on purpose."""
+    from html import escape
+    return "<qt>" + escape(text, quote=False).replace("\n", "<br>") + "</qt>"
 
 
 def flagged(b: sd.Breakdown) -> set:
@@ -364,7 +372,7 @@ class Treemap(QWidget):
         if part is not None:
             owner = self.path_owner or self.owner_of(part)
             QToolTip.showText(event.globalPosition().toPoint(),
-                              tooltip(part, self.breakdown, owner), self)
+                              as_tip(tooltip(part, self.breakdown, owner)), self)
         else:
             QToolTip.hideText()
 
@@ -387,6 +395,25 @@ class Treemap(QWidget):
 
 # --- the list -------------------------------------------------------------------------
 
+UNOWNED = (sd.FIXED, sd.OTHER, sd.FREE)
+
+
+def scales(parts: list) -> dict:
+    """{id(part): the size its bar is drawn against}: the largest of its siblings, so
+    the largest is a full bar. At the top only the owners' and Shared set the scale;
+    Fixed, Free and the rows no one owns are drawn on it, capped at full."""
+    out = {}
+
+    def level(siblings, top):
+        ruling = [p.size for p in siblings if not top or p.kind not in UNOWNED]
+        largest = max(ruling or [p.size for p in siblings] or [0])
+        for p in siblings:
+            out[id(p)] = largest
+            level(p.children, False)
+    level(parts, True)
+    return out
+
+
 class _Delegate(QStyledItemDelegate):
     """Paints the hovered part's row and the bar column from the palette."""
 
@@ -404,19 +431,20 @@ class _Delegate(QStyledItemDelegate):
         if index.column() != 2 or part is None:
             super().paint(painter, option, index)
             return
-        b = self.view.breakdown
         palette = option.palette
         track = QRectF(option.rect).adjusted(4, 5, -4, -5)
         painter.save()
         painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1))
         painter.drawRect(track)
-        share = min(1.0, part.size / b.safe) if b.safe else 0
-        if part.kind != sd.FREE and share > 0:
+        share = self.view.compared(part)
+        if share > 0:
             fill = QRectF(track.x(), track.y(), max(1.0, track.width() * share),
                           track.height())
             kind = self.view.kind_of(part)
-            painter.fillRect(fill, colours().get(kind, palette.color(
-                QPalette.ColorRole.Mid)))
+            grey = part.kind in UNOWNED      # Fixed, Free, no one's: grey, capped
+            painter.fillRect(fill, palette.color(QPalette.ColorRole.Mid) if grey
+                             else colours().get(kind, palette.color(
+                                 QPalette.ColorRole.Mid)))
         painter.restore()
 
 
@@ -426,7 +454,9 @@ class PartList(QTreeWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setColumnCount(4)
-        self.setHeaderLabels(["What", "Size", "Of the safe size", ""])
+        self.setHeaderLabels(["What", "Size", "Compared", ""])
+        self.headerItem().setToolTip(2, "Each bar against the largest beside it: the "
+                                        "largest is a full bar.")
         self.setMouseTracking(True)
         self.setUniformRowHeights(True)
         self.setAllColumnsShowFocus(True)
@@ -440,12 +470,14 @@ class PartList(QTreeWidget):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(2, 90)
         self.breakdown = None
+        self.scale: dict = {}           # id(part) -> the size its bar is drawn against
         self.items: dict = {}           # id(part) -> item
         self.owner: dict = {}           # id(part) -> its top-level part
 
     def show_breakdown(self, b, flags):
         self.clear()
         self.breakdown, self.items, self.owner = b, {}, {}
+        self.scale = scales(b.parts)
         bold = QFont(self.font())
         bold.setBold(True)
 
@@ -455,7 +487,7 @@ class PartList(QTreeWidget):
             item.setData(0, PART_ROLE, part)
             item.setTextAlignment(1, int(Qt.AlignmentFlag.AlignRight
                                          | Qt.AlignmentFlag.AlignVCenter))
-            tip = tooltip(part, b, top)
+            tip = as_tip(tooltip(part, b, top))
             for column in range(4):
                 item.setToolTip(column, tip)
             if id(part) in flags:
@@ -468,6 +500,11 @@ class PartList(QTreeWidget):
             return item
         for part in b.parts:
             add(self, part, part)
+
+    def compared(self, part) -> float:
+        """How full the part's bar is: against the largest beside it, at most 1."""
+        largest = self.scale.get(id(part), 0)
+        return min(1.0, part.size / largest) if largest else 0.0
 
     def kind_of(self, part):
         top = self.owner.get(id(part))
@@ -512,6 +549,8 @@ class MeasureView(QWidget):
         self.back.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.back.clicked.connect(self.go_back)
         self.crumb = QLabel()
+        for label in (self.heading, self.left_out, self.crumb):
+            label.setTextFormat(Qt.TextFormat.PlainText)     # a name is never markup
         crumbs.addWidget(self.back)
         crumbs.addWidget(self.crumb, 1)
         layout.addLayout(crumbs)
@@ -677,6 +716,7 @@ class DetailDialog(QDialog):
         self.views: list = []
         layout = QVBoxLayout(self)
         self.status = QLabel("Measuring...")
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)

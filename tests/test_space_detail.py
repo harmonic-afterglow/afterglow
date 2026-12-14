@@ -133,3 +133,16 @@ def test_a_breakdown_that_does_not_add_up_is_not_shown(tmp_path, monkeypatch):
     monkeypatch.setattr(accounting, "split", short)
     with pytest.raises(space_detail.NotSplit):
         _breakdown(projects.project_for("harmony-900"), tmp_path)
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-900"])
+def test_a_name_with_quotes_and_markup_characters_is_kept_as_it_is(remote, tmp_path):
+    """The row is named from the project's own text: an apostrophe, a quote, an
+    ampersand or an angle bracket comes through the build unchanged."""
+    label = 'Tom & <Jerry> "d\'eclairage"'
+    project = projects.project_for(remote)
+    project["devices"][0]["label"] = label
+    split = _breakdown(project, tmp_path)
+    for b in split.values():
+        names = {p.name for p in b.parts if p.kind == space_detail.DEVICE}
+        assert f'Device "{label}"' in names
