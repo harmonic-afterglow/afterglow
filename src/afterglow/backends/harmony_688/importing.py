@@ -397,7 +397,7 @@ class Importer:
             # key now and then shown too, or shown twice
             device["screen_buttons"] = shown
             for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
-                if code is not None and code in page.keys and self.program.shown(page.keys[code]) is not None:
+                if code in page.keys and self.program.shown(page.keys[code]) is not None:
                     modes.append(kind)
         # the device's keys in the order a page's key table is written in
         order = {name: n for n, (_c, _b, name) in enumerate(self.keypad.device_keys)}
@@ -428,7 +428,7 @@ class Importer:
                              for i in sorted(names)}
         if definitions:
             device["portable_protocol_definitions"] = definitions
-        if tuple(modes) != activity_layouts.KINDS and self.keypad.sound is not None:
+        if tuple(modes) != activity_layouts.KINDS:
             device["layouts"] = modes
 
     def _power_and_inputs(self, device: dict, bank: int, name_of) -> None:
@@ -657,7 +657,7 @@ class Importer:
         """Whether every item on an activity's page is a screen button: in Afterglow's
         configurations, whose favorites are on Media's list or after the buttons as
         buttons too, and in the 659's and any with a favorites list (type 10), whose
-        favorites are on that list. Logitech's software for the 688, 676, 675 and 670 put
+        favorites are on that list. Logitech's software for the 688, 676 and 670 put
         favorites on the page, after its single commands."""
         if self.keypad is keys.H659 or any(s.kind == generate.FAVORITES
                                            for s in self.config.screens):
@@ -736,7 +736,7 @@ class Importer:
             else:
                 favourites.append([item.label, "macro", steps])
         # favourites Media lists (type 10, the 659's and a generated configuration's) are
-        # all its items; else, in Logitech's for the 688, 676, 675 and 670, they are the
+        # all its items; else, in Logitech's for the 688, 676 and 670, they are the
         # page's from the first that is no single command
         media = self.keypad.media
         shown = self.program.shown(page.keys.get(media, (0, 0))) if media is not None \
@@ -771,7 +771,7 @@ class Importer:
         # its Sound and Picture pages
         layouts = {}
         for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
-            shown = None if code is None else self.program.shown(page.keys.get(code, (0, 0)))
+            shown = self.program.shown(page.keys.get(code, (0, 0)))
             if shown is None:
                 continue
             screen = self.config.screens[shown]

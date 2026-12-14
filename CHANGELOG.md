@@ -8,17 +8,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **New, experimental: the Harmony 688, 676, 675, 670, 659 and 620.** Afterglow reads
+- **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software
   wrote: each device's and activity's page, key map and Help, the Activities and Devices
   lists, and Help asking whether each device is on and on the right input.
-  - The keys beside the screen hold an activity's screen buttons; on the 688, 676, 675
-    and 659 the Media key lists its favourites, as the 659's own software listed its
+  - The keys beside the screen hold an activity's screen buttons; on the 688, 676 and
+    659 the Media key lists its favourites, as the 659's own software listed its
     favourite channels.
   - A device's page is arranged on its Screen page: which commands it lists, in what
     order, under what text. A configuration reads back with its pages as they were.
-  - Sound and Picture layouts for each activity, each edited in a window of its own; the
-    675 has red, green, yellow and blue keys in their place.
+  - Sound and Picture layouts for each activity, each edited in a window of its own.
   - Remote settings: how long the backlight stays on, which keys light it, and a welcome
     that shows Logitech's help until it is hidden.
   - Themes: the picture on the Off screen and the typeface, as on the One.
@@ -26,8 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     name can be in Cyrillic or Greek too.
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
-    drawn as the 670, whose case it shares. The 675's codes wait for a tester to read
-    them.
+    drawn as the 670, whose case it shares.
 - **Opening a project says what it names but no longer has.** A command, input or
   device a project still uses but does not have any more is listed once when the
   project opens - whose it is and where it is used - and nothing is changed.

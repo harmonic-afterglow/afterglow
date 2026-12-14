@@ -1179,8 +1179,7 @@ def _mode_items(device: dict, plan: dict,
     return {kind: [(command, label) for label, _id, command
                    in activity_layouts.default_buttons(kind, device)
                    if command in plan["commands"]]
-            for kind in activity_layouts.device_kinds(device)
-            if keypad.mode_key(kind) is not None}
+            for kind in activity_layouts.device_kinds(device)}
 
 
 # The counts the format holds, each a byte in a table or an instruction (report-2 of

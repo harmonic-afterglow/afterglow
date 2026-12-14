@@ -57,7 +57,7 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `keys_off_device_page` | bool | whether a device's page, until it is arranged, leaves out the commands its hard keys send, as Logitech's 900 pages do (2,984 of 3,063 hard-keyed commands in 16 of its configurations). Only the 900 sets it; left out, every labelled command is on the page. |
 | `screen_icons` | bool | whether a screen button can have an icon. Only the 900 and 1100 draw them. |
 | `activity_layouts` | bool | whether an activity has Sound and Picture layouts (the 550, 555 and 688). The Activities tab lists them under each activity, each edited in its own window. |
-| `skins_without_layouts` | list | skin numbers of this profile whose remote has no Sound and Picture keys, so no layouts (the 688 profile's 675) |
+| `skins_without_layouts` | list | skin numbers of this profile whose remote has no Sound and Picture keys, so no layouts |
 | `screen_grid` | object | `{"device": [columns, rows], "activity": [...]}`: the screen's grid of buttons, so the editor previews pages as the remote lays them out |
 | `activity_buttons` | list | `[label, value]` for each key that starts an activity (Watch TV, Watch a Movie, Listen to Music). An activity stores the value in `activity_button`. |
 | `activity_screens` | object | the 1100's touchscreen tabs: each `{group, flag}` |

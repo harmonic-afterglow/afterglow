@@ -1,4 +1,4 @@
-"""The 688's, 676's, 675's, 670's and 659's keypads: each its own codes for the same keys.
+"""The 688's, 676's, 670's, 659's and 620's keypads: each its own codes for the same keys.
 
 The comparisons with Logitech's own configurations run against configs/688/, which is not
 in the repository; without it they are skipped.
@@ -27,16 +27,16 @@ def test_every_key_of_a_keypad_raises_a_code_of_its_own(keypad):
     codes = [code for code, _b, _k in keypad.device_keys]
     activity = [code for code, _types in keypad.activity_keys]
     every = [*codes, *activity, keypad.light,
-             *(code for code in (keypad.sound, keypad.picture) if code is not None)]
+             keypad.sound, keypad.picture]
     assert len(set(every)) == len(every)
     platform = platform_keys(keypad)
     assert len(platform) == 11 and not set(every) & platform
     assert all(0x80 <= code < 0xC0 for code in [*every, *platform])
 
 
-@pytest.mark.parametrize("keypad", [keys.H676, keys.H675, keys.H670, keys.H659],
+@pytest.mark.parametrize("keypad", [keys.H676, keys.H670, keys.H659, keys.H620],
                          ids=lambda k: k.name)
-def test_a_configuration_for_a_670_675_676_or_659_uses_its_keypad(keypad):
+def test_a_configuration_for_a_670_676_659_or_620_uses_its_keypad(keypad):
     layout = bmbm.read(generate.platform(BUILT, [television(), receiver()],
                                          activities=[watching()], keypad=keypad))
     mode = modes(layout)
@@ -320,68 +320,6 @@ def test_favorites_with_no_room_to_remember_are_listed_all_the_same():
                for a in read["activities"])
 
 
-def _colourful():
-    """A television with its teletext colours on the colour keys and a picture setting,
-    which would have a Picture Mode page on a remote with the key."""
-    tv = {**television(), "type": "Television"}
-    colours = ("Red", "Green", "Yellow", "Blue")
-    tv["commands"] = [*tv["commands"], ["PipSwap", "PipSwap", "00", "", None],
-                      *([c, c, "00", "", c] for c in colours)]
-    tv["signals"] = {**tv["signals"], **{c: tv["signals"]["Sleep"]
-                                         for c in ("PipSwap", *colours)}}
-    return tv, colours
-
-
-def test_the_675_is_the_676_printed_otherwise():
-    """The same board: each key the 676's key in its place - Exit and Info where Sound
-    and Picture are, Menu and Guide where Exit and Info are, the colour keys where Menu,
-    Guide, A and B are - and no Sound, Picture or Page keys."""
-    h675, h676 = keys.H675, keys.H676
-    assert keys.SKINS[16] is h675
-    assert (h675.code("Exit"), h675.code("Info")) == (h676.sound, h676.picture)
-    assert (h675.code("Menu"), h675.code("Guide")) == (h676.code("Exit"), h676.code("Info"))
-    assert [h675.code(c) for c in ("Red", "Blue", "Green", "Yellow")] == [
-        h676.code(k) for k in ("Menu", "Guide", "PageUp", "PageDown")]
-    assert h675.button("PrevChannel") == "Back"
-    assert h675.sound is h675.picture is None
-    assert not {"PageUp", "PageDown"} & h675.key_names
-    assert (h675.light, h675.activity_keys, h675.media) == (
-        h676.light, h676.activity_keys, h676.media)
-
-
-def test_a_675s_colour_keys_send_and_read_back_and_it_has_no_mode_pages():
-    from afterglow.backends.harmony_688 import importing
-    tv, colours = _colourful()
-    plan = generate._device_plan(tv, keypad=keys.H675)
-    assert plan["modes"] == {}
-    assert dict(plan["keys"]).keys() >= set(colours)
-    built = generate.platform(BUILT, [tv], activities=[], keypad=keys.H675)
-    layout = bmbm.read(built)
-    count = layout.u24(layout.target(5 + 4 * bmbm.SCREENS) + 3)
-    page = next(n for n in range(count) if keys.MAP in key_table(layout, n)
-                and len(key_table(layout, n)) > 2)
-    assert {keys.H675.code(c) for c in colours} <= set(key_table(layout, page))
-    read, _notes = importing.read_project(built, keys.H675)
-    bound = {row[0]: row[4] for row in read["devices"][0]["commands"]}
-    assert all(bound[c] == c for c in colours)
-    assert "layouts" not in read["devices"][0]
-    # a 676 has no colour keys: the same television builds there without them
-    on_676 = generate._device_plan(tv, keypad=keys.H676)
-    assert not set(colours) & dict(on_676["keys"]).keys()
-    assert on_676["modes"] == {"sound": [], "picture": [("PipSwap", "PipSwap")]}
-
-
-def test_a_675_activity_has_no_sound_or_picture_page():
-    tv, _colours = _colourful()
-    project = {"devices": [tv, receiver()], "activities": [watching()]}
-    devices = [generate._device_plan(d, keypad=keys.H675) for d in project["devices"]]
-    assert activities.plan(project, devices, keys.H675)["activities"][0]["layouts"] == {}
-    assert activities.plan(project, [generate._device_plan(d) for d in project["devices"]]
-                           )["activities"][0]["layouts"]
-    bmbm.read(generate.platform(BUILT, project["devices"], activities=project["activities"],
-                                keypad=keys.H675))
-
-
 # The 670 as a key probe of one read it (2026-12-13): every key the remote has.
 H670_PROBED = {
     "DirectionUp": 0x8F, "DirectionDown": 0x95, "DirectionLeft": 0x90,
@@ -412,3 +350,33 @@ def test_the_670s_keypad_is_every_key_its_probe_read():
     # + and E are the same codes on every keypad that has them at A6 and AA
     assert keys.H676.code("NumberPlus") == keys.H688.code("NumberPlus") == 0xA6
     assert keys.H676.code("NumberEnter") == keys.H688.code("NumberEnter") == 0xAA
+
+
+def test_a_675_is_a_remote_afterglow_does_not_support():
+    """No 675 configuration has been seen, so nothing builds for skin 16: its file is
+    refused as a remote with no profile, a build for it is refused, and a 688 build is
+    not written to a 675 that is plugged in - each in words that name it."""
+    from afterglow import remotes
+    from afterglow.backends.harmony_688 import backend
+    header = (b"<INFORMATION><INTENDEDVERSION><PROTOCOL>7</PROTOCOL><SKIN>16</SKIN>"
+              b"<FLASH>0x01:0x4C</FLASH><BOARD>0.6.0</BOARD><SOFTWARETYPE>0</SOFTWARETYPE>"
+              b"</INTENDEDVERSION></INFORMATION>\r\n")
+    with pytest.raises(remotes.UnknownRemote, match=r"skin 16 is a Harmony 675"):
+        remotes.identify(header)
+    profile = remotes.get("harmony-688")
+    assert 16 not in profile.skins and 16 not in keys.SKINS
+    assert "675" not in profile.model
+    with pytest.raises(ValueError, match="skin 16 is not a Harmony 688"):
+        backend.keypad_for(profile, {"skin": 16})
+    assert remotes.listed_as_other_model(profile, 16) == "Harmony 675"
+    assert "16" not in (profile.art or {}).get("skins", {})
+
+
+def test_the_picker_lists_the_675_as_a_remote_it_cannot_build_for(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.remote_bar import _models
+    supported, others = _models([p for p in remotes.load_all() if p.buildable])
+    assert "Harmony 675" in others
+    assert not [entry for entry in supported if entry[2] == 16]
+    assert {skin for _name, profile, skin in supported if profile.id == "harmony-688"} == {
+        9, 10, 12, 50, 58}

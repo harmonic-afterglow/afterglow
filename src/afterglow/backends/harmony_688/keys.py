@@ -1,7 +1,8 @@
 """The keypads of the architecture-7 remotes: the code each key raises, and its name.
 
-The 688 (skin 10), the 676 (skin 12), the 675 (skin 16), the 670 (skin 50) and the 659
-(skin 9) run the same firmware and the same kind of configuration, but each keypad is wired its own way, so the same key raises
+The 688 (skin 10), the 676 (skin 12), the 670 (skin 50), the 659 (skin 9) and the 620
+(skin 58) run the same firmware and the same kind of configuration, but each keypad is
+wired its own way, so the same key raises
 another code on each: Mute is `84` on a 688 and `B3` on a 670 or 676. Each keypad below
 is the key table Logitech's software wrote for that remote.
 
@@ -20,7 +21,7 @@ ORDER = ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "Sel
          "Info", "Menu", "Guide", "VolumeUp", "VolumeDown", "VolumeMute", "ChannelUp",
          "ChannelDown", "PrevChannel", *(f"Number{n}" for n in range(10)))
 LATER = ("Play", "Pause", "Rewind", "FastForward", "Stop", "Record", "SkipBack", "SkipForward",
-         "PageUp", "PageDown", "NumberPlus", "NumberEnter", "Red", "Green", "Yellow", "Blue")
+         "PageUp", "PageDown", "NumberPlus", "NumberEnter")
 PICTURES = ("VolumeMute", *(f"Number{n}" for n in range(10)), "DirectionUp", "DirectionDown",
             "DirectionLeft", "DirectionRight", "Select", "Exit", "Info", "Menu", "Guide",
             "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown", "PrevChannel", *LATER)
@@ -55,9 +56,8 @@ class Keypad:
     activity_keys: tuple[tuple[int, tuple[str, ...]], ...]
     # Sound and Picture: each switches a page to its Sound or Picture Mode copy, which
     # keeps the page's keys and lists the device's sound or picture commands
-    # None on a remote without them (the 675)
-    sound: int | None
-    picture: int | None
+    sound: int
+    picture: int
     # Media: an activity's favorites, listed; None on a remote without the key (the 670)
     media: int | None = None
     # Help (held: a key map), Devices, Off, the key that lists the activities, the one
@@ -86,8 +86,8 @@ class Keypad:
     def button(self, key_name: str) -> str:
         return next(b for _c, b, k in self.device_keys if k == key_name)
 
-    def mode_key(self, kind: str) -> int | None:
-        """The key that shows a page's Sound or Picture page; None without it."""
+    def mode_key(self, kind: str) -> int:
+        """The key that shows a page's Sound or Picture page."""
         return {"sound": self.sound, "picture": self.picture}[kind]
 
     @property
@@ -177,25 +177,6 @@ H676 = _keypad("676", {
     "NumberPlus": (0xA6, "+"), "NumberEnter": (0xAA, "E"),
 }, 0xAD, ((0x82, TV), (0x88, MUSIC), (0x81, (*DVD, *VIDEO))), 0xBA, 0xBC, 0xB2)
 
-# The 675 is the 676's body printed otherwise: around OK, Exit and Info where the 676 has
-# Sound and Picture, Menu and Guide where it has Exit and Info, red and blue where it has
-# Menu and Guide, green and yellow where it has A and B (Page); Prev is Back. A key's code
-# is its place on the board, so each is the 676's key in its place - taken from the 676,
-# not read from a 675 yet. It has no Sound, Picture or Page keys.
-H675 = _keypad("675", {
-    **{key: H676.device_keys[[k for _c, _b, k in H676.device_keys].index(key)][:2]
-       for key in ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight",
-                   "Select", "VolumeUp", "VolumeDown", "VolumeMute", "ChannelUp",
-                   "ChannelDown", *DIGITS, "Play", "Pause", "Rewind", "FastForward",
-                   "Stop", "Record", "SkipBack", "SkipForward", "NumberPlus",
-                   "NumberEnter")},
-    "Exit": (H676.sound, "Exit"), "Info": (H676.picture, "Info"),
-    "Menu": (H676.code("Exit"), "Menu"), "Guide": (H676.code("Info"), "Guide"),
-    "Red": (H676.code("Menu"), "Red"), "Blue": (H676.code("Guide"), "Blue"),
-    "Green": (H676.code("PageUp"), "Green"), "Yellow": (H676.code("PageDown"), "Yellow"),
-    "PrevChannel": (H676.code("PrevChannel"), "Back"),
-}, H676.light, H676.activity_keys, None, None, H676.media)
-
 # Read from a 659's configuration (2026, from a tester): its key-map pictures name each
 # key and the command it sends, and its global key table the Glow, Off, More, Next and
 # screen keys. The 659 has no Skip or Page keys. Its activity keys, left to right, are
@@ -220,9 +201,8 @@ H659 = _keypad("659", {
     help=0xA8, devices=0x8B, off=0x9E, activities=0xA2, more=0x8A,
     screen_keys=(0x9D, 0x97, 0x91, 0x9C, 0x96, 0x90))
 
-KEYPADS = {"688": H688, "676": H676, "675": H675, "670": H670, "659": H659,
-           "620": H620}
-SKINS = {9: H659, 10: H688, 12: H676, 16: H675, 50: H670, 58: H620}
+KEYPADS = {"688": H688, "676": H676, "670": H670, "659": H659, "620": H620}
+SKINS = {9: H659, 10: H688, 12: H676, 50: H670, 58: H620}
 
 # the 688's, as the rest of the backend and the tests have always named them
 HELP, DEVICES, MAP = H688.help, H688.devices, H688.map

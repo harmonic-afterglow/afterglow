@@ -321,8 +321,8 @@ class RemoteProfile:
 
     def layout_kinds(self, skin=None) -> tuple[str, ...]:
         """The layouts an activity has on this remote - ("sound", "picture"), or none:
-        a profile can have the layouts and one of its skins not the keys for them (the
-        688's 675), listed in ``interface.skins_without_layouts``."""
+        a profile can have the layouts and one of its skins not the keys for them,
+        listed in ``interface.skins_without_layouts``."""
         if not self.activity_layouts:
             return ()
         if skin is not None and int(skin) in {
@@ -968,8 +968,7 @@ def for_project(project: dict, library: Path | str = LIBRARY) -> RemoteProfile:
 def with_skin_art(profile: RemoteProfile, skin) -> RemoteProfile:
     """The profile drawn as the model its skin names, where that model has a drawing of
     its own (art.json's `skins`); else as it is. Its keys are then the ones that drawing
-    has: the profile's it draws, in their order, then its own - the 675's colour keys,
-    which no 688 has."""
+    has: the profile's it draws, in their order, then any of its own."""
     drawn = (profile.art or {}).get("skins") or {}
     if skin is None or str(skin) not in drawn:
         return profile

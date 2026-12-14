@@ -12,7 +12,7 @@ Reference documentation for supported remote architectures and configuration for
 | [harmony_800/](harmony_800/README.md) | Harmony 800 (`harmony-800`) | `GSGD` image read from the 800's firmware |
 | [harmony_5xx/](harmony_5xx/ahcm.md) | Harmony 510-555 and Xbox 360 (`harmony-555`) | arch-9 `AHCM`: where it differs from arch 14 |
 | [harmony_880/](harmony_880/image.md) | Harmony 880 and 885 (not supported yet) | arch-8 `TPTP`: where it differs from the One's (work in progress) |
-| [harmony_688/](harmony_688/README.md) | Harmony 688, 676, 675, 670, 659 and 620 (`harmony-688`) | arch-7 `BMBM` configuration: a program for the remote's interpreter |
+| [harmony_688/](harmony_688/README.md) | Harmony 688, 676, 670, 659 and 620 (`harmony-688`) | arch-7 `BMBM` configuration: a program for the remote's interpreter |
 
 ### Harmony 900 (`harmony_pk`) Format Documents
 

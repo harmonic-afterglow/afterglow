@@ -38,7 +38,7 @@ def test_which_remotes_have_layouts(remote, kinds):
 
 
 def test_a_skin_without_the_keys_has_none(monkeypatch):
-    """The 688's 675 shares its profile but has no Sound and Picture keys."""
+    """A skin can share its profile but have no Sound and Picture keys."""
     import dataclasses
     profile = remotes.get("harmony-555")
     bare = dataclasses.replace(profile, interface={**profile.interface,

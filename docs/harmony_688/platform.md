@@ -234,24 +234,6 @@ Listen to Music `88`, and every other key as the table has it, + `A6` and E `AA`
 them. Its Rewind and Fast Forward scan (`B4` `98`) and its Skip keys skip (`BB` `BF`), as
 Logitech's key-map pictures name them; the arrows beside Sound and Picture are Page.
 
-### The 675's keys
-
-The 675 (skin 16) is the 676's body printed otherwise. Around OK it has Exit and Info
-where the 676 has Sound and Picture, Menu and Guide where the 676 has Exit and Info, red
-and blue where the 676 has Menu and Guide, and green and yellow (under "- PAGE +") where
-the 676 has A and B; Prev is printed Back. A key's code is its place on the board, so each
-is taken to be the 676's key in that place; no 675 configuration has been read, and the key
-probe on a 675 would confirm them.
-
-| Key | 675 | Key | 675 |
-| --- | --- | --- | --- |
-| Exit, Info | `BA` `BC` | Red, Blue | `B4` `98` |
-| Menu, Guide | `B9` `92` | Green, Yellow | `BB` `BF` |
-
-Every other key is the 676's. With no Sound or Picture key, a 675's devices and
-activities have no Sound or Picture pages, and with no Page keys a project's Page Up and
-Page Down are left off it.
-
 ### The 659's keys
 
 The 659 (skin 9), read from a tester's configuration: its key-map pictures name each key
