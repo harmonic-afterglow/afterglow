@@ -223,6 +223,13 @@ def qapp_or_skip():
     import gc
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if sys.platform == "win32":
+        # Qt's offscreen platform looks for fonts only beside Qt itself, finds none on
+        # Windows and draws with a placeholder about 12 px a letter: "a 900 px window"
+        # could not hold the status bar, and two tests of what fits it failed. Windows'
+        # own fonts are what the real window uses.
+        os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(
+            os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
     from afterglow.qt.QtCore import QEvent
     from afterglow.qt.QtWidgets import QApplication
     global _QAPP
