@@ -13,6 +13,7 @@ from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFontDatabase, QPainter, QPalette
 
 from .build_service import BuildWorker as ConfigBuildWorker
+from . import log_style
 from .project import (mark_device_new, new_device_ids)
 
 from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_button
@@ -1306,7 +1307,8 @@ class UpdateTab(QWidget):
         # Busy until the worker has really stopped, not when it says how it went.
         self._worker.finished.connect(
             lambda worker=self._worker: self._remote_finished(worker))
-        self._worker.log.connect(self.log_box.append)
+        # the replug ask stands out (log_style); every other line as before
+        self._worker.log.connect(lambda line: log_style.append(self.log_box, line))
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
         # Once the remote has answered there is no stopping a read or a write.
