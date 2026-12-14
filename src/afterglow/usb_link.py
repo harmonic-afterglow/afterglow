@@ -370,10 +370,17 @@ def _run_installer(args: list[str], installed: str) -> tuple[bool, str]:
         if done.returncode in (126, 127):
             return False, "Permission was declined, so nothing was changed."
         detail = (done.stderr or done.stdout or "").strip()
-        return False, f"The installer failed: {detail or f'exit {done.returncode}'}"
+        import logging
+        logging.getLogger(__name__).warning("the USB link installer: %s",
+                                            detail or f"exit {done.returncode}")
+        return False, ("The USB network link could not be set up, so nothing was changed. "
+                       "Help > Show log file has what the installer said.")
     action = "direct" if args else "udev"
     if attempts:
-        return False, _no_way_to_ask(action) + "\n\nTried: " + "; ".join(attempts)
+        import logging
+        logging.getLogger(__name__).warning("asking for permission: %s",
+                                            "; ".join(attempts))
+        return False, _no_way_to_ask(action)
     return False, _no_way_to_ask(action)
 
 
@@ -423,7 +430,10 @@ def start_helper() -> tuple[bool, str]:
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True, env={**os.environ, **extra})
     except (OSError, subprocess.SubprocessError) as exc:
-        return False, f"The network link could not be started: {exc}"
+        import logging
+        logging.getLogger(__name__).warning("starting the USB link: %s", exc)
+        return False, ("The USB network link could not be started, so nothing was "
+                       f"changed ({getattr(exc, 'strerror', None) or 'see the log'}).")
     return True, ("Starting the link. It stops when you close Afterglow, and you will "
                   "be asked again next time unless you install the rule.")
 
@@ -447,7 +457,7 @@ def link_warning(choice: str) -> str | None:
         if direct_state() == CURRENT:
             return None
         return ("Warning: direct access is not set up, so Afterglow may not be able to "
-                "open the remote. Turn it on again from Settings \u2192 Remote connection.")
+                "open the remote. Turn it on again from Settings > Remote connection.")
     if not applicable() or choice not in ("udev", "session") or link_handled():
         return None
     if rule_state() == CURRENT:
@@ -457,7 +467,7 @@ def link_warning(choice: str) -> str | None:
                 "plugging the remote in should start it - if it is already plugged in, "
                 "unplug it and plug it back in.")
     return ("Warning: the network link is not running, so the remote may not get a "
-            "network address. Set it up again from Settings \u2192 Remote connection.")
+            "network address. Set it up again from Settings > Remote connection.")
 
 
 def should_ask() -> bool:

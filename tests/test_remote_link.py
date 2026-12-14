@@ -260,7 +260,7 @@ def test_unreachable_remote_gives_the_same_advice_as_every_other_link_failure():
         hao.Channel(host="127.0.0.1", port=1, timeout=0.2)
     message = str(caught.value)
     assert concord.NOT_CONNECTED_ADVICE in message
-    assert message.index("127.0.0.1:1") < message.index(concord.NOT_CONNECTED_ADVICE)
+    assert message.index("did not answer") < message.index(concord.NOT_CONNECTED_ADVICE)
     assert ("Remote connection" in message) is _sys.platform.startswith("linux")
     assert "harmony_net" not in message, "do not tell them to run what we already ran"
 
@@ -1012,7 +1012,7 @@ def test_a_capture_with_nothing_usable_is_reported_as_a_failed_reading(qapp_or_s
 
     assert said["ok"] is False
     assert "ValueError" not in said["text"], "do not show the validator's message"
-    assert "not usable" in said["text"] and "closer" in said["text"]
+    assert "not usable" in said["text"] and "5 to 10 cm" in said["text"]
 
 
 def test_a_learned_capture_survives_a_zero_space_end_to_end():

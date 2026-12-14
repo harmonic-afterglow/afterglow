@@ -66,11 +66,13 @@ def _git(*args: str, cwd: Path | None = None) -> str:
     except FileNotFoundError as exc:
         raise OSError("Git is required for external Afterglow databases.") from exc
     except subprocess.TimeoutExpired as exc:
-        raise OSError("The Git repository request timed out.") from exc
+        raise OSError("Git did not get an answer from the repository in time. Check the "
+                      "internet connection and try again.") from exc
     if result.returncode:
         detail = (result.stderr or result.stdout).strip().splitlines()
         message = detail[-1] if detail else f"git exited with status {result.returncode}"
-        raise OSError(message)
+        raise OSError(f"Git could not fetch the repository ({message}). Check the address "
+                      "and the internet connection.")
     return result.stdout.strip()
 
 
@@ -81,10 +83,12 @@ def sync_repository(repository: ExternalRepository,
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         if not (target / ".git").is_dir():
-            raise OSError(f"External database cache is not a Git checkout: {target}")
+            raise OSError("The downloaded copy of this database is damaged. Remove the "
+                          f"repository and add it again. (Folder: {target})")
         origin = _git("remote", "get-url", "origin", cwd=target)
         if ExternalRepository(origin).normalized_url != repository.normalized_url:
-            raise OSError(f"External database cache has the wrong origin: {target}")
+            raise OSError("The downloaded copy of this database is from another address. "
+                          f"Remove the repository and add it again. (Folder: {target})")
         _git("fetch", "--depth", "1", "origin", cwd=target)
         remote_head = _git("symbolic-ref", "refs/remotes/origin/HEAD", cwd=target)
         _git("checkout", "--detach", "--force", remote_head, cwd=target)

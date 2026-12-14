@@ -70,7 +70,10 @@ def _switch_held(parent, action: str) -> tuple[bool, str]:
         try:
             outcome["result"] = windows_driver.run_elevated(action)
         except Exception as exc:                                   # noqa: BLE001
-            outcome["result"] = (False, f"{type(exc).__name__}: {exc}")
+            from ..applog import LOG
+            LOG.error("switching the remote's driver", exc_info=exc)
+            from .. import problems
+            outcome["result"] = (False, problems.explain(exc, "driver").text)
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
@@ -121,7 +124,7 @@ def offer_before_operation(parent, owner=None) -> None:
                     "reach it until direct access is turned on.")
     box.setInformativeText(
         f"{WHY_DIRECT}\n\nTurning it on asks for administrator permission once. "
-        "Settings \u2192 Remote connection switches back at any time. If the remote is "
+        "Settings > Remote connection switches back at any time. If the remote is "
         "later plugged into a different USB port, Windows sees a new device and "
         f"Afterglow asks again.{_windows_7_note()}")
     switch = box.addButton("Turn on direct access", QMessageBox.ButtonRole.AcceptRole)

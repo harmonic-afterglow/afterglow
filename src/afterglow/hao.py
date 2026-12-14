@@ -65,7 +65,7 @@ def linux_link_note() -> str:
         return ""
     return ("\n\nOn Linux the USB network link also has to come back up before the "
             "remote can be reached over the network. If it does not, use "
-            "Settings \u2192 Remote connection.")
+            "Settings > Remote connection.")
 
 
 class NotReachable(RuntimeError):
@@ -104,7 +104,8 @@ class Channel:
             self.sock.connect((host, port))
         except OSError as exc:
             raise NotReachable(
-                f"{host}:{port} did not answer ({exc}).\n\n{_link_advice()}") from exc
+                "The remote did not answer over its USB network link. Nothing was "
+                f"changed.\n\n{_link_advice()}") from exc
         self.buffer = b""
 
     def __enter__(self):

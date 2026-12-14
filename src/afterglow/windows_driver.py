@@ -152,7 +152,9 @@ def _run_helper(*arguments: str) -> str:
                           "access on, choose \"Install this driver software anyway\" "
                           "when Windows asks.")
     if done.returncode:
-        raise DriverError(said or f"the driver installer stopped with {done.returncode}")
+        from .problems import REPORT
+        raise DriverError(said or f"The driver installer stopped with an error "
+                                  f"({done.returncode}). {REPORT}")
     return said
 
 
@@ -292,7 +294,14 @@ class DriverError(RuntimeError):
 
 
 def _failed(step: str, ctypes) -> DriverError:
-    return DriverError(f"Windows could not {step} (error {ctypes.get_last_error()}).")
+    """What went wrong, for the person: permission refused is theirs to give; any other
+    code is most likely Afterglow's doing, and the code goes with the report."""
+    code = ctypes.get_last_error()
+    if code == 5:                                              # ERROR_ACCESS_DENIED
+        return DriverError("Windows refused permission. Try again and accept the "
+                           "administrator prompt.")
+    from .problems import REPORT
+    return DriverError(f"Windows could not {step} (error {code}). {REPORT}")
 
 
 def _each_remote(api):
@@ -440,8 +449,12 @@ def _generic_winusb(api, handle, dev):
         seen.append(f"{driver.Description} ({', '.join(ids) or 'no IDs'})")
     # Said in full, so a report from a Windows nobody here has can be acted on.
     listed = "; ".join(seen) if seen else f"nothing (error {ctypes.get_last_error()})"
-    raise DriverError("Windows' own USB driver was not found on this PC. "
-                      f"winusb.inf offered: {listed}")
+    import logging
+    logging.getLogger(__name__).warning("winusb.inf offered: %s", listed)
+    from .problems import REPORT
+    raise DriverError("Windows' own USB driver (WinUSB) could not be found on this PC, so "
+                      "direct access cannot be turned on. Use Logitech's driver instead "
+                      f"(Help > Connecting a Remote). {REPORT}")
 
 
 def generic_driver_check() -> int:

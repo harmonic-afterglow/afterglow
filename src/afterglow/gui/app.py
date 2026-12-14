@@ -1066,7 +1066,7 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
         QMessageBox.warning(
             parent, "The connection was not set up",
             f"{message}\n\nAfterglow will not ask again at startup. You can try again "
-            f"from Settings \u2192 Remote connection.")
+            f"from Settings > Remote connection.")
         return
     QMessageBox.information(parent, "Remote connection", message)
 
