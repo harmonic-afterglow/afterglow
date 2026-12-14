@@ -151,7 +151,7 @@ def icon_button(icon, tip: str, name: str = "", menu=None, size=None, push=False
     small native control size, for a button that is part of another (an activity
     row's Sound and Picture pencils, under the row's own)."""
     import sys
-    from ..qt.QtCore import QPoint, QSize
+    from ..qt.QtCore import QSize
     from ..qt.QtWidgets import QPushButton, QToolButton
     if sys.platform == "darwin":
         button = QPushButton(icon, "")
@@ -159,8 +159,7 @@ def icon_button(icon, tip: str, name: str = "", menu=None, size=None, push=False
         if small:
             button.setAttribute(Qt.WidgetAttribute.WA_MacSmallSize)
         if menu is not None:
-            button.clicked.connect(
-                lambda _=False: menu.popup(button.mapToGlobal(QPoint(0, button.height()))))
+            button.clicked.connect(lambda _=False: menu.popup(_menu_point(button, menu)))
         if size is not None:
             button.setFixedSize(max(size[0], button.sizeHint().height()),
                                 button.sizeHint().height())
@@ -181,6 +180,23 @@ def icon_button(icon, tip: str, name: str = "", menu=None, size=None, push=False
     if name:
         button.setAccessibleName(name)
     return button
+
+
+def _menu_point(button, menu):
+    """Where a button's menu opens: under it, or above it where the screen has no room
+    below - as a tool button's own menu does. Left to Qt, a menu near the bottom of
+    the screen was pushed up over the button that opened it (seen on the test Mac)."""
+    from ..qt.QtCore import QPoint
+    below = button.mapToGlobal(QPoint(0, button.height()))
+    screen = button.screen()
+    if screen is None:
+        return below
+    height = menu.sizeHint().height()
+    if below.y() + height > screen.availableGeometry().bottom() + 1:
+        above = button.mapToGlobal(QPoint(0, 0)).y() - height
+        if above >= screen.availableGeometry().top():
+            return QPoint(below.x(), above)
+    return below
 
 
 def separator() -> QFrame:

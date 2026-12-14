@@ -56,3 +56,23 @@ def test_mac_small_is_the_small_native_size(qapp_or_skip, monkeypatch):
     button = _button(monkeypatch, "darwin", size=(26, 20), small=True)
     assert button.testAttribute(Qt.WidgetAttribute.WA_MacSmallSize)
     assert button.iconSize().width() == 14
+
+
+def test_mac_menu_opens_above_where_the_screen_has_no_room_below(qapp_or_skip, monkeypatch):
+    from types import SimpleNamespace
+
+    from afterglow.gui import ui_helpers
+    from afterglow.qt.QtCore import QPoint, QRect
+    from afterglow.qt.QtWidgets import QMenu
+    menu = QMenu()
+    menu.addAction("Duplicate")
+    menu.addAction("Delete")
+    button = _button(monkeypatch, "darwin", menu=menu)
+    button.resize(32, 32)
+    area = QRect(0, 0, 1000, 500)
+    monkeypatch.setattr(button, "screen",
+                        lambda: SimpleNamespace(availableGeometry=lambda: area))
+    height = menu.sizeHint().height()
+    for top, opens in ((100, 132), (480, 480 - height)):
+        monkeypatch.setattr(button, "mapToGlobal", lambda p, t=top: QPoint(p.x(), t + p.y()))
+        assert ui_helpers._menu_point(button, menu).y() == opens
