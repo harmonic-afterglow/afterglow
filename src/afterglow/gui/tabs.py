@@ -171,12 +171,11 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     return menu
 
 
-def _grip() -> QLabel:
+def _grip():
     """Where a card is picked up to move it."""
-    grip = QLabel()
-    grip.setPixmap(symbol("drag_indicator", QPalette.ColorRole.Mid).pixmap(18, 18))
+    from .drag_rows import Grip
+    grip = Grip(18)                 # drawn from the palette: it follows a dark theme
     grip.setFixedWidth(20)
-    grip.setCursor(Qt.CursorShape.OpenHandCursor)
     grip.setToolTip("Drag to move it: the remote lists them in this order.")
     return grip
 
@@ -394,9 +393,10 @@ class _Branch(QWidget):
         self.setFixedWidth(self.STEM + 12)
 
     def paintEvent(self, _event):
-        from ..qt.QtGui import QPainter, QPalette
+        from ..qt.QtGui import QPainter
         painter = QPainter(self)
-        painter.setPen(self.palette().color(QPalette.ColorRole.Mid))
+        from .drag_rows import grip_colour
+        painter.setPen(grip_colour(self.palette()))      # Mid was near-black on dark
         x, middle = self.STEM, self.height() // 2
         painter.drawLine(x, 0, x, self.height() if not self.last else middle)
         painter.drawLine(x, middle, self.width(), middle)

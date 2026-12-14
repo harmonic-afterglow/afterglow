@@ -14,6 +14,7 @@ from ..qt.QtWidgets import (
 )
 
 from .ui_helpers import FilterCombo
+from . import log_style
 
 
 def _number(text: str) -> int | None:
@@ -56,7 +57,7 @@ class CodeEntryDialog(QDialog):
         outer.addWidget(self.fields_box)
         self.problem = QLabel("")
         self.problem.setWordWrap(True)
-        self.problem.setStyleSheet("color: #b00020;")
+        self.problem.setStyleSheet(log_style.text_colour("error", self.problem))
         outer.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)

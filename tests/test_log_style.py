@@ -71,3 +71,18 @@ def test_the_flash_log_uses_it_for_the_remote_s_lines():
     from afterglow.gui import tabs
     source = inspect.getsource(tabs.UpdateTab)
     assert "self._worker.log.connect(self.log_box.append)" not in source
+
+
+@pytest.mark.parametrize("base", ["#ffffff", "#2d2d2d"])
+def test_a_status_label_s_colour_comes_from_its_palette(qapp_or_skip, base):
+    from afterglow.gui import log_style
+    from afterglow.qt.QtGui import QColor, QPalette
+    from afterglow.qt.QtWidgets import QLabel
+    label = QLabel()
+    palette = label.palette()
+    palette.setColor(QPalette.ColorRole.Base, QColor(base))
+    label.setPalette(palette)
+    for kind in ("error", "done"):
+        sheet = log_style.text_colour(kind, label)
+        assert sheet == f"color: {log_style.colour(kind, palette).name()};"
+        assert log_style.contrast(QColor(sheet[7:-1]), QColor(base)) >= 4.5

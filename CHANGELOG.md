@@ -65,6 +65,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **On a dark theme the drag grips can be seen.** The dots at the left of each row in the
+  Devices and Activities lists, and beside rows and side buttons elsewhere, were near-black
+  on a dark theme. They are drawn from the theme's own colours now, follow a theme change
+  while Afterglow is open, and stand out a little more on the row under the pointer. The
+  device editor's error and success messages, dark red and green, also read on dark now.
+
 - **Without libconcord, the Flash, Read and Check Connection buttons stay off after a build.**
   They are off from the start when libconcord is missing, with a note saying why, but any
   build - an Export was enough - switched them back on.

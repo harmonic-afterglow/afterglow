@@ -24,6 +24,7 @@ from .properties_editor import PropertiesEditor, PropertiesPage
 from .keys_view import ASSIGNED, FREE, KeysViewChoice, RemoteKeys, legend
 from .sections import SectionDialog, StepWizard
 from .widgets import RemotePickerDialog, _SuggestBox, _new_id, bold, build_repo_index, sep
+from . import log_style
 
 
 class DeviceWizard(StepWizard):
@@ -314,7 +315,7 @@ class SearchPage(QWizardPage):
 
         # Confirmation label
         self._status_lbl = QLabel()
-        self._status_lbl.setStyleSheet("color: green;")
+        self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(False)
         layout.addWidget(self._status_lbl)
 
@@ -419,7 +420,7 @@ class SearchPage(QWizardPage):
             self._model_section.setVisible(False)
             if mode in self._source_errors:
                 self._status_lbl.setText(self._source_errors[mode])
-                self._status_lbl.setStyleSheet("color: #b00020;")
+                self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
                 self._status_lbl.setVisible(True)
             else:
                 self._refresh_model_choices(self._mfr_box.text())
@@ -531,7 +532,7 @@ class SearchPage(QWizardPage):
             models = self._archive.models(self._matched_mfr, text, limit=300)
         except (LookupError, OSError, ValueError) as exc:
             self._status_lbl.setText(str(exc))
-            self._status_lbl.setStyleSheet("color: #b00020;")
+            self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             return
         repeated = Counter(model.name for model in models)
@@ -598,7 +599,7 @@ class SearchPage(QWizardPage):
                 return
             except Exception as exc:
                 self._status_lbl.setText(f"Could not list {mfr}'s devices: {exc}")
-                self._status_lbl.setStyleSheet("color: #b00020;")
+                self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
                 self._status_lbl.setVisible(True)
                 self._model_section_wanted = False
                 self._model_section.setVisible(False)
@@ -675,7 +676,7 @@ class SearchPage(QWizardPage):
             self._archive = None
             message = f"Could not open archive: {exc}"
             self._status_lbl.setText(message)
-            self._status_lbl.setStyleSheet("color: #b00020;")
+            self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._mfr_box.set_choices([])
             return
@@ -699,7 +700,7 @@ class SearchPage(QWizardPage):
             return
         except Exception as exc:
             self._status_lbl.setText(f"Cannot use this device: {exc}")
-            self._status_lbl.setStyleSheet("color: #b00020;")
+            self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._capabilities.setVisible(False)
             return
@@ -709,7 +710,7 @@ class SearchPage(QWizardPage):
         self._status_lbl.setText(
             f"SUCCESS: {project_devices.make_and_model(model.manufacturer, model.name)}: {counts['supported']} of "
             f"{counts['source']} commands are faithful on {self._profile.model} - click Next")
-        self._status_lbl.setStyleSheet("color: green;")
+        self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._set_chosen(True)
         self.template_selected.emit(template)
@@ -723,7 +724,7 @@ class SearchPage(QWizardPage):
             + ("Click 'Learn its commands' to add it and learn them from its own "
                "remote, or choose another model." if learnable
                else "Choose another model."))
-        self._status_lbl.setStyleSheet("color: #b00020;")
+        self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
         self._status_lbl.setWordWrap(True)
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
@@ -760,7 +761,7 @@ class SearchPage(QWizardPage):
         name = t.get("_template_name") or t.get("label", "?")
         ncmds = len(t.get("commands", []))
         self._status_lbl.setText(f"SUCCESS: {name} ({ncmds} commands) - click Next to continue")
-        self._status_lbl.setStyleSheet("color: green;")
+        self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
         self._set_chosen(True)

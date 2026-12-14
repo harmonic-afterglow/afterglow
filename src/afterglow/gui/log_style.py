@@ -73,3 +73,9 @@ def append(box, line: str) -> None:
     cursor.setCharFormat(QTextCharFormat())
     box.setTextCursor(cursor)
     box.setCurrentCharFormat(QTextCharFormat())
+
+
+def text_colour(kind: str, widget) -> str:
+    """A style sheet colour for a status label, from `colour` of the widget's palette:
+    a fixed dark red (#b00020) or green was close to invisible on a dark theme."""
+    return f"color: {colour(kind, widget.palette()).name()};"
