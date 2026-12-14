@@ -230,6 +230,33 @@ def _remote_free_between_tests():
         busy.give(busy.holder())
 
 
+class RealDevicesInATest(RuntimeError):
+    """Raised when a test uses Windows' device API (windows_driver._api)."""
+
+
+class _NoDeviceApi:
+    """Stands in for windows_driver._api(): any use of it - a call into setupapi or
+    cfgmgr, a structure - raises instead of reaching the machine."""
+
+    def __getattr__(self, name):
+        raise RealDevicesInATest(f"a test used Windows' device API ({name})")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_usb_devices(monkeypatch):
+    """No test sees the USB devices of the machine it runs on. On a Windows PC with a
+    sleeping HID remote plugged in, every test that reached an operation's offers found
+    it and opened the real keep-awake question, which nobody answers offscreen: the run
+    never ended. Both listings report nothing plugged in, and anything else that would
+    open Windows' device API - a switch, a restart, a setting - fails instead of reaching
+    the machine. A test that fakes one of these itself still does (its monkeypatch comes
+    after this one)."""
+    from afterglow import windows_awake, windows_driver
+    monkeypatch.setattr(windows_awake, "_present", lambda idents: [])
+    monkeypatch.setattr(windows_driver, "_each_remote", lambda api: iter(()))
+    monkeypatch.setattr(windows_driver, "_api", _NoDeviceApi)
+
+
 @pytest.fixture(scope="session")
 def synthetic_device_templates():
     """Private-library-shaped GUI fixtures containing no real household devices."""

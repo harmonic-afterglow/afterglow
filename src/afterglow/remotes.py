@@ -236,6 +236,10 @@ class RemoteProfile:
     # Matched like `board`.
     other_boards: tuple = ()
     notes: str = ""
+    # How the remote appears on USB, where a platform needs to know: `windows_keep_awake`
+    # lists the USB ids (`0400:C359`) of a HID remote Windows must not suspend
+    # (windows_awake.py).
+    usb: dict = field(default_factory=dict)
     # {skin: scaffold}: a model sold under this firmware with a look of its own - the
     # Harmony 600's grey pictures, scaffolds/harmony-600 - for its backend to build with
     looks: dict = field(default_factory=dict)
@@ -821,6 +825,7 @@ def _from_json(data: dict) -> RemoteProfile:
         other_skins=tuple(ident.get("other_skins") or ()),
         other_boards=tuple(ident.get("other_boards") or ()),
         notes=data.get("notes", ""),
+        usb=dict(data.get("usb") or {}),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
         space=_space(data.get("id"), data.get("space")),
