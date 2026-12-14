@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Devices and Activities lists highlight the row under the pointer** (issue #45),
+  faintly and in the theme's own colour, and keep it while the pointer moves to its Edit
+  button.
+
 - **Harmony 900: a device's page no longer repeats what its hard keys send.** Logitech's
   900 pages leave those commands to their keys, and the 900's screen has a fixed amount
   of memory for every button it is given: a household of 15 database devices loses
@@ -43,6 +47,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Editors leave no empty space for a picture a remote cannot show.**
+  - Harmony 5xx and Xbox 360: the screen-button list has rows as tall as their text, and the
+    Command dialog is no taller than its fields.
+  - Harmony 600 / 650 / 665 and 700: devices and activities have no empty icon column
+    in their lists, favourites have rows as tall as their text, and the Favourite
+    dialog is no taller than its fields. The device and activity pages no longer
+    mention an icon.
+  - On every remote, the Command and Favourite dialogs grow for a macro and shrink back
+    for a command, instead of keeping the macro's room empty.
 
 - **A build that is more than the remote can count says what, where and what to do.**
   Too many commands on a device, steps in one macro or activity start, different

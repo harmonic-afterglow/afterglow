@@ -324,6 +324,13 @@ LC_ERROR_IR_TIMEOUT = 18
 NOTHING_LEARNED = wording.say("remote.nothing_learned")
 # lc_cancel() stopped get_identity while it waited for the remote (newer builds only).
 LC_ERROR_CANCELLED = 19
+# update_configuration found the configuration larger than the remote's configuration
+# area and refused it before sending anything (fork builds from config-size-stop on).
+LC_ERROR_CONFIG_TOO_LARGE = 20
+CONFIG_TOO_LARGE = (
+    "{name} is too large for this remote, so nothing was written: the remote keeps the "
+    "configuration it has now. Remove some devices, activities or learned commands - the "
+    "space bar at the bottom of the window shows what takes the room - and build again.")
 # Some remotes - a Monster AV-100 (an 880, skin 37) so far - take requests only in the
 # moment after they are plugged in, and ignore everything after. Logitech's client never
 # sees that: it asks the moment Windows reports the remote. So when a remote does not
@@ -1221,6 +1228,8 @@ class Remote:
             # means a write error stays fatal and a restart error stays a warning.
             error = self.lib.update_configuration(self._callback(on_progress), None, 1)
             self.last_clock_error = None
+            if error == LC_ERROR_CONFIG_TOO_LARGE:
+                raise RemoteError(CONFIG_TOO_LARGE.format(name=path.name))
             if error and getattr(self, "_last_stage", None) == STAGE_SET_TIME:
                 # The fork's update ends by setting the remote's clock and returns that
                 # step's error as its own. By then the configuration is written and

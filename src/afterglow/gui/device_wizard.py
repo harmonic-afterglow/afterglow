@@ -829,9 +829,12 @@ class IdentityPage(QWizardPage):
         profile = remotes.for_project(project or {})
         self._types = profile.device_types
         self.setTitle("Device")
-        # A remote with no device types (a 5xx) draws no icon and has no type to choose.
-        self.setSubTitle("The name the remote shows for this device"
-                         + (", and its icon." if self._types else "."))
+        # A remote with no device types (a 5xx) draws no icon and has no type to choose;
+        # one with types but no pictures of them (the 650, the 700) has a type, no icon.
+        self._subtitle = ("The name the remote shows for this device"
+                          + (", and its icon." if self._types and profile.draws_type_icons
+                             else "."))
+        self.setSubTitle(self._subtitle)
         form = QFormLayout(self)
         self._form = form
 
@@ -920,7 +923,7 @@ class IdentityPage(QWizardPage):
         nothing."""
         for widget in (self.mfr_edit, self.model_edit, self.proto_label):
             self._form.setRowVisible(widget, False)
-        self.setSubTitle("The name the remote shows for this device, and its icon.")
+        self.setSubTitle(self._subtitle)
 
     def show_summary(self, text):
         self.summary.setText(text)

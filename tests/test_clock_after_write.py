@@ -52,3 +52,29 @@ def test_an_error_while_writing_is_still_a_failed_flash(monkeypatch, tmp_path):
     remote, config = _remote(12, monkeypatch, tmp_path)
     with pytest.raises(concord.RemoteError, match="Writing stopped part-way"):
         remote._apply_config(config, reset=False)
+
+
+class TooLargeLib(FakeLib):
+    """A fork build with config-size-stop: the size is refused before anything is sent."""
+
+    def update_configuration(self, callback, _arg, _noreset):
+        self.asked = True
+        return concord.LC_ERROR_CONFIG_TOO_LARGE
+
+
+def test_a_configuration_too_large_says_nothing_was_written(monkeypatch, tmp_path):
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    remote.lib = TooLargeLib(None)
+    restarts = []
+    remote.restart = lambda *_a: restarts.append(1)
+    with pytest.raises(concord.RemoteError) as raised:
+        remote._apply_config(config, reset=True)
+    text = str(raised.value)
+    assert "x.ezhex is too large for this remote" in text
+    assert "nothing was written" in text
+    assert "keeps the configuration it has now" in text
+    assert "space bar" in text
+    assert text.isascii()
+    # refused before the write: no restart follows, and no clock error is reported
+    assert restarts == []
+    assert remote.last_clock_error is None

@@ -491,6 +491,12 @@ class RemoteProfile:
         return folder, given.get("fallback") or None
 
     @property
+    def draws_type_icons(self) -> bool:
+        """Whether a device or an activity has a picture here (its type's icon): an
+        editor leaves no room for one on a remote that draws none."""
+        return self.type_icons[0] is not None
+
+    @property
     def languages(self) -> tuple:
         """(label, LocaleId) pairs this model's firmware has, in menu order."""
         return tuple(tuple(pair) for pair in self.interface["languages"])
