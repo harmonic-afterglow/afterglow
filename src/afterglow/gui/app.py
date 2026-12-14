@@ -872,7 +872,7 @@ class MainWindow(QMainWindow):
 
         box = QMessageBox(self)
         box.setWindowTitle("About")
-        box.setIconPixmap(_application_icon().pixmap(QSize(72, 72)))
+        box.setIconPixmap(_about_icon().pixmap(QSize(72, 72)))
         from .. import __version__
 
         box.setText(
@@ -1210,6 +1210,32 @@ class _MarkIconEngine(QIconEngine):
         return _MarkIconEngine()
 
 
+def _set_application_icon(app) -> None:
+    """The icon windows and the taskbar show. Not in the macOS app: there Qt's window
+    icon becomes the Dock's, over the icon the bundle carries for macOS (Assets.car, the
+    Icon Composer one) - the test Mac's Dock showed the bare mark, not the Mac icon - and
+    a Mac title bar shows no icon. Run from source on a Mac there is no bundle icon, so
+    the mark is still set: better than Python's."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        return
+    app.setWindowIcon(_application_icon())
+
+
+def _about_icon():
+    """The icon About shows. In the macOS app the one the bundle carries for macOS (its
+    .icns, compiled from the same Icon Composer icon as the Dock's): the bare mark there
+    read as another app's icon beside the Dock's (seen on the test Mac). Everywhere else,
+    and if the bundle's cannot be read, the window icon."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        from ..qt.QtGui import QIcon
+        icns = Path(sys.executable).resolve().parents[1] / "Resources" / "afterglow.icns"
+        if icns.is_file():
+            icon = QIcon(str(icns))
+            if not icon.isNull():
+                return icon
+    return _application_icon()
+
+
 def _application_icon():
     """The window icon. Vector, so it is sharp at any scale factor."""
     from .. import paths
@@ -1315,7 +1341,7 @@ def main():
     # window has gone; see `usb_link.hold_instance_lock`.
     from .. import usb_link
     usb_link.hold_instance_lock()
-    app.setWindowIcon(_application_icon())
+    _set_application_icon(app)
 
     win = MainWindow()
     applog.LISTENERS.append(_error_notice(win))
