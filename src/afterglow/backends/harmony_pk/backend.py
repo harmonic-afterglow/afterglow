@@ -1025,6 +1025,27 @@ def import_with_notes(extracted_dir, out_file=None) -> tuple[dict, list[str]]:
     return importer._import_with_notes(extracted_dir, out_file=out_file)
 
 
+def space_used(payload: bytes, profile) -> dict:
+    """What the built configuration takes on a 900 or 1100 (space.py):
+
+    - ``memory``: the screen program's count for UserConfiguration.xml (ui_memory.py), by
+      the reader the profile names (``count``: "900" or "1100");
+    - ``zip``: the file as sent, held whole in the remote's working memory (/tmp is RAM)
+      while it is written;
+    - ``unpacked``: its files as the remote's flash stores them, each rounded up to a KiB
+      plus a KiB for its place in the file table (report-3-1100.md, section 8).
+    """
+    from . import ui_memory
+    model = next((m.get("count", "900") for m in (getattr(profile, "space", None) or {})
+                  .get("measures", ()) if m.get("id") == "memory"), "900")
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        files = [info for info in archive.infolist() if not info.is_dir()]
+        unpacked = sum(-(-info.file_size // 1024) * 1024 + 1024 for info in files)
+        xml = archive.read("userconfig/UserConfiguration.xml")
+    return {"memory": ui_memory.count(xml, model), "zip": len(payload),
+            "unpacked": unpacked}
+
+
 def validate_payload(payload: bytes, profile) -> dict:
     """Validate the PK carrier independently of the builder that produced it."""
     # A remote that plays stored sequences (the 1100) keeps its action lists inside

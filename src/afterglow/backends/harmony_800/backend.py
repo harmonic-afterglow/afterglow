@@ -52,6 +52,12 @@ def validate_payload(payload: bytes, _profile=None) -> dict:
     return gsgd.validate(payload)
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes in /cfg/usercfg (space.py): the image without
+    the erased flash a whole-partition read carries after it."""
+    return {"image": len(gsgd.trimmed(payload))}
+
+
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write changes, section by section, for review before it is written
     (first_write.py), as the Harmony One's backend reports it."""

@@ -138,10 +138,6 @@ def drawn(text: str) -> str:
 MOST_GLYPHS = 127
 
 
-class TooLarge(ValueError):
-    """A built image too large for the remote's configuration region."""
-
-
 # The backlight times a build takes, in seconds (the GUI offers the same range)
 BACKLIGHT_SECONDS = (2, 120)
 
@@ -1591,9 +1587,6 @@ class Image:
             pieces.add(f"picture:{role}", _constant(self.pictures[role]), window=False)
         out = pieces.lay_out()
         image = gspm.seal(bytes(out))
-        if len(image) >= gspm.MAX_SAFE_SIZE:
-            raise TooLarge(f"the configuration is {len(image):,} bytes; a 5xx holds "
-                           f"{gspm.MAX_SAFE_SIZE - 1:,}")
         gspm.validate(image)
         return image
 
@@ -1819,7 +1812,7 @@ def build(project: dict, *, directory=None, stamp_fields=None, words=None,
 
 
 def build_fitting(project: dict, directory, stamp_fields, words=None, theme=None) -> tuple:
-    """The image, and its bytes; TooLarge, naming both sizes, when it does not fit the
-    remote. The pictures and typeface are `theme`'s (a folder) where it has them."""
+    """The image, and its bytes; whether they fit the remote is judged after the build
+    (space.py). The pictures and typeface are `theme`'s (a folder) where it has them."""
     image = Image(project, Path(directory), stamp_fields, words, theme)
     return image, image.build()

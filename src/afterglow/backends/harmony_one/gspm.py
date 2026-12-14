@@ -19,7 +19,8 @@ BUTTON_MAP_MAGIC = b"LWJL"
 SECTION_COUNT = 20
 ABSENT_SECTION = 8
 CHECKSUM_SEED = (0x21, 0x43)
-MAX_SAFE_SIZE = 0x390000
+# How much the configuration may take is the remote profile's ("space", space.py), the
+# one place the limit is kept.
 
 
 def checksum(data: bytes, end: int) -> tuple[int, int]:
@@ -79,12 +80,6 @@ def validate(payload: bytes) -> dict:
         raise TypeError("GSPM payload must be bytes")
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC):
         raise ValueError("GSPM payload is shorter than its fixed header")
-    if len(payload) >= MAX_SAFE_SIZE:
-        room = MAX_SAFE_SIZE - 1
-        raise ValueError(
-            f"The configuration is {len(payload):,} bytes, {len(payload) - room:,} more than "
-            f"the {room:,} a Harmony One has room for. Remove devices, activities, "
-            "favourites or pictures until it fits.")
     if payload[:4] != MAGIC:
         raise ValueError(f"GSPM magic is {payload[:4]!r}, expected {MAGIC!r}")
 

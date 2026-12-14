@@ -120,7 +120,19 @@ class MainWindow(QMainWindow):
             lambda: self.tabs.setCurrentWidget(self.devices_tab))
         self.status.file_clicked.connect(self._open_project_folder)
         self.status.saved_clicked.connect(self.save_project)
+        self.status.space_clicked.connect(self._show_space)
         self.setStatusBar(self.status)
+        # How much of the remote the project takes: built in the background after each
+        # change, measured against the remote's limits (space.py, space_meter.py)
+        from .space_meter import SpaceMeter
+        self._space = {"report": None, "problem": "", "stale": False, "remote": None,
+                       "limits": []}
+        self.space_meter = SpaceMeter(user_folder("generated"), self)
+        self.space_meter.stale.connect(self._space_stale)
+        self.space_meter.measured.connect(self._space_measured)
+        # files the project uses (logos, themes) edited elsewhere: measured again when
+        # the window is used again
+        QApplication.instance().applicationStateChanged.connect(self._space_recheck)
         self._setup_menu()
         self._show_state()
         self._show_tabs()
@@ -131,6 +143,7 @@ class MainWindow(QMainWindow):
             for note in (note for notes in self._adopted.values() for note in notes):
                 LOG.info("start-up: %s", note)
             self.status.showMessage(said, 15000)
+
 
     # Menu bar
     def _setup_menu(self):
@@ -225,6 +238,59 @@ class MainWindow(QMainWindow):
         self.setWindowModified(self._dirty)
         self.status.show_project(self.project, self._project_path, self._profile(),
                                  self._dirty)
+        self._measure_space()
+
+    def _measure_space(self):
+        """Hand the project to the space meter; its build brings the count limits too."""
+        profile = self._profile()
+        if profile is None:
+            self.status.show_space(None, False, "", "", [])
+            return
+        if self._space["remote"] != profile.id:
+            self._space.update(report=None, problem="", remote=profile.id, limits=[])
+        self.space_meter.consider(self.project, profile)
+        self._show_space_state()
+
+    def _show_space_state(self):
+        from .. import remotes, space
+        profile = self._profile()
+        model = ""
+        if profile is not None and space.measures(profile):
+            skin = (self.project.get("settings") or {}).get("skin")
+            model = remotes.model_name(profile, skin)
+        state = self._space
+        self.status.show_space(state["report"], state["stale"], state["problem"], model,
+                               state["limits"])
+
+    def _space_recheck(self, state):
+        from ..qt.QtCore import Qt
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.space_meter.recheck()
+
+    def _space_stale(self):
+        self._space["stale"] = True
+        self._show_space_state()
+
+    def _space_measured(self, report, problem, rows):
+        # a build that could not be measured keeps no earlier number: it may be another
+        # project's, or from before a change that broke the build
+        self._space.update(report=report, problem=problem, stale=False, limits=rows)
+        self._show_space_state()
+
+    def _show_space(self):
+        """The bar or the marker clicked: each measure, and the counts nearest a limit."""
+        from .. import remotes
+        from .space_bar import SpacePopup
+        state, profile = self._space, self._profile()
+        report = state["report"]
+        if profile is None or (report is None and not state["limits"]):
+            return
+        skin = (self.project.get("settings") or {}).get("skin")
+        popup = SpacePopup(self, report, self.status.limits.limits,
+                           remotes.model_name(profile, skin))
+        anchor = self.status.space if self.status.space.isVisible() else self.status.limits
+        popup.show_above(anchor)
+        self._space_popup = popup
 
     def _open_project_folder(self):
         if self._project_path:
@@ -824,6 +890,11 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
+        if not self.space_meter.stop():
+            # a build that did not stop at once (it was inside a library call): the
+            # window goes now, the application ends when the build does
+            self.hide()
+            self.space_meter.wait()
         event.accept()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.

@@ -1153,7 +1153,7 @@ class UpdateTab(QWidget):
         return True
 
     def _build(self, out_path: Path, then, project: dict | None = None,
-               operation: str = "export") -> None:
+               operation: str = "export", judge: bool = True) -> None:
         """Build the project as it is now to `out_path`, then call `then()`.
 
         Flash and Export both come through here, so a write is always of the project
@@ -1174,19 +1174,59 @@ class UpdateTab(QWidget):
         self._building_new_device_ids = new_device_ids(self.project)
         project = copy.deepcopy(self.project if project is None else project)
         project.setdefault("settings", {})["out_file"] = str(out_path)
+        self._built_path = Path(out_path)
+        self._judge = judge
         self.worker = ConfigBuildWorker(user_folder("generated"), project)
         self.worker.log.connect(self.log_box.append)
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
+        self.worker.too_big.connect(self._on_too_big)
+        self.worker.too_many.connect(self._on_too_many)
         self.worker.start()
 
     def _on_built(self, then):
         from . import busy
         self._built_new_device_ids = self._building_new_device_ids
         self._busy(False)
-        if busy.current() != "build":
+        flashing = busy.current() == "build"
+        if not flashing:
             busy.give(self)                    # an Export ends here; a flash goes on
+        # Whether it fits the remote (space.py): silent below the safe size, asked
+        # between it and the true limit, refused past it - for Flash and Export alike
+        from .space_dialogs import fits
+        skin = (self.project.get("settings") or {}).get("skin")
+        if self._judge and not fits(self, self._profile(), self._built_path,
+                                    "flash" if flashing else "save", skin):
+            self._built_path.unlink(missing_ok=True)
+            self.log_box.append("\nStopped: the configuration was not "
+                                + ("written." if flashing else "saved."))
+            if flashing:
+                busy.give(self)
+            return
         then()
+
+    def _on_too_big(self, refused):
+        """The build refused a configuration past the remote's limit (space.TooBig): said
+        in its own dialog, with how far over and what to remove; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {refused}")
+        refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
+
+    def _on_too_many(self, said):
+        """The build refused a project over a count limit (limits.TooMuch): said in a
+        dialog as a size is, naming what and where; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse_counts
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {said}")
+        refuse_counts(self, said, self._remote_name(),
+                      "flashed" if flashing else "saved")
 
     def _on_failure(self, msg):
         from . import busy
@@ -1195,10 +1235,19 @@ class UpdateTab(QWidget):
         self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
 
     def export_to(self, path: Path) -> None:
-        """Build the project to a file of the user's choosing, writing nothing."""
-        if self._ready_to_build():
-            self._build(Path(path), lambda: self.log_box.append(
-                f"\nSUCCESS: Saved {path}."))
+        """Build the project to a file of the user's choosing, writing nothing. Built
+        beside the others first and moved into place once it is known to fit, so a
+        configuration refused for its size never lands in the user's folder."""
+        if not self._ready_to_build():
+            return
+        import shutil
+        import uuid
+        staged = user_folder("generated") / f"export-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def keep():
+            shutil.move(str(staged), str(path))
+            self.log_box.append(f"\nSUCCESS: Saved {path}.")
+        self._build(staged, keep)
 
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
@@ -1461,7 +1510,21 @@ class UpdateTab(QWidget):
             else:
                 from . import busy
                 busy.give(self)
-        self._build(out_path, write, project=build, operation="build")
+        if build is None:
+            self._build(out_path, write, operation="build")
+            return
+        # "First flash only": the write may build the welcome in (with "always", after
+        # its backup), so the size is judged here, before anything is read or written,
+        # on that build - the most it can write, as the space bar measures it - then the
+        # build written first is made without it
+        import uuid
+        measured = user_folder("generated") / f"measure-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def judged():
+            measured.unlink(missing_ok=True)
+            self._build(out_path, write, project=build, operation="build", judge=False)
+        self._build(measured, judged, project=welcome.most(self.project),
+                    operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.
