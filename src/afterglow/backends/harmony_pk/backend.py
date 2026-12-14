@@ -986,6 +986,12 @@ def space_used(payload: bytes, profile) -> dict:
             "unpacked": unpacked}
 
 
+def space_breakdown(project: dict, profile, build):
+    """Each measure split by device and activity (space_detail.py, accounting.py)."""
+    from . import accounting
+    return accounting.space_breakdown(project, profile, build)
+
+
 def validate_payload(payload: bytes, profile) -> dict:
     """Validate the PK carrier independently of the builder that produced it."""
     # A remote that plays stored sequences (the 1100) keeps its action lists inside
