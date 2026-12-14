@@ -52,6 +52,11 @@ def chunks(words: list[int]) -> list[tuple[int, ...]]:
     return [tuple(chunk) for chunk in out]
 
 
+def distinct(waveform: bytes) -> int:
+    """How many different pulse blocks one waveform has: each a symbol of its table."""
+    return len(set(chunks(words_of(waveform))))
+
+
 def check(waveform: bytes) -> None:
     """ValueError, saying why, when one waveform has more distinct pulse blocks than a
     symbol table holds: a body names its symbols with one byte each, from one table."""

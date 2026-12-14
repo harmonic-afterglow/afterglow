@@ -30,6 +30,11 @@ GENERIC_DEVICE = "HomeAppliance"
 GENERIC_ACTIVITY = "VirtualGeneric"
 
 
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
 def afterglow_built(payload: bytes) -> bool | None:
     """Whether ``payload`` is one of Afterglow's builds, for the app's "first flash"
     decision before a write (settings.welcome): True for ours, False for Logitech's or
@@ -147,6 +152,36 @@ def import_project(source, profile, context) -> ImportResult:
     )
 
 
+def _directory(project, profile, find_scaffold, find_theme, root) -> Path:
+    """The scaffold a build draws on, or the theme the project's settings name."""
+    theme = (project.get("settings") or {}).get("theme_folder")
+    directory = find_scaffold(profile.id, root)
+    if theme:
+        directory = find_theme(profile.id, theme) or Path(theme)
+        if not directory.is_absolute():
+            directory = Path(root) / directory
+        if not (directory / "assets.json").is_file():
+            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
+                             "folder, and no scaffold folder of that name")
+    return directory
+
+
+def limits(project, profile) -> list:
+    """What the project uses of what an image counts in a byte (limits.Limit rows): the
+    steps of each sequence, the activities, the tables and variables, the characters of
+    each font. Composed as a build composes it, not laid out."""
+    from ... import paths, remotes, themes
+    from ...build_service import find_scaffold
+    from . import compose
+
+    skin = (project.get("settings") or {}).get("skin")
+    return compose.measure(
+        project, directory=_directory(project, profile, find_scaffold, themes.path,
+                                      paths.root()),
+        look=profile.looks.get(skin) if skin is not None else None,
+        model=remotes.printed_name(profile, skin if skin is not None else profile.skin))
+
+
 def build_project(project, profile, context) -> BuildResult:
     """Generate a configuration from the project alone and wrap it for the remote.
 
@@ -165,14 +200,8 @@ def build_project(project, profile, context) -> BuildResult:
     profile.require_buildable()
     settings = project.get("settings") or {}
     theme = settings.get("theme_folder")
-    directory = context.find_scaffold(profile.id, context.root)
-    if theme:
-        directory = context.find_theme(profile.id, theme) or Path(theme)
-        if not directory.is_absolute():
-            directory = Path(context.root) / directory
-        if not (directory / "assets.json").is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
+    directory = _directory(project, profile, context.find_scaffold, context.find_theme,
+                           context.root)
     from ... import remotes            # the model the project names: a 600, not "600 / 650 / 665"
     context.log(f"Building for {remotes.model_name(profile, settings.get('skin'))}"
                 + (f" with the theme {theme!r}" if theme else ""))

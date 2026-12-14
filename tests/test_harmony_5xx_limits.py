@@ -28,7 +28,9 @@ def test_a_code_of_more_pulse_blocks_than_a_table_holds_is_refused_by_name():
     signal = _many_blocks(300)
     said = backend.capability(signal, remotes.get("harmony-555"))
     assert not said["supported"] and "255" in said["reason"]
-    with pytest.raises(ValueError, match=r"Odd Box: Odd: .*at most 255"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match=r'Command "Odd" of device "Odd Box" has \d+ '
+                       r"different pulse blocks .*at most 255"):
         _built(_project([_device(signal)]))
 
 
@@ -57,8 +59,9 @@ def _labels_of(count: int) -> list[str]:
 
 def test_more_characters_in_one_font_than_one_byte_codes_reach_is_refused():
     from test_harmony_5xx import _device as named_device
-    with pytest.raises(ValueError, match=r"different characters in one font; a 5xx draws "
-                                         r"at most 127"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match=r"different characters; this remote holds at "
+                                         r"most 127\. Use fewer different letters"):
         _built(_project([named_device("Many", 0x20, _labels_of(160))]))
 
 

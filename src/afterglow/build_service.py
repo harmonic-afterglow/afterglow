@@ -66,6 +66,12 @@ class ConfigBuildService:
         project, left_out = migrate.without_unsendable(project, profile)
         for line in left_out:
             self.log(f"WARNING: left out - {line}")
+        # what the remote's format can hold: a project over any of it is refused, each
+        # place named (limits.py) - here, unless the backend's own build counts it as
+        # it goes (LIMITS_IN_BUILD), which would otherwise build twice
+        if not getattr(backend, "LIMITS_IN_BUILD", False):
+            from . import limits
+            limits.check(backends.limits(profile, project))
         result = backend.build_project(project, profile, context)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.

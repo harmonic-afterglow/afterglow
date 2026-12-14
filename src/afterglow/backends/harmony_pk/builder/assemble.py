@@ -327,6 +327,13 @@ def build(specs, work, request: BuildRequest | None = None):
                 return first + table, index
             spec["_sequence_refs"] = {name: (place(i), place(len(names) + i))
                                       for i, name in enumerate(names)}
+        from .... import limits
+        # SsIr.bin counts its tables in a byte: one a device, one more for each 255
+        # sequences past its first (two a command, its press and its hold)
+        limits.count("sequence_tables", "tables of recorded sequences (one a device, one "
+                     "more for every 128 commands past its first 127)", len(device_sequences),
+                     0xFF, "The project", "Use fewer devices, or fewer commands on the "
+                     "largest ones.")
         raw_entries, block_order, protocol_entries = [], [], ""
     else:
         # Recorded waveforms: carry only the ones the devices actually use, renumbered

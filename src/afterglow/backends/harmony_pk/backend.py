@@ -31,6 +31,18 @@ SCREEN_GAPS = True
 
 
 
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
+
+def limits(project, profile) -> list:
+    """The project's recordings, protocols and (1100) sequence tables against what the
+    files can number (limits.Limit rows), from a scratch build."""
+    from .. import counted_by_building
+    return counted_by_building(profile, project)
+
 def rf_link():
     """This family's RF blaster pairing over the remote's event channel.
 

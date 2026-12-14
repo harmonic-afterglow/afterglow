@@ -108,8 +108,10 @@ def resolve(specs):
     if NEC_ID in block_order:
         block_order.remove(NEC_ID)
         block_order.insert(0, NEC_ID)
-    if len(block_order) > 0x100:
-        raise ValueError("Harmony PK Codes can address at most 256 protocol blocks")
+    from .... import limits
+    # a command's <Code> names its protocol in a byte
+    limits.count("protocols", "different IR protocols", len(block_order), 0x100,
+                 "The project", "Use fewer devices whose codes are in rare protocols.")
     index_of = {block_id: i for i, block_id in enumerate(block_order)}
     for spec in specs:
         spec["_command_proto_idx"] = {

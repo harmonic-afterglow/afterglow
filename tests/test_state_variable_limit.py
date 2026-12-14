@@ -33,7 +33,10 @@ def _devices(count: int) -> list[dict]:
                                            ("harmony-650", 52), ("harmony-800", 70)])
 def test_more_devices_than_writable_state_variables_is_refused(remote, count,
                                                                build_remote):
-    with pytest.raises(ValueError, match="an instruction can write only 0-127"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match=r"state variables \(each device has two: its "
+                       r"power and its input\); this remote holds at most 128\. Use fewer "
+                       r"devices"):
         build_remote(remote, _devices(count))
 
 

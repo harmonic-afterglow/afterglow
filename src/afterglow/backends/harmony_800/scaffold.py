@@ -330,8 +330,10 @@ def menu_template(directory=None) -> list[dict]:
 
 def platform_table(entries: list[int], tail: bytes) -> bytes:
     """Section 15: a count of pointers, then the platform table section 16 indexes."""
-    if len(entries) > 0xFF:
-        raise ValueError("section 15 counts at most 255 entries")
+    from ... import limits
+    # counted in a byte; an activity adds about two
+    limits.count("switch_tables", "switch tables (about two an activity)", len(entries),
+                 0xFF, "The project", "Remove activities.")
     return (bytes([len(entries)])
             + b"".join((gspm.BASE + offset).to_bytes(3, "little") for offset in entries)
             + tail)

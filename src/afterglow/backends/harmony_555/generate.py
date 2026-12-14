@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import activities as activities_module, artwork, catalogue, \
     devices as devices_module, drawing, gspm, infrared, keys, pixels, records, typeface
-from ... import activity_layouts, project_devices
+from ... import activity_layouts, limits, project_devices
 from .link import Pieces
 from .structures import (
     context_record, engine_record, name_chain, object_body, stamp, stamp_weekday,
@@ -737,11 +737,9 @@ class Image:
             raise ValueError("the platform's variables do not end with the terminator")
         at = len(self.variables) - 1
         # written as `0x80 | at`: past 127 it would write another variable
-        if at > 0x7F:
-            raise ValueError(
-                f"the project needs state variable {at} (each device has two: its power "
-                "and its input), and an instruction can write only 0-127 - use fewer "
-                "devices")
+        limits.count("state_variables", "state variables (each device has two: its "
+                     "power and its input)", at + 1, 0x80, "The project",
+                     "Use fewer devices.")
         self._renumber_variable(at, at + 1)
         self.variables.insert(at, record)
         if name:
@@ -1460,6 +1458,11 @@ class Image:
                     sets.append(("other:", command["alternate_phases"]))
                 for prefix, phases in sets:
                     for phase, waveform in phases.items():
+                        limits.count(
+                            "pulse_blocks", "different pulse blocks in its code",
+                            infrared.distinct(waveform), infrared.MOST_SYMBOLS,
+                            f'Command "{command["name"]}" of device "{device["label"]}"',
+                            "Use a database code for it, or record it again.")
                         try:
                             spelled = dictionary.spell(waveform)
                         except ValueError as error:
@@ -1518,6 +1521,14 @@ class Image:
             p.pointer(f"commands:{device['index']}") for device in self.devices)
 
     def lay_out(self) -> bytes:
+        # what sections 5, 10 and 15 count in a byte, before anything is written
+        limits.count("devices", "devices", len(self.devices), 0xFF, "The project",
+                     "Remove devices.")
+        limits.count("contexts", "activities and screens that switch (one an activity "
+                     "and its layouts, and the remote's own)", len(self.contexts), 0xFF,
+                     "The project", "Remove activities.")
+        limits.count("switch_tables", "switch tables (about two a device)",
+                     len(self.tables), 0xFF, "The project", "Use fewer devices.")
         pieces = Pieces(self.header)
         self.pieces = pieces
         self._plan_section9()
@@ -1622,11 +1633,10 @@ class Image:
             # A code past 127 would be written in two bytes, which no Logitech 5xx image
             # does: their fonts hold at most 115 characters (a Russian 550's, codes to
             # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
-            if len(characters) > MOST_GLYPHS:
-                raise ValueError(
-                    f"the labels use {len(characters)} different characters in one font; "
-                    f"a 5xx draws at most {MOST_GLYPHS}. Use fewer different letters "
-                    "(another alphabet in a few labels adds many)")
+            limits.count("characters_per_font", "different characters", len(characters),
+                         MOST_GLYPHS, f"The names drawn in font {attribute + 1}",
+                         "Use fewer different letters: another alphabet in a few names "
+                         "adds many.")
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 

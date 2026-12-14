@@ -80,8 +80,11 @@ def validate(payload: bytes) -> dict:
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC):
         raise ValueError("GSPM payload is shorter than its fixed header")
     if len(payload) >= MAX_SAFE_SIZE:
+        room = MAX_SAFE_SIZE - 1
         raise ValueError(
-            f"GSPM payload is {len(payload):#x} bytes; safe limit is below {MAX_SAFE_SIZE:#x}")
+            f"The configuration is {len(payload):,} bytes, {len(payload) - room:,} more than "
+            f"the {room:,} a Harmony One has room for. Remove devices, activities, "
+            "favourites or pictures until it fits.")
     if payload[:4] != MAGIC:
         raise ValueError(f"GSPM magic is {payload[:4]!r}, expected {MAGIC!r}")
 

@@ -15,10 +15,13 @@ from . import ssir
 
 
 def _next_raw_index(spec: dict) -> int:
+    from ... import limits
     indexes = [int(index) for index in (spec.get("raw_ir") or {})]
     index = max(indexes, default=-1) + 1
-    if index > 0xFF:
-        raise ValueError("Harmony PK SsIr command indexes are limited to one byte")
+    # a device's recordings are numbered in a byte before the file renumbers them all
+    limits.count("recordings_per_device", "recorded commands", index + 1, 0x100,
+                 f'Device "{spec.get("label") or spec.get("id")}"',
+                 "Replace recorded commands with database codes, or remove some.")
     return index
 
 
