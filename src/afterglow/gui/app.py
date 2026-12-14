@@ -882,7 +882,11 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
-        self.space_meter.wait()
+        if not self.space_meter.stop():
+            # a build that did not stop at once (it was inside a library call): the
+            # window goes now, the application ends when the build does
+            self.hide()
+            self.space_meter.wait()
         event.accept()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.

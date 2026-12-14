@@ -104,3 +104,37 @@ def test_the_same_project_again_is_not_measured_again(qapp_or_skip, tmp_path):
     meter.consider(saved, remotes.for_project(saved))
     assert stale == []
     assert not meter._timer.isActive()
+
+
+def test_closing_stops_a_long_build_at_once(qapp_or_skip, tmp_path, monkeypatch):
+    """A big project's build takes most of a minute; closing the window stops it rather
+    than waiting for it, and nothing is shown for it."""
+    from afterglow import build_service
+    app = qapp_or_skip
+    started, steps = threading.Event(), []
+
+    def long_build(self, project):
+        started.set()
+        with build_service.BUILD_LOCK:
+            for step in range(60_000):       # a minute of plain Python work
+                steps.append(step)
+                time.sleep(0.001)
+        raise AssertionError("the build was not stopped")
+
+    monkeypatch.setattr(build_service.ConfigBuildService, "build_result", long_build)
+    meter, _project = _meter(tmp_path)
+    shown = []
+    meter.measured.connect(lambda *args: shown.append(args))
+    meter._start()
+    worker = meter._worker
+    assert started.wait(5)
+    begun = time.monotonic()
+    assert meter.stop()
+    assert time.monotonic() - begun < 2
+    assert not worker.isRunning()
+    assert len(steps) < 10_000
+    assert build_service.BUILD_LOCK.acquire(timeout=1)   # let go on the way out
+    build_service.BUILD_LOCK.release()
+    for _ in range(20):
+        app.processEvents()
+    assert shown == []

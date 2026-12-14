@@ -11,14 +11,21 @@ on its own build, never on this number.
 from __future__ import annotations
 
 import copy
+import ctypes
 import json
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 from ..qt.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 DELAY_MS = 1200
+
+
+class Cancelled(BaseException):
+    """Raised inside a measure's thread to stop its build (_Measure.cancel). A
+    BaseException, so the backends' `except Exception` cannot swallow it."""
 
 
 class _Measure(QThread):
@@ -28,8 +35,35 @@ class _Measure(QThread):
     def __init__(self, generation: int, project: dict, root: Path):
         super().__init__()
         self.generation, self.project, self.root = generation, project, root
+        self._lock = threading.Lock()
+        self._thread = None          # the build's thread while it can be stopped
+
+    def cancel(self) -> None:
+        """Stop the build where it is. A build is plain Python, so the exception is
+        raised at its next step; whatever it holds (BUILD_LOCK, its folder) is let go on
+        the way out. Nothing is emitted for a stopped build."""
+        with self._lock:
+            if self._thread is not None:
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                    ctypes.c_ulong(self._thread), ctypes.py_object(Cancelled))
 
     def run(self) -> None:
+        try:
+            self._run()
+        except Cancelled:
+            from ..applog import LOG
+            LOG.info("space bar: the measure was stopped")
+
+    def _run(self) -> None:
+        with self._lock:
+            self._thread = threading.get_ident()
+        try:
+            self._measure()
+        finally:
+            with self._lock:
+                self._thread = None
+
+    def _measure(self) -> None:
         from .. import limits, remotes, space
         from ..build_service import ConfigBuildService
         folder = Path(tempfile.mkdtemp(prefix="afterglow-space-"))
@@ -119,8 +153,19 @@ class SpaceMeter(QObject):
             return                               # the project changed since; next build
         self.measured.emit(report, problem, rows)
 
-    def wait(self, msecs: int = 30000) -> None:
-        """For the window closing: let a running build finish rather than kill it."""
+    def stop(self, msecs: int = 5000) -> bool:
+        """For the window closing: stop a running build (a big project's takes most of a
+        minute) and wait for its thread to end. False if it is still running after
+        `msecs` - then the caller must wait() before the application ends."""
         self._timer.stop()
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.wait(msecs)
+        self._project = None
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return True
+        worker.cancel()
+        return worker.wait(msecs)
+
+    def wait(self) -> None:
+        """Until the running build's thread has ended, however long that takes."""
+        if self._worker is not None:
+            self._worker.wait()
