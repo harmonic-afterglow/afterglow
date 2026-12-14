@@ -681,8 +681,8 @@ class Image:
                           + len(self.n.wide), 0x100, "The project", "Use fewer devices."))
         for attribute, font in enumerate(self.fonts.records):
             rows.append(Limit(
-                "characters_per_font", "different characters", max(font["glyphs"]), 0xFF,
-                f"The names drawn in font {attribute + 1}",
+                "characters_per_font", "different characters in its names", max(font["glyphs"]),
+                0xFF, f"Font {attribute + 1}",
                 "Use fewer different letters: another alphabet in a few names adds many."))
         return rows
 

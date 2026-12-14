@@ -80,7 +80,7 @@ def test_too_many_different_characters_is_refused_not_a_raw_error(tmp_path):
               if row.used == max(r.used for r in _rows(project, "characters_per_font"))][:1]
     n = 10 + font.maximum - font.used
     _build(_labels(projects.project_for("harmony-650"), n), tmp_path)
-    with pytest.raises(limits.TooMuch, match="different characters; this remote holds at "
+    with pytest.raises(limits.TooMuch, match=r"Font \d+ has \d+ different characters in its names; this remote holds at "
                        "most 255. Use fewer different letters"):
         _build(_labels(projects.project_for("harmony-650"), n + 1), tmp_path)
 

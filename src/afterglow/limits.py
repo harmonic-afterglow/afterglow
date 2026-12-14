@@ -44,8 +44,8 @@ def message(rows) -> str:
     """Each row over its maximum, said plainly: what, where, how many, and what to do."""
     lines = []
     for row in over(rows):
-        line = (f"{row.where} has {row.used} {row.label}; this remote holds at most "
-                f"{row.maximum}.")
+        line = (f"{_sentence_start(row.where)} has {row.used:,} {row.label}; this remote "
+                f"holds at most {row.maximum:,}.")
         lines.append(f"{line} {row.advice}".rstrip())
     if not lines:
         return ""
@@ -53,6 +53,11 @@ def message(rows) -> str:
         return lines[0]
     return "This project is more than the remote can hold:\n" + "\n".join(
         f"  - {line}" for line in lines)
+
+
+def _sentence_start(where: str) -> str:
+    """The place as the start of a sentence: 'device "AVR"' -> 'Device "AVR"'."""
+    return where[:1].upper() + where[1:]
 
 
 def check(rows) -> None:
