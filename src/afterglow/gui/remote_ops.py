@@ -306,8 +306,7 @@ class RemoteWorker(QThread):
                 self.log.emit("Ready - press the key on the other remote.")
             carrier, durations = remote.learn(self._on_progress)
         if not durations:
-            self.done.emit(False, "Nothing was received. Try again, holding the other "
-                                  "remote closer to the front of the Harmony.")
+            self.done.emit(False, concord.NOTHING_LEARNED)
             return
         try:
             capture = concord.learned_capture(carrier, durations,
@@ -316,9 +315,7 @@ class RemoteWorker(QThread):
             # A capture that carries no usable durations is a bad reading, not a fault:
             # report it the same way as receiving nothing, rather than showing whatever
             # the validator said.
-            self.done.emit(False, "The signal that came through was not usable. Try "
-                                  "again, holding the other remote closer to the front "
-                                  "of the Harmony.")
+            self.done.emit(False, problems.say("learn.unusable"))
             return
         self.log.emit(f"Learned {len(durations) // 2} mark/space pairs, "
                       f"carrier {carrier} Hz")

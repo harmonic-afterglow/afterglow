@@ -106,7 +106,7 @@ class CodeEntryDialog(QDialog):
             signal = public_ir_sources.typed_signal(
                 protocol, {key: value for key, value in values.items() if value is not None})
         except ValueError as error:
-            self.problem.setText(f"This code cannot be sent: {error}")
+            self.problem.setText(f"This code cannot be sent: {str(error).rstrip('.')}.")
             return
         self.result = (name, signal)
         super().accept()

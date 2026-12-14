@@ -27,7 +27,11 @@ def _save_report(parent):
 def show(parent, title: str, said: problems.Said, *, modal: bool = True,
          icon=QMessageBox.Icon.Warning) -> QMessageBox:
     """Put `said` up in a box titled `title`. Modal unless asked otherwise (the
-    uncaught-error notice must not stop the interface)."""
+    uncaught-error notice must not stop the interface). Only a fault gets a box of its
+    own, with Show Details and the report button; anything else is a plain warning,
+    its technical line in the log."""
+    if not said.fault:
+        return QMessageBox.warning(parent, title, said.full)
     box = QMessageBox(icon, title, said.full, QMessageBox.StandardButton.Close, parent)
     if said.details:
         box.setDetailedText(said.details)

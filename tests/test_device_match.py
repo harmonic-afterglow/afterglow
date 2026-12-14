@@ -240,7 +240,7 @@ def test_a_device_the_database_could_not_be_read_for_is_not_called_unknown(qapp_
     project = {"devices": [_many("Humax DVR")], "activities": [],
                "settings": {"remote": "harmony-one"}}
     assert not device_lookup.look_up(None, project, [0], ask=False)
-    assert "could not be read" in told[0] and "No model" not in told[0]
+    assert "could not reach the online IR database" in told[0] and "No model" not in told[0]
 
 
 def test_a_model_that_names_its_maker_is_not_named_twice():

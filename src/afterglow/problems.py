@@ -156,6 +156,23 @@ TEXT = {
         "This copy of Afterglow is missing its connection to the remote, so it cannot "
         "read, write or learn. Building and exporting still work. Reinstalling "
         "Afterglow should fix this."),
+    # the online IR databases, learning
+    "lookup.offline": ("Afterglow could not reach the online IR database. Check the "
+                       "internet connection and try again."),
+    "lookup.no_maker": ("No maker called '{maker}' in this database. Check the spelling, "
+                        "or pick one from the list."),
+    "lookup.none_sendable": (
+        "None of the {model}'s codes in this database can be sent by the {remote} - they "
+        "use kinds of IR code it cannot send. Try another model of the same make, or "
+        "learn the keys from the original remote."),
+    "learn.differ": (
+        "'{name}' came out differently the second time, so either could be wrong. Hold "
+        "the original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony, "
+        "press the key briefly, and try again?"),
+    "learn.unusable": (
+        "The signal that came through was not usable, so nothing was saved. Hold the "
+        "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and "
+        "press the key briefly once."),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),
@@ -362,6 +379,8 @@ def explain(exc: BaseException, doing: str = "other", file=None) -> Said:
     if isinstance(exc, concord.RemoteError | concord.NotAvailable):
         return Said(str(exc), getattr(exc, "details", "") or technical,
                     bool(getattr(exc, "fault", False)))
+    if doing == "lookup" and isinstance(exc, OSError):  # a network failure, said as one
+        return Said(say("lookup.offline"), technical)
     if isinstance(exc, FileNotFoundError | PermissionError) or (
             isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EROFS)):
         return Said(_os_error(exc, file), technical)

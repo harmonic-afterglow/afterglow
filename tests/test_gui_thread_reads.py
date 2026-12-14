@@ -70,7 +70,7 @@ def test_find_model_opens_the_database_off_the_interface_thread(qapp_or_skip, mo
 
     def call(_parent, message, work, **_kwargs):
         called["work"] = work
-        raise RuntimeError("offline")
+        raise __import__("afterglow.logitech_archive").logitech_archive.Unreachable("offline")
     monkeypatch.setattr(background, "call", call)
     warned = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
@@ -78,7 +78,7 @@ def test_find_model_opens_the_database_off_the_interface_thread(qapp_or_skip, mo
                "activities": [], "settings": {}}
     assert device_lookup.look_up(None, project, [0], ask=False) is False
     assert called["work"] is device_lookup._archive
-    assert warned and "offline" in warned[0]
+    assert warned and "could not reach the online IR database" in warned[0]
 
 
 @pytest.fixture(autouse=True)

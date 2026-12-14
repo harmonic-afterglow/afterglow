@@ -59,7 +59,7 @@ def test_a_typed_code_is_rendered_and_a_wrong_one_says_why():
     assert signal["provenance"]["irp_parameters"] == {"D": 26, "S": 75, "F": 21}
     with pytest.raises(ValueError, match="S, F"):
         public_ir_sources.typed_signal("Sony20", {"D": 26})
-    with pytest.raises(ValueError, match="outside"):
+    with pytest.raises(ValueError, match="but it must be"):
         public_ir_sources.typed_signal("Sony20", {"D": 40, "S": 1, "F": 1})
 
 

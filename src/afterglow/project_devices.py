@@ -46,7 +46,12 @@ def validate(device: dict, *, allow_opaque: bool = True) -> None:
             raise ValueError("every project command needs a name")
         names.append(str(command[0]))
     if len(names) != len(set(names)):
-        raise ValueError("project command names must be unique")
+        from collections import Counter
+
+        from .problems import Problem
+        twice = next(name for name, count in Counter(names).items() if count > 1)
+        raise Problem(f"Two commands are both called '{twice}'. Rename one, then save "
+                      "again.", details="project command names must be unique")
     missing = set(names) - set(signals)
     extra = set(signals) - set(names)
     if missing or extra:

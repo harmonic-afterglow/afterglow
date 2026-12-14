@@ -135,9 +135,13 @@ def decode(data: bytes) -> dict:
     if not width or not height:
         raise ValueError("this PNG declares an empty image")
     if compression or filtering:
-        raise ValueError("this PNG uses a compression or filter method PNG never defined")
+        from .problems import Problem
+        raise Problem("The file is damaged, or is not really a PNG.",
+                      details="a compression or filter method PNG never defined")
     if interlace:
-        raise ValueError("this PNG is interlaced; save it without Adam7 interlacing")
+        from .problems import Problem
+        raise Problem("It is saved interlaced - save it again without interlacing.",
+                      details="Adam7 interlaced PNG")
     if colour not in _CHANNELS:
         raise ValueError(f"this PNG declares unknown colour type {colour}")
     if depth not in (1, 2, 4, 8, 16):

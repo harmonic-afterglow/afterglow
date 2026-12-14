@@ -57,7 +57,9 @@ def _fetch_text(url: str) -> str:
             return response.read().decode("utf-8")
     except (OSError, UnicodeDecodeError, http.client.HTTPException) as exc:
         # IncompleteRead, a connection dropped mid-file, is an HTTPException (#28)
-        raise ValueError(f"could not read online IR source: {exc}") from exc
+        from .problems import Problem, say
+        raise Problem(say("lookup.offline"),
+                      details=f"could not read online IR source {url}: {exc}") from exc
 
 
 def _code_set(stem: str) -> str:
@@ -477,7 +479,8 @@ class _PublicCatalog:
             return next(entry for entry in self.manufacturers(limit=100_000)
                         if entry.name.casefold() == wanted)
         except StopIteration:
-            raise LookupError(f"manufacturer {name!r} is not in the source") from None
+            from .problems import say
+            raise LookupError(say("lookup.no_maker", maker=name)) from None
 
     def models(self, manufacturer: str, query: str = "", *, limit: int = 300):
         maker = self.manufacturer(manufacturer)
@@ -521,9 +524,10 @@ class _PublicCatalog:
                 entry["hard_key"] = stand_ins[entry["name"]]
         if not commands:
             reasons = sorted({entry["reason"] for entry in report})
-            raise ValueError(
-                f"{model.manufacturer} {model.name} has no faithfully reproducible "
-                f"commands: {'; '.join(reasons)}")
+            from .problems import Problem, say
+            raise Problem(say("lookup.none_sendable", model=f"{model.manufacturer} "
+                              f"{model.name}", remote=self.profile.model),
+                          details="; ".join(reasons))
         names = {entry["name"] for entry in commands}
         template = {
             "schema": device_json.PORTABLE_SCHEMA,

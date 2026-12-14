@@ -64,7 +64,7 @@ def test_a_public_source_dropped_mid_file_is_said(monkeypatch):
     def urlopen(*_args, **_kwargs):
         raise http.client.IncompleteRead(b"partial", 100)
     monkeypatch.setattr(public_ir_sources, "urlopen", urlopen)
-    with pytest.raises(ValueError, match="could not read online IR source"):
+    with pytest.raises(ValueError, match="could not reach the online IR database"):
         public_ir_sources._fetch_text("https://example.invalid/x.csv")
 
 

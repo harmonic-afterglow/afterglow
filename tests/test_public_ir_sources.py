@@ -219,7 +219,7 @@ def test_a_record_naming_a_removed_catalogue_file_is_refused_with_guidance(tmp_p
 
     from afterglow import device_json
     spec = json.loads(device_path.read_text())
-    with pytest.raises(ValueError, match="open an issue"):
+    with pytest.raises(ValueError, match="saved by an older Afterglow"):
         device_json.to_project_device(spec, "40009001", library=root)
 
 

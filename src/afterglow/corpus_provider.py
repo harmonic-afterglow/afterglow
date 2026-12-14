@@ -174,7 +174,8 @@ class LogitechCatalog:
             return next(entry for entry in self.manufacturers(limit=100_000)
                         if entry.name.casefold() == wanted)
         except StopIteration:
-            raise LookupError(f"manufacturer {name!r} is not in the archive") from None
+            from .problems import say
+            raise LookupError(say("lookup.no_maker", maker=name)) from None
 
     def models(self, manufacturer: str, query: str = "", *, limit: int = 300) -> list[Model]:
         maker = self.manufacturer(manufacturer)
@@ -269,9 +270,10 @@ class LogitechCatalog:
                 entry["hard_key"] = stand_ins[entry["name"]]
         if not commands:
             reasons = sorted({entry["reason"] for entry in report})
-            raise ValueError(
-                f"{model.manufacturer} {model.name} has no command {self.profile.model} "
-                f"can reproduce faithfully: {'; '.join(reasons)}")
+            from .problems import Problem, say
+            raise Problem(say("lookup.none_sendable", model=f"{model.manufacturer} "
+                              f"{model.name}", remote=self.profile.model),
+                          details="; ".join(reasons))
 
         names = _Commands({entry["name"] for entry in commands})
         template = {
