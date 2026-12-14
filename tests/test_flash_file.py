@@ -183,6 +183,12 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
 
     flash_file.flash_file_dialog(None, tmp_path)
     assert said == [("info" if ok else "error", message)]
+    # closing the progress dialog emits canceled; it must not bring itself back as
+    # "Cancelling..." over the outcome
+    from afterglow.qt.QtWidgets import QApplication, QProgressDialog
+    QApplication.processEvents()
+    assert not [w for w in QApplication.topLevelWidgets()
+                if isinstance(w, QProgressDialog) and w.isVisible()]
 
 
 def test_a_configuration_shows_whatever_case_its_extension_has():

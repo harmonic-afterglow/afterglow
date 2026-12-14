@@ -149,6 +149,11 @@ TEXT = {
     "write.built_file_gone": (
         "The configuration Afterglow just built ({file}) is missing, so nothing was "
         "written. Build again; if it happens again, " + REPORT[0].lower() + REPORT[1:]),
+    "write.too_large": (
+        "{name} is too large for this remote, so nothing was written - the remote keeps "
+        "the configuration it has now.\n\nRemove devices, activities or learned "
+        "commands you do not use - the space bar at the bottom of the window shows what "
+        "takes the room - and build again."),
     "write.unsupported": (
         "Afterglow cannot write configurations to the {model}. This is a limit of "
         "Afterglow, not of your remote. Nothing was written."),
@@ -228,6 +233,10 @@ TEXT = {
         "Remote again. If that fails too, write the backup Afterglow saved just before "
         "with Settings > Flash a Configuration File, and "
         + REPORT[0].lower() + REPORT[1:]),
+    "remote.write_stopped_file": (
+        "Writing {file} stopped part-way, so the remote may not start normally until a "
+        "configuration is written to it.\n\nLeave it plugged in and write the file "
+        "again. If that fails too, " + REPORT[0].lower() + REPORT[1:]),
     "remote.file_not_taken": (
         "{file} could not be prepared for writing, so nothing was written - the remote is "
         "unchanged. " + REPORT),

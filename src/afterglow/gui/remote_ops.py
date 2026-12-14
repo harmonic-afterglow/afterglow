@@ -270,7 +270,15 @@ class RemoteWorker(QThread):
                 self.log.emit(DAMAGED_CONFIG_NOTE)
             self.log.emit(f"Writing {path.name} to {identity['model']}"
                           f"{' (forced)' if force else ''}...")
-            remote.flash_file(path, self._on_progress, force=force)
+            try:
+                remote.flash_file(path, self._on_progress, force=force)
+            except concord.RemoteError as exc:
+                if exc.operation != "write":
+                    raise
+                # no backup was taken here: the file itself is what to write again
+                raise concord.RemoteError(
+                    problems.say("remote.write_stopped_file", file=f"'{path.name}'"),
+                    code=exc.code, operation=exc.operation, details=exc.details) from exc
             missed_restart = remote.last_restart_error
             if getattr(remote, "last_clock_error", None):
                 self.log.emit("(the configuration was written; setting the remote's clock "
@@ -402,6 +410,9 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     dialog.show()
     loop.exec()
     worker.wait()
+    # closing a progress dialog emits canceled: without this the dialog came straight
+    # back as "Cancelling..." on top of the outcome's box, and stayed
+    dialog.canceled.disconnect(cancelled)
     dialog.close()
     message = outcome["message"]
     if not outcome["ok"]:

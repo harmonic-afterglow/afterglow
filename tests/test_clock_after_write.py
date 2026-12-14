@@ -70,7 +70,7 @@ def test_a_configuration_too_large_says_nothing_was_written(monkeypatch, tmp_pat
     with pytest.raises(concord.RemoteError) as raised:
         remote._apply_config(config, reset=True)
     text = str(raised.value)
-    assert "x.ezhex is too large for this remote" in text
+    assert "'x.ezhex' is too large for this remote" in text
     assert "nothing was written" in text
     assert "keeps the configuration it has now" in text
     assert "space bar" in text
