@@ -19,6 +19,9 @@ from pathlib import Path
 from ..qt.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 DELAY_MS = 1200
+# a problem that is a count past its maximum (limits.TooMuch) starts with this; the bar
+# then says why it has no number, and points at the Limits marker
+OVER_A_LIMIT = "over a limit: "
 
 
 class _Measure(QThread):
@@ -49,6 +52,9 @@ class _Measure(QThread):
                            space.limit_rows(recorded))
         except space.TooBig as refused:   # past the true limit: the bar says by how much
             self.done.emit(self.generation, refused.report, "", space.limit_rows(recorded))
+        except limits.TooMuch as over:    # not built: a count is past its maximum
+            self.done.emit(self.generation, None, OVER_A_LIMIT + str(over),
+                           space.limit_rows(recorded))
         except Exception as exc:     # noqa: BLE001 - said on the bar, never raised
             from ..applog import LOG
             LOG.info("space bar: the project could not be measured: %s", exc)
