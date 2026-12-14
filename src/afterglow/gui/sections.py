@@ -14,6 +14,8 @@ tells people when to edit and when to leave alone, which a hidden page cannot.
 """
 from __future__ import annotations
 
+import sys
+
 from ..qt.QtCore import Qt
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                              QListWidget, QListWidgetItem, QScrollArea, QStackedWidget,
@@ -99,7 +101,8 @@ class SectionDialog(QDialog):
         buttons and lists are wider than elsewhere, looked cut off at the right edge. So
         the editor widens, once, to fit its widest page. Then, frame included, it is
         made to fit the screen's free area - which also shrinks the 900 x 640 it opens
-        at on a small screen - and moved so the whole of it is on that screen. Where
+        at on a small screen - and moved so the whole of it is on that screen. A page
+        that still does not fit scrolls, its scroll bar showing (`_scrolled`). Where
         every page fits and the screen is big enough (Linux, Windows) nothing changes.
         """
         super().showEvent(event)
@@ -125,22 +128,6 @@ class SectionDialog(QDialog):
             y = max(screen.top(), min(frame.top(), screen.bottom() + 1 - frame.height()))
             if (x, y) != (frame.left(), frame.top()):
                 self.move(x, y)          # move() places the frame's corner
-        self._show_scroll_bars()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._show_scroll_bars()
-
-    def _show_scroll_bars(self):
-        """A page the editor cannot widen enough for - the screen is too narrow - keeps
-        its sideways scroll bar on show: macOS hides an "as needed" one until one
-        scrolls, and the page looked cut off with nothing to say there is more."""
-        for i in range(self.stack.count()):
-            scroll = self.stack.widget(i)
-            fits = _page_width(scroll) <= scroll.viewport().width()
-            scroll.setHorizontalScrollBarPolicy(
-                Qt.ScrollBarPolicy.ScrollBarAsNeeded if fits
-                else Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
 
     def show_section(self, name: str):
         for i in range(self.list.count()):
@@ -189,7 +176,34 @@ def _scrolled(widget: QWidget) -> QWidget:
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QScrollArea.Shape.NoFrame)
     scroll.setWidget(widget)
+    if sys.platform == "darwin":
+        # macOS overlay scroll bars stay hidden until one scrolls, even set to always
+        # show: on the test Mac at 800 x 600 the device editor's Screen page was cut
+        # off at the right with nothing to say there is more. A section's page shows
+        # a solid scroll bar whenever it does not fit, as on Linux and Windows.
+        for bar in (scroll.horizontalScrollBar(), scroll.verticalScrollBar()):
+            bar.setStyle(_solid_scroll_bars())
     return scroll
+
+
+_solid_style = None
+
+
+def _solid_scroll_bars():
+    """The application's style with scroll bars that do not hide (not transient)."""
+    global _solid_style
+    if _solid_style is None:
+        from ..qt.QtWidgets import QApplication, QProxyStyle, QStyle
+
+        class SolidScrollBars(QProxyStyle):
+            def styleHint(self, hint, option=None, widget=None, data=None):
+                if hint == QStyle.StyleHint.SH_ScrollBar_Transient:
+                    return 0
+                return super().styleHint(hint, option, widget, data)
+
+        _solid_style = SolidScrollBars()
+        _solid_style.setParent(QApplication.instance())   # lives as long as the app
+    return _solid_style
 
 
 class StepWizard(QWizard):

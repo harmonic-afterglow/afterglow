@@ -74,11 +74,21 @@ def test_moved_back_onto_the_screen(qapp_or_skip, monkeypatch, shown):
     assert area.contains(dialog.frameGeometry())
 
 
-def test_a_page_the_screen_is_too_narrow_for_shows_its_scroll_bar(qapp_or_skip, shown):
-    from afterglow.qt.QtCore import Qt
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_a_page_that_does_not_fit_shows_its_scroll_bar(qapp_or_skip, monkeypatch,
+                                                       platform, shown):
+    """macOS overlay scroll bars hide until one scrolls: a section's are solid there."""
+    import sys
+
+    from afterglow.qt.QtWidgets import QStyle
+    monkeypatch.setattr(sys, "platform", platform)
     dialog = shown(_dialog(1500))                     # wider than offscreen's 800
     dialog.show_section("b")
-    always, needed = (Qt.ScrollBarPolicy.ScrollBarAlwaysOn,
-                      Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-    assert dialog.stack.widget(1).horizontalScrollBarPolicy() == always
-    assert dialog.stack.widget(0).horizontalScrollBarPolicy() == needed
+    scroll = dialog.stack.widget(1)
+    hint = QStyle.StyleHint.SH_ScrollBar_Transient
+    for bar in (scroll.horizontalScrollBar(), scroll.verticalScrollBar()):
+        if platform == "darwin":
+            assert bar.style().styleHint(hint, None, bar) == 0
+        else:
+            assert bar.style() is dialog.style()
+    assert scroll.horizontalScrollBar().maximum() > 0
