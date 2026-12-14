@@ -1136,6 +1136,7 @@ class UpdateTab(QWidget):
         self.worker.log.connect(self.log_box.append)
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
+        self.worker.too_big.connect(self._on_too_big)
         self.worker.start()
 
     def _on_built(self, then):
@@ -1158,6 +1159,17 @@ class UpdateTab(QWidget):
                 busy.give(self)
             return
         then()
+
+    def _on_too_big(self, refused):
+        """The build refused a configuration past the remote's limit (space.TooBig): said
+        in its own dialog, with how far over and what to remove; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {refused}")
+        refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
 
     def _on_failure(self, msg):
         from . import busy

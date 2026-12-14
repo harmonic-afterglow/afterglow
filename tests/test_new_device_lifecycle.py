@@ -108,7 +108,7 @@ def test_flash_builds_the_project_on_screen_then_writes_it(qapp_or_skip, monkeyp
     class Worker:
         def __init__(self, _root, project):
             events.append(("build", project["settings"]["out_file"]))
-            self.log = self.success = self.failure = self
+            self.log = self.success = self.failure = self.too_big = self
             self._ok = []
 
         def connect(self, slot):

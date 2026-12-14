@@ -85,12 +85,27 @@ class ConfigBuildService:
             from . import limits
             limits.check(backends.limits(profile, project))
         result = backend.build_project(project, profile, context)
+        fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
         self.log(f"Built {Path(result.artifact).name}. It is ready to write.")
         if self.record:
             log_build(result.artifact, profile, project)
         return result
+
+
+def fits(artifact, profile, project) -> None:
+    """Past the remote's true limit (its profile's "space", space.py) the build is
+    refused and its file removed: space.TooBig, saying how far over and what to remove.
+    Between the safe and the true limit the build stands; the window asks before
+    writing or saving it (gui/space_dialogs.py), and every write checks it again
+    (prewrite.fits)."""
+    from . import remotes, space
+    report = space.judge_file(profile, artifact)
+    if report is not None and report.zone == space.OVER_TRUE:
+        Path(artifact).unlink(missing_ok=True)
+        skin = (project.get("settings") or {}).get("skin")
+        raise space.TooBig(report, remotes.model_name(profile, skin))
 
 
 def log_build(artifact, profile, project) -> None:

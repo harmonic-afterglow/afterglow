@@ -47,6 +47,8 @@ class _Measure(QThread):
                 result = ConfigBuildService(self.root, record=False).build_result(project)
             self.done.emit(self.generation, space.judge_file(profile, result.artifact), "",
                            space.limit_rows(recorded))
+        except space.TooBig as refused:   # past the true limit: the bar says by how much
+            self.done.emit(self.generation, refused.report, "", space.limit_rows(recorded))
         except Exception as exc:     # noqa: BLE001 - said on the bar, never raised
             from ..applog import LOG
             LOG.info("space bar: the project could not be measured: %s", exc)

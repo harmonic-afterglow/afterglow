@@ -212,6 +212,22 @@ def test_a_built_household_is_measured_under_the_safe_size(remote, tmp_path):
     assert report.zone == space.UNDER and 0 < report.fullest.share < 1
 
 
+def test_a_headless_build_past_the_true_limit_is_refused_and_not_kept(tmp_path, monkeypatch):
+    from projects import project_for
+
+    from afterglow.build_service import ConfigBuildService
+    small = replace(remotes.get("harmony-650"), space={"measures": [
+        {"id": "image", "true": 1000, "safe": 970}]})
+    monkeypatch.setattr(remotes, "for_project", lambda _project, *a, **k: small)
+    project = project_for("harmony-650")
+    out = tmp_path / "out.ezhex"
+    project["settings"]["out_file"] = str(out)
+    with pytest.raises(space.TooBig, match="past the .* limit") as refused:
+        ConfigBuildService(tmp_path, record=False).build_result(project)
+    assert refused.value.report.zone == space.OVER_TRUE
+    assert not out.exists()
+
+
 def test_limit_rows_keep_the_place_closest_to_each_maximum():
     from afterglow import limits
     rows = [limits.Limit("commands_per_device", "commands", 120, 255, 'device "AV Receiver"'),

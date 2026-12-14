@@ -112,6 +112,16 @@ class Report:
         return tuple(r for r in self.readings if r.zone == zone)
 
 
+class TooBig(ValueError):
+    """A build past its remote's true limit: refused by the build itself, so every way of
+    building (the window, tools, tests) stops with the same words. Carries the report for
+    the window's dialog and the space bar."""
+
+    def __init__(self, report: "Report", model: str):
+        self.report, self.model = report, model
+        super().__init__(refusal_line(report, model))
+
+
 def measures(profile) -> list[dict]:
     return list((getattr(profile, "space", None) or {}).get("measures") or ())
 
@@ -147,6 +157,8 @@ def judge_file(profile, path) -> Report | None:
     from pathlib import Path
 
     from . import ezhex
+    if not measures(profile):          # no limits: the file is not even read
+        return None
     return judge(profile, ezhex.read(Path(path).read_bytes()).payload)
 
 
