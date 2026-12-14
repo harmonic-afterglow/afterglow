@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Devices and Activities lists highlight the row under the pointer** (issue #45),
+  faintly and in the theme's own colour, and keep it while the pointer moves to its Edit
+  button.
+
 - **Harmony 900: a device's page no longer repeats what its hard keys send.** Logitech's
   900 pages leave those commands to their keys, and the 900's screen has a fixed amount
   of memory for every button it is given: a household of 15 database devices loses
