@@ -44,6 +44,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600, 650, 665 and 700: a configuration too large for the remote is refused
+  when it is built.** The check allowed twice the room these remotes have; it now stops
+  at their 1,769,472 bytes and says how far over the configuration is.
 - **Harmony 900 and 1100: an activity whose id is not a number no longer freezes the
   remote.** A project written by a script or by hand could give an activity an id such
   as "act0" or "0"; tapping it locked every key, or it never started. A build now gives

@@ -25,8 +25,12 @@ SECTION_COUNT = 20
 SLOT_SECTIONS = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19)
 ABSENT_SECTIONS = (8, 18)
 CHECKSUM_SEED = (0x21, 0x43)
-# The 650's flash map is not measured; the One's limit is kept until it is.
-MAX_SAFE_SIZE = 0x390000
+# The configuration area of the 600, 650, 665 and 700: from BASE to 0x1E0000, where the
+# remote's own log begins (the image's log record; afterglow-research/
+# space-bar-facts-2026-12-12.md section 7). Logitech's largest of them, a 665's, is 65 %
+# of it. The One's 0x390000 was used before; it is twice what these remotes hold.
+CONFIG_END = 0x1E0000
+MAX_SAFE_SIZE = CONFIG_END - BASE           # 1,769,472 bytes
 
 
 def checksum(data: bytes, end: int) -> tuple[int, int]:
@@ -82,9 +86,11 @@ def validate(payload: bytes) -> dict:
         raise TypeError("GSPM payload must be bytes")
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC) + 1:
         raise ValueError("GSPM payload is shorter than its fixed header")
-    if len(payload) >= MAX_SAFE_SIZE:
+    if len(payload) > MAX_SAFE_SIZE:
         raise ValueError(
-            f"GSPM payload is {len(payload):#x} bytes; safe limit is below {MAX_SAFE_SIZE:#x}")
+            f"The configuration is {len(payload):,} bytes, {len(payload) - MAX_SAFE_SIZE:,} "
+            f"more than the {MAX_SAFE_SIZE:,} a Harmony 600, 650, 665 or 700 has room for. "
+            "Remove devices, activities, favourites or pictures until it fits.")
     if payload[:4] != MAGIC:
         raise ValueError(f"GSPM magic is {payload[:4]!r}, expected {MAGIC!r}")
 
