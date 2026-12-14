@@ -88,8 +88,9 @@ def available(profile) -> bool:
 
 
 def breakdown(project: dict, root: Path) -> list[Breakdown]:
-    """Build the project as the bar measures it (welcome.most) and split each measure.
-    Raises what the build raises (space.TooBig, limits.TooMuch) and NotSplit."""
+    """Build the project as the bar measures it (welcome.most) and split each measure,
+    past the true limit too (nothing built here is written). Raises what the build
+    raises (limits.TooMuch) and NotSplit."""
     from . import backends, remotes, space, welcome
     from .build_service import ConfigBuildService
 
@@ -103,8 +104,9 @@ def breakdown(project: dict, root: Path) -> list[Breakdown]:
         def build(variant: dict) -> Path:
             variant = copy.deepcopy(variant)
             variant.setdefault("settings", {})["out_file"] = str(folder / "detail.ezhex")
-            return Path(ConfigBuildService(root, record=False).build_result(variant)
-                        .artifact)
+            # measured, never written: past the true limit it is split all the same
+            return Path(ConfigBuildService(root, record=False, refuse=False)
+                        .build_result(variant).artifact)
         project = copy.deepcopy(welcome.most(project))
         artifact, tops = split(project, profile, build)
         report = space.judge_file(profile, artifact)

@@ -146,3 +146,49 @@ def test_a_name_with_quotes_and_markup_characters_is_kept_as_it_is(remote, tmp_p
     for b in split.values():
         names = {p.name for p in b.parts if p.kind == space_detail.DEVICE}
         assert f'Device "{label}"' in names
+
+
+def test_a_project_past_the_true_limit_is_still_split(tmp_path, monkeypatch):
+    """Past the true limit is when the owner most needs to see what to remove: the
+    breakdown's build is measured, not refused (nothing it builds is ever written)."""
+    from dataclasses import replace
+    project = projects.project_for("harmony-650")
+    small = replace(remotes.get("harmony-650"), space={"measures": [
+        {"id": "image", "true": 600_000, "safe": 580_000}]})
+    monkeypatch.setattr(remotes, "for_project", lambda _project: small)
+    b = _breakdown(project, tmp_path)["image"]
+    assert b.used > b.true
+    assert sum(p.size for p in b.parts) == b.used
+    assert not [p for p in b.parts if p.kind == space_detail.FREE]
+    from afterglow.gui.space_detail import heading
+    said = heading(b, "Harmony 650")
+    assert "past the remote's limit" in said and "cannot be written" in said
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-700"])
+def test_following_a_650_build_does_not_change_one_byte_of_it(remote, tmp_path,
+                                                             monkeypatch):
+    """The accounting follows the composer through one build (compose.OBSERVE); the
+    image it follows must be the image built without it, byte for byte."""
+    import copy
+
+    from afterglow import ezhex
+    from afterglow.backends.harmony_650 import accounting, compose
+    fixed = compose.build_stamp()
+    monkeypatch.setattr(compose, "build_stamp", lambda now=None: fixed)
+    project = projects.project_for(remote)
+    profile = remotes.get(remote)
+
+    def build(variant, name):
+        variant = copy.deepcopy(variant)
+        variant["settings"]["out_file"] = str(tmp_path / name)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return ConfigBuildService(tmp_path, record=False).build_result(variant).artifact
+
+    plain = ezhex.read(build(project, "plain.ezhex").read_bytes()).payload
+    artifact, tops = accounting.space_breakdown(
+        project, profile, lambda variant: build(variant, "followed.ezhex"))
+    followed = ezhex.read(artifact.read_bytes()).payload
+    assert followed == plain
+    assert sum(p.size for p in tops["image"]) == len(plain)
+    assert compose.OBSERVE.get() is None           # nothing left following later builds

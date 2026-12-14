@@ -173,3 +173,24 @@ def test_it_splits_again_only_when_the_project_or_its_number_changed(
     settle_quiet()
     assert len(started) == 3
     dialog.close()
+
+
+def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
+        qapp_or_skip, tmp_path, monkeypatch):
+    from afterglow import space_detail as sd
+    app = qapp_or_skip
+    started = threading.Event()
+
+    def breakdown(project, root):
+        started.set()
+        while True:                      # plain Python work: a stop reaches it
+            time.sleep(0.001)
+    monkeypatch.setattr(sd, "breakdown", breakdown)
+    dialog = _dialog(tmp_path)
+    assert started.wait(5)
+    worker = dialog.worker
+    dialog.close()
+    assert worker.wait(2000), "the breakdown went on after the window closed"
+    for _ in range(10):
+        app.processEvents()
+    assert dialog.views == [] and dialog.worker is None
