@@ -109,8 +109,8 @@ def test_a_last_project_that_is_gone_or_broken_starts_empty(window, tmp_path, da
 def test_the_file_menu_has_its_shortcuts(window):
     keys = {a.text(): a.shortcut().toString() for a in
             window.menuBar().actions()[0].menu().actions() if a.text()}
-    for name in ("New Project", "Open Project…", "Import .ezhex…", "Save Project",
-                 "Save Project As…", "Export .ezhex…", "Exit"):
+    for name in ("New Project", "Open Project...", "Import .ezhex...", "Save Project",
+                 "Save Project As...", "Export .ezhex...", "Exit"):
         assert keys[name], f"{name} has no shortcut"
 
 

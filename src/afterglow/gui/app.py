@@ -162,14 +162,14 @@ class MainWindow(QMainWindow):
         # on some platforms (Quit, on several Linux desktops). Qt shows Ctrl as Cmd on
         # macOS, so these are the usual keys there too.
         file_menu.addAction(_act("New Project",       self.new_project,     "Ctrl+N"))
-        file_menu.addAction(_act("Open Project…",     self.open_project,    "Ctrl+O"))
-        file_menu.addAction(_act("Import .ezhex…",    self.import_ezhex,    "Ctrl+I"))
+        file_menu.addAction(_act("Open Project...",     self.open_project,    "Ctrl+O"))
+        file_menu.addAction(_act("Import .ezhex...",    self.import_ezhex,    "Ctrl+I"))
         file_menu.addAction(_act("Save Project",      self.save_project,    "Ctrl+S"))
-        file_menu.addAction(_act("Save Project As…",  self.save_project_as, "Ctrl+Shift+S"))
-        file_menu.addAction(_act("Export Shareable Project…", self.export_bundle,
+        file_menu.addAction(_act("Save Project As...",  self.save_project_as, "Ctrl+Shift+S"))
+        file_menu.addAction(_act("Export Shareable Project...", self.export_bundle,
                                  "Ctrl+Shift+E"))
-        file_menu.addAction(_act("Export .ezhex…", self.export_ezhex, "Ctrl+E"))
-        file_menu.addAction(_act("Show Earlier Versions…", self.show_backups))
+        file_menu.addAction(_act("Export .ezhex...", self.export_ezhex, "Ctrl+E"))
+        file_menu.addAction(_act("Show Earlier Versions...", self.show_backups))
         file_menu.addSeparator()
         # It was reached only by clicking the remote's name in the status bar.
         file_menu.addAction(_act("Change Remote...", lambda: self.change_remote()))
@@ -177,23 +177,23 @@ class MainWindow(QMainWindow):
         file_menu.addAction(_act("Exit", self.close, "Ctrl+Q"))
 
         settings_menu = mb.addMenu("Settings")
-        settings_menu.addAction(_act("Device Sources…", self.configure_sources))
+        settings_menu.addAction(_act("Device Sources...", self.configure_sources))
         # Only where there is a link to set up. The startup offer stops asking after a
         # failure or a "don't ask again", and without a way back that would be a
         # one-way door - somebody who dismissed the password prompt once could never
         # reach it again.
         from .. import usb_link
         if usb_link.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.setup_usb_link))
+            settings_menu.addAction(_act("Remote connection...", self.setup_usb_link))
         from .. import windows_driver
         if windows_driver.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.usb_driver))
-        settings_menu.addAction(_act("Flash a Configuration File…", self.flash_file))
+            settings_menu.addAction(_act("Remote connection...", self.usb_driver))
+        settings_menu.addAction(_act("Flash a Configuration File...", self.flash_file))
         if len(remote_profiles()) > 1:
-            settings_menu.addAction(_act("Default Remote…", self.choose_default_remote))
+            settings_menu.addAction(_act("Default Remote...", self.choose_default_remote))
 
         help_menu = mb.addMenu("Help")
-        help_menu.addAction(_act("Connecting a Remote…", lambda: connection_help(self)))
+        help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
         help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
         help_menu.addAction(_act("About", self._about))
@@ -234,7 +234,7 @@ class MainWindow(QMainWindow):
         name = Path(self._project_path).name if self._project_path else "Untitled"
         if name == "project.json":
             name = Path(self._project_path).parent.name
-        self.setWindowTitle(f"{name}[*] — Afterglow")
+        self.setWindowTitle(f"{name}[*] - Afterglow")
         self.setWindowModified(self._dirty)
         self.status.show_project(self.project, self._project_path, self._profile(),
                                  self._dirty)
@@ -1124,7 +1124,7 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
         QMessageBox.warning(
             parent, "The connection was not set up",
             f"{message}\n\nAfterglow will not ask again at startup. You can try again "
-            f"from Settings \u2192 Remote connection.")
+            f"from Settings > Remote connection.")
         return
     QMessageBox.information(parent, "Remote connection", message)
 
