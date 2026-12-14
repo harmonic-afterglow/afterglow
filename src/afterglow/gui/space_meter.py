@@ -31,13 +31,12 @@ class Cancelled(BaseException):
     BaseException, so the backends' `except Exception` cannot swallow it."""
 
 
-class _Measure(QThread):
-    done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
-    #                                              the count limits (space.limit_rows)
+class Stoppable(QThread):
+    """A thread whose build can be stopped where it is (`cancel`): the space bar's
+    measure, and the breakdown of what takes the space (gui/space_detail.py)."""
 
-    def __init__(self, generation: int, project: dict, root: Path):
+    def __init__(self):
         super().__init__()
-        self.generation, self.project, self.root = generation, project, root
         self._lock = threading.Lock()
         self._thread = None          # the build's thread while it can be stopped
 
@@ -55,16 +54,34 @@ class _Measure(QThread):
             self._run()
         except Cancelled:
             from ..applog import LOG
-            LOG.info("space bar: the measure was stopped")
+            LOG.info("space bar: the %s was stopped", self.what)
+
+    what = "build"
 
     def _run(self) -> None:
         with self._lock:
             self._thread = threading.get_ident()
         try:
-            self._measure()
+            self.work()
         finally:
             with self._lock:
                 self._thread = None
+
+    def work(self) -> None:
+        raise NotImplementedError
+
+
+class _Measure(Stoppable):
+    done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
+    #                                              the count limits (space.limit_rows)
+    what = "measure"
+
+    def __init__(self, generation: int, project: dict, root: Path):
+        super().__init__()
+        self.generation, self.project, self.root = generation, project, root
+
+    def work(self) -> None:
+        self._measure()
 
     def _measure(self) -> None:
         from .. import limits, remotes, space

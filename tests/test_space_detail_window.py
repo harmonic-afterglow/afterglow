@@ -1,0 +1,181 @@
+"""The window of what takes the space (gui/space_detail.py): the list and the picture show
+the same parts and follow each other."""
+from __future__ import annotations
+
+import pytest
+
+from afterglow import space_detail as sd
+from afterglow.qt.QtCore import QRectF
+
+
+def _breakdown(used=60_000, safe=100_000):
+    tv = sd.Part('Device "TV"', 30_000, sd.DEVICE, key=("device", "tv"), children=[
+        sd.Part("Commands", 20_000), sd.Part("Pages", 10_000)])
+    amp = sd.Part('Device "Amp"', 10_000, sd.DEVICE, key=("device", "amp"), children=[
+        sd.Part("Commands", 10_000)])
+    watch = sd.Part('Activity "Watch TV"', 8_000, sd.ACTIVITY, key=("activity", "w"),
+                    children=[sd.Part("Help", 5_000), sd.Part("Screen buttons", 3_000)],
+                    pictures=3_000)
+    music = sd.Part('Activity "Music"', 2_000, sd.ACTIVITY, key=("activity", "m"))
+    shared = sd.Part("Shared by several (counted once)", 4_000, sd.SHARED, children=[
+        sd.Part("Letters used in several names", 4_000,
+                users=('Activity "Music"', 'Activity "Watch TV"'))])
+    fixed = sd.Part("Fixed: every configuration carries it", used - 54_000, sd.FIXED)
+    parts = [tv, amp, watch, music, fixed, shared]
+    if used < safe:
+        parts.append(sd.Part("Free, up to the safe size", safe - used, sd.FREE))
+    return sd.Breakdown("image", used, safe, safe + 5_000, parts)
+
+
+@pytest.fixture
+def view(qapp_or_skip):
+    from afterglow.gui.space_detail import MeasureView
+    widget = MeasureView(_breakdown(), "Harmony 650")
+    widget.resize(1000, 600)
+    widget.show()
+    qapp_or_skip.processEvents()
+    yield widget
+    widget.close()
+
+
+def _part(view, name):
+    return next(p for top in view.breakdown.parts for p in top.walk() if p.name == name)
+
+
+def _centre(view, part):
+    rect = view.picture.cell_of(part)
+    assert rect is not None, part.name
+    return rect.center()
+
+
+def test_the_picture_shows_only_what_the_owner_made_and_shared(view):
+    shown = {p.kind for p in view.picture.parts}
+    assert shown == {sd.DEVICE, sd.ACTIVITY, sd.SHARED}
+    assert "Not shown in the picture: 6.0 KB every configuration carries." == \
+        view.left_out.text()
+    # the list has every row, so it adds up to the bar
+    assert view.list.topLevelItemCount() == len(view.breakdown.parts)
+
+
+def test_selecting_a_row_outlines_its_cell(view):
+    amp = _part(view, 'Device "Amp"')
+    view.list.setCurrentItem(view.list.item_of(amp))
+    assert view.picture.selected is amp
+    from afterglow.gui.space_detail import PART_ROLE
+    commands = view.list.item_of(amp).child(0)
+    view.list.setCurrentItem(commands)
+    assert view.picture.selected is commands.data(0, PART_ROLE)
+    assert view.picture.cell_of(view.picture.selected) is not None
+
+
+def test_hovering_a_cell_marks_its_row_and_shows_it(view):
+    pages = _part(view, "Pages")
+    view.picture.hovered.emit(pages)
+    assert view.list.delegate.hover is pages
+    assert view.list.item_of(pages).parent().isExpanded()
+
+
+def test_clicking_a_cell_opens_its_owner_in_both_and_back_closes_it(view):
+    tv = _part(view, 'Device "TV"')
+    pages = _part(view, "Pages")
+    view.picture.clicked.emit(pages)
+    assert view.path == [tv]
+    assert [p.name for p in view.picture.parts] == ["Commands", "Pages"]
+    assert view.list.item_of(tv).isExpanded()
+    assert view.list.currentItem() is view.list.item_of(pages)
+    assert view.crumb.text() == 'All > Device "TV"'
+    view.back.click()
+    assert view.path == [] and view.crumb.text() == "All"
+    assert not view.back.isEnabled()
+
+
+def test_a_double_click_opens_the_owner_s_editor_from_any_of_its_parts(view):
+    opened = []
+    view.open_owner.connect(opened.append)
+    view.picture.activated.emit(_part(view, "Help"))
+    view.list.itemActivated.emit(view.list.item_of(_part(view, 'Device "Amp"')), 0)
+    view.picture.activated.emit(_part(view, "Letters used in several names"))
+    assert opened == [("activity", "w"), ("device", "amp")]
+
+
+def test_a_real_click_in_the_picture_reaches_the_cell_under_it(view, qapp_or_skip):
+    from afterglow.qt.QtCore import Qt
+    from afterglow.qt.QtTest import QTest
+    help_part = _part(view, "Help")
+    point = _centre(view, help_part)
+    QTest.mouseClick(view.picture, Qt.MouseButton.LeftButton,
+                     pos=point.toPoint())
+    assert view.path == [_part(view, 'Activity "Watch TV"')]
+
+
+def test_over_the_safe_size_the_largest_owners_are_flagged(qapp_or_skip):
+    from afterglow.gui.space_detail import FLAG, MeasureView, flagged
+    b = _breakdown(used=120_000, safe=100_000)
+    marked = {p.name for p in b.parts if id(p) in flagged(b)}
+    assert marked == {'Device "TV"', 'Device "Amp"', 'Activity "Watch TV"'}
+    view = MeasureView(b, "Harmony 650")
+    texts = {view.list.topLevelItem(i).text(0): view.list.topLevelItem(i).text(3)
+             for i in range(view.list.topLevelItemCount())}
+    assert texts['Device "TV"'] == FLAG and texts["Fixed: every configuration carries it"] \
+        == "" and texts["Shared by several (counted once)"] == ""
+    assert "over by 20 KB" in view.heading.text()
+
+
+def test_a_small_window_keeps_the_list_and_hides_the_picture(view, qapp_or_skip):
+    from afterglow.gui.space_detail import PICTURE_MIN_WIDTH
+    view.resize(PICTURE_MIN_WIDTH - 100, 400)
+    qapp_or_skip.processEvents()
+    assert not view.picture.isVisible() and view.list.isVisible()
+    view.resize(PICTURE_MIN_WIDTH + 200, 400)
+    qapp_or_skip.processEvents()
+    assert view.picture.isVisible()
+
+
+def test_the_tooltip_says_how_much_is_pictures_and_what_is_shared():
+    from afterglow.gui.space_detail import tooltip
+    b = _breakdown()
+    watch = next(p for p in b.parts if p.name == 'Activity "Watch TV"')
+    watch.also_shared = [(4_000, ('Activity "Music"',))]
+    text = tooltip(watch, b)
+    assert "Pictures: 3.0 KB of it." in text
+    assert 'Also uses 4.0 KB shared with Activity "Music", counted in Shared' in text
+    assert text.isascii()
+
+
+def test_squarified_cells_fill_the_area_in_proportion():
+    from afterglow.gui.space_detail import squarify
+    sizes = [50, 25, 12, 8, 5]
+    rects = squarify(sizes, QRectF(0, 0, 400, 300))
+    areas = [r.width() * r.height() for r in rects]
+    for size, area in zip(sizes, areas):
+        assert area == pytest.approx(400 * 300 * size / 100, rel=1e-6)
+    bounds = QRectF(0, 0, 400, 300).adjusted(-1e-6, -1e-6, 1e-6, 1e-6)
+    assert all(bounds.contains(r) for r in rects)
+
+
+def test_the_bar_opens_the_window_and_the_marker_its_popup(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    got = []
+    bar.space_clicked.connect(lambda: got.append("space"))
+    bar.limits_clicked.connect(lambda: got.append("limits"))
+    bar.space.clicked.emit()
+    bar.limits.clicked.emit()
+    assert got == ["space", "limits"]
+
+
+def test_a_double_clicked_owner_opens_in_its_editor_in_the_main_window():
+    from types import SimpleNamespace
+
+    from afterglow.gui.app import MainWindow
+    edited = []
+    window = SimpleNamespace(
+        project={"devices": [{"id": "tv"}, {"id": "amp"}], "activities": [{"id": "w"}]},
+        devices_tab=SimpleNamespace(edit_device=lambda i: edited.append(("device", i))),
+        activities_tab=SimpleNamespace(edit_activity=lambda i: edited.append(("act", i))),
+        tabs=SimpleNamespace(setCurrentWidget=lambda w: None),
+        raise_=lambda: None, activateWindow=lambda: None)
+    MainWindow._open_owner(window, ("device", "amp"))
+    MainWindow._open_owner(window, ("activity", "w"))
+    MainWindow._open_owner(window, ("device", "gone"))
+    assert edited == [("device", 1), ("act", 0)]
