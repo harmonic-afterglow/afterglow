@@ -188,3 +188,13 @@ def test_a_double_clicked_owner_opens_in_its_editor_in_the_main_window():
     MainWindow._open_owner(window, ("activity", "w"))
     MainWindow._open_owner(window, ("device", "gone"))
     assert edited == [("device", 1), ("act", 0)]
+
+
+def test_a_count_over_its_safe_limit_is_said_as_the_bar_says_it():
+    from afterglow import space
+    from afterglow.gui.space_detail import heading
+    b = sd.Breakdown("memory", 77_527, 76_000, 80_000, [], counted=True)
+    reading = space.Reading("memory", 77_527, 76_000, 80_000)
+    assert space.bar_text(reading) == "Over by 3%"
+    assert heading(b, "Harmony 900") == ("Memory the Harmony 900 needs to load it: 103% "
+                                         "of what it is known to handle - over by 3%")

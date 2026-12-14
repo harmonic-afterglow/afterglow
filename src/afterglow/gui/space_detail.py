@@ -63,12 +63,14 @@ HEADINGS = {"image": "Space on the {model}", "memory": "Memory the {model} needs
 def heading(b: sd.Breakdown, model: str) -> str:
     """The bar's own sentence for this measure."""
     label = HEADINGS.get(b.measure, "{model}").format(model=model)
-    if b.counted:
-        line = f"{label}: {b.used / b.safe:.0%} of what it is known to handle"
+    reading = space.Reading(b.measure, b.used, b.safe, b.true)
+    if b.counted:          # rounded as the bar and the Flash dialog round it
+        share = space.needed(reading) if b.used > b.safe else space.percent(reading)
+        line = f"{label}: {share}% of what it is known to handle"
     else:
         line = f"{label}: {amount(b, b.used)} of {amount(b, b.safe)} known to be safe"
     if b.used > b.safe:
-        line += f" - over by {amount(b, b.used - b.safe)}"
+        line += f" - over by {space.amount(reading, b.used - b.safe)}"
     return line
 
 
