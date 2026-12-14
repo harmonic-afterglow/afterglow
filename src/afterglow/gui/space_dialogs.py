@@ -32,7 +32,7 @@ class OverSafeDialog(QDialog):
     def __init__(self, parent, report, model: str, action: str):
         from .. import space
         super().__init__(parent)
-        title, heading, body = space.warning(report, model, action)
+        title, heading, body = space.warning(report, model)
         self.setWindowTitle(title)
         outer = QHBoxLayout(self)
         icon = QLabel()
@@ -81,6 +81,16 @@ def refuse(parent, report, model: str, done: str) -> None:
     box = QMessageBox(QMessageBox.Icon.Critical, title, heading,
                       QMessageBox.StandardButton.Ok, parent)
     box.setInformativeText(_rich(body))
+    box.exec()
+
+
+def refuse_counts(parent, said: str, model: str, done: str) -> None:
+    """Over a count limit (limits.TooMuch): the same dialog as past the true size."""
+    from .. import space
+    title, heading, body = space.count_refusal(said, model, done)
+    box = QMessageBox(QMessageBox.Icon.Critical, title, heading,
+                      QMessageBox.StandardButton.Ok, parent)
+    box.setInformativeText(body)
     box.exec()
 
 

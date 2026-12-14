@@ -10,7 +10,7 @@ from ..qt.QtWidgets import (
     QProgressBar
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QFont, QPalette
+from ..qt.QtGui import QColor, QFont, QPainter, QPalette
 
 from .build_service import BuildWorker as ConfigBuildWorker
 from .project import (mark_device_new, new_device_ids)
@@ -33,7 +33,49 @@ def project_remote(project):
     return remotes.for_project(project or {})
 
 
-class DeviceCard(QWidget):
+HOVER_SHARE = 0.14     # how much of the selection colour a hovered row takes
+
+
+def hover_colour(palette: QPalette) -> QColor:
+    """A faint highlight for the row under the pointer: the theme's selection colour
+    (Highlight) blended a little into the list's own background (Base). Read from the
+    palette, so it follows light and dark and the platform's accent, and stays far from
+    the selection colour itself."""
+    base = palette.color(QPalette.ColorRole.Base)
+    over = palette.color(QPalette.ColorRole.Highlight)
+    mix = lambda a, b: round(a + (b - a) * HOVER_SHARE)
+    return QColor(mix(base.red(), over.red()), mix(base.green(), over.green()),
+                  mix(base.blue(), over.blue()))
+
+
+class _RowCard(QWidget):
+    """A row of a card list, highlighted while the pointer is anywhere over it - its
+    Edit and menu buttons included, since they are part of it. Painted here rather than
+    by a style sheet on the list, which the macOS native style does not draw."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.hovered = False
+
+    def enterEvent(self, event):
+        self.hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        if self.hovered:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), hover_colour(self.palette()))
+            painter.end()
+        super().paintEvent(event)
+
+
+class DeviceCard(_RowCard):
     """Single device row displayed in the list."""
     def __init__(self, spec, on_edit, on_delete, parent=None, project=None, on_find=None,
                  on_duplicate=None):
@@ -48,9 +90,9 @@ class DeviceCard(QWidget):
         labels = profile.device_types
         # A remote with no device types (a 5xx: its menus draw no icons) shows no type
         # and no icon - not the raw id a device brought from another remote, nor the
-        # stand-in an import gave it.
-        # and leaves no empty column where an icon would be
-        if labels:
+        # stand-in an import gave it. One whose menus draw no icon for a type (the 650,
+        # the 700) shows its type in words. Neither leaves an empty column for an icon.
+        if labels and profile.draws_type_icons:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(spec.get("type", ""), 34, profile))
             glyph.setFixedWidth(42)
@@ -360,7 +402,7 @@ class _Branch(QWidget):
         painter.end()
 
 
-class ActivityCard(QWidget):
+class ActivityCard(_RowCard):
     def __init__(self, spec, devices_by_id, on_edit, on_delete, parent=None, type_names=None,
                  remote=None, layouts=(), on_layout=None, on_duplicate=None):
         super().__init__(parent)
@@ -380,9 +422,11 @@ class ActivityCard(QWidget):
                    if spec.get("volume") not in (None, spec.get("display")) else None)
         atype    = spec.get("type","VirtualTelevisionN")
 
-        # no activity types on this remote (a 5xx): no type and no icon, as for devices
+        # no activity types on this remote (a 5xx): no type and no icon, as for devices;
+        # types but no pictures of them (the 650, the 700): the type in words, no icon
         typed = bool(type_names)
-        if typed:
+        pictured = typed and (remote is None or remote.draws_type_icons)
+        if pictured:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(atype, 34, remote))
             glyph.setFixedWidth(42)
@@ -417,7 +461,7 @@ class ActivityCard(QWidget):
         self.layout_buttons = {}
         # under the activity's name, where its text starts: past the grip, and the icon
         # where the remote draws one
-        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if typed else 0)
+        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if pictured else 0)
         for n, kind in enumerate(layouts):
             from .. import activity_layouts
             text, has = summary(spec, devices, kind)
@@ -1137,6 +1181,7 @@ class UpdateTab(QWidget):
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
         self.worker.too_big.connect(self._on_too_big)
+        self.worker.too_many.connect(self._on_too_many)
         self.worker.start()
 
     def _on_built(self, then):
@@ -1170,6 +1215,18 @@ class UpdateTab(QWidget):
         busy.give(self)
         self.log_box.append(f"\nStopped: {refused}")
         refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
+
+    def _on_too_many(self, said):
+        """The build refused a project over a count limit (limits.TooMuch): said in a
+        dialog as a size is, naming what and where; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse_counts
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {said}")
+        refuse_counts(self, said, self._remote_name(),
+                      "flashed" if flashing else "saved")
 
     def _on_failure(self, msg):
         from . import busy
@@ -1456,16 +1513,18 @@ class UpdateTab(QWidget):
         if build is None:
             self._build(out_path, write, operation="build")
             return
-        # "First flash only": the write may add the welcome, so the size is judged on
-        # the project with it (as the space bar measures it, and Export saves it), then
-        # the build written is made without it
+        # "First flash only": the write may build the welcome in (with "always", after
+        # its backup), so the size is judged here, before anything is read or written,
+        # on that build - the most it can write, as the space bar measures it - then the
+        # build written first is made without it
         import uuid
         measured = user_folder("generated") / f"measure-{uuid.uuid4().hex[:8]}.ezhex"
 
         def judged():
             measured.unlink(missing_ok=True)
             self._build(out_path, write, project=build, operation="build", judge=False)
-        self._build(measured, judged, operation="build")
+        self._build(measured, judged, project=welcome.most(self.project),
+                    operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.

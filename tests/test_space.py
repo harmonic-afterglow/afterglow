@@ -134,7 +134,7 @@ def test_the_fullest_measure_is_the_one_shown():
 
 def test_dialog_words_are_plain_ascii_and_name_the_amounts():
     model = "Harmony 650"
-    title, heading, body = space.warning(_650(1_741_000), model, "flash")
+    title, heading, body = space.warning(_650(1_741_000), model)
     assert title == "Over the safe size"
     assert "25 KB over the size known to be safe" in heading
     assert "remove at least 25 KB" in body and "1.77 MB" in body
@@ -159,7 +159,7 @@ def test_an_estimated_limit_says_so():
     _title, _heading, body = space.refusal(report, "Harmony 1100", "flashed")
     assert "(estimated)" in body
     report = space.Report((space.Reading("memory", 45_000, 42_000, 50_000, True),))
-    _title, _heading, body = space.warning(report, "Harmony 1100", "flash")
+    _title, _heading, body = space.warning(report, "Harmony 1100")
     assert "estimated" in body
 
 
@@ -234,8 +234,22 @@ def test_limit_rows_keep_the_place_closest_to_each_maximum():
             limits.Limit("commands_per_device", "commands", 250, 255, 'device "TV"'),
             limits.Limit("steps", "steps", 10, 247, 'activity "Watch TV"')]
     shown = space.limit_rows(rows)
-    assert {"name": 'Commands on device "TV"', "used": 250, "maximum": 255} in shown
+    assert {"name": 'Device "TV": commands', "used": 250, "maximum": 255} in shown
     assert len(shown) == 2
+
+
+def test_a_limit_row_is_named_place_first_as_the_limits_message_names_it():
+    """The 650 and 5xx font row is "Font 2" with "different characters in its names"; a
+    label's explanation in brackets stays out of the marker's short list."""
+    from afterglow import limits
+    rows = [limits.Limit("characters_per_font", "different characters in its names", 250,
+                         255, "Font 2"),
+            limits.Limit("devices", "devices", 3, 255, "The project"),
+            limits.Limit("switch_tables", "switch tables (about two an activity)", 9, 255,
+                         "The project")]
+    names = [row["name"] for row in space.limit_rows(rows)]
+    assert names == ["Font 2: different characters in its names", "The project: devices",
+                     "The project: switch tables"]
 
 
 # --- the strip -----------------------------------------------------------------------
@@ -357,3 +371,28 @@ def test_the_limits_marker_shows_only_near_a_maximum(qapp_or_skip):
         is False
     assert marker.show_limits([{"name": "Commands on TV", "used": 250, "maximum": 255}])
     assert "Commands on TV - 250 of 255" in marker.toolTip()
+
+
+def test_on_first_flash_only_a_900_is_measured_as_the_write_builds_its_welcome(tmp_path):
+    """The 900 builds its first-time setup only for "always", which is what the write
+    rebuilds with on a remote new to Afterglow; the bar and Flash judge that build."""
+    import copy
+
+    import projects
+    from afterglow import backends, ezhex, welcome
+    from afterglow.build_service import ConfigBuildService
+    profile = remotes.get("harmony-900")
+    project = projects.project_for("harmony-900")
+    project["settings"].pop("welcome", None)
+    assert welcome.setting(project) == "first"
+
+    def memory(variant, name):
+        variant = copy.deepcopy(variant)
+        variant["settings"]["out_file"] = str(tmp_path / name)
+        artifact = ConfigBuildService(tmp_path, record=False).build_result(variant).artifact
+        payload = ezhex.read(Path(artifact).read_bytes()).payload
+        return backends.for_profile(profile).space_used(payload, profile)["memory"]
+
+    written = memory(welcome.resolved(project, "always"), "always.ezhex")
+    assert memory(welcome.most(project), "judged.ezhex") == written
+    assert memory(project, "first.ezhex") < written

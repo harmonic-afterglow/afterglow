@@ -11,9 +11,11 @@ on its own build, never on this number.
 from __future__ import annotations
 
 import copy
+import ctypes
 import json
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 
 from ..qt.QtCore import QObject, QThread, QTimer, pyqtSignal
@@ -24,6 +26,11 @@ DELAY_MS = 1200
 OVER_A_LIMIT = "over a limit: "
 
 
+class Cancelled(BaseException):
+    """Raised inside a measure's thread to stop its build (_Measure.cancel). A
+    BaseException, so the backends' `except Exception` cannot swallow it."""
+
+
 class _Measure(QThread):
     done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
     #                                              the count limits (space.limit_rows)
@@ -31,8 +38,35 @@ class _Measure(QThread):
     def __init__(self, generation: int, project: dict, root: Path):
         super().__init__()
         self.generation, self.project, self.root = generation, project, root
+        self._lock = threading.Lock()
+        self._thread = None          # the build's thread while it can be stopped
+
+    def cancel(self) -> None:
+        """Stop the build where it is. A build is plain Python, so the exception is
+        raised at its next step; whatever it holds (BUILD_LOCK, its folder) is let go on
+        the way out. Nothing is emitted for a stopped build."""
+        with self._lock:
+            if self._thread is not None:
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                    ctypes.c_ulong(self._thread), ctypes.py_object(Cancelled))
 
     def run(self) -> None:
+        try:
+            self._run()
+        except Cancelled:
+            from ..applog import LOG
+            LOG.info("space bar: the measure was stopped")
+
+    def _run(self) -> None:
+        with self._lock:
+            self._thread = threading.get_ident()
+        try:
+            self._measure()
+        finally:
+            with self._lock:
+                self._thread = None
+
+    def _measure(self) -> None:
         from .. import limits, remotes, space
         from ..build_service import ConfigBuildService
         folder = Path(tempfile.mkdtemp(prefix="afterglow-space-"))
@@ -41,10 +75,11 @@ class _Measure(QThread):
         recorded: list = []
         try:
             profile = remotes.for_project(self.project)
-            # as Export builds it: on "first flash only" with the welcome in, the most a
-            # Flash can write (it adds the welcome to a remote with no Afterglow
-            # configuration yet), and what Flash judges too
-            project = self.project
+            # on "first flash only" with the welcome in, the most a Flash can write (it
+            # builds the welcome in for a remote with no Afterglow configuration yet), as
+            # Flash judges it (welcome.most)
+            from .. import welcome
+            project = copy.deepcopy(welcome.most(self.project))
             project.setdefault("settings", {})["out_file"] = str(folder / "measure.ezhex")
             with limits.recording() as recorded:
                 result = ConfigBuildService(self.root, record=False).build_result(project)
@@ -88,6 +123,7 @@ class SpaceMeter(QObject):
         from .. import space
         if not space.measures(profile):
             self._project, self._seen = None, None
+            self._generation += 1                # a measure running now is the old one's
             self._timer.stop()
             return
         # "saved_by" is the version a save stamps on it, not part of what is built
@@ -100,6 +136,16 @@ class SpaceMeter(QObject):
         self.stale.emit()
         self._timer.start(DELAY_MS)
 
+    def recheck(self) -> None:
+        """Measure the same project again, keeping its number shown meanwhile: a logo or
+        theme file it uses may have been edited in another program, which changes no
+        project JSON. Called when the window is used again."""
+        if self._project is None or self._timer.isActive():
+            return
+        if self._worker is not None and self._worker.isRunning():
+            return
+        self._start()
+
     def _start(self) -> None:
         if self._project is None:
             return
@@ -108,22 +154,35 @@ class SpaceMeter(QObject):
             return
         worker = _Measure(self._generation, copy.deepcopy(self._project), self.root)
         worker.done.connect(self._done)
-        worker.finished.connect(self._finished)
+        # bound to its own worker: Qt says a thread is not running before `finished`
+        # reaches this thread, so the next build may have started by then
+        worker.finished.connect(lambda ended=worker: self._finished(ended))
         self._worker = worker
         worker.start()
 
-    def _finished(self) -> None:
-        worker, self._worker = self._worker, None
-        if worker is not None:
-            worker.deleteLater()
+    def _finished(self, ended) -> None:
+        if self._worker is ended:
+            self._worker = None
+        ended.deleteLater()
 
     def _done(self, generation: int, report, problem: str, rows) -> None:
         if generation != self._generation:
             return                               # the project changed since; next build
         self.measured.emit(report, problem, rows)
 
-    def wait(self, msecs: int = 30000) -> None:
-        """For the window closing: let a running build finish rather than kill it."""
+    def stop(self, msecs: int = 5000) -> bool:
+        """For the window closing: stop a running build (a big project's takes most of a
+        minute) and wait for its thread to end. False if it is still running after
+        `msecs` - then the caller must wait() before the application ends."""
         self._timer.stop()
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.wait(msecs)
+        self._project = None
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return True
+        worker.cancel()
+        return worker.wait(msecs)
+
+    def wait(self) -> None:
+        """Until the running build's thread has ended, however long that takes."""
+        if self._worker is not None:
+            self._worker.wait()

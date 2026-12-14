@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -67,7 +66,9 @@ class Backend:
 
         settings = project["settings"]
         context.log(f"Building for {profile.model} (payload: {profile.payload})")
-        output = settings.get("out_file", "home.ezhex")
+        # a relative file name is the build folder's (context.root); the working folder
+        # is left alone - a build runs in the space bar's thread while the window runs
+        output = str(Path(context.root) / settings.get("out_file", "home.ezhex"))
         if not project.get("devices"):
             raise ValueError("No devices configured.")
 
@@ -83,9 +84,7 @@ class Backend:
             f"Building {len(portable_devices)} device(s), "
             f"{len(project.get('activities', []))} activity/ies...")
         work = tempfile.mkdtemp(prefix="harmony_build_")
-        original_cwd = Path.cwd()
         try:
-            os.chdir(context.root)
             scaffold = context.find_scaffold(profile.id, context.root)
             if scaffold is None:
                 raise FileNotFoundError(
@@ -132,11 +131,10 @@ class Backend:
             context.log(f"Packing -> {output}...")
             ezhex.pack_standalone(work, output, profile=self._as_sold(profile, settings))
         finally:
-            os.chdir(original_cwd)
             shutil.rmtree(work, ignore_errors=True)
         # the file as the remote's own checks see it, before anyone can write it: the
         # write runs them too, but an exported file was never checked
-        artifact = context.root / output
+        artifact = Path(output)
         validate = getattr(self.module, "validate_payload", None)
         if validate is not None and artifact.is_file():
             try:

@@ -31,14 +31,18 @@ def test_an_image_the_size_of_the_area_fits_and_one_byte_more_does_not():
 
 
 @pytest.mark.parametrize("remote", ["harmony-650", "harmony-700"])
-def test_a_build_over_the_area_is_built_and_then_refused(remote, tmp_path):
+def test_a_build_over_the_area_is_built_and_then_refused(remote, tmp_path, monkeypatch):
+    """The build itself refuses it (build_service.fits): space.TooBig, and no file."""
     from afterglow.build_service import ConfigBuildService
-    project = projects.project_for(remote)
-    project["settings"]["out_file"] = str(tmp_path / "a.ezhex")
-    artifact = ConfigBuildService(ROOT, lambda _m: None, record=False).build(project)
     small = replace(remotes.get(remote), space={"measures": [
         {"id": "image", "true": 1000, "safe": 970}]})
-    report = space.judge_file(small, artifact)
-    assert report.zone == space.OVER_TRUE
-    _title, heading, body = space.refusal(report, "Harmony 650", "flashed")
+    monkeypatch.setattr(remotes, "for_project", lambda project: small)
+    project = projects.project_for(remote)
+    out = tmp_path / "a.ezhex"
+    project["settings"]["out_file"] = str(out)
+    with pytest.raises(space.TooBig) as refused:
+        ConfigBuildService(ROOT, lambda _m: None, record=False).build(project)
+    assert not out.exists()
+    assert refused.value.report.zone == space.OVER_TRUE
+    _title, heading, body = space.refusal(refused.value.report, "Harmony 650", "flashed")
     assert "so it was not flashed" in heading and "Remove at least" in body

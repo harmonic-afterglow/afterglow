@@ -130,6 +130,9 @@ class MainWindow(QMainWindow):
         self.space_meter = SpaceMeter(user_folder("generated"), self)
         self.space_meter.stale.connect(self._space_stale)
         self.space_meter.measured.connect(self._space_measured)
+        # files the project uses (logos, themes) edited elsewhere: measured again when
+        # the window is used again
+        QApplication.instance().applicationStateChanged.connect(self._space_recheck)
         self._setup_menu()
         self._show_state()
         self._show_tabs()
@@ -258,6 +261,11 @@ class MainWindow(QMainWindow):
         state = self._space
         self.status.show_space(state["report"], state["stale"], state["problem"], model,
                                state["limits"])
+
+    def _space_recheck(self, state):
+        from ..qt.QtCore import Qt
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.space_meter.recheck()
 
     def _space_stale(self):
         self._space["stale"] = True
@@ -882,7 +890,11 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
-        self.space_meter.wait()
+        if not self.space_meter.stop():
+            # a build that did not stop at once (it was inside a library call): the
+            # window goes now, the application ends when the build does
+            self.hide()
+            self.space_meter.wait()
         event.accept()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.

@@ -146,9 +146,12 @@ def judge(profile, payload: bytes) -> Report | None:
 def limit_rows(rows) -> list[dict]:
     """The counts a build made (limits.Limit rows, limits.py), one per kind of thing
     counted - the place closest to its maximum - as {"name", "used", "maximum"} for the
-    Limits marker: "Commands on device "TV"", 250, 255."""
+    Limits marker: 'Device "TV": commands', 250, 255. The place comes first, as the
+    limits message says it ("Font 2 has 300 different characters in its names"), and a
+    label's explanation in brackets is left to that message."""
     from . import limits
-    return [{"name": f"{row.label[:1].upper()}{row.label[1:]} on {row.where}",
+    return [{"name": f"{row.where[:1].upper()}{row.where[1:]}: "
+                     f"{row.label.split(' (')[0]}",
              "used": row.used, "maximum": row.maximum}
             for row in limits.most(rows or ()).values() if row.maximum]
 
@@ -234,9 +237,8 @@ def _still_fits(r: Reading, model: str) -> str:
             "tested a configuration this close to it on a real remote.")
 
 
-def warning(report: Report, model: str, action: str) -> tuple[str, str, str]:
-    """Between the safe and the true limit: (title, heading, body). `action` is the verb
-    the button says - "flash" or "save"."""
+def warning(report: Report, model: str) -> tuple[str, str, str]:
+    """Between the safe and the true limit: (title, heading, body)."""
     over = sorted(report.over(OVER_SAFE), key=lambda r: -r.share)
     first = over[0]
     excess = amount(first, first.used - first.safe)
@@ -277,6 +279,14 @@ def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
                      f"{amount(r, r.used - r.safe)} to get back under the safe size. "
                      f"{HINTS[r.kind]}")
     return "Too big for the remote", heading, "\n\n".join(parts)
+
+
+def count_refusal(said: str, model: str, action: str) -> tuple[str, str, str]:
+    """Over a count limit (limits.TooMuch, whose message `said` lists what and where):
+    (title, heading, body), as `refusal` says a size. `action` is "flashed" or "saved"."""
+    return ("Too much for the remote",
+            f"This configuration has more than the {model} can hold, so it was not "
+            f"{action}.", said)
 
 
 def refusal_line(report: Report, model: str) -> str:
