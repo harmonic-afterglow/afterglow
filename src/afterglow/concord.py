@@ -214,8 +214,11 @@ def staged_file(name: str):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
         return
-    raise RemoteError("no temporary folder libconcord can open; set TMP to a plain "
-                      "folder such as C:\\Temp")
+    raise RemoteError(
+        "Afterglow could not find a folder for temporary files whose name it can use - "
+        "the TEMP folder's path has characters it cannot handle. Nothing was changed. Set "
+        "the TMP environment variable to a plain folder such as C:\\Temp, then restart "
+        "Afterglow.")
 
 
 def _place(source: Path, target: Path) -> None:
@@ -224,10 +227,10 @@ def _place(source: Path, target: Path) -> None:
         shutil.move(str(source), str(target))
     except OSError as exc:
         raise RemoteError(
-            f"the configuration was read, but it could not be saved to {target.parent}: "
-            f"{exc.strerror or exc}. Windows may be protecting that folder (Controlled "
-            "folder access, or OneDrive); choose another folder, such as the Desktop."
-        ) from exc
+            f"The configuration was read, but it could not be saved in {target.parent} - "
+            f"{wording.why_not_written(exc)} Windows may be protecting that folder "
+            "(Controlled folder access, or OneDrive). Choose another folder, such as the "
+            "Desktop.", details=str(exc)) from exc
 
 
 def _model_name(identity: dict) -> str:
@@ -363,9 +366,26 @@ def file_mismatches(path, identity: dict) -> list[str]:
     plan = prewrite.read(path)
     if plan.not_a_configuration is not None:
         return ["it is not a Harmony configuration file"]
-    return [f"it does not say which {d.field} it is for" if d.file is None else
-            f"{d.field}: the file says {d.file}, the remote is {d.remote}"
+    return [f"it does not say which {FIELD_WORDS.get(d.field, d.field)} it is for"
+            if d.file is None else
+            f"{FIELD_WORDS.get(d.field, d.field)}: the file is for {_field_value(d.field, d.file)}"
+            f", the remote is {_field_value(d.field, d.remote)}"
             for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE)]
+
+
+# an identity field as the person knows it
+FIELD_WORDS = {"skin": "model", "arch": "remote family", "board": "circuit board version",
+               "flash": "memory chip", "software_type": "software type"}
+
+
+def _field_value(field, value) -> str:
+    """A model number as the model's name, where Logitech's catalogue names it."""
+    if field == "skin" and value is not None:
+        from . import remotes
+        name = (remotes.models().get(str(value)) or {}).get("model")
+        if name and not str(name).isdigit():
+            return f"a {name}"
+    return str(value)
 
 
 # Every way of reaching the remote fails the same way and has the same answer, so they
@@ -533,10 +553,10 @@ def _load():
                             reason)
         needs = (f"it needs {missing.group(1)}, which this system does not have"
                  if missing else reason)
-        raise NotAvailable(
-            f"Afterglow's own libconcord is here but could not be loaded: {needs}. "
-            f"Afterglow can still author configurations without it - only reading from "
-            f"and writing to the remote need it.")
+        error = NotAvailable(wording.say("remote.connection_missing"))
+        error.details = f"Afterglow's own libconcord could not be loaded: {needs}"
+        error.fault = True
+        raise error
     install = {
         "linux": "build and install that, then run ldconfig",
         "darwin": "on macOS it has to be Afterglow's own build, from "
@@ -545,11 +565,16 @@ def _load():
         "win32": "build it with MinGW (see its INSTALL.windows) and put libconcord-6.dll "
                  "somewhere on PATH",
     }.get(sys.platform, "build and install it for this platform")
+    if getattr(sys, "frozen", False):
+        # a packaged Afterglow carries its own: not finding it is a broken install
+        error = NotAvailable(wording.say("remote.connection_missing"))
+        error.details, error.fault = "libconcord was not found in the package", True
+        raise error
     raise NotAvailable(
-        f"libconcord was not found. It comes with Concordance "
-        f"(github.com/jaymzh/concordance); {install}. Afterglow can still author "
-        f"configurations without it - only reading from and writing to the remote "
-        f"need it.")
+        f"Afterglow cannot reach the remote: libconcord, which it talks to the remote "
+        f"through, is not installed. It comes with Concordance "
+        f"(github.com/jaymzh/concordance); {install}. Building and exporting still work "
+        f"without it.")
 
 
 # Whether anyone has actually reached a remote from this platform.
@@ -910,7 +935,8 @@ class Remote:
         now = time.monotonic()
         if now > deadline:
             raise RemoteError(f"The remote was not plugged back in within "
-                              f"{REPLUG_WAIT_S // 60} minutes.")
+                              f"{REPLUG_WAIT_S // 60} minutes. Nothing was changed. Try "
+                              "again when it is plugged in.")
         if now >= self._next_reminder:
             self._next_reminder = now + REPLUG_REMIND_EVERY_S
             left = round(deadline - now)
@@ -1085,12 +1111,12 @@ class Remote:
         """
         path = Path(path)
         if not path.is_file():
-            raise RemoteError(f"no such configuration: {path}")
+            raise RemoteError(wording.say("write.built_file_gone", file=f"'{path.name}'"),
+                              details=f"no such configuration: {path}", fault=True)
 
         identity = self.identity()
         if not identity["can_write"]:
-            raise RemoteError(f"{identity['model']} does not support configuration "
-                              "updates through libconcord")
+            raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
         self._verify_intended_for(path, identity, accept_unconfirmed=accept_unconfirmed,
                                   accept_unknown_skin=accept_unknown_skin,
                                   accept_mismatched=accept_mismatched)
@@ -1115,11 +1141,11 @@ class Remote:
         from . import prewrite
         path = Path(path)
         if not path.is_file():
-            raise RemoteError(f"no such file: {path}")
+            raise RemoteError(wording.say("file.gone", file=f"'{path.name}'")
+                              + " Choose the file again.")
         identity = self.identity()
         if not identity["can_write"]:
-            raise RemoteError(f"{identity['model']} does not support configuration "
-                              "updates through libconcord")
+            raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
         if not force:
             try:
                 problems = file_mismatches(path, identity)
@@ -1127,8 +1153,9 @@ class Remote:
                 raise RemoteError(str(exc)) from exc
             if problems:
                 raise RemoteError(
-                    f"{path.name} was not made for this {identity.get('model') or 'remote'}"
-                    f" ({'; '.join(problems)}). Nothing was written.")
+                    f"'{path.name}' was not made for this {identity.get('model') or 'remote'}"
+                    f" ({'; '.join(problems)}). Nothing was written. Choose a file made for "
+                    "this remote, or tick Force if you are sure.")
         self._apply_config(path, on_progress=on_progress)
 
     def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
@@ -1326,8 +1353,9 @@ class Remote:
         """
         if not self.can_learn:
             raise RemoteError(
-                "This libconcord has no IR learning. It arrived in Concordance's "
-                "6ec3fae 'Add H900 learning'; a build from before that cannot learn.")
+                "This copy of Afterglow's connection to the remote is too old to learn "
+                "codes. Update Afterglow.",
+                details="libconcord has no learn_from_remote (Concordance 6ec3fae)")
         carrier = ctypes.c_uint32()
         signal = ctypes.POINTER(ctypes.c_uint32)()
         length = ctypes.c_uint32()

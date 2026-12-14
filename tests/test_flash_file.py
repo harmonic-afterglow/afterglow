@@ -34,8 +34,9 @@ def test_a_remote_without_a_profile_matches_its_own_backup(tmp_path):
 
 def test_another_model_is_named(tmp_path):
     problems = concord.file_mismatches(_file(tmp_path), ONE)
-    assert any(problem.startswith("arch:") for problem in problems)
-    assert any(problem.startswith("skin:") for problem in problems)
+    assert any(problem.startswith("remote family:") for problem in problems)
+    assert any(problem.startswith("model: the file is for a Harmony 900, the remote is a "
+                                  "Harmony One") for problem in problems), problems
 
 
 def test_a_file_without_a_header_is_refused(tmp_path):
@@ -79,7 +80,7 @@ def test_flash_writes_a_matching_backup(tmp_path):
 
 def test_force_does_not_bypass_a_remote_that_cannot_be_written(tmp_path):
     remote = _Remote({**H900, "can_write": False})
-    with pytest.raises(concord.RemoteError, match="does not support"):
+    with pytest.raises(concord.RemoteError, match="cannot write configurations to the"):
         remote.flash_file(_file(tmp_path), force=True)
     assert remote.applied == []
 
@@ -142,7 +143,7 @@ def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path):
     remote = _LibraryRemote({"arch": 9, "skin": 48, "flash": "0xFF:0x12",
                              "model": "Harmony 555", "can_write": True})
     remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION)
-    with pytest.raises(concord.RemoteError, match="configuration region ends"):
+    with pytest.raises(concord.RemoteError, match="was not written. The configuration is .* more than"):
         remote.flash_file(path, force=True)
     assert not remote.lib.written
 

@@ -1452,7 +1452,8 @@ class UpdateTab(QWidget):
             "Before writing, Afterglow saves what is on the remote now to\n"
             f"{backup}\n\n"
             "If the remote does not work afterwards, put that file back with Settings > "
-            "Flash a Configuration File, and please tell us what happened.")
+            "Flash a Configuration File, and please send us a problem report "
+            "(Help > Save a Problem Report).")
         write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()

@@ -83,7 +83,8 @@ def test_the_missing_library_message_fits_the_platform(monkeypatch, platform, hi
     with pytest.raises(concord.NotAvailable) as raised:
         concord._load()
     assert hint in str(raised.value)
-    assert "author" in str(raised.value), "must say what still works without it"
+    assert "Building and exporting still work" in str(raised.value), \
+        "must say what still works without it"
 
 
 def test_the_flash_tab_warns_on_an_untested_platform(qapp_or_skip, monkeypatch):
@@ -1200,7 +1201,8 @@ def test_a_bundled_libconcord_that_will_not_load_names_what_it_lacks(monkeypatch
     monkeypatch.setattr(concord.ctypes.util, "find_library", lambda name: None)
     with pytest.raises(concord.NotAvailable) as raised:
         concord._load()
-    assert "libcrypt.so.1" in str(raised.value)
+    assert "libcrypt.so.1" in raised.value.details      # what it lacks, for a report
+    assert "Reinstalling Afterglow" in str(raised.value)
     assert "not found" not in str(raised.value)
 
 

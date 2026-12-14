@@ -107,9 +107,13 @@ def validate(payload: bytes) -> dict:
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC) + 1:
         raise ValueError("AHCM payload is shorter than its fixed header")
     if len(payload) >= MAX_SAFE_SIZE:
-        raise ValueError(
-            f"AHCM payload is {len(payload):#x} bytes; the configuration region ends at "
-            f"{MAX_SAFE_SIZE:#x}")
+        from ...problems import Problem
+        room = MAX_SAFE_SIZE - 1
+        raise Problem(
+            f"The configuration is {len(payload):,} bytes, {len(payload) - room:,} more "
+            f"than the {room:,} this remote has room for. Remove devices, activities, "
+            "favourites or pictures until it fits.",
+            details=f"AHCM payload {len(payload):#x}; region ends at {MAX_SAFE_SIZE:#x}")
     if payload[:4] != MAGIC:
         raise ValueError(f"AHCM magic is {payload[:4]!r}, expected {MAGIC!r}")
 

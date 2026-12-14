@@ -24,7 +24,7 @@ DOING = {"identify": "identify", "read": "read", "write": "write", "learn": "lea
 DAMAGED_CONFIG_NOTE = (
     "The configuration on the remote is damaged or missing - most often a write that did "
     "not finish - so there is nothing on it to read or back up. Writing a configuration "
-    "repairs it: your backup (Settings > Flash a configuration file), or a build with "
+    "repairs it: your backup (Settings > Flash a Configuration File), or a build with "
     "Flash to Remote.")
 # libconcord learns this in identify: the remote refused its config region (a Harmony
 # 1000, whose firmware reads out only its Z-Wave regions, in Safe Mode too).
@@ -43,7 +43,9 @@ def _check_backup(path: Path) -> None:
     _header, payload, checksum, outside = ezhex.read(path.read_bytes())
     if not payload or outside < 0 or (
             checksum is not None and ezhex.checksum(payload) != checksum):
-        raise ValueError(f"{path.name} came back incomplete")
+        raise problems.Problem("The backup read from the remote was incomplete. Unplug "
+                               "the remote, plug it back in and try again.",
+                               details=f"{path.name} came back incomplete")
 
 
 class RemoteWorker(QThread):
@@ -200,13 +202,22 @@ class RemoteWorker(QThread):
                     remote.save_config(Path(backup), self._on_progress)
                     _check_backup(Path(backup))
                 except (concord.RemoteError, OSError, ValueError) as exc:
+                    why = problems.explain(exc, "read", backup)
                     raise concord.RemoteError(
-                        f"The remote could not be backed up, so nothing was written: "
-                        f"{exc}") from exc
+                        problems.say("write.no_backup", why=why.text),
+                        details=why.details) from exc
                 self.log.emit(f"Backed up to {backup}")
             self._welcome(remote, identity, backup)
             self.log.emit(f"Writing {path.name} to {identity['model']}...")
-            remote.write_config(path, self._on_progress, **accept)
+            try:
+                remote.write_config(path, self._on_progress, **accept)
+            except concord.RemoteError as exc:
+                if exc.operation != "write" or not backup:
+                    raise
+                # stopped part-way: say where the backup to put back is
+                raise concord.RemoteError(
+                    f"{exc}\n\nThe backup Afterglow saved just before: {backup}",
+                    code=exc.code, operation=exc.operation, details=exc.details) from exc
             # The write succeeded or write_config would have raised. Only the restart
             # is in question, and on Linux the USB link is routinely torn down and
             # re-enumerated faster than libconcord can follow. Say so plainly rather

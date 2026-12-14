@@ -142,6 +142,20 @@ TEXT = {
         "The project was not saved in {folder}. {why}\n\nYour changes are still open "
         "in this window. Use File > Save Project As to save it somewhere else, such as "
         "the Desktop."),
+    # writing
+    "write.built_file_gone": (
+        "The configuration Afterglow just built ({file}) is missing, so nothing was "
+        "written. Build again; if it happens again, " + REPORT[0].lower() + REPORT[1:]),
+    "write.unsupported": (
+        "Afterglow cannot write configurations to the {model}. This is a limit of "
+        "Afterglow, not of your remote. Nothing was written."),
+    "write.no_backup": (
+        "Afterglow could not save a backup of what is on the remote, so nothing was "
+        "written - the remote is unchanged.\n\n{why}"),
+    "remote.connection_missing": (
+        "This copy of Afterglow is missing its connection to the remote, so it cannot "
+        "read, write or learn. Building and exporting still work. Reinstalling "
+        "Afterglow should fix this."),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),
