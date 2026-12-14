@@ -116,8 +116,10 @@ def test_closing_stops_a_long_build_at_once(qapp_or_skip, tmp_path, monkeypatch)
 
     def long_build(self, project):
         started.set()
-        with build_service.BUILD_LOCK:
-            for step in range(60_000):       # a minute of plain Python work
+        from afterglow import cancel
+        with build_service.build_lock():
+            for step in range(60_000):       # a minute of work, a checkpoint per step
+                cancel.checkpoint()          # as limits.count is, per command
                 steps.append(step)
                 time.sleep(0.001)
         raise AssertionError("the build was not stopped")

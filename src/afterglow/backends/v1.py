@@ -72,8 +72,10 @@ class Backend:
         if not project.get("devices"):
             raise ValueError("No devices configured.")
 
+        from .. import cancel
         portable_devices = []
         for device in project["devices"]:
+            cancel.checkpoint()          # a stopped build stops here (cancel.py)
             source = copy.deepcopy(device)
             if project_devices.is_portable(source):
                 portable_devices.append(project_devices.clean(source))
