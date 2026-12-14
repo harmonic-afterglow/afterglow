@@ -10,7 +10,17 @@ import re
 from dataclasses import dataclass, field
 
 from . import keys
-from .structures import OBJECT_ATOM, object_body
+from .structures import OBJECT_ATOM, object_body as _packed_body
+
+
+def object_body(atoms) -> bytes:
+    """An object's body. An operand past 16 bits or a category past 8 (`0x80 | variable`)
+    carries a table or variable number past its byte, which the composer counts and
+    refuses (compose.Image.limits); clipped here so the counting goes on to the end."""
+    return _packed_body([
+        (operand & 0xFFFF if isinstance(operand, int) else operand,
+         category & 0xFF if isinstance(category, int) else category, *rest)
+        for operand, category, *rest in atoms])
 
 # the name an import gives a command nothing else names: its ordinal (command_index.py)
 NUMBERED = re.compile(r"Command ([0-9A-F]{2})")
@@ -260,9 +270,11 @@ def held_commands(project: dict, devices: list[dict], planned: dict, *, library=
                 source = next(command for command in device["commands"]
                               if command["command_id"] == command_id)
                 ordinal = len(device["commands"])
-                if ordinal > 0xFF:
-                    raise ValueError(f"device {device['label']!r} has no room for "
-                                     f"{source['name']!r} held {held_ms} ms")
+                from ... import limits
+                limits.count("commands_per_device", "commands (one held for a set time "
+                             "counts again)", ordinal + 1, 0x100,
+                             f'Device "{device["label"]}"',
+                             "Remove commands it does not need, or held steps.")
                 signal = project["devices"][index]["signals"][source["name"]]
                 lowered = ir_lowering.lower(signal, library=library, held_ms=held_ms)
                 device["commands"].append({
@@ -325,10 +337,9 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        if len(signals) > 0xFF:
-            raise ValueError(
-                f"device {label!r} has {len(signals)} commands; this remote keeps at most "
-                "255 for a device")
+        from ... import limits
+        limits.count("commands_per_device", "commands", len(signals), 0xFF,
+                     f'Device "{label}"', "Remove commands it does not need.")
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()

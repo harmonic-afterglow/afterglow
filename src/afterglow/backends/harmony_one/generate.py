@@ -362,6 +362,10 @@ def build(project: dict, *, directory=None, library=None,
     directory = Path(paths.scaffolds("harmony-one") if directory is None else directory)
     if stamp_fields is None:
         stamp_fields = build_stamp()
+    from ... import limits
+    # the Activities menu switches on an activity's number as a case value, a byte
+    limits.count("activities", "activities", len(project.get("activities") or []), 0xFF,
+                 "The project", "Remove activities.")
     words = catalogue.for_project(project)
     manifest = assets.read_manifest(directory)
     # Each font carries only the characters it draws, as Logitech's builder did: a build

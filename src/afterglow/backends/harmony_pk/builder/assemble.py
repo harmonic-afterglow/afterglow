@@ -100,6 +100,44 @@ def _numbers(specs, activities) -> dict:
     return renamed
 
 
+# Where numbers given to activities that have none start: the editor's own scheme
+# (gui/widgets.py _new_act_id, "1000" and four digits).
+FIRST_ACTIVITY_ID = 10000001
+
+
+def activity_id_ok(ident) -> bool:
+    """Whether the 900's and 1100's screen program can use ``ident`` as an activity id.
+
+    It reads an activity id with Number() and compares it with the one running (0 when
+    none is): "act0" is NaN, so a tap takes the input lock and starts activity "NaN",
+    which the engine does not have - every key stops answering; "0" reads as already
+    running and never starts (900-emu, activity-hang-findings.md). The engine keys its
+    activities by the text, so "007" would be another activity than the 7 sent back.
+    """
+    text = str(ident)
+    return text.isascii() and text.isdigit() and text == str(int(text)) \
+        and 0 < int(text) < 2 ** 31
+
+
+def _numeric_activity_ids(activities, specs) -> list:
+    """Every activity id one activity_id_ok accepts. One that is not gets the next free
+    number; two sharing an id still share the new one, so the clash is still refused."""
+    if all(activity_id_ok(act.get("id")) for act in activities or []):
+        return activities
+    taken = {str(item.get("id")) for item in [*specs, *activities]}
+    renamed, number = {}, FIRST_ACTIVITY_ID
+    for act in activities:
+        ident = str(act.get("id"))
+        if activity_id_ok(ident) or ident in renamed:
+            continue
+        while str(number) in taken:
+            number += 1
+        renamed[ident] = str(number)
+        taken.add(str(number))
+    return [dict(act, id=renamed.get(str(act.get("id")), act.get("id")))
+            for act in activities]
+
+
 def _renumber(project: dict, renamed: dict) -> None:
     from .... import project_references as refs
     for spec in project.get("devices") or []:
@@ -263,6 +301,9 @@ def build(specs, work, request: BuildRequest | None = None):
     off_rank = {position: rank for rank, position in enumerate(ordered)}
     specs, activities, power_off_all = _numeric_device_ids(specs, activities, power_off_all,
                                                            settings)
+    # and every activity id a positive number: nothing in a project names an activity
+    # by its id, so only the activity and the action lists named after it follow
+    activities = _numeric_activity_ids(activities or [], specs)
     _check_unique_ids(specs, activities)
     references.check(specs, activities)
     # A remote that plays recorded sequences (the Harmony 1100) has no protocol table:
@@ -286,6 +327,13 @@ def build(specs, work, request: BuildRequest | None = None):
                 return first + table, index
             spec["_sequence_refs"] = {name: (place(i), place(len(names) + i))
                                       for i, name in enumerate(names)}
+        from .... import limits
+        # SsIr.bin counts its tables in a byte: one a device, one more for each 255
+        # sequences past its first (two a command, its press and its hold)
+        limits.count("sequence_tables", "tables of recorded sequences (one a device, one "
+                     "more for every 128 commands past its first 127)", len(device_sequences),
+                     0xFF, "The project", "Use fewer devices, or fewer commands on the "
+                     "largest ones.")
         raw_entries, block_order, protocol_entries = [], [], ""
     else:
         # Recorded waveforms: carry only the ones the devices actually use, renumbered

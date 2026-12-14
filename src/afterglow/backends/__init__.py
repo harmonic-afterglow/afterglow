@@ -80,6 +80,42 @@ def translations(profile) -> tuple[str, ...]:
     return tuple(found()) if callable(found) else ()
 
 
+def limits(profile, project) -> list:
+    """How much of each counted thing ``project`` uses on `profile`'s remote, as
+    `afterglow.limits.Limit` rows from its backend's ``limits(project, profile)``; none
+    for a backend that counts nothing. A build refuses a project over any of them
+    (limits.check); a space display shows them as used / maximum (limits.most)."""
+    found = getattr(for_profile(profile), "limits", None)
+    return list(found(project, profile)) if callable(found) else []
+
+
+def counted_by_building(profile, project) -> list:
+    """The limits.Limit rows a backend's own build counts (limits.count), building
+    ``project`` into a scratch folder that is then removed: for a backend whose counts
+    are known only once its generator has laid them out. Stops at the first one over."""
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+    from copy import deepcopy
+    from pathlib import Path
+
+    from .. import limits, paths, themes
+    from ..build_service import find_scaffold
+
+    work = Path(tempfile.mkdtemp(prefix="afterglow_limits_"))
+    project = deepcopy(project)
+    project.setdefault("settings", {})["out_file"] = str(work / "limits.ezhex")
+    context = BuildContext(root=paths.root(), log=lambda _message: None,
+                           find_scaffold=find_scaffold, find_theme=themes.path)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return limits.measured(
+                lambda: for_profile(profile).build_project(project, profile, context))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def screen_gaps(profile) -> bool:
     """Whether `profile`'s remote can leave a place on a page of buttons empty. A
     backend's format says so (`SCREEN_GAPS`): one whose pages fill their places in turn

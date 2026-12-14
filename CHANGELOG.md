@@ -24,8 +24,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     nearest their maximum, such as the commands on one device, once the remotes report
     them.
   - Remotes whose limits are not known yet show no bar.
-  - Harmony 650 and 700: a configuration larger than the remote's 1.77 MB was let
-    through; it is now refused.
 
 - **Opening a project says what it names but no longer has.** A command, input or
   device a project still uses but does not have any more is listed once when the
@@ -63,6 +61,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A build that is more than the remote can count says what, where and what to do.**
+  Too many commands on a device, steps in one macro or activity start, different
+  letters in the names, activities, devices or recorded codes now stop the build with
+  a message naming the device, activity or button, the limit and how to get under it.
+  Some of these used to stop with an error such as "bytes must be in range(0, 256)"
+  (long macros, many Korean, Japanese or Chinese names, or over 249 activities on a
+  600/650/665/700), and the One's and 800's size errors gave only hexadecimal numbers.
+  Nothing is checked while you edit; only when a configuration is built.
+- **Harmony 600, 650, 665 and 700: a configuration too large for the remote is refused
+  when it is built.** The check allowed twice the room these remotes have; it now stops
+  at their 1,769,472 bytes and says how far over the configuration is.
+- **Harmony 900 and 1100: an activity whose id is not a number no longer freezes the
+  remote.** A project written by a script or by hand could give an activity an id such
+  as "act0" or "0"; tapping it locked every key, or it never started. A build now gives
+  such an activity a number of its own.
 - **Status bar messages are short and leave the project's fields in view.** The first
   start said "Copied the example theme in ..." with every folder, one after another,
   and filled the strip; it now says "Example themes copied". Saves, reopening and
