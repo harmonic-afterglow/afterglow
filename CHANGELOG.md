@@ -48,6 +48,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A Sony code typed by its IRP name (Sony12, Sony15, Sony20) is sent three times a
+  press, as the built-in Sony codes are.** A Sony receiver ignores a single frame; the
+  first build sent one, and only an import and rebuild sent three. The build log also no
+  longer calls an IRP code the Harmony 900 sends as a recording a bug in Afterglow.
+
 - **Harmony 900: a NEC2 device comes back as NEC2 when its configuration is imported.**
   A device sending NEC2 or NEC2 extended came back as a code with no address or command,
   and building the import again wrote a different program for it. It now keeps its
