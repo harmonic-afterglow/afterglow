@@ -129,6 +129,15 @@ TEXT = {
         "it without them."),
     "build.too_wide": ("The name '{name}' is too wide for the remote's screen. Use a "
                        "shorter name."),
+    # importing
+    "import.not_understood": (
+        "Afterglow could not read {file}. The file looks whole, so this is most likely "
+        "something Afterglow does not understand yet - not something you did. Nothing "
+        "was changed. Please send us the file with a problem report: Help > Save a "
+        "Problem Report, then send both on Discord or GitHub."),
+    "import.library_not_updated": (
+        "The devices were imported, but they could not be added to your device library. "
+        "The project itself is fine."),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),

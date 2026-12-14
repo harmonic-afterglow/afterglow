@@ -1,4 +1,5 @@
 """Dispatch an extracted configuration to its remote architecture backend."""
+import contextlib
 import shutil
 import tempfile
 from pathlib import Path
@@ -51,6 +52,43 @@ def _imported_folder(parent: Path, name: str, assets: list[dict]) -> Path:
     return folder
 
 
+@contextlib.contextmanager
+def _said_for_the_person(path):
+    """What stops an import, as the person reads it (problems.py). A file that is not a
+    configuration, or is damaged - by its own checksum, checked once here rather than
+    by whichever format check inside it fires first - says so; a remote Afterglow does
+    not support, and anything written for the person, pass as they are. Anything else
+    from a file that checks out whole is something Afterglow does not understand: a
+    fault, with the file asked for."""
+    from . import ezhex, limits, problems, remotes
+    try:
+        yield
+    except (problems.Problem, remotes.UnknownRemote, limits.TooMuch, OSError):
+        raise
+    except ezhex.NotAnEzhex as exc:
+        raise problems.Problem(problems.say("file.not_configuration",
+                                            file=f"'{Path(path).name}'"),
+                               details=str(exc)) from exc
+    except Exception as exc:
+        details = f"{type(exc).__name__}: {exc}"
+        if _damaged(path):
+            raise problems.Problem(problems.say("file.damaged", file=f"'{Path(path).name}'"),
+                                   details=details) from exc
+        raise problems.Fault(problems.say("import.not_understood",
+                                          file=f"'{Path(path).name}'"),
+                             details=details) from exc
+
+
+def _damaged(path) -> bool:
+    """Whether the file fails its own checksum, or is shorter than it says it is."""
+    from . import ezhex
+    try:
+        _header, payload, declared, outside = ezhex.read(Path(path).read_bytes())
+    except Exception:                                   # noqa: BLE001 - not whole either
+        return True
+    return outside < 0 or (declared is not None and ezhex.checksum(payload) != declared)
+
+
 def import_file(path, name=None):
     """Import a configuration file. It is unpacked into a temporary folder that is gone
     afterwards, so nothing is left beside the file; the pictures the project uses are
@@ -60,8 +98,9 @@ def import_file(path, name=None):
     name = name or Path(path).stem
     with tempfile.TemporaryDirectory(prefix="afterglow-import-") as work:
         tree = Path(work) / "tree"
-        ezhex.unpack(str(path), str(tree), log=ezhex.quiet)
-        result = import_result(str(tree), name=name)
+        with _said_for_the_person(path):
+            ezhex.unpack(str(path), str(tree), log=ezhex.quiet)
+            result = import_result(str(tree), name=name)
         copied = [asset for asset in result.project.get("assets") or []
                   if Path(asset.get("source") or "").is_absolute()
                   and Path(asset["source"]).is_relative_to(work)]

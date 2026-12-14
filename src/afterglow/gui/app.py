@@ -670,8 +670,10 @@ class MainWindow(QMainWindow):
                 learned = "\n\nLearned into the library:\n" + summarise(report)
                 from .. import paths
                 self.templates[:] = load_repo_templates(paths.user_library())
-            except Exception as exc:                       # never block an import
-                learned = f"\n\nCould not update the library: {exc}"
+            except Exception:                              # never block an import
+                logging.getLogger(__name__).exception("adding %s to the library", path)
+                from .. import problems
+                learned = "\n\n" + problems.say("import.library_not_updated")
             n_rec = len(rf_receivers(self.project))
             parts = [f"Imported {len(self.project['devices'])} device(s) and "
                      f"{len(self.project['activities'])} activity/ies from {Path(path).name}."]
