@@ -1181,6 +1181,7 @@ class UpdateTab(QWidget):
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
         self.worker.too_big.connect(self._on_too_big)
+        self.worker.too_many.connect(self._on_too_many)
         self.worker.start()
 
     def _on_built(self, then):
@@ -1214,6 +1215,18 @@ class UpdateTab(QWidget):
         busy.give(self)
         self.log_box.append(f"\nStopped: {refused}")
         refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
+
+    def _on_too_many(self, said):
+        """The build refused a project over a count limit (limits.TooMuch): said in a
+        dialog as a size is, naming what and where; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse_counts
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {said}")
+        refuse_counts(self, said, self._remote_name(),
+                      "flashed" if flashing else "saved")
 
     def _on_failure(self, msg):
         from . import busy

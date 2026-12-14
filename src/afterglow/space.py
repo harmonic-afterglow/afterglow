@@ -281,6 +281,14 @@ def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
     return "Too big for the remote", heading, "\n\n".join(parts)
 
 
+def count_refusal(said: str, model: str, action: str) -> tuple[str, str, str]:
+    """Over a count limit (limits.TooMuch, whose message `said` lists what and where):
+    (title, heading, body), as `refusal` says a size. `action` is "flashed" or "saved"."""
+    return ("Too much for the remote",
+            f"This configuration has more than the {model} can hold, so it was not "
+            f"{action}.", said)
+
+
 def refusal_line(report: Report, model: str) -> str:
     """The refusal in one line, for a write that has no dialog to show (prewrite)."""
     over = report.over(OVER_TRUE)

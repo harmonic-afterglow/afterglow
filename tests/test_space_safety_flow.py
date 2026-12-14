@@ -86,7 +86,7 @@ def tab(qapp_or_skip, tmp_path, monkeypatch):
     """An Update tab whose builds write a small file (or refuse, `outcome`)."""
     from afterglow.gui import tabs
 
-    outcome = {"refuse": None, "builds": []}
+    outcome = {"refuse": None, "too_many": None, "builds": []}
 
     class Worker:
         def __init__(self, _root, project):
@@ -94,12 +94,15 @@ def tab(qapp_or_skip, tmp_path, monkeypatch):
             self.welcome = project["settings"].get("welcome")
             self._slots = {}
             outcome["builds"].append(self)
-            for name in ("log", "success", "failure", "too_big"):
+            for name in ("log", "success", "failure", "too_big", "too_many"):
                 setattr(self, name, _Signal(self._slots, name))
 
         def start(self):
             if outcome["refuse"] is not None:
                 self._slots["too_big"](outcome["refuse"])
+                return
+            if outcome["too_many"] is not None:
+                self._slots["too_many"](outcome["too_many"])
                 return
             self.out.write_bytes(b"built")
             self._slots["success"]()
@@ -165,6 +168,52 @@ def test_a_build_the_remote_cannot_hold_is_refused_in_its_own_dialog(tab, monkey
     assert "Stopped:" in tab.log_box.toPlainText()
     from afterglow.gui import busy
     assert busy.holder() is None
+
+
+def test_a_count_over_its_limit_gets_a_dialog_as_a_size_does(tab, monkeypatch):
+    """limits.TooMuch at Flash: said in a dialog of its own, like space.TooBig, not as a
+    failed build in the log."""
+    from afterglow.gui import space_dialogs
+    said = 'Device "TV" has 300 commands; this remote holds at most 255.'
+    tab.outcome["too_many"] = said
+    refused = []
+    monkeypatch.setattr(space_dialogs, "refuse_counts",
+                        lambda *args: refused.append(args))
+    written = []
+    monkeypatch.setattr(tab, "_run", lambda op, **kw: written.append(op))
+    tab.flash()
+    assert written == []
+    assert refused and refused[0][1] == said and refused[0][3] == "flashed"
+    assert "FAILED" not in tab.log_box.toPlainText()
+    from afterglow.gui import busy
+    assert busy.holder() is None
+
+
+def test_the_build_worker_tells_a_count_limit_from_a_failure(qapp_or_skip, monkeypatch):
+    from afterglow import build_service, limits
+    from afterglow.gui.build_service import BuildWorker
+    row = limits.Limit("commands_per_device", "commands", 300, 255, 'Device "TV"',
+                       "Remove commands it does not need.")
+
+    def over(self, project):
+        raise limits.TooMuch([row])
+
+    monkeypatch.setattr(build_service.ConfigBuildService, "build", over)
+    worker = BuildWorker(Path("."), {})
+    got = []
+    worker.too_many.connect(got.append)
+    worker.failure.connect(lambda text: got.append(("failure", text)))
+    worker.run()
+    assert got == [limits.message([row])]
+
+
+def test_the_count_dialog_names_the_remote_and_what_did_not_happen():
+    title, heading, body = space.count_refusal("Device \"TV\" has 300 commands.",
+                                               "Harmony 650", "saved")
+    assert title == "Too much for the remote"
+    assert heading == ("This configuration has more than the Harmony 650 can hold, so "
+                       "it was not saved.")
+    assert body == "Device \"TV\" has 300 commands."
 
 
 @pytest.mark.parametrize("fits_answer", [False, True])

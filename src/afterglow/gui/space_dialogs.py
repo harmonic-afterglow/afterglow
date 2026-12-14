@@ -84,6 +84,16 @@ def refuse(parent, report, model: str, done: str) -> None:
     box.exec()
 
 
+def refuse_counts(parent, said: str, model: str, done: str) -> None:
+    """Over a count limit (limits.TooMuch): the same dialog as past the true size."""
+    from .. import space
+    title, heading, body = space.count_refusal(said, model, done)
+    box = QMessageBox(QMessageBox.Icon.Critical, title, heading,
+                      QMessageBox.StandardButton.Ok, parent)
+    box.setInformativeText(body)
+    box.exec()
+
+
 def fits(parent, profile, path: Path, action: str, skin=None) -> bool:
     """Judge a built or chosen file; True to go on. `action` is "flash" or "save"."""
     from .. import remotes, space
