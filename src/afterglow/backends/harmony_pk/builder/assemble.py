@@ -100,6 +100,44 @@ def _numbers(specs, activities) -> dict:
     return renamed
 
 
+# Where numbers given to activities that have none start: the editor's own scheme
+# (gui/widgets.py _new_act_id, "1000" and four digits).
+FIRST_ACTIVITY_ID = 10000001
+
+
+def activity_id_ok(ident) -> bool:
+    """Whether the 900's and 1100's screen program can use ``ident`` as an activity id.
+
+    It reads an activity id with Number() and compares it with the one running (0 when
+    none is): "act0" is NaN, so a tap takes the input lock and starts activity "NaN",
+    which the engine does not have - every key stops answering; "0" reads as already
+    running and never starts (900-emu, activity-hang-findings.md). The engine keys its
+    activities by the text, so "007" would be another activity than the 7 sent back.
+    """
+    text = str(ident)
+    return text.isascii() and text.isdigit() and text == str(int(text)) \
+        and 0 < int(text) < 2 ** 31
+
+
+def _numeric_activity_ids(activities, specs) -> list:
+    """Every activity id one activity_id_ok accepts. One that is not gets the next free
+    number; two sharing an id still share the new one, so the clash is still refused."""
+    if all(activity_id_ok(act.get("id")) for act in activities or []):
+        return activities
+    taken = {str(item.get("id")) for item in [*specs, *activities]}
+    renamed, number = {}, FIRST_ACTIVITY_ID
+    for act in activities:
+        ident = str(act.get("id"))
+        if activity_id_ok(ident) or ident in renamed:
+            continue
+        while str(number) in taken:
+            number += 1
+        renamed[ident] = str(number)
+        taken.add(str(number))
+    return [dict(act, id=renamed.get(str(act.get("id")), act.get("id")))
+            for act in activities]
+
+
 def _renumber(project: dict, renamed: dict) -> None:
     from .... import project_references as refs
     for spec in project.get("devices") or []:
@@ -263,6 +301,9 @@ def build(specs, work, request: BuildRequest | None = None):
     off_rank = {position: rank for rank, position in enumerate(ordered)}
     specs, activities, power_off_all = _numeric_device_ids(specs, activities, power_off_all,
                                                            settings)
+    # and every activity id a positive number: nothing in a project names an activity
+    # by its id, so only the activity and the action lists named after it follow
+    activities = _numeric_activity_ids(activities or [], specs)
     _check_unique_ids(specs, activities)
     references.check(specs, activities)
     # A remote that plays recorded sequences (the Harmony 1100) has no protocol table:
@@ -286,6 +327,13 @@ def build(specs, work, request: BuildRequest | None = None):
                 return first + table, index
             spec["_sequence_refs"] = {name: (place(i), place(len(names) + i))
                                       for i, name in enumerate(names)}
+        from .... import limits
+        # SsIr.bin counts its tables in a byte: one a device, one more for each 255
+        # sequences past its first (two a command, its press and its hold)
+        limits.count("sequence_tables", "tables of recorded sequences (one a device, one "
+                     "more for every 128 commands past its first 127)", len(device_sequences),
+                     0xFF, "The project", "Use fewer devices, or fewer commands on the "
+                     "largest ones.")
         raw_entries, block_order, protocol_entries = [], [], ""
     else:
         # Recorded waveforms: carry only the ones the devices actually use, renumbered
@@ -316,9 +364,11 @@ def build(specs, work, request: BuildRequest | None = None):
     # The all-off activity. When a config was imported it says which devices it turns
     # off; otherwise every device that can be powered off is listed.
     carried_off = [str(d) for d in (power_off_all or [])]
+    from .... import remotes
+    keys_off = remotes.for_project({"settings": settings}).keys_off_device_page
     devices=[]; actionlists=[]; poff_enter=[]; poff_off=[]; poff_rank=[]
     for position, spec in enumerate(specs):
-        dev, al = _gen_device(spec)
+        dev, al = _gen_device(spec, keys_off)
         devices.append(dev); actionlists.append(al)
         # Anything that can be turned off belongs here, including a device with a
         # discrete Off and no discrete On - ordinary for a stereo with a dedicated
@@ -388,7 +438,6 @@ def build(specs, work, request: BuildRequest | None = None):
     # write whose User block says FirstTimeDownload (app-main.swf, CurrentState). Logitech
     # sent it on an account's first update only; the app decides "always" or "never" per
     # write (settings["welcome"]). The 1100's interface has no such setup.
-    from .... import remotes
     remote = remotes.for_project({"settings": settings})
 
     def user_property(name, value):
@@ -412,8 +461,11 @@ def build(specs, work, request: BuildRequest | None = None):
     for a in root.findall("Activity"): root.remove(a)
     for dev in devices: root.append(ET.fromstring(dev))
     by_id = {s["id"]: s for s in specs}
+    # each device's <Numeric> as written, which a favourite with no steps dials through
+    numerics = {spec["id"]: ET.fromstring(dev).find("Numeric")
+                for spec, dev in zip(specs, devices)}
     for act in (activities or []):                 # user activities (Watch TV, ...)
-        act_xml, macro_als = _gen_activity(act, by_id, settings.get("remote"))
+        act_xml, macro_als = _gen_activity(act, by_id, settings.get("remote"), numerics)
         root.append(ET.fromstring(act_xml))
         actionlists.extend(macro_als)              # macro buttons need their own ActionLists
     activity = (f"<Activity><Id>-1</Id><Type>PowerOff</Type>"

@@ -12,7 +12,7 @@ its own copy of the checks. They now all come here, and differ only in their `Po
   which gate it must pass (writable, or buildable for the experimental tool);
 - one comparator, `differences`, of the file's identity against the remote's; what a
   difference means - refused, or asked about - is the caller's policy;
-- the remote's backend validator (`validate_payload`);
+- the remote's backend validator (`validate_payload`), and its size limit (`fits`);
 - and whether a backup can be taken first (`backup_blocker`).
 
 libconcord's own parse (that the file is a configuration at all, its "kind") stays in
@@ -156,6 +156,23 @@ def validate(plan: Plan) -> None:
     except (TypeError, ValueError) as exc:
         raise Refused(f"{plan.path.name} is not a configuration a {plan.profile.model} "
                       f"can take ({exc}). Nothing was written.") from exc
+    fits(plan)
+
+
+def fits(plan: Plan) -> None:
+    """Past the remote's true limit (its profile's "space", space.py) nothing is written,
+    whichever way it is written. Between the safe and the true limit the app has asked
+    already, after the build; a file flashed as it is (Settings > Flash a Configuration
+    File) is asked about before this too."""
+    from . import space
+    try:
+        report = space.judge(plan.profile, plan.payload)
+    except (LookupError, ValueError, KeyError) as exc:
+        raise Refused(f"{plan.path.name} could not be measured against the "
+                      f"{plan.profile.model}'s limits ({exc}). Nothing was written.") from exc
+    if report is not None and report.zone == space.OVER_TRUE:
+        raise Refused(f"{space.refusal_line(report, plan.profile.model)} Nothing was "
+                      "written.")
 
 
 def file_checks(path) -> Plan:

@@ -201,6 +201,9 @@ class RemoteWorker(QThread):
             # failed will flash again, which is the wrong instinct on a remote with no
             # vendor recovery.
             missed_restart = remote.last_restart_error
+            if getattr(remote, "last_clock_error", None):
+                self.log.emit("(the configuration was written; setting the remote's clock "
+                              f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
     def _welcome(self, remote, identity, backup) -> None:
@@ -245,6 +248,9 @@ class RemoteWorker(QThread):
                           f"{' (forced)' if force else ''}...")
             remote.flash_file(path, self._on_progress, force=force)
             missed_restart = remote.last_restart_error
+            if getattr(remote, "last_clock_error", None):
+                self.log.emit("(the configuration was written; setting the remote's clock "
+                              f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
     def _written(self, missed_restart):
@@ -375,7 +381,11 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     dialog.show()
     loop.exec()
     worker.wait()
+    # close() emits `canceled` (QProgressDialog.closeEvent): left connected, Cancel's
+    # handler showed the dialog again, button-less and "Cancelling...", over the result
+    dialog.canceled.disconnect(cancelled)
     dialog.close()
+    dialog.deleteLater()
     if not outcome["ok"] and not outcome["message"]:
         # The worker ended without a word: an empty error box reads as a crash.
         outcome["message"] = ("It stopped without saying why. Help > Show log file has "

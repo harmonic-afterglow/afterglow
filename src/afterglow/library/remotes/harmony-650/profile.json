@@ -15,6 +15,15 @@
   "payload": "blob",
   "backend": "harmony-650",
   "status": "experimental",
+  "space": {
+    "_comment": "Configuration area 0x030000 to the user log at 0x1E0000 on the 2 MiB flash (space-bar-facts-2026-12-12.md, section 7). Safe is 97%.",
+    "measures": [
+      {
+        "id": "image",
+        "true": 1769472
+      }
+    ]
+  },
   "capabilities": {
     "ir_learning": true,
     "hard_keys": true

@@ -13,9 +13,10 @@ import sys
 from pathlib import Path
 
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtWidgets import QStatusBar, QToolButton
+from ..qt.QtWidgets import QStatusBar, QToolButton, QWidget
 
 from .remote_bar import STATUS_COLOURS, status_meaning
+from .space_bar import LimitsMarker, SpaceBar
 
 UNSAVED_COLOUR = "#b26a00"
 
@@ -25,6 +26,36 @@ UNSAVED_COLOUR = "#b26a00"
 # fields' own sheets (a status's colour, "Unsaved changes" in bold) add to it.
 MAC_PLAIN_FIELDS = ("QToolButton { border: none; background: transparent; "
                     "padding: 1px 6px; }")
+
+
+def _shortened(metrics, text: str, room: int) -> str:
+    """`text` cut at a word to fit `room` pixels, ending in "..." (plain ASCII: Qt's own
+    eliding ends in a Unicode ellipsis)."""
+    if metrics.horizontalAdvance(text) <= room:
+        return text
+    words = text.split(" ")
+    while len(words) > 1:
+        words.pop()
+        shortened = " ".join(words).rstrip(" -,") + "..."
+        if metrics.horizontalAdvance(shortened) <= room:
+            return shortened
+    return text[:max(1, room // max(1, metrics.averageCharWidth()) - 3)] + "..."
+
+
+FILE_WIDTH = 220            # pixels for the project's file name
+
+
+def _middle(metrics, text: str, room: int) -> str:
+    """`text` with its middle replaced by "..." to fit `room` pixels (plain ASCII)."""
+    if metrics.horizontalAdvance(text) <= room:
+        return text
+    keep = len(text)
+    while keep > 4:
+        keep -= 1
+        head, tail = text[:(keep + 1) // 2], text[len(text) - keep // 2:]
+        if metrics.horizontalAdvance(f"{head}...{tail}") <= room:
+            return f"{head}...{tail}"
+    return text[:4] + "..."
 
 
 def _field(tooltip: str) -> QToolButton:
@@ -43,42 +74,86 @@ class ProjectStatusBar(QStatusBar):
     contents_clicked = pyqtSignal()
     file_clicked = pyqtSignal()
     saved_clicked = pyqtSignal()
+    space_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         if sys.platform == "darwin":
             self.setStyleSheet(MAC_PLAIN_FIELDS)
+        # What the strip shows falls in two groups (QStatusBar's own): what describes the
+        # project - its contents, its file, its remote - gives way to a message while
+        # one shows (addWidget); the space bar, the Limits marker and Saved stay
+        # (addPermanentWidget). A message then has all the strip but those three: the
+        # longest the app says fits whole at 900 pixels, and a narrower window shortens
+        # it with "..." and the whole of it in the tooltip, never pushing the bar out.
+        self._message, self._timeout, self._since = "", 0, 0.0
         self.contents = _field("Devices and activities in this project")
         self.file = _field("Open the folder this project is saved in")
         self._remote_tip = ("The remote this project is for. Click to move the "
                             "project to another remote - you see every change first.")
         self.remote = _field(self._remote_tip)
         self.saved = _field("Click to save")
+        self.space = SpaceBar()
+        self.limits = LimitsMarker()
+        # the informational fields stay at the right, next to the bar, while no message
+        # shows: an empty stretch before them takes the room on the left
+        self.addWidget(QWidget(), 1)
         for button, signal in ((self.contents, self.contents_clicked),
                                (self.file, self.file_clicked),
-                               (self.remote, self.remote_clicked),
-                               (self.saved, self.saved_clicked)):
+                               (self.remote, self.remote_clicked)):
             button.clicked.connect(signal)
-            self.addPermanentWidget(button)
-        self._fields = (self.contents, self.file, self.remote, self.saved)
+            self.addWidget(button)
+        for widget in (self.limits, self.space):
+            widget.clicked.connect(self.space_clicked)
+            widget.hide()
+            self.addPermanentWidget(widget)
+        self.saved.clicked.connect(self.saved_clicked)
+        self.addPermanentWidget(self.saved)
+        self._fields = (self.contents, self.file, self.remote)
         self.messageChanged.connect(self._message_changed)
 
+    def _room(self) -> int:
+        """The pixels a message has: up to the first field that stays."""
+        kept = [w for w in (self.limits, self.space, self.saved) if not w.isHidden()]
+        left = min((w.geometry().x() for w in kept if w.geometry().width() > 0),
+                   default=0)
+        if left <= 0:                         # not laid out yet: by their sizes
+            left = self.width() - sum(max(w.sizeHint().width(), w.minimumWidth())
+                                      for w in kept) - 12 * len(kept)
+        return max(40, left - 16)
+
     def showMessage(self, text: str, timeout: int = 0) -> None:
-        """A message that does not fit beside the fields has the strip to itself while it
-        shows, and the fields come back when it goes: the 900's "Converted 44 command(s)
-        to portable protocols..." on opening a project ended at "so they work on ever".
-        The whole message is in the tooltip as well, for one too long even for that."""
-        room = self.width() - sum(field.sizeHint().width() for field in self._fields) - 40
-        crowded = bool(text) and self.fontMetrics().horizontalAdvance(text) > room
-        for field in self._fields:
-            field.setHidden(crowded)
+        """A message has the strip but the bar, the Limits marker and Saved; one longer
+        than that is shortened with "..." (again whenever the window is resized), and the
+        whole of it is in the tooltip."""
+        import time
+        self._message, self._timeout, self._since = text, timeout, time.monotonic()
         self.setToolTip(text)
-        super().showMessage(text, timeout)
+        super().showMessage(_shortened(self.fontMetrics(), text, self._room()) if text
+                            else text, timeout)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._message and self.currentMessage():
+            text = _shortened(self.fontMetrics(), self._message, self._room())
+            if text != self.currentMessage():
+                # what is left of its time, not a fresh one (0 would keep it for good)
+                import time
+                left = self._timeout - int(1000 * (time.monotonic() - self._since))
+                super().showMessage(text, max(1, left) if self._timeout else 0)
+
+    def show_space(self, report, stale: bool, problem: str, model: str,
+                   limits: list[dict]) -> None:
+        """The bar for a remote with limits (`report` None until first measured); hidden
+        with the marker when `model` is empty, for a remote without."""
+        self.space.setVisible(bool(model))
+        if model:
+            self.space.show_report(report, stale, problem, model)
+        self.limits.setVisible(self.limits.show_limits(limits))
 
     def _message_changed(self, text: str) -> None:
         if not text:
-            for field in self._fields:
-                field.setHidden(False)
+            self._message = ""
             self.setToolTip("")
 
     def show_project(self, project: dict, path, profile, dirty: bool) -> None:
@@ -88,8 +163,11 @@ class ProjectStatusBar(QStatusBar):
                               f"{activities} activit{'ies' if activities != 1 else 'y'}")
 
         if path:
-            self.file.setText(Path(path).name if Path(path).name != "project.json"
-                              else f"{Path(path).parent.name}/project.json")
+            name = (Path(path).name if Path(path).name != "project.json"
+                    else f"{Path(path).parent.name}/project.json")
+            # a long name is shortened in its middle, so its start and its end still
+            # tell it apart; the whole path is in the tooltip
+            self.file.setText(_middle(self.fontMetrics(), name, FILE_WIDTH))
             self.file.setToolTip(f"{path}\nClick to open its folder")
             self.file.setEnabled(True)
         else:

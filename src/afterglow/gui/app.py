@@ -125,7 +125,19 @@ class MainWindow(QMainWindow):
             lambda: self.tabs.setCurrentWidget(self.devices_tab))
         self.status.file_clicked.connect(self._open_project_folder)
         self.status.saved_clicked.connect(self.save_project)
+        self.status.space_clicked.connect(self._show_space)
         self.setStatusBar(self.status)
+        # How much of the remote the project takes: built in the background after each
+        # change, measured against the remote's limits (space.py, space_meter.py)
+        from .space_meter import SpaceMeter
+        self._space = {"report": None, "problem": "", "stale": False, "remote": None,
+                       "limits": []}
+        self.space_meter = SpaceMeter(user_folder("generated"), self)
+        self.space_meter.stale.connect(self._space_stale)
+        self.space_meter.measured.connect(self._space_measured)
+        # files the project uses (logos, themes) edited elsewhere: measured again when
+        # the window is used again
+        QApplication.instance().applicationStateChanged.connect(self._space_recheck)
         self._setup_menu()
         self._show_state()
         self._show_tabs()
@@ -136,6 +148,7 @@ class MainWindow(QMainWindow):
             for note in (note for notes in self._adopted.values() for note in notes):
                 LOG.info("start-up: %s", note)
             self.status.showMessage(said, 15000)
+
 
     # Menu bar
     def _setup_menu(self):
@@ -154,14 +167,14 @@ class MainWindow(QMainWindow):
         # on some platforms (Quit, on several Linux desktops). Qt shows Ctrl as Cmd on
         # macOS, so these are the usual keys there too.
         file_menu.addAction(_act("New Project",       self.new_project,     "Ctrl+N"))
-        file_menu.addAction(_act("Open Project…",     self.open_project,    "Ctrl+O"))
-        file_menu.addAction(_act("Import .ezhex…",    self.import_ezhex,    "Ctrl+I"))
+        file_menu.addAction(_act("Open Project...",     self.open_project,    "Ctrl+O"))
+        file_menu.addAction(_act("Import .ezhex...",    self.import_ezhex,    "Ctrl+I"))
         file_menu.addAction(_act("Save Project",      self.save_project,    "Ctrl+S"))
-        file_menu.addAction(_act("Save Project As…",  self.save_project_as, "Ctrl+Shift+S"))
-        file_menu.addAction(_act("Export Shareable Project…", self.export_bundle,
+        file_menu.addAction(_act("Save Project As...",  self.save_project_as, "Ctrl+Shift+S"))
+        file_menu.addAction(_act("Export Shareable Project...", self.export_bundle,
                                  "Ctrl+Shift+E"))
-        file_menu.addAction(_act("Export .ezhex…", self.export_ezhex, "Ctrl+E"))
-        file_menu.addAction(_act("Show Earlier Versions…", self.show_backups))
+        file_menu.addAction(_act("Export .ezhex...", self.export_ezhex, "Ctrl+E"))
+        file_menu.addAction(_act("Show Earlier Versions...", self.show_backups))
         file_menu.addSeparator()
         # It was reached only by clicking the remote's name in the status bar.
         file_menu.addAction(_act("Change Remote...", lambda: self.change_remote()))
@@ -169,23 +182,23 @@ class MainWindow(QMainWindow):
         file_menu.addAction(_act("Exit", self.close, "Ctrl+Q"))
 
         settings_menu = mb.addMenu("Settings")
-        settings_menu.addAction(_act("Device Sources…", self.configure_sources))
+        settings_menu.addAction(_act("Device Sources...", self.configure_sources))
         # Only where there is a link to set up. The startup offer stops asking after a
         # failure or a "don't ask again", and without a way back that would be a
         # one-way door - somebody who dismissed the password prompt once could never
         # reach it again.
         from .. import usb_link
         if usb_link.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.setup_usb_link))
+            settings_menu.addAction(_act("Remote connection...", self.setup_usb_link))
         from .. import windows_driver
         if windows_driver.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.usb_driver))
-        settings_menu.addAction(_act("Flash a Configuration File…", self.flash_file))
+            settings_menu.addAction(_act("Remote connection...", self.usb_driver))
+        settings_menu.addAction(_act("Flash a Configuration File...", self.flash_file))
         if len(remote_profiles()) > 1:
-            settings_menu.addAction(_act("Default Remote…", self.choose_default_remote))
+            settings_menu.addAction(_act("Default Remote...", self.choose_default_remote))
 
         help_menu = mb.addMenu("Help")
-        help_menu.addAction(_act("Connecting a Remote…", lambda: connection_help(self)))
+        help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
         help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
         help_menu.addAction(_act("About", self._about))
@@ -226,10 +239,63 @@ class MainWindow(QMainWindow):
         name = Path(self._project_path).name if self._project_path else "Untitled"
         if name == "project.json":
             name = Path(self._project_path).parent.name
-        self.setWindowTitle(f"{name}[*] — Afterglow")
+        self.setWindowTitle(f"{name}[*] - Afterglow")
         self.setWindowModified(self._dirty)
         self.status.show_project(self.project, self._project_path, self._profile(),
                                  self._dirty)
+        self._measure_space()
+
+    def _measure_space(self):
+        """Hand the project to the space meter; its build brings the count limits too."""
+        profile = self._profile()
+        if profile is None:
+            self.status.show_space(None, False, "", "", [])
+            return
+        if self._space["remote"] != profile.id:
+            self._space.update(report=None, problem="", remote=profile.id, limits=[])
+        self.space_meter.consider(self.project, profile)
+        self._show_space_state()
+
+    def _show_space_state(self):
+        from .. import remotes, space
+        profile = self._profile()
+        model = ""
+        if profile is not None and space.measures(profile):
+            skin = (self.project.get("settings") or {}).get("skin")
+            model = remotes.model_name(profile, skin)
+        state = self._space
+        self.status.show_space(state["report"], state["stale"], state["problem"], model,
+                               state["limits"])
+
+    def _space_recheck(self, state):
+        from ..qt.QtCore import Qt
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.space_meter.recheck()
+
+    def _space_stale(self):
+        self._space["stale"] = True
+        self._show_space_state()
+
+    def _space_measured(self, report, problem, rows):
+        # a build that could not be measured keeps no earlier number: it may be another
+        # project's, or from before a change that broke the build
+        self._space.update(report=report, problem=problem, stale=False, limits=rows)
+        self._show_space_state()
+
+    def _show_space(self):
+        """The bar or the marker clicked: each measure, and the counts nearest a limit."""
+        from .. import remotes
+        from .space_bar import SpacePopup
+        state, profile = self._space, self._profile()
+        report = state["report"]
+        if profile is None or (report is None and not state["limits"]):
+            return
+        skin = (self.project.get("settings") or {}).get("skin")
+        popup = SpacePopup(self, report, self.status.limits.limits,
+                           remotes.model_name(profile, skin))
+        anchor = self.status.space if self.status.space.isVisible() else self.status.limits
+        popup.show_above(anchor)
+        self._space_popup = popup
 
     def _open_project_folder(self):
         if self._project_path:
@@ -829,6 +895,11 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
+        if not self.space_meter.stop():
+            # a build that did not stop at once (it was inside a library call): the
+            # window goes now, the application ends when the build does
+            self.hide()
+            self.space_meter.wait()
         event.accept()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.
@@ -936,10 +1007,14 @@ def connection_help(parent) -> None:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Information)
     box.setWindowTitle("Connecting a remote")
-    box.setText("<ol>" + "".join(f"<li>{step}</li>" for step in steps) + "</ol>")
+    # Numbered plain lines: an HTML list took Qt's list margins and indent, so the steps
+    # sat low and far right of the icon with empty bands above and below them.
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText("\n\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)))
     download = (box.addButton("Get the driver software", QMessageBox.ButtonRole.ActionRole)
                 if concord.needs_driver() else None)
-    box.addButton(QMessageBox.StandardButton.Ok)
+    ok = box.addButton(QMessageBox.StandardButton.Ok)
+    box.setEscapeButton(ok)              # the title bar's close works too (it was greyed)
     box.exec()
     if download is not None and box.clickedButton() is download:
         QDesktopServices.openUrl(QUrl(DRIVER_DOWNLOAD))
@@ -1058,7 +1133,7 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
         QMessageBox.warning(
             parent, "The connection was not set up",
             f"{message}\n\nAfterglow will not ask again at startup. You can try again "
-            f"from Settings \u2192 Remote connection.")
+            f"from Settings > Remote connection.")
         return
     QMessageBox.information(parent, "Remote connection", message)
 

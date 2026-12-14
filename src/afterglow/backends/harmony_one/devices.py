@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ... import project_devices
+from ... import limits, project_devices
 from . import keys
 from .structures import OBJECT_ATOM, object_body
 
@@ -249,9 +249,11 @@ def held_commands(project: dict, devices: list[dict], planned: dict, *, library=
                 source = next(command for command in device["commands"]
                               if command["command_id"] == command_id)
                 ordinal = len(device["commands"])
-                if ordinal > 0xFF:
-                    raise ValueError(f"device {device['label']!r} has no room for "
-                                     f"{source['name']!r} held {held_ms} ms")
+                # a command's number is a byte of its id; a held copy takes one too
+                limits.count("commands_per_device", "commands (one held for a set time "
+                             "counts again)", ordinal + 1, 0x100,
+                             f'Device "{device["label"]}"',
+                             "Remove commands it does not need, or held steps.")
                 signal = project["devices"][index]["signals"][source["name"]]
                 lowered = ir_lowering.lower(signal, library=library, held_ms=held_ms)
                 device["commands"].append({
@@ -296,10 +298,8 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        if len(signals) > 0xFF:
-            raise ValueError(
-                f"device {label!r} has {len(signals)} commands; this remote keeps at most "
-                "255 for a device")
+        limits.count("commands_per_device", "commands", len(signals), 0xFF,
+                     f'Device "{label}"', "Remove commands it does not need.")
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()
@@ -309,14 +309,23 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
             if len(entry) > 1 and entry[1] == "":
                 unlabelled.add(entry[0])
         commands = []
-        for ordinal, (name, signal) in enumerate(sorted(signals.items())):
+        ordered = list(sorted(signals.items()))
+        # the key each command really sends from: a key two commands name sends
+        # the first, as its binding does, and the other stays on the page
+        sends = {}
+        for name, _signal in ordered:
+            for key in slots.get(name, ()):
+                sends.setdefault(key, name)
+        for ordinal, (name, signal) in enumerate(ordered):
             lowered = ir_lowering.lower(signal, library=library)
             commands.append({
                 "name": name,
                 "keys": slots.get(name, []),
-                # As Logitech's pages: a key's own command is pressed there, not on a page.
-                **({"hidden": True} if name in unlabelled or any(
-                    keys.is_own_command(key, name) for key in slots.get(name, ())) else {}),
+                # As Logitech's pages: a command a key sends is pressed there, not on a
+                # page, whatever its name - but Return and Home are listed anyway
+                **({"hidden": True} if name in unlabelled or keys.off_device_page(
+                    name, [key for key, sender in sends.items() if sender == name])
+                    else {}),
                 "command_id": (index << 8) | ordinal,
                 "carrier_period_ns": lowered.carrier_period_ns,
                 "carrier_half_period_ns": lowered.carrier_half_period_ns,
@@ -485,7 +494,12 @@ class Variables:
 
     def add(self, name: str, record: dict) -> int:
         self.records.append((name, record))
-        return self.first + len(self.records) - 1
+        index = self.first + len(self.records) - 1
+        # written as `0x80 | index`: past 127 it would write another variable
+        limits.count("state_variables", "state variables (each device has two: its "
+                     "power and its input)", index + 1, 0x80, "The project",
+                     "Use fewer devices.")
+        return index
 
 
 def state_variables(devices: list[dict], place_object, first: int | None) -> Variables:

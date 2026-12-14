@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A bar at the bottom of the window shows how much of the remote a project takes.**
+  - It measures the configuration as it would be built now, in the background a moment
+    after each change, and greys while it catches up. It shows how full the remote is
+    against the size known to be safe for that remote: "0.69 of 1.72 MB", amber from
+    90%, and full and red past it, with "Over by 25 KB".
+  - Harmony 900 and 1100: it measures the memory the remote needs to load the
+    configuration, which runs out before the space does, and also the size of the file
+    and of the pictures. The fullest of these is shown, as a percentage.
+  - Editing is never blocked. Flash and Export > .ezhex ask first when a configuration is
+    over the safe size, and go on only once you tick that you understand. One the remote
+    cannot hold is not written or saved, and you are told what is over and by how much.
+    The same goes for Settings > Flash a Configuration File.
+  - A "Limits" marker appears beside it while something the remote counts is near its
+    maximum, such as the commands on one device (amber), or over it (red). Click the
+    bar or the marker for each measure and the counts nearest their limits.
+  - Remotes whose limits are not known yet show no bar.
+
 - **Opening a project says what it names but no longer has.** A command, input or
   device a project still uses but does not have any more is listed once when the
   project opens - whose it is and where it is used - and nothing is changed.
@@ -19,6 +36,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Devices and Activities lists highlight the row under the pointer** (issue #45),
+  faintly and in the theme's own colour, and keep it while the pointer moves to its Edit
+  button.
+
+- **Harmony 900: a device's page no longer repeats what its hard keys send.** Logitech's
+  900 pages leave those commands to their keys, and the 900's screen has a fixed amount
+  of memory for every button it is given: a household of 15 database devices loses
+  about 400 page buttons. A page you arranged on the device's Screen page, or one read
+  from a configuration, is kept as it is. The 1100 is unchanged.
+- **Harmony 900: a favourite channel is written the way Logitech wrote it.** Where the
+  tuning device's number block dials the channel with the same keys, the favourite
+  keeps only its name, number and logo and the remote dials it through that block, as
+  Logitech's favourites did. Each one used to carry its own list of key presses, about
+  40 elements of the screen's fixed memory. Where the number block would press
+  something else (an Enter the favourite never sent, leading zeros), nothing changes.
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.
@@ -37,6 +69,56 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **On a dark theme the drag grips can be seen.** The dots at the left of each row in the
+  Devices and Activities lists, and beside rows and side buttons elsewhere, were near-black
+  on a dark theme. They are drawn from the theme's own colours now, follow a theme change
+  while Afterglow is open, and stand out a little more on the row under the pointer. The
+  device editor's error and success messages, dark red and green, also read on dark now.
+
+- **Without libconcord, the Flash, Read and Check Connection buttons stay off after a build.**
+  They are off from the start when libconcord is missing, with a note saying why, but any
+  build - an Export was enough - switched them back on.
+
+- **A Sony code typed by its IRP name (Sony12, Sony15, Sony20) is sent three times a
+  press, as the built-in Sony codes are.** A Sony receiver ignores a single frame; the
+  first build sent one, and only an import and rebuild sent three. The build log also no
+  longer calls an IRP code the Harmony 900 sends as a recording a bug in Afterglow.
+
+- **Harmony 900: a NEC2 device comes back as NEC2 when its configuration is imported.**
+  A device sending NEC2 or NEC2 extended came back as a code with no address or command,
+  and building the import again wrote a different program for it. It now keeps its
+  protocol and values, and the rebuild is the same as the first build.
+
+- **Harmony 600, 650, 665, 700 and One: a new device page shows what Logitech's pages
+  show.** A command a hard key sends is left off the page whatever it is called (Display
+  on Info, OK on Select), as it already was when it had the key's own name; Return and
+  Home stay on the page. A page read from a configuration is kept as it was.
+
+- **Editors leave no empty space for a picture a remote cannot show.**
+  - Harmony 5xx and Xbox 360: the screen-button list has rows as tall as their text, and the
+    Command dialog is no taller than its fields.
+  - Harmony 600 / 650 / 665 and 700: devices and activities have no empty icon column
+    in their lists, favourites have rows as tall as their text, and the Favourite
+    dialog is no taller than its fields. The device and activity pages no longer
+    mention an icon.
+  - On every remote, the Command and Favourite dialogs grow for a macro and shrink back
+    for a command, instead of keeping the macro's room empty.
+
+- **A build that is more than the remote can count says what, where and what to do.**
+  Too many commands on a device, steps in one macro or activity start, different
+  letters in the names, activities, devices or recorded codes now stop the build with
+  a message naming the device, activity or button, the limit and how to get under it.
+  Some of these used to stop with an error such as "bytes must be in range(0, 256)"
+  (long macros, many Korean, Japanese or Chinese names, or over 249 activities on a
+  600/650/665/700), and the One's and 800's size errors gave only hexadecimal numbers.
+  Nothing is checked while you edit; only when a configuration is built.
+- **Harmony 600, 650, 665 and 700: a configuration too large for the remote is refused
+  when it is built.** The check allowed twice the room these remotes have; it now stops
+  at their 1,769,472 bytes and says how far over the configuration is.
+- **Harmony 900 and 1100: an activity whose id is not a number no longer freezes the
+  remote.** A project written by a script or by hand could give an activity an id such
+  as "act0" or "0"; tapping it locked every key, or it never started. A build now gives
+  such an activity a number of its own.
 - **Status bar messages are short and leave the project's fields in view.** The first
   start said "Copied the example theme in ..." with every folder, one after another,
   and filled the strip; it now says "Example themes copied". Saves, reopening and
@@ -47,6 +129,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device needs.** A device from the database that needs a code sent several times per
   press (many receivers and TVs: three) got it once, as the 900 and 1100 already did
   right; some devices ignored a single frame.
+- **Harmony 600/650/665/700 import: a device page that shows a key's own command keeps
+  it.** A Logitech page with Guide, Menu or Info on it as well as on their keys lost
+  those buttons when rebuilt; the page is now kept as it was read.
+- **A write whose last step, setting the remote's clock, fails is no longer reported as a
+  failed flash.** The configuration was already written and verified; the Flash tab now
+  says the clock was not set, so nobody flashes again for nothing.
+- **Harmony 5xx import: a letter that cannot be read shows as unread, not a wrong guess.**
+  A 510 came back with "jaraoke" and "+ump"; such letters now read as "?" and the import
+  says so, as it does for every other unread letter.
+- **Harmony One, 600/650/665/700 and 5xx import: a screen button that only sets an input
+  comes back.** It was skipped, with no note, because it sends no code of its own.
+- **Harmony One and 800: a letter only a favourite or an input name uses no longer stops
+  the build.** "this font cannot draw" came for a favourite without a logo, an input Help
+  asks about, or (on the One) a device's screen-button label with a letter nothing else
+  used.
+- **Harmony 600/650/665/700: a save path or a code's source with letters past ASCII no
+  longer stops the build.** Every such letter anywhere in the project went into every
+  font, and past 255 the build stopped with a raw error; now only drawn names count, and
+  too many is refused by name.
+- **Harmony One, 600/650/665/700 and 5xx import: a device whose name has "_" keeps its
+  commands.** "My_TV" came back as "My TV" with every command name, page and key lost.
+- **Harmony 5xx import: commands that could not be read are named.** A device came in
+  with commands missing and nothing said; the import notes now name the device and how
+  many.
+- **Importing a second configuration of the same file name keeps the first one's
+  pictures.** They were overwritten in Logos/Imported, so the first project's favourites
+  showed the second remote's logos on its next build.
+- **Flipper NECext codes with a two-byte command send both bytes.** The second command
+  byte was replaced by the first one's complement; 253 codes in Flipper-IRDB use another.
+- **Harmony One, 600/650/665/700, 800 and 5xx: a project with too many devices is refused,
+  not built wrong.** Past about 50 devices a device's power or input was written into
+  another variable, one of the remote's own among them; the build now says so.
+- **Harmony 5xx: more than 127 different characters in one font is refused by name.**
+  Past 127 the build wrote two-byte character codes, which Logitech's own 5xx images
+  never use, and past 255 it stopped with a raw error.
+- **Harmony 5xx: a character the remote's font lacks is reported with the text it is in.**
+  The build said only which character it could not draw; it now names the label too.
+- **Harmony 5xx: a recorded code too varied for the remote is named, not a crash.** A code
+  with more than 255 different pulse blocks stopped the build with "bytes must be in
+  range(0, 256)"; the device editor now says it cannot be sent, and the build names it.
 - **Harmony 5xx: an activity of more than 40 steps runs all of them.** The remote holds
   40 instructions at a time and drops the rest; a longer start or end is now built in
   parts run one after another. Not yet tried on a 5xx.

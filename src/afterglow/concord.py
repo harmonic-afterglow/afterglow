@@ -101,6 +101,9 @@ LC_CALLBACK = ctypes.CFUNCTYPE(
 # characters here as well, so a user who connects all evening still sends a log that
 # fits in a bug report. The file itself rotates at a megabyte.
 TRACE_LOG = logging.getLogger("afterglow.libconcord")
+LOG = logging.getLogger("afterglow.concord")
+# libconcord's LC_CB_STAGE_SET_TIME: the last step of a configuration update
+STAGE_SET_TIME = 19
 TRACE_LIMIT = 16_000
 # And Afterglow's own: each call it made into libconcord in a session, what it passed
 # and what came back - never a file's or a configuration's contents, never a folder:
@@ -312,6 +315,13 @@ NOTHING_LEARNED = (
     "instead.")
 # lc_cancel() stopped get_identity while it waited for the remote (newer builds only).
 LC_ERROR_CANCELLED = 19
+# update_configuration found the configuration larger than the remote's configuration
+# area and refused it before sending anything (fork builds from config-size-stop on).
+LC_ERROR_CONFIG_TOO_LARGE = 20
+CONFIG_TOO_LARGE = (
+    "{name} is too large for this remote, so nothing was written: the remote keeps the "
+    "configuration it has now. Remove some devices, activities or learned commands - the "
+    "space bar at the bottom of the window shows what takes the room - and build again.")
 # Some remotes - a Monster AV-100 (an 880, skin 37) so far - take requests only in the
 # moment after they are plugged in, and ignore everything after. Logitech's client never
 # sees that: it asks the moment Windows reports the remote. So when a remote does not
@@ -695,6 +705,9 @@ class Remote:
         # Set by restart(): libconcord's message when the remote was not seen coming
         # back. Not an error - see restart() - but worth showing once.
         self.last_restart_error = None
+        # Set by a write whose last step, setting the remote's clock, failed after the
+        # configuration was written. Not an error either.
+        self.last_clock_error = None
 
     # plumbing
     def _bind(self):
@@ -775,10 +788,13 @@ class Remote:
 
     def _callback(self, on_progress):
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
-        if on_progress is None:
-            return LC_CALLBACK(lambda *a: None)
+        self._last_stage = None
 
         def relay(stage, _count, current, total, _kind, _arg, _stages):
+            # the stage reached, so an error after the write can be told from one in it
+            self._last_stage = stage
+            if on_progress is None:
+                return
             try:
                 on_progress(STAGES.get(stage, f"stage {stage}"), current, total)
             except Exception:                 # a failing UI must not abort a flash
@@ -1132,9 +1148,21 @@ class Remote:
             # must not be misled about on hardware that has no vendor recovery: the
             # natural response to "the flash failed" is to flash again. Splitting them
             # means a write error stays fatal and a restart error stays a warning.
-            self._check(self.lib.update_configuration(
-                self._callback(on_progress), None, 1),
-                "writing the configuration")
+            error = self.lib.update_configuration(self._callback(on_progress), None, 1)
+            self.last_clock_error = None
+            if error == LC_ERROR_CONFIG_TOO_LARGE:
+                raise RemoteError(CONFIG_TOO_LARGE.format(name=path.name))
+            if error and getattr(self, "_last_stage", None) == STAGE_SET_TIME:
+                # The fork's update ends by setting the remote's clock and returns that
+                # step's error as its own. By then the configuration is written and
+                # verified, so this is a clock not set, not a failed flash: reported
+                # as such, for the reason the restart is split off above.
+                self.last_clock_error = (
+                    self.lib.lc_strerror(error) or b"").decode() or f"error {error}"
+                LOG.warning("the configuration was written; setting the remote's clock "
+                            "failed: %s", self.last_clock_error)
+            else:
+                self._check(error, "writing the configuration")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
@@ -1339,11 +1367,12 @@ def _validate_payload(path: Path) -> None:
     """Refuse a damaged file, or a configuration its remote's backend does not accept,
     before any write (prewrite.file_checks).
 
-    The backend's validator is the one check that knows a format's limits - the 5xx
-    configuration region's size above all, since libconcord erases as much flash as the
-    file is long. A file no profile names (no header, an unknown skin) has no validator;
-    libconcord's own parse is then all there is, as with `concordance -C`. A file whose
-    declared checksum does not hold is damaged and is never written.
+    The backend's validator checks a format's structure, and prewrite.fits its size
+    against the remote's profile ("space", space.py) - the 5xx configuration region's
+    above all, since libconcord erases as much flash as the file is long. A file no
+    profile names (no header, an unknown skin) has neither; libconcord's own parse is
+    then all there is, as with `concordance -C`. A file whose declared checksum does not
+    hold is damaged and is never written.
     """
     from . import prewrite
     try:

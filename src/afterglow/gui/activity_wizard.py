@@ -220,9 +220,11 @@ class ActivityIdentityPage(QWizardPage):
         self.holders = dict(holders or {})
         self.setTitle("Activity")
         typed = bool(list(vocabulary.activity_types(remote)))
-        # A remote with no activity types (a 5xx) draws no icon and has no type to choose.
+        # A remote with no activity types (a 5xx) draws no icon and has no type to choose;
+        # one with types but no pictures of them (the 650, the 700) has a type, no icon.
+        pictured = typed and vocabulary.for_remote(remote).draws_type_icons
         self.setSubTitle("The name the remote shows for this activity"
-                         + (", and its icon." if typed else "."))
+                         + (", and its icon." if pictured else "."))
         layout = QFormLayout(self)
 
         self.label_edit = QLineEdit(existing.get("label",""))

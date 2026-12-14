@@ -36,8 +36,26 @@ DESCRIPTION = (
     'NAME="Result.EzHex" RESET="true"/></ORDER></DATA>')
 
 
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
+
+def limits(project, profile) -> list:
+    """Commands, state variables, devices and the activities' tables against what the
+    image counts in a byte (limits.Limit rows), from a scratch build."""
+    from .. import counted_by_building
+    return counted_by_building(profile, project)
+
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gsgd.validate(payload)
+
+
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes in /cfg/usercfg (space.py): the image without
+    the erased flash a whole-partition read carries after it."""
+    return {"image": len(gsgd.trimmed(payload))}
 
 
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:

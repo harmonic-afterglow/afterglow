@@ -33,6 +33,18 @@ GENERIC_ACTIVITY = "VirtualGeneric"
 SCREEN_GAPS = True
 
 
+
+# The build counts what its format holds as it lays it out (limits.count), and refuses a
+# project over any of it there; limits() runs it for the counts alone.
+LIMITS_IN_BUILD = True
+
+
+def limits(project, profile) -> list:
+    """Commands, state variables, devices and the activities' tables against what the
+    image counts in a byte (limits.Limit rows), from a scratch build."""
+    from .. import counted_by_building
+    return counted_by_building(profile, project)
+
 def afterglow_built(payload: bytes) -> bool | None:
     """Whether ``payload`` is one of Afterglow's builds, for the app's "first flash"
     decision before a write (settings.welcome): True for ours, False for Logitech's, the
@@ -52,6 +64,12 @@ def afterglow_built(payload: bytes) -> bool | None:
 
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
+
+
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
 
 
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:

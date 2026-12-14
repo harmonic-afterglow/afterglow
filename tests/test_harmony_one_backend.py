@@ -928,7 +928,9 @@ def test_a_slot_that_binds_no_key_still_has_a_register():
     assert structures.key_register([]) == b"\x00\x00"
     # A screen's own button map is a 55-row register, so 39 was never a format rule.
     assert len(structures.key_register([(index, 0, 0x7F) for index in range(55)])) == 221
-    with pytest.raises(ValueError, match="at most 255 entries"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match="A screen has 256 buttons and keys; this remote "
+                       "holds at most 255"):
         structures.key_register([(index % 256, 0, 0x7F) for index in range(256)])
 
 

@@ -432,7 +432,9 @@ def command_pages(image: Image) -> dict[int, list[int]]:
 def _same_title(title: str, label: str) -> bool:
     """Whether a page's title is ``label``, perhaps cut short to fit - which Logitech
     marks with "..": a title that is whole is that label only, so "Watch Smarthub" is not
-    "Watch Smarthub Stereo"."""
+    "Watch Smarthub Stereo". A label read from a variable's name has its `_` as spaces
+    ("My_TV" names `My_TV_Power_2`), so the two are alike here."""
+    title, label = title.replace("_", " "), label.replace("_", " ")
     if not title.endswith(".."):
         return label == title
     title = title.removesuffix("..")
@@ -813,6 +815,13 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
     notes = [] if notes is None else notes
     named = variable_labels(image)
     pages = read_pages(image, named)
+    # a label with `_` comes back from its variable's name with a space; its page's title
+    # has it as it was
+    for index, page in pages.items():
+        title = page.get("title")
+        if title and index in named and title != named[index] \
+                and title.replace("_", " ") == named[index]:
+            named[index] = title
     states = read_states(image)
     helped = help_holds(image)
     bound = activity_keys(image)
@@ -1442,7 +1451,10 @@ class Activities:
                     if position is None:
                         continue
                     steps = self.image.row(entry)
-                    if not any(step[0] == SEND for step in steps):
+                    # a button sends, or sets a device's input (an input step alone)
+                    if not any(step[0] == SEND or step[0] == WRITE
+                               and self.variables.get(step[1], (None, None))[1] == "input"
+                               for step in steps):
                         continue
                     if any(step[0] == MODE for step in steps):
                         found = None

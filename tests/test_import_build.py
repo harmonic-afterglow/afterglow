@@ -304,6 +304,7 @@ def test_a_configuration_imports_with_no_protocols_installed(a_config, unpacked,
     def _clear():
         native_registry._generated.cache_clear()
         native_registry.code_codecs.cache_clear()
+        native_registry.block_protocols.cache_clear()
 
     _clear()
     request.addfinalizer(_clear)

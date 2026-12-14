@@ -61,6 +61,7 @@ def call(parent, message: str, work, *, title: str = "Please wait", delay_ms: in
     dialog.canceled.connect(loop.quit)
     worker.start()
     loop.exec()
+    dialog.canceled.disconnect(loop.quit)  # close() emits it (QProgressDialog.closeEvent)
     dialog.close()
     dialog.deleteLater()
     if "error" not in outcome:                         # cancelled: let it finish unseen
@@ -138,6 +139,9 @@ def each(parent, items, work, message, *, title: str = "Please wait",
     worker.start()
     loop.exec()
     worker.wait()
+    # close() emits `canceled` (QProgressDialog.closeEvent): left connected, cancel()
+    # queued a show() that brought the closed dialog back if it ran before deleteLater
+    dialog.canceled.disconnect(cancel)
     dialog.close()
     dialog.deleteLater()
     if outcome["error"] is not None:

@@ -10,9 +10,10 @@ from ..qt.QtWidgets import (
     QProgressBar
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QFont, QPalette
+from ..qt.QtGui import QColor, QFontDatabase, QPainter, QPalette
 
 from .build_service import BuildWorker as ConfigBuildWorker
+from . import log_style
 from .project import (mark_device_new, new_device_ids)
 
 from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_button
@@ -33,7 +34,49 @@ def project_remote(project):
     return remotes.for_project(project or {})
 
 
-class DeviceCard(QWidget):
+HOVER_SHARE = 0.14     # how much of the selection colour a hovered row takes
+
+
+def hover_colour(palette: QPalette) -> QColor:
+    """A faint highlight for the row under the pointer: the theme's selection colour
+    (Highlight) blended a little into the list's own background (Base). Read from the
+    palette, so it follows light and dark and the platform's accent, and stays far from
+    the selection colour itself."""
+    base = palette.color(QPalette.ColorRole.Base)
+    over = palette.color(QPalette.ColorRole.Highlight)
+    mix = lambda a, b: round(a + (b - a) * HOVER_SHARE)
+    return QColor(mix(base.red(), over.red()), mix(base.green(), over.green()),
+                  mix(base.blue(), over.blue()))
+
+
+class _RowCard(QWidget):
+    """A row of a card list, highlighted while the pointer is anywhere over it - its
+    Edit and menu buttons included, since they are part of it. Painted here rather than
+    by a style sheet on the list, which the macOS native style does not draw."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.hovered = False
+
+    def enterEvent(self, event):
+        self.hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        if self.hovered:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), hover_colour(self.palette()))
+            painter.end()
+        super().paintEvent(event)
+
+
+class DeviceCard(_RowCard):
     """Single device row displayed in the list."""
     def __init__(self, spec, on_edit, on_delete, parent=None, project=None, on_find=None,
                  on_duplicate=None):
@@ -48,9 +91,9 @@ class DeviceCard(QWidget):
         labels = profile.device_types
         # A remote with no device types (a 5xx: its menus draw no icons) shows no type
         # and no icon - not the raw id a device brought from another remote, nor the
-        # stand-in an import gave it.
-        # and leaves no empty column where an icon would be
-        if labels:
+        # stand-in an import gave it. One whose menus draw no icon for a type (the 650,
+        # the 700) shows its type in words. Neither leaves an empty column for an icon.
+        if labels and profile.draws_type_icons:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(spec.get("type", ""), 34, profile))
             glyph.setFixedWidth(42)
@@ -128,12 +171,11 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     return menu
 
 
-def _grip() -> QLabel:
+def _grip():
     """Where a card is picked up to move it."""
-    grip = QLabel()
-    grip.setPixmap(symbol("drag_indicator", QPalette.ColorRole.Mid).pixmap(18, 18))
+    from .drag_rows import Grip
+    grip = Grip(18)                 # drawn from the palette: it follows a dark theme
     grip.setFixedWidth(20)
-    grip.setCursor(Qt.CursorShape.OpenHandCursor)
     grip.setToolTip("Drag to move it: the remote lists them in this order.")
     return grip
 
@@ -351,25 +393,30 @@ class _Branch(QWidget):
         self.setFixedWidth(self.STEM + 12)
 
     def paintEvent(self, _event):
-        from ..qt.QtGui import QPainter, QPalette
+        from ..qt.QtGui import QPainter
         painter = QPainter(self)
-        painter.setPen(self.palette().color(QPalette.ColorRole.Mid))
+        from .drag_rows import grip_colour
+        painter.setPen(grip_colour(self.palette()))      # Mid was near-black on dark
         x, middle = self.STEM, self.height() // 2
         painter.drawLine(x, 0, x, self.height() if not self.last else middle)
         painter.drawLine(x, middle, self.width(), middle)
         painter.end()
 
 
-class ActivityCard(QWidget):
+class ActivityCard(_RowCard):
     def __init__(self, spec, devices_by_id, on_edit, on_delete, parent=None, type_names=None,
                  remote=None, layouts=(), on_layout=None, on_duplicate=None):
         super().__init__(parent)
         self.spec = spec
         outer = QVBoxLayout(self)
         outer.setContentsMargins(8, 12, 8, 12 if not layouts else 6)
+        natural = outer.spacing()        # the style's, as a Devices row has
         outer.setSpacing(0)
         layout = QHBoxLayout()
         outer.addLayout(layout)
+        # nested layouts take their parent's spacing: 0 would have Edit and the menu
+        # button touching, and the name and its line tighter than on a Devices row
+        layout.setSpacing(natural)
 
         layout.addWidget(_grip())
         disp_lbl = devices_by_id.get(spec.get("display",""), {}).get("label")
@@ -380,15 +427,18 @@ class ActivityCard(QWidget):
                    if spec.get("volume") not in (None, spec.get("display")) else None)
         atype    = spec.get("type","VirtualTelevisionN")
 
-        # no activity types on this remote (a 5xx): no type and no icon, as for devices
+        # no activity types on this remote (a 5xx): no type and no icon, as for devices;
+        # types but no pictures of them (the 650, the 700): the type in words, no icon
         typed = bool(type_names)
-        if typed:
+        pictured = typed and (remote is None or remote.draws_type_icons)
+        if pictured:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(atype, 34, remote))
             glyph.setFixedWidth(42)
             layout.addWidget(glyph)
 
         info = QVBoxLayout()
+        info.setSpacing(natural)
         info.addWidget(bold(spec.get("label","?")))
         shown = type_names.get(atype, atype) if typed else ""
         # A role the activity does not fill is left out, not shown as "?".
@@ -417,7 +467,7 @@ class ActivityCard(QWidget):
         self.layout_buttons = {}
         # under the activity's name, where its text starts: past the grip, and the icon
         # where the remote draws one
-        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if typed else 0)
+        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if pictured else 0)
         for n, kind in enumerate(layouts):
             from .. import activity_layouts
             text, has = summary(spec, devices, kind)
@@ -1035,7 +1085,9 @@ class UpdateTab(QWidget):
         # Everything that touches the remote needs libconcord. Say so once, here,
         # rather than failing at the moment the user presses a button.
         from .. import concord
-        if not concord.available():
+        # kept: a build's end (_busy) switches the buttons back on only if they can work
+        self._reachable = concord.available()
+        if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
                 button.setToolTip("libconcord is not installed - see the README")
@@ -1076,7 +1128,9 @@ class UpdateTab(QWidget):
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
-        self.log_box.setFont(QFont("Courier", 9))
+        # the system's own fixed font (Consolas on Windows, the desktop's monospace
+        # elsewhere): "Courier" was wide, thin Courier New on Windows
+        self.log_box.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.log_box)
         self._name_the_write()
 
@@ -1127,7 +1181,7 @@ class UpdateTab(QWidget):
         return True
 
     def _build(self, out_path: Path, then, project: dict | None = None,
-               operation: str = "export") -> None:
+               operation: str = "export", judge: bool = True) -> None:
         """Build the project as it is now to `out_path`, then call `then()`.
 
         Flash and Export both come through here, so a write is always of the project
@@ -1148,19 +1202,59 @@ class UpdateTab(QWidget):
         self._building_new_device_ids = new_device_ids(self.project)
         project = copy.deepcopy(self.project if project is None else project)
         project.setdefault("settings", {})["out_file"] = str(out_path)
+        self._built_path = Path(out_path)
+        self._judge = judge
         self.worker = ConfigBuildWorker(user_folder("generated"), project)
         self.worker.log.connect(self.log_box.append)
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
+        self.worker.too_big.connect(self._on_too_big)
+        self.worker.too_many.connect(self._on_too_many)
         self.worker.start()
 
     def _on_built(self, then):
         from . import busy
         self._built_new_device_ids = self._building_new_device_ids
         self._busy(False)
-        if busy.current() != "build":
+        flashing = busy.current() == "build"
+        if not flashing:
             busy.give(self)                    # an Export ends here; a flash goes on
+        # Whether it fits the remote (space.py): silent below the safe size, asked
+        # between it and the true limit, refused past it - for Flash and Export alike
+        from .space_dialogs import fits
+        skin = (self.project.get("settings") or {}).get("skin")
+        if self._judge and not fits(self, self._profile(), self._built_path,
+                                    "flash" if flashing else "save", skin):
+            self._built_path.unlink(missing_ok=True)
+            self.log_box.append("\nStopped: the configuration was not "
+                                + ("written." if flashing else "saved."))
+            if flashing:
+                busy.give(self)
+            return
         then()
+
+    def _on_too_big(self, refused):
+        """The build refused a configuration past the remote's limit (space.TooBig): said
+        in its own dialog, with how far over and what to remove; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {refused}")
+        refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
+
+    def _on_too_many(self, said):
+        """The build refused a project over a count limit (limits.TooMuch): said in a
+        dialog as a size is, naming what and where; nothing is written."""
+        from . import busy
+        from .space_dialogs import refuse_counts
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(f"\nStopped: {said}")
+        refuse_counts(self, said, self._remote_name(),
+                      "flashed" if flashing else "saved")
 
     def _on_failure(self, msg):
         from . import busy
@@ -1169,14 +1263,23 @@ class UpdateTab(QWidget):
         self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
 
     def export_to(self, path: Path) -> None:
-        """Build the project to a file of the user's choosing, writing nothing."""
-        if self._ready_to_build():
-            self._build(Path(path), lambda: self.log_box.append(
-                f"\nSUCCESS: Saved {path}."))
+        """Build the project to a file of the user's choosing, writing nothing. Built
+        beside the others first and moved into place once it is known to fit, so a
+        configuration refused for its size never lands in the user's folder."""
+        if not self._ready_to_build():
+            return
+        import shutil
+        import uuid
+        staged = user_folder("generated") / f"export-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def keep():
+            shutil.move(str(staged), str(path))
+            self.log_box.append(f"\nSUCCESS: Saved {path}.")
+        self._build(staged, keep)
 
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
-            button.setEnabled(not busy)
+            button.setEnabled(not busy and self._reachable)
         self.progress.setVisible(busy)
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
@@ -1222,7 +1325,8 @@ class UpdateTab(QWidget):
         # Busy until the worker has really stopped, not when it says how it went.
         self._worker.finished.connect(
             lambda worker=self._worker: self._remote_finished(worker))
-        self._worker.log.connect(self.log_box.append)
+        # the replug ask stands out (log_style); every other line as before
+        self._worker.log.connect(lambda line: log_style.append(self.log_box, line))
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
         # Once the remote has answered there is no stopping a read or a write.
@@ -1435,7 +1539,21 @@ class UpdateTab(QWidget):
             else:
                 from . import busy
                 busy.give(self)
-        self._build(out_path, write, project=build, operation="build")
+        if build is None:
+            self._build(out_path, write, operation="build")
+            return
+        # "First flash only": the write may build the welcome in (with "always", after
+        # its backup), so the size is judged here, before anything is read or written,
+        # on that build - the most it can write, as the space bar measures it - then the
+        # build written first is made without it
+        import uuid
+        measured = user_folder("generated") / f"measure-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def judged():
+            measured.unlink(missing_ok=True)
+            self._build(out_path, write, project=build, operation="build", judge=False)
+        self._build(measured, judged, project=welcome.most(self.project),
+                    operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.

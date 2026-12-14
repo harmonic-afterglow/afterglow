@@ -141,7 +141,7 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
     if not isinstance(interface.get("favourites_button", ""), str):
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
-    for flag in ("favourite_logos", "screen_icons", "activity_layouts"):
+    for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
     without = interface.get("skins_without_layouts", [])
@@ -250,6 +250,9 @@ class RemoteProfile:
     # from the user guide (tools/remote_art.py). Kept out of the profile, which says what
     # the remote is rather than how it looks.
     art: dict | None = None
+    # How much of the remote a configuration may take (space.py): the profile's
+    # `space.measures`, each a safe and a true limit. Empty: no bar and no warning.
+    space: dict = field(default_factory=dict)
 
     @property
     def skins(self) -> tuple:
@@ -299,6 +302,12 @@ class RemoteProfile:
         Movie and Listen to Music - as (label, the project's `activity_button` value);
         none on a remote whose activities have no keys of their own."""
         return tuple(tuple(pair) for pair in self.interface.get("activity_buttons") or ())
+
+    @property
+    def keys_off_device_page(self) -> bool:
+        """Whether a device's own page, until it is arranged, leaves out the commands its
+        hard keys send, as Logitech's 900 pages do (`project_devices.screen_buttons`)."""
+        return bool(self.interface.get("keys_off_device_page", False))
 
     @property
     def screen_icons(self) -> bool:
@@ -475,6 +484,12 @@ class RemoteProfile:
         given = self.interface.get("type_icons") or {}
         folder = paths.root() / given["folder"] if given.get("folder") else paths.icons()
         return folder, given.get("fallback") or None
+
+    @property
+    def draws_type_icons(self) -> bool:
+        """Whether a device or an activity has a picture here (its type's icon): an
+        editor leaves no room for one on a remote that draws none."""
+        return self.type_icons[0] is not None
 
     @property
     def languages(self) -> tuple:
@@ -720,6 +735,7 @@ class RemoteProfile:
             "vocabulary": self.vocabulary,
             "properties": self.vocabulary_properties, "interface": self.interface,
             "preferences": self.preference_definitions, "notes": self.notes,
+            **({"space": self.space} if self.space else {}),
         }
 
 
@@ -807,7 +823,31 @@ def _from_json(data: dict) -> RemoteProfile:
         notes=data.get("notes", ""),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
+        space=_space(data.get("id"), data.get("space")),
     )
+
+
+def _space(profile_id, space) -> dict:
+    """The profile's `space` block, checked here so a typo fails when the library loads
+    rather than as a missing bar. Each measure has an id, a true limit and a safe limit;
+    the safe one is 97% of the true one unless the profile gives it."""
+    if not space:
+        return {}
+    from . import space as space_rules
+    measures = []
+    for entry in space.get("measures") or ():
+        kind = entry.get("id")
+        if kind not in space_rules.KINDS:
+            raise ValueError(f"{profile_id}: unknown space measure {kind!r}")
+        true = entry.get("true")
+        if not isinstance(true, int) or true <= 0:
+            raise ValueError(f"{profile_id}: space measure {kind} needs a true limit")
+        safe = entry.get("safe", int(true * space_rules.SAFE_SHARE))
+        if not isinstance(safe, int) or not 0 < safe <= true:
+            raise ValueError(f"{profile_id}: space measure {kind} has a safe limit "
+                             "above its true one")
+        measures.append(dict(entry, safe=safe))
+    return {"measures": measures}
 
 
 PROFILE = "profile.json"

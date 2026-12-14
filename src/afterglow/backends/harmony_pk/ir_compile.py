@@ -15,10 +15,13 @@ from . import ssir
 
 
 def _next_raw_index(spec: dict) -> int:
+    from ... import limits
     indexes = [int(index) for index in (spec.get("raw_ir") or {})]
     index = max(indexes, default=-1) + 1
-    if index > 0xFF:
-        raise ValueError("Harmony PK SsIr command indexes are limited to one byte")
+    # a device's recordings are numbered in a byte before the file renumbers them all
+    limits.count("recordings_per_device", "recorded commands", index + 1, 0x100,
+                 f'Device "{spec.get("label") or spec.get("id")}"',
+                 "Replace recorded commands with database codes, or remove some.")
     return index
 
 
@@ -89,6 +92,24 @@ def _report_frozen(frozen: list[tuple[str, str, str]], model: str) -> None:
     the held-key behaviour does not, and nothing in the build says which commands lost
     it.
     """
+    if not frozen:
+        return
+    from ... import irp_portable
+    # A code typed by its IRP name in a protocol the 900 has no program for is recorded
+    # as it renders: expected, and said as such. A library or Logitech protocol that
+    # could not be built natively is a fault, and says so.
+    expected = [entry for entry in frozen if irp_portable.is_compiled(entry[2])]
+    frozen = [entry for entry in frozen if entry not in expected]
+    if expected:
+        print()
+        print(f"{len(expected)} command(s) typed by their IRP name are sent as fixed "
+              f"recordings on the {model}:")
+        for device, command, protocol in sorted(expected):
+            print(f"  {device} / {command}   (protocol {protocol})")
+        print("  A single press works. A recording cannot send a different code while the")
+        print("  key is held, a code that changes on every press, or a code when the key")
+        print(f"  is let go. This is how the {model} sends these protocols - nothing needs")
+        print("  to be done.")
     if not frozen:
         return
     print()

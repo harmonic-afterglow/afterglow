@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import activities as activities_module, artwork, catalogue, \
     devices as devices_module, drawing, gspm, infrared, keys, pixels, records, typeface
-from ... import activity_layouts, project_devices
+from ... import activity_layouts, limits, project_devices
 from .link import Pieces
 from .structures import (
     context_record, engine_record, name_chain, object_body, stamp, stamp_weekday,
@@ -134,8 +134,8 @@ def drawn(text: str) -> str:
     return text.replace(SOFT_HYPHEN, "")
 
 
-class TooLarge(ValueError):
-    """A built image too large for the remote's configuration region."""
+# The characters one font draws: each has a one-byte code (1..127) in a line of text
+MOST_GLYPHS = 127
 
 
 # The backlight times a build takes, in seconds (the GUI offers the same range)
@@ -732,6 +732,10 @@ class Image:
         if self.variables[-1]["limit"] <= WIDE:
             raise ValueError("the platform's variables do not end with the terminator")
         at = len(self.variables) - 1
+        # written as `0x80 | at`: past 127 it would write another variable
+        limits.count("state_variables", "state variables (each device has two: its "
+                     "power and its input)", at + 1, 0x80, "The project",
+                     "Use fewer devices.")
         self._renumber_variable(at, at + 1)
         self.variables.insert(at, record)
         if name:
@@ -1450,8 +1454,17 @@ class Image:
                     sets.append(("other:", command["alternate_phases"]))
                 for prefix, phases in sets:
                     for phase, waveform in phases.items():
-                        self.spelled[(command["command_id"], prefix + phase)] = \
-                            dictionary.spell(waveform)
+                        limits.count(
+                            "pulse_blocks", "different pulse blocks in its code",
+                            infrared.distinct(waveform), infrared.MOST_SYMBOLS,
+                            f'Command "{command["name"]}" of device "{device["label"]}"',
+                            "Use a database code for it, or record it again.")
+                        try:
+                            spelled = dictionary.spell(waveform)
+                        except ValueError as error:
+                            raise ValueError(f"{device['label']}: {command['name']}: "
+                                             f"{error}") from error
+                        self.spelled[(command["command_id"], prefix + phase)] = spelled
             for table, symbols in enumerate(dictionary.tables):
                 for index, words in enumerate(symbols):
                     pieces.add(f"symbol:{device['index']}:{table}:{index}",
@@ -1504,6 +1517,14 @@ class Image:
             p.pointer(f"commands:{device['index']}") for device in self.devices)
 
     def lay_out(self) -> bytes:
+        # what sections 5, 10 and 15 count in a byte, before anything is written
+        limits.count("devices", "devices", len(self.devices), 0xFF, "The project",
+                     "Remove devices.")
+        limits.count("contexts", "activities and screens that switch (one an activity "
+                     "and its layouts, and the remote's own)", len(self.contexts), 0xFF,
+                     "The project", "Remove activities.")
+        limits.count("switch_tables", "switch tables (about two a device)",
+                     len(self.tables), 0xFF, "The project", "Use fewer devices.")
         pieces = Pieces(self.header)
         self.pieces = pieces
         self._plan_section9()
@@ -1566,9 +1587,6 @@ class Image:
             pieces.add(f"picture:{role}", _constant(self.pictures[role]), window=False)
         out = pieces.lay_out()
         image = gspm.seal(bytes(out))
-        if len(image) >= gspm.MAX_SAFE_SIZE:
-            raise TooLarge(f"the configuration is {len(image):,} bytes; a 5xx holds "
-                           f"{gspm.MAX_SAFE_SIZE - 1:,}")
         gspm.validate(image)
         return image
 
@@ -1600,7 +1618,18 @@ class Image:
         for attribute, characters in sorted(used.items()):
             missing = sorted(c for c in characters if not self.face.has(c))
             if missing:
-                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}")
+                # where it is written, so the label can be found and changed
+                where = sorted({line["text"] for screen in placed for lines in screen
+                                for line in lines if set(line["text"]) & set(missing)})
+                raise ValueError(f"the typeface cannot draw {''.join(missing)!r}, used in "
+                                 + ", ".join(repr(text) for text in where[:5]))
+            # A code past 127 would be written in two bytes, which no Logitech 5xx image
+            # does: their fonts hold at most 115 characters (a Russian 550's, codes to
+            # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
+            limits.count("characters_per_font", "different characters in its names",
+                         len(characters), MOST_GLYPHS, f"Font {attribute + 1}",
+                         "Use fewer different letters: another alphabet in a few names "
+                         "adds many.")
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 
@@ -1783,7 +1812,7 @@ def build(project: dict, *, directory=None, stamp_fields=None, words=None,
 
 
 def build_fitting(project: dict, directory, stamp_fields, words=None, theme=None) -> tuple:
-    """The image, and its bytes; TooLarge, naming both sizes, when it does not fit the
-    remote. The pictures and typeface are `theme`'s (a folder) where it has them."""
+    """The image, and its bytes; whether they fit the remote is judged after the build
+    (space.py). The pictures and typeface are `theme`'s (a folder) where it has them."""
     image = Image(project, Path(directory), stamp_fields, words, theme)
     return image, image.build()

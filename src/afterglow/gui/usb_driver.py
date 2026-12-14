@@ -121,7 +121,7 @@ def offer_before_operation(parent, owner=None) -> None:
                     "reach it until direct access is turned on.")
     box.setInformativeText(
         f"{WHY_DIRECT}\n\nTurning it on asks for administrator permission once. "
-        "Settings \u2192 Remote connection switches back at any time. If the remote is "
+        "Settings > Remote connection switches back at any time. If the remote is "
         "later plugged into a different USB port, Windows sees a new device and "
         f"Afterglow asks again.{_windows_7_note()}")
     switch = box.addButton("Turn on direct access", QMessageBox.ButtonRole.AcceptRole)

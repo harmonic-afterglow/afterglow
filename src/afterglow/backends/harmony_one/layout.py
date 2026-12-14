@@ -205,6 +205,12 @@ class Layout:
     def group(self, cases, ranges=()) -> int:
         """A section-15 switch table, numbered after the carried screens' tables."""
         self.groups.append({"lead": 2, "cases": list(cases), "ranges": list(ranges)})
+        from ... import limits
+        # numbered in a byte where a switch names it (`72 ggvv`), counted in one by
+        # section 15: an activity adds about two
+        limits.count("switch_tables", "switch tables (about two an activity)",
+                     self.group_base + len(self.groups), 0xFF, "The project",
+                     "Remove activities.")
         return self.group_base + len(self.groups) - 1
 
     def draws(self, role: str) -> int:

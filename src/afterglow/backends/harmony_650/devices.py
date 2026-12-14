@@ -10,7 +10,17 @@ import re
 from dataclasses import dataclass, field
 
 from . import keys
-from .structures import OBJECT_ATOM, object_body
+from .structures import OBJECT_ATOM, object_body as _packed_body
+
+
+def object_body(atoms) -> bytes:
+    """An object's body. An operand past 16 bits or a category past 8 (`0x80 | variable`)
+    carries a table or variable number past its byte, which the composer counts and
+    refuses (compose.Image.limits); clipped here so the counting goes on to the end."""
+    return _packed_body([
+        (operand & 0xFFFF if isinstance(operand, int) else operand,
+         category & 0xFF if isinstance(category, int) else category, *rest)
+        for operand, category, *rest in atoms])
 
 # the name an import gives a command nothing else names: its ordinal (command_index.py)
 NUMBERED = re.compile(r"Command ([0-9A-F]{2})")
@@ -260,9 +270,11 @@ def held_commands(project: dict, devices: list[dict], planned: dict, *, library=
                 source = next(command for command in device["commands"]
                               if command["command_id"] == command_id)
                 ordinal = len(device["commands"])
-                if ordinal > 0xFF:
-                    raise ValueError(f"device {device['label']!r} has no room for "
-                                     f"{source['name']!r} held {held_ms} ms")
+                from ... import limits
+                limits.count("commands_per_device", "commands (one held for a set time "
+                             "counts again)", ordinal + 1, 0x100,
+                             f'Device "{device["label"]}"',
+                             "Remove commands it does not need, or held steps.")
                 signal = project["devices"][index]["signals"][source["name"]]
                 lowered = ir_lowering.lower(signal, library=library, held_ms=held_ms)
                 device["commands"].append({
@@ -325,10 +337,9 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        if len(signals) > 0xFF:
-            raise ValueError(
-                f"device {label!r} has {len(signals)} commands; this remote keeps at most "
-                "255 for a device")
+        from ... import limits
+        limits.count("commands_per_device", "commands", len(signals), 0xFF,
+                     f'Device "{label}"', "Remove commands it does not need.")
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()
@@ -338,15 +349,23 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
             if len(entry) > 1 and entry[1] == "":
                 unlabelled.add(entry[0])
         commands = []
-        for ordinal, (name, signal) in enumerate(_in_place(signals)):
+        ordered = list(_in_place(signals))
+        # the key each command really sends from: a key two commands name sends
+        # the first, as its binding does, and the other stays on the page
+        sends = {}
+        for name, _signal in ordered:
+            for key in slots.get(name, ()):
+                sends.setdefault(key, name)
+        for ordinal, (name, signal) in enumerate(ordered):
             lowered = ir_lowering.lower(signal, library=library)
             commands.append({
                 "name": name,
                 "keys": slots.get(name, []),
-                # As Logitech's pages: a key's own command is pressed there, not on a page
-                # (of 317 on the three 650/700 configurations measured, 314).
-                **({"hidden": True} if name in unlabelled or any(
-                    keys.is_own_command(key, name) for key in slots.get(name, ())) else {}),
+                # As Logitech's pages: a command a key sends is pressed there, not on a
+                # page, whatever its name - but Return and Home are listed anyway
+                **({"hidden": True} if name in unlabelled or keys.off_device_page(
+                    name, [key for key, sender in sends.items() if sender == name])
+                    else {}),
                 "command_id": (index << 8) | ordinal,
                 "carrier_period_ns": lowered.carrier_period_ns,
                 "carrier_half_period_ns": lowered.carrier_half_period_ns,

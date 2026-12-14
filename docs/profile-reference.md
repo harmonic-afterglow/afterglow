@@ -54,6 +54,7 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `favourite_logos` | bool | whether a favourite can have a logo. The 650 and 700 have none. |
 | `favourite_logo_size` | [w, h] | the size Logitech made a favourite's logo, measured from its own configurations: the 900's are 89x55 and fill the button edge to edge, the One's and 800's fill their 73x42 box, so a picture is made to fill it. A logo that size starts with no breathing room, any other picture with 10 %, and the favourite's dialog changes it. Without it a logo is made for a 90x54 cell the same way. |
 | `favourites_button` | string | the label of the button an activity's screen opens its favourites with |
+| `keys_off_device_page` | bool | whether a device's page, until it is arranged, leaves out the commands its hard keys send, as Logitech's 900 pages do (2,984 of 3,063 hard-keyed commands in 16 of its configurations). Only the 900 sets it; left out, every labelled command is on the page. |
 | `screen_icons` | bool | whether a screen button can have an icon. Only the 900 and 1100 draw them. |
 | `activity_layouts` | bool | whether an activity has Sound and Picture layouts (the 550, 555 and 688). The Activities tab lists them under each activity, each edited in its own window. |
 | `skins_without_layouts` | list | skin numbers of this profile whose remote has no Sound and Picture keys, so no layouts (the 688 profile's 675) |

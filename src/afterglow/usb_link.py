@@ -447,7 +447,7 @@ def link_warning(choice: str) -> str | None:
         if direct_state() == CURRENT:
             return None
         return ("Warning: direct access is not set up, so Afterglow may not be able to "
-                "open the remote. Turn it on again from Settings \u2192 Remote connection.")
+                "open the remote. Turn it on again from Settings > Remote connection.")
     if not applicable() or choice not in ("udev", "session") or link_handled():
         return None
     if rule_state() == CURRENT:
@@ -457,7 +457,7 @@ def link_warning(choice: str) -> str | None:
                 "plugging the remote in should start it - if it is already plugged in, "
                 "unplug it and plug it back in.")
     return ("Warning: the network link is not running, so the remote may not get a "
-            "network address. Set it up again from Settings \u2192 Remote connection.")
+            "network address. Set it up again from Settings > Remote connection.")
 
 
 def should_ask() -> bool:

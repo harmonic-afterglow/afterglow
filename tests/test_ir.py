@@ -233,7 +233,9 @@ def test_a_900_takes_256_recordings_and_names_the_first_it_cannot_take():
     entries, remap = ssir.collect(_recorded_devices(2, 128, 8))
     assert len(entries) == 256 and all(len(code) == 10 for code in remap.values())
     assert ssir.parse(ssir.build(entries)) == entries
-    with pytest.raises(ValueError, match="Device 1: Key127 is past that"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match=r'from "Key127" on device "Device 1"\) has 257 '
+                       r"different recorded codes; this remote holds at most 256"):
         ssir.collect(_recorded_devices(2, 129, 8))
 
 
@@ -242,7 +244,9 @@ def test_recordings_past_the_table_s_offsets_are_named_not_a_struct_error():
     # "'H' format requires 0 <= number <= 65535" and nothing to say which device.
     entries, _ = ssir.collect(_recorded_devices(1, 63, 1024))
     assert ssir.parse(ssir.build(entries)) == entries
-    with pytest.raises(ValueError, match="Device 0: Key64 is past that"):
+    # the wording is limits.py's since the count limits became data (2026-12-14)
+    with pytest.raises(ValueError, match=r'from "Key64" on device "Device 0"\) has [\d,]+ '
+                       r"bytes of recorded codes; this remote holds at most 65,540"):
         ssir.collect(_recorded_devices(1, 100, 1024))
     with pytest.raises(ValueError, match="at most"):
         ssir.build([bytes(1024)] * 100)

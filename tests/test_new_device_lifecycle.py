@@ -6,6 +6,7 @@ former. This file guards the project lifecycle around that format: Add Device cr
 the per-device marker, and only a successful write retires the exact devices included
 in that build.
 """
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -102,12 +103,13 @@ def test_flash_builds_the_project_on_screen_then_writes_it(qapp_or_skip, monkeyp
         def missing(self):
             return []
 
-    events = []
+    events, welcomes = [], []
 
     class Worker:
         def __init__(self, _root, project):
             events.append(("build", project["settings"]["out_file"]))
-            self.log = self.success = self.failure = self
+            welcomes.append(project["settings"].get("welcome"))
+            self.log = self.success = self.failure = self.too_big = self.too_many = self
             self._ok = []
 
         def connect(self, slot):
@@ -127,7 +129,14 @@ def test_flash_builds_the_project_on_screen_then_writes_it(qapp_or_skip, monkeyp
 
     built = str(tab.out_path())
     assert built.endswith("harmony-900.ezhex")
-    assert events == [("build", built), ("write", built)]
+    # on "first flash only" the project with its welcome is built first, to judge its
+    # size as the space bar shows it (space.py); then the build written, without it
+    (measure, measured), *rest = events
+    assert measure == "build" and Path(measured).name.startswith("measure-")
+    assert rest == [("build", built), ("write", built)]
+    # judged with the welcome as the write builds it in ("always": the 900 builds its
+    # first-time setup for nothing else), so the size judged is the most it can write
+    assert welcomes == ["always", "never"]
     assert "out_file" not in project["settings"], "the project itself is not changed"
 
 

@@ -25,6 +25,7 @@ from ..qt.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QGroupBox, QHBoxL
 from ..qt.QtGui import QColor, QCursor, QDrag
 
 from .activity_buttons import FavouritesPage, ScreenButtonDialog, ScreenButtonsPage
+from .drag_rows import Grip
 from .icons import pixmap as glyph_pixmap
 
 TITLES = {"Transport": "Transport", "Numbers": "Numbers", "Favorites": "Favourites",
@@ -72,18 +73,14 @@ def _dragged(event, group: str):
     return slot if dragged_group == group else None
 
 
-class _Grip(QLabel):
+
+class _Grip(Grip):
     """The handle a side button is dragged by, on its outer edge: drop it on another
     place on this screen's side bars and the two change places."""
 
     def __init__(self, button: "_SlotButton"):
-        super().__init__()
-        from ..qt.QtGui import QPalette
-        from .symbols import icon as symbol
-        self.setPixmap(symbol("drag_indicator", QPalette.ColorRole.Mid).pixmap(16, 16))
+        super().__init__(16)
         self.button = button
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip("Drag to move this button to another place on the side bars")
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
 

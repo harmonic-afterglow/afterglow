@@ -490,7 +490,9 @@ def device_row_labels(image: Image) -> dict[int, str]:
 def _same_title(title: str, label: str) -> bool:
     """Whether a page's title is ``label``, perhaps cut short to fit - which Logitech
     marks with "..": a title that is whole is that label only, so "Watch Smarthub" is not
-    "Watch Smarthub Stereo"."""
+    "Watch Smarthub Stereo". A label read from a variable's name has its `_` as spaces
+    ("My_TV" names `My_TV_Power_2`), so the two are alike here."""
+    title, label = title.replace("_", " "), label.replace("_", " ")
     if not title.endswith(".."):
         return label == title
     title = title.removesuffix("..")
@@ -1067,6 +1069,13 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
     # a device with no page of commands is named by its Devices list row
     named = {**device_list_order(image)[1], **named}
     pages = read_pages(image, named)
+    # a label with `_` comes back from its variable's name with a space; its page's title
+    # has it as it was
+    for index, page in pages.items():
+        title = page.get("title")
+        if title and index in named and title != named[index] \
+                and title.replace("_", " ") == named[index]:
+            named[index] = title
     states = read_states(image)
     rows = device_row_labels(image)
     helped = help_holds(image)
@@ -1152,6 +1161,16 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
             [names[command], names[command] if command in page["names"] else "", "", "",
              sorted(slots[command]) or None]
             for command in order if command not in same])
+        # A page showing a command a key sends - which a new page leaves off, as
+        # Logitech's pages nearly always do (keys.off_device_page) - is kept as the
+        # device's own page, so a rebuild shows it there too (a 700's TV: Guide on the
+        # Guide key and the page)
+        if any(keys.off_device_page(names[command], slots[command]) for command in drawn
+               if command not in same):
+            # each under the text its page drew: a command's name may carry the " (2)"
+            # that tells two cut names apart, which the page did not draw
+            project["screen_buttons"] = [[names[command], page["names"][command]]
+                                         for command in drawn if command not in same]
         # kept on only where what Help sends is a power toggle: a television's copies
         # that only Help's Off asks after send PowerOff, which is no way to turn one on
         if state.get("always_on") and "Toggle" not in names[state["power"]["on"]]:
@@ -1844,7 +1863,10 @@ class Activities:
                     if position is None:
                         continue
                     steps = self.image.row(entry)
-                    if not any(step[0] == SEND for step in steps):
+                    # a button sends, or sets a device's input (an input step alone)
+                    if not any(step[0] == SEND or step[0] == WRITE
+                               and self.variables.get(step[1], (None, None))[1] == "input"
+                               for step in steps):
                         continue
                     if any(step[0] == MODE for step in steps):
                         found = None
