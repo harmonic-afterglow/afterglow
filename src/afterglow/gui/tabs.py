@@ -10,7 +10,7 @@ from ..qt.QtWidgets import (
     QProgressBar
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QColor, QFont, QPainter, QPalette
+from ..qt.QtGui import QColor, QFontDatabase, QPainter, QPalette
 
 from .build_service import BuildWorker as ConfigBuildWorker
 from .project import (mark_device_new, new_device_ids)
@@ -1104,7 +1104,9 @@ class UpdateTab(QWidget):
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
-        self.log_box.setFont(QFont("Courier", 9))
+        # the system's own fixed font (Consolas on Windows, the desktop's monospace
+        # elsewhere): "Courier" was wide, thin Courier New on Windows
+        self.log_box.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.log_box)
         self._name_the_write()
 
