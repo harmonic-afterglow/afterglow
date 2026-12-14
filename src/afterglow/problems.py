@@ -1,0 +1,290 @@
+"""What a failure means to the person using Afterglow, in one place.
+
+Every failure the interface shows goes through `explain(exc, doing)`, which says it in
+the house style (docs/error-messages.md):
+
+1. what happened, in the person's words, naming the exact thing;
+2. what is safe - nothing sent, the remote not changed, the project unchanged;
+3. what to do next;
+4. whose it is, when it is not the person's: a limit of Afterglow, or a fault in it -
+   and only a fault asks for a problem report;
+5. the technical line last, as `Said.details`, never in the main text.
+
+Known failures carry text written for the person: a `Problem` (raised where the words
+are written), `limits.TooMuch`, a `concord.RemoteError` (libconcord's codes, said per
+operation in concord.py), `remotes.UnknownRemote` (said here, by what was being done),
+and the usual file errors. An unknown `ValueError` is shown as its own sentence with a
+note that it may be a fault; anything else is a fault in Afterglow.
+
+The shared sentences are `TEXT`, each one whole with named fields, so the interface can
+be translated later without taking any message apart. Headless: no Qt here.
+"""
+from __future__ import annotations
+
+import errno
+import json
+import zipfile
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+REPORT = ("Please send us a problem report: Help > Save a Problem Report, then send that "
+          "file on Discord or GitHub.")
+
+TEXT = {
+    # whose it is
+    "fault": "This is a fault in Afterglow, not something you did. " + REPORT,
+    "maybe_fault": ("If this does not make sense, it may be a fault in Afterglow: "
+                    "Help > Save a Problem Report, then send that file on Discord or "
+                    "GitHub."),
+    # what was being done, said as what did not happen - the first sentence of a fault
+    "doing.build": "The configuration was not built - nothing was sent to the remote.",
+    "doing.import": "{file} was not imported - nothing was changed.",
+    "doing.open": "{file} was not opened.",
+    "doing.read": "Reading the remote did not finish. The remote was not changed.",
+    "doing.write": "Writing to the remote did not finish.",
+    "doing.identify": "Afterglow could not check the remote. Nothing was changed.",
+    "doing.learn": "Nothing was learned.",
+    "doing.flash_file": "{file} was not written to the remote.",
+    "doing.export_bundle": "The shareable project was not made.",
+    "doing.save": "The project was not saved.",
+    "doing.change_remote": "The project was not moved to another remote - it is unchanged.",
+    "doing.driver": "The remote's connection was not changed.",
+    "doing.lookup": "The device database could not be searched.",
+    "doing.device": "The device was not saved.",
+    "doing.picture": "The picture was not used.",
+    "doing.other": "What Afterglow was doing may not have finished.",
+    # a remote no profile of Afterglow's knows
+    "unsupported.import": (
+        "Afterglow cannot open configurations from the {model} yet. Your file is fine, "
+        "and nothing was changed.\n\nIf you share the file with us (Discord or GitHub), "
+        "it helps us add the {model}."),
+    "unsupported.import_unknown": (
+        "Afterglow cannot open this configuration: it is from a remote Afterglow does not "
+        "know yet (Logitech model number {skin}). Your file is fine, and nothing was "
+        "changed.\n\nIf you share the file with us (Discord or GitHub), it helps us add "
+        "that remote."),
+    "unsupported.keep": ("Keep the file: it is a good backup, and Settings > Flash a "
+                         "Configuration File can write it back to the remote."),
+    "unsupported.write": (
+        "{file} is a configuration for the {model}, which Afterglow cannot write yet. "
+        "Nothing was written - the remote is unchanged."),
+    "unsupported.read": (
+        "Afterglow does not support the {model} yet, so it cannot open what was read. "
+        "The file you just saved is what adding it starts from - please share it with us "
+        "(Discord or GitHub) if you are happy to."),
+    "unsupported.no_model": (
+        "{file} does not say which remote it came from, so Afterglow cannot open it. "
+        "Read the remote with Read from Remote (Flash tab) and import that file instead."),
+    "unsupported.project": (
+        "This project is for a remote this copy of Afterglow does not know ('{remote}'). "
+        "It may have been made by a newer Afterglow - update Afterglow to open it."),
+    # files
+    "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
+                  "deleted."),
+    "file.no_permission": ("Afterglow is not allowed to use {file} - the file or its "
+                           "folder is protected. Choose another folder, such as the "
+                           "Desktop."),
+    "file.disk_full": "There is no room left on the disk for {file}. Free some space "
+                      "and try again.",
+    "file.os": "The computer would not let Afterglow use {file} ({reason}).",
+    "file.damaged": (
+        "{file} is damaged - its contents do not match its own checksum - so it was not "
+        "opened. Nothing was changed. If you copied or downloaded it, copy it again. If "
+        "it is a backup of your remote, read the remote again with Read from Remote."),
+    "file.not_configuration": (
+        "{file} is not a Harmony configuration file. Choose a file saved with Read from "
+        "Remote, or a backup from Logitech's software."),
+    "file.not_project": (
+        "{file} is not an Afterglow project, so it was not opened. A project is the .json "
+        "file Afterglow saves. To bring in a remote's configuration (.ezhex), use "
+        "File > Import .ezhex."),
+    "file.damaged_project": ("{file} is damaged and could not be opened. Earlier "
+                             "versions are kept - File > Show Earlier Versions."),
+    # the remote, by libconcord's codes (concord.py says which applies)
+    "remote.not_found": "Afterglow could not find the remote. Nothing was changed.",
+    "remote.not_found_advice": (
+        "Check that it is plugged in with a USB data cable (some cables only charge) and "
+        "that Logitech's software is closed. If you just plugged it in, wait a few "
+        "seconds and try again; if it still does not connect after 20 seconds, unplug it "
+        "and plug it back in."),
+    "remote.held": (
+        "Afterglow found the remote, but the computer would not let it open the "
+        "connection. Nothing was changed.\n\nClose any other program that may be using "
+        "the remote - Logitech's software, or another Afterglow window - then unplug the "
+        "remote, plug it back in and try again."),
+    "remote.no_answer": (
+        "The remote was found but did not answer. Nothing was changed.\n\nUnplug it, plug "
+        "it back in and try again. If it keeps happening, Afterglow may be talking to "
+        "your remote the wrong way - " + REPORT[0].lower() + REPORT[1:]),
+    "remote.refused": (
+        "The remote would not do this: it does not do it over USB, or not in the mode it "
+        "is in now. Nothing was changed.\n\nUnplug it, plug it back in and try again. If "
+        "it keeps refusing, " + REPORT[0].lower() + REPORT[1:]),
+    "remote.read_stopped": (
+        "Reading the remote stopped part-way. Nothing on the remote was changed.\n\n"
+        "Unplug it, plug it back in and try again. If it fails again, "
+        + REPORT[0].lower() + REPORT[1:]),
+    "remote.write_stopped": (
+        "Writing stopped part-way, so the remote may not start normally until a "
+        "configuration is written to it.\n\nLeave it plugged in and press Flash to "
+        "Remote again. If that fails too, write the backup Afterglow saved just before "
+        "with Settings > Flash a Configuration File, and "
+        + REPORT[0].lower() + REPORT[1:]),
+    "remote.file_not_taken": (
+        "{file} could not be prepared for writing, so nothing was written - the remote is "
+        "unchanged. " + REPORT),
+    "remote.learn_garbled": (
+        "The Harmony heard a signal but could not read it. Nothing was saved.\n\nHold the "
+        "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony, "
+        "pointing at it, press the key briefly once, and try again."),
+    "remote.learn_too_long": (
+        "The signal was longer than the Harmony can take in at once, so nothing was "
+        "saved.\n\nPress the key on the original remote more briefly - a quick tap - and "
+        "try again."),
+    "remote.learn_stopped": (
+        "Learning stopped part-way, so nothing was saved.\n\nUnplug the Harmony, plug it "
+        "back in and try again."),
+    "remote.nothing_learned": (
+        "Nothing was received from the other remote.\n\nHold it 5 to 10 cm (2 to 4 "
+        "inches) from the front of the Harmony, pointing at it, and press the key as "
+        "soon as Afterglow asks for it. Some newer remotes (Samsung's SolarCell, many "
+        "streaming sticks) send their keys over Bluetooth, which the Harmony cannot "
+        "hear: look the device up with Find model instead."),
+}
+
+
+def say(key: str, **fields) -> str:
+    """The sentence `key`, its fields filled in."""
+    return TEXT[key].format(**fields)
+
+
+class Problem(ValueError):
+    """A failure whose text is written for the person: it says what happened, what is
+    safe and what to do. `fault` marks one that is Afterglow's doing (a report helps);
+    `details` is the technical line, kept out of the main text."""
+
+    fault = False
+
+    def __init__(self, text: str, details: str = ""):
+        super().__init__(text)
+        self.details = details
+
+
+class Fault(Problem):
+    """A failure that is Afterglow's doing - a missing file of its own, a build that
+    fails its own check - written for the person, with the problem report offered."""
+
+    fault = True
+
+
+@dataclass(frozen=True)
+class Said:
+    """A failure as shown. `text` is whole when `headline` is empty (a known failure
+    says what happened itself); otherwise `headline` - what did not happen, from what
+    was being done - goes first (`full`). `details` is the one technical line, for Show
+    Details and the log; `fault` marks Afterglow's doing: offer the problem report."""
+
+    text: str
+    details: str = ""
+    fault: bool = False
+    headline: str = ""
+
+    @property
+    def full(self) -> str:
+        if not self.headline:
+            return self.text
+        return f"{self.headline} {self.text}" if self.fault else \
+            f"{self.headline}\n\n{self.text}"
+
+
+def sentence_start(text: str) -> str:
+    """`text` as the start of a sentence: its first letter a capital."""
+    return text[:1].upper() + text[1:]
+
+
+def _name(file) -> str:
+    return f"'{Path(file).name}'" if file else "The file"
+
+
+def _sentence(text: str) -> str:
+    text = " ".join(str(text).split()) if "\n" not in str(text) else str(text).strip()
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?:)'\"" else text + "."
+
+
+def _technical(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
+def unsupported(exc, doing: str, file=None) -> str:
+    """A configuration from a remote no profile knows, said for what was being done."""
+    model = getattr(exc, "model", None)
+    identity = getattr(exc, "identity", None)
+    if identity is None:
+        remote = getattr(exc, "remote", None)
+        if remote:
+            return say("unsupported.project", remote=remote)
+        return _sentence(exc)
+    if "skin" not in identity:
+        return say("unsupported.no_model", file=_name(file))
+    if doing in ("write", "flash_file"):
+        return say("unsupported.write", file=_name(file),
+                   model=model or f"remote with Logitech model number {identity['skin']}")
+    if doing == "read":
+        return say("unsupported.read", model=model or "this remote")
+    if model:
+        return say("unsupported.import", model=model)
+    return say("unsupported.import_unknown", skin=identity["skin"])
+
+
+def _os_error(exc: OSError, file) -> str:
+    named = _name(exc.filename or file)
+    if exc.errno == errno.ENOENT:
+        return say("file.gone", file=named)
+    if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return say("file.no_permission", file=named)
+    if exc.errno == errno.ENOSPC:
+        return say("file.disk_full", file=named)
+    return say("file.os", file=named, reason=(exc.strerror or str(exc)).lower())
+
+
+def explain(exc: BaseException, doing: str = "other", file=None) -> Said:
+    """`exc` as the person reads it, while `doing` (a `doing.*` key: build, import,
+    open, read, write...) `file` (a path, or None)."""
+    from . import limits, remotes
+    headline = say(f"doing.{doing}" if f"doing.{doing}" in TEXT else "doing.other",
+                   file=_name(file))
+    technical = _technical(exc)
+    if isinstance(exc, Problem):
+        return Said(str(exc), exc.details or technical, exc.fault)
+    if isinstance(exc, limits.TooMuch):
+        return Said(str(exc), technical)
+    if isinstance(exc, remotes.NotBuildable | remotes.NotWritable):
+        return Said(str(exc), technical)
+    if isinstance(exc, remotes.UnknownRemote):
+        details = technical
+        if getattr(exc, "identity", None) and doing in ("import", "open"):
+            details = say("unsupported.keep") + "\n\n" + technical
+        return Said(unsupported(exc, doing, file), details)
+    from . import concord
+    if isinstance(exc, concord.RemoteError | concord.NotAvailable):
+        return Said(str(exc), getattr(exc, "details", "") or technical,
+                    bool(getattr(exc, "fault", False)))
+    if isinstance(exc, FileNotFoundError | PermissionError) or (
+            isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EROFS)):
+        return Said(_os_error(exc, file), technical)
+    if isinstance(exc, zipfile.BadZipFile | zlib.error) and doing in ("import", "open"):
+        return Said(say("file.damaged", file=_name(file)), technical)
+    if isinstance(exc, json.JSONDecodeError | UnicodeDecodeError) and doing == "open":
+        return Said(say("file.not_project", file=_name(file)), technical)
+    if isinstance(exc, OSError):
+        return Said(_os_error(exc, file), technical)
+    if type(exc) is ValueError or (isinstance(exc, ValueError)
+                                   and not isinstance(exc, UnicodeError)):
+        reason = _sentence(exc)
+        if reason:
+            return Said(f"{reason}\n\n{say('maybe_fault')}", technical, headline=headline)
+    return Said(say("fault"), technical, fault=True, headline=headline)

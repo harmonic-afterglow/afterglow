@@ -520,7 +520,9 @@ def test_failing_to_connect_says_what_to_do_about_it():
     with pytest.raises(concord.RemoteError) as caught:
         remote.__enter__()
     message = str(caught.value)
-    assert "Error connecting or finding the remote" in message
+    assert message.startswith("Afterglow could not find the remote. Nothing was changed.")
+    assert "Error connecting or finding the remote" not in message   # libconcord's
+    assert "Error connecting or finding the remote" in caught.value.details
     assert "20 seconds" in message
     assert "plug it back in" in message
     # A failed connect must not leave the object believing it holds one, or `__exit__`

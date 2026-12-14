@@ -58,7 +58,15 @@ STATUSES = frozenset({READ_ONLY, EXPERIMENTAL, VERIFIED})
 
 
 class UnknownRemote(LookupError):
-    """No profile matches this configuration's identity."""
+    """No profile matches this configuration's identity. `identity` is the file's (None
+    when what is unknown is a profile id a project names - `remote`), `model` what
+    Logitech's catalogue calls the remote, when it names it: problems.unsupported says it
+    for what was being done. The message is the technical line, for the log."""
+
+    def __init__(self, message: str = "", *, identity: dict | None = None,
+                 model: str | None = None, remote: str | None = None):
+        super().__init__(message)
+        self.identity, self.model, self.remote = identity, model, remote
 
 
 class NotWritable(PermissionError):
@@ -906,7 +914,7 @@ def get(profile_id: str, library: Path | str = LIBRARY) -> RemoteProfile:
     for profile in load_all(library):
         if profile.id == profile_id:
             return profile
-    raise UnknownRemote(f"no remote profile with id {profile_id!r}")
+    raise UnknownRemote(f"no remote profile with id {profile_id!r}", remote=profile_id)
 
 
 def default(library: Path | str = LIBRARY) -> RemoteProfile:
@@ -1026,7 +1034,8 @@ def identify(header: bytes, library: Path | str = LIBRARY) -> RemoteProfile:
     identity = identity_of(header)
     if "skin" not in identity:
         raise UnknownRemote(
-            f"the file does not say which remote it is for (no skin in {identity or 'its header'})")
+            f"the file does not say which remote it is for (no skin in {identity or 'its header'})",
+            identity=identity)
     for profile in load_all(library):
         if profile.matches(identity):
             return profile
@@ -1036,8 +1045,8 @@ def identify(header: bytes, library: Path | str = LIBRARY) -> RemoteProfile:
         f"no profile for identity {identity}"
         + (f" (skin {identity.get('skin')} is a {known})" if known else "")
         + f". Afterglow has profiles for: {have} - see "
-          "docs/harmony_pk/remote-identities.md for what is known about the others."
-    )
+          "docs/harmony_pk/remote-identities.md for what is known about the others.",
+        identity=identity, model=known if known and not known.isdigit() else None)
 
 
 def describe(profile: RemoteProfile) -> str:

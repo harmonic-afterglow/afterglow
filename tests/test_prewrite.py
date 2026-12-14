@@ -93,7 +93,7 @@ def test_flash_a_file_still_writes_a_file_for_no_profile(tmp_path):
     remote = _Remote(thousand)
     remote.flash_file(_file(tmp_path, arch=11, skin=49))
     assert remote.applied == ["b.ezhex"]
-    with pytest.raises(concord.RemoteError, match="no supported remote profile"):
+    with pytest.raises(concord.RemoteError, match="which Afterglow cannot write yet. Nothing was written"):
         remote.write_config(_file(tmp_path, arch=11, skin=49))
 
 

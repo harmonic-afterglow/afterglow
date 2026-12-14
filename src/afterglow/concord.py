@@ -53,6 +53,8 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 
+from . import problems as wording
+
 # Every name libconcord is installed under, across the platforms it builds for. The
 # Windows entries matter: libconcord is autotools/libtool with `-version-info 6:0:0`, so
 # a MinGW build produces `libconcord-6.dll`, and none of the Unix names would ever match
@@ -256,7 +258,16 @@ def _model_name(identity: dict) -> str:
 
 
 class RemoteError(RuntimeError):
-    """The library refused an operation. Carries libconcord's own message."""
+    """The remote, or libconcord, could not do what was asked. The message is written
+    for the person (problems.py's house style); libconcord's own words, its error code
+    and the operation are kept apart in `details`, `code` and `operation`. `fault`
+    marks one that is Afterglow's doing, so the interface offers a problem report."""
+
+    def __init__(self, message: str = "", *, code: int | None = None,
+                 operation: str | None = None, details: str = "", fault: bool = False):
+        super().__init__(message)
+        self.code, self.operation = code, operation
+        self.details, self.fault = details, fault
 
 
 class Cancelled(RemoteError):
@@ -307,12 +318,7 @@ LC_ERROR_INVALID_CONFIG = 16
 # A learn that heard nothing in the remote's own ten seconds. Builds before the fork's
 # cddd810 reported a 900/1100's timeout as invalid data instead.
 LC_ERROR_IR_TIMEOUT = 18
-NOTHING_LEARNED = (
-    "Nothing was received from the other remote. Point it at the Harmony, a hand's "
-    "width away, and press the key as soon as Afterglow asks for it. Some newer "
-    "remotes (Samsung's SolarCell, many streaming sticks) send their keys over "
-    "Bluetooth, which the Harmony cannot hear: look the device up in the database "
-    "instead.")
+NOTHING_LEARNED = wording.say("remote.nothing_learned")
 # lc_cancel() stopped get_identity while it waited for the remote (newer builds only).
 LC_ERROR_CANCELLED = 19
 # Some remotes - a Monster AV-100 (an 880, skin 37) so far - take requests only in the
@@ -367,11 +373,7 @@ def file_mismatches(path, identity: dict) -> list[str]:
 # the network channel in `hao` and the shell in `remote_shell` only exist while the remote
 # is plugged in - and because this module depends on neither of those, so they can import
 # it without a cycle.
-NOT_CONNECTED_ADVICE = (
-    "If the remote is plugged in, it has most likely not finished connecting yet. Wait a "
-    "few seconds and try again; if it still will not connect after 20 seconds, unplug it "
-    "and plug it back in."
-)
+NOT_CONNECTED_ADVICE = wording.say("remote.not_found_advice")
 
 # Where a driver is needed, a remote that never connects is nearly always a missing one -
 # three people stuck on the same first step said so. Kept apart from the general advice,
@@ -393,6 +395,50 @@ def connection_advice() -> str:
     if sys.platform == "win32" and _usbnet_remote_off_winusb():
         return f"{NOT_CONNECTED_ADVICE}\n\n{WINUSB_ADVICE}"
     return NOT_CONNECTED_ADVICE
+
+
+# libconcord's codes that say what went wrong, beyond the operation it happened in
+LC_ERROR_INVALID_DATA_FROM_REMOTE = 2
+LC_ERROR_OS = 12
+LC_ERROR_OS_NET = 13
+LC_ERROR_IR_OVERFLOW = 17
+
+
+def said_for(code: int, operation: str, file=None) -> tuple[str, bool]:
+    """What libconcord's `code` during `operation` means for the person, and whether it
+    is Afterglow's fault: the cable, a replug, another program holding the remote, a
+    remote in the wrong mode. `operation` is one of connect, identify, read, write,
+    learn_mode, learn, parse (libconcord reading a file Afterglow staged for a write)
+    and save (libconcord writing what it read to a staged file).
+
+    libconcord's own sentences ("Error connecting or finding the remote", with a NOTE of
+    hard-wrapped advice; "Unknown error") say which call failed, not what to do; they go
+    to the log, in RemoteError.details."""
+    name = f"'{Path(file).name}'" if file else "The file"
+    if operation == "write":
+        return wording.say("remote.write_stopped"), False
+    if operation in ("parse", "save"):
+        return wording.say("remote.file_not_taken", file=name), True
+    if code == LC_ERROR_CONNECT:
+        return (f"{wording.say('remote.not_found')}\n\n{connection_advice()}", False)
+    if code in (LC_ERROR_OS, LC_ERROR_OS_NET) and operation in ("connect", "identify"):
+        return wording.say("remote.held"), False
+    if code == LC_ERROR_UNSUPP:
+        return wording.say("remote.refused"), False
+    if operation == "learn":
+        if code == LC_ERROR_INVALID_DATA_FROM_REMOTE:
+            return wording.say("remote.learn_garbled"), False
+        if code == LC_ERROR_IR_OVERFLOW:
+            return wording.say("remote.learn_too_long"), False
+        if code == LC_ERROR_IR_TIMEOUT:
+            return wording.say("remote.nothing_learned"), False
+    if operation in ("learn", "learn_mode"):
+        return wording.say("remote.learn_stopped"), False
+    if operation == "read":
+        return wording.say("remote.read_stopped"), False
+    if operation == "connect":
+        return (f"{wording.say('remote.not_found')}\n\n{connection_advice()}", False)
+    return wording.say("remote.no_answer"), False
 
 
 def _usbnet_remote_off_winusb() -> bool:
@@ -773,11 +819,16 @@ class Remote:
         if self.can_cancel:
             self._direct.lc_cancel(1)
 
-    def _check(self, err, what):
+    def _check(self, err, operation, file=None):
+        """Raise a RemoteError for libconcord's `err` during `operation` (a key of
+        `said_for`), said for the person; libconcord's own words go to `details`."""
         if err:
             message = self.lib.lc_strerror(err)
-            raise RemoteError(f"{what}: "
-                              f"{message.decode() if message else f'error {err}'}")
+            words = message.decode(errors="replace") if message else ""
+            text, fault = said_for(err, operation, file)
+            raise RemoteError(text, code=err, operation=operation, fault=fault,
+                              details=f"libconcord, {operation}: {words or 'no message'} "
+                                      f"(error {err})")
 
     def _callback(self, on_progress):
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
@@ -830,8 +881,8 @@ class Remote:
             if self.cancelled:                # asked for before the session began
                 self._direct.lc_cancel(1)
         try:
-            self._check(self.lib.init_concord(), "connecting to the remote")
-        except RemoteError as exc:
+            self._check(self.lib.init_concord(), "connect")
+        except RemoteError:
             self._log_trace("could not connect")
             # libconcord says "Error connecting or finding the remote", which reads as
             # "this remote is not supported" when the usual cause is that it is supported
@@ -843,7 +894,7 @@ class Remote:
             # interface after enumeration, adding a delay on top of the remote's own.
             # Nothing here can wait for it - libconcord has already given up - so the
             # honest thing is to say what the state probably is and what ends it.
-            raise RemoteError(f"{exc}\n\n{connection_advice()}") from exc
+            raise
         self._open = True
         return self
 
@@ -894,7 +945,7 @@ class Remote:
             self._replug_pause(deadline, REPLUG_REMIND_PLUG)
         err = self._identify_now(callback)
         if err and not self._open:
-            self._check(err, "connecting to the remote")
+            self._check(err, "connect")
         return err
 
     # reading
@@ -923,7 +974,7 @@ class Remote:
         if err == LC_ERROR_CANCELLED or (err and self.cancelled):
             raise Cancelled("Cancelled.")
         if err != LC_ERROR_INVALID_CONFIG:
-            self._check(err, "identifying the remote")
+            self._check(err, "identify")
         if self.on_identified is not None:
             self.on_identified()
 
@@ -989,7 +1040,7 @@ class Remote:
                 "Harmony 1000's firmware only hands over its Z-Wave regions, and "
                 "Logitech's own software never read a 1000's configuration either. "
                 "Nothing on it was changed.")
-        self._check(err, "reading the configuration")
+        self._check(err, "read")
         return blob, size
 
     def save_config(self, path, on_progress=None) -> int:
@@ -1005,7 +1056,7 @@ class Remote:
         try:
             with staged_file("remote.ezhex") as staged:
                 self._check(self.lib.write_config_to_file(
-                    blob, size.value, native_path(staged), 0), f"saving to {path}")
+                    blob, size.value, native_path(staged), 0), "save", path)
                 _place(staged, Path(path))
         finally:
             self.lib.delete_blob(blob)
@@ -1122,7 +1173,7 @@ class Remote:
             shutil.copyfile(path, staged)
             self._check(self.lib.read_and_parse_file(native_path(staged),
                                                      ctypes.byref(kind)),
-                        f"reading {path.name}")
+                        "parse", path)
         if kind.value != LC_FILE_TYPE_CONFIGURATION:
             self.lib.delete_opfile_obj()
             raise RemoteError(f"{path.name} is not a configuration file. Nothing was "
@@ -1153,7 +1204,7 @@ class Remote:
                 LOG.warning("the configuration was written; setting the remote's clock "
                             "failed: %s", self.last_clock_error)
             else:
-                self._check(error, "writing the configuration")
+                self._check(error, "write")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
@@ -1198,7 +1249,8 @@ class Remote:
         except prewrite.Refused as exc:
             raise RemoteError(str(exc)) from exc
         except remotes.UnknownRemote as exc:
-            raise RemoteError(f"{path.name} has no supported remote profile: {exc}") from exc
+            raise RemoteError(wording.unsupported(exc, "write", path),
+                              details=str(exc)) from exc
         except (remotes.NotBuildable, remotes.NotWritable) as exc:
             raise RemoteError(str(exc)) from exc
         if plan.not_a_configuration is not None:
@@ -1262,7 +1314,7 @@ class Remote:
         err = self.lib.set_learning_mode(mode, timeout_ms)
         if err == LC_ERROR:
             return False
-        self._check(err, "setting the learning mode")
+        self._check(err, "learn_mode")
         return True
 
     def learn(self, on_progress=None) -> tuple[int, list[int]]:
@@ -1284,7 +1336,7 @@ class Remote:
             self._callback(on_progress), None)
         if err == LC_ERROR_IR_TIMEOUT:
             raise RemoteError(NOTHING_LEARNED)
-        self._check(err, "learning an IR code")
+        self._check(err, "learn")
         try:
             return carrier.value, [signal[i] for i in range(length.value)]
         finally:

@@ -1615,8 +1615,9 @@ class CommandsPage(QWizardPage):
                     f"{attempt} \u2018{name}\u2019 - briefly\u2026",
                     name=name)
                 if not ok or not capture:
-                    QMessageBox.warning(self, "Learning failed",
-                                        message or "Nothing was received.")
+                    from .problem_box import show_text
+                    show_text(self, "Learning failed",
+                              message or concord.NOTHING_LEARNED)
                     return
                 captures.append(capture)
             capture = common_capture(*captures)

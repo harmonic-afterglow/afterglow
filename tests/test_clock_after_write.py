@@ -50,5 +50,5 @@ def test_the_clock_failing_after_the_write_is_no_failed_flash(monkeypatch, tmp_p
 
 def test_an_error_while_writing_is_still_a_failed_flash(monkeypatch, tmp_path):
     remote, config = _remote(12, monkeypatch, tmp_path)
-    with pytest.raises(concord.RemoteError, match="writing the configuration"):
+    with pytest.raises(concord.RemoteError, match="Writing stopped part-way"):
         remote._apply_config(config, reset=False)

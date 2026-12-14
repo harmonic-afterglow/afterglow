@@ -37,6 +37,19 @@ def test_nothing_heard_is_explained_with_what_to_try():
     assert "Bluetooth" in str(raised.value) and str(raised.value).isascii()
 
 
-def test_any_other_failure_still_names_libconcord_s_error():
-    with pytest.raises(concord.RemoteError, match="learning an IR code: Invalid data"):
+def test_a_garbled_signal_says_how_far_to_hold_the_remote():
+    """Logitech's manuals give 5-10 cm between the remotes; libconcord's own words go
+    to the details, for the log."""
+    with pytest.raises(concord.RemoteError) as raised:
+        _remote(concord.LC_ERROR_INVALID_DATA_FROM_REMOTE).learn()
+    said = str(raised.value)
+    assert said.startswith("The Harmony heard a signal but could not read it.")
+    assert "Nothing was saved" in said and "5 to 10 cm" in said
+    assert "Invalid data" not in said and "Invalid data" in raised.value.details
+
+
+def test_any_other_failure_says_nothing_was_saved_and_keeps_libconcord_s_words():
+    with pytest.raises(concord.RemoteError) as raised:
         _remote(concord.LC_ERROR).learn()
+    assert "nothing was saved" in str(raised.value)
+    assert "Invalid data received from remote" in raised.value.details

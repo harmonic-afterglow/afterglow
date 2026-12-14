@@ -67,6 +67,7 @@ class Plan:
     stated: tuple = ()
     profile: object = None
     unknown: str | None = None                       # why no profile names the file
+    unknown_error: Exception | None = None           # that, as raised (remotes.UnknownRemote)
     differences: list = field(default_factory=list)
     not_a_configuration: str | None = None           # why the file could not be read
 
@@ -93,6 +94,7 @@ def read(path: Path) -> Plan:
         plan.profile = remotes.identify(header)
     except remotes.UnknownRemote as exc:
         plan.unknown = str(exc)
+        plan.unknown_error = exc
     return plan
 
 
@@ -176,7 +178,8 @@ def check(path, identity: dict, policy: Policy) -> Plan:
     from . import remotes
     plan = read(path)
     if plan.not_a_configuration is None and plan.profile is None and policy.require_profile:
-        raise remotes.UnknownRemote(plan.unknown or "no profile")
+        raise plan.unknown_error or remotes.UnknownRemote(
+            plan.unknown or "no profile")
     gate(plan, policy)
     if plan.not_a_configuration is None:
         plan.differences = differences(plan, identity, policy)

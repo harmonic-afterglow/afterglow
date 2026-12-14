@@ -1144,11 +1144,20 @@ class UpdateTab(QWidget):
             busy.give(self)                    # an Export ends here; a flash goes on
         then()
 
-    def _on_failure(self, msg):
-        from . import busy
+    def _on_failure(self, said):
+        """A build that stopped: what was not done and why, in the Flash log; a fault in
+        Afterglow also gets a box, which carries the problem-report button."""
+        from .. import problems
+        from . import busy, problem_box
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
+        if isinstance(said, str):
+            said = problems.Said(said)
+        self.log_box.append(f"\nFAILED: {problems.say('doing.build')}\n{said.text}")
+        if said.details and said.fault:
+            self.log_box.append(f"Details: {said.details}")
+        if said.fault:
+            problem_box.show(self, "Build", said)
 
     def export_to(self, path: Path) -> None:
         """Build the project to a file of the user's choosing, writing nothing."""
@@ -1322,6 +1331,11 @@ class UpdateTab(QWidget):
         # text by sniffing, and this has no markup in it, so embedded newlines survive as
         # line breaks - which the connection advice below depends on.
         self.log_box.append(("\nSUCCESS: " if ok else "\nFAILED: ") + message)
+        said = getattr(getattr(self, "_worker", None), "said", None)
+        if not ok and said is not None and said.fault:
+            from . import problem_box
+            self.log_box.append(f"Details: {said.details}")
+            problem_box.show(self, "Flash", said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
 

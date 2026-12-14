@@ -173,8 +173,9 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
     said = []
     monkeypatch.setattr(QMessageBox, "information",
                         staticmethod(lambda parent, title, text: said.append(("info", text))))
-    monkeypatch.setattr(QMessageBox, "critical",
-                        staticmethod(lambda parent, title, text: said.append(("error", text))))
+    from afterglow.gui import problem_box
+    monkeypatch.setattr(problem_box, "_present",
+                        lambda box, modal, told: said.append(("error", told.full)))
 
     flash_file.flash_file_dialog(None, tmp_path)
     assert said == [("info" if ok else "error", message)]

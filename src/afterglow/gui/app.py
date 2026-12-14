@@ -16,6 +16,7 @@ from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
                          QPainter, QPixmap)
 from ..qt.QtSvg import QSvgRenderer
 
+from . import problem_box
 from .project import new_project as empty_project
 
 from .constants import (EZHEX_OPEN_FILTER, USB_LINK_ASK_KEY, USB_LINK_CHOICE_KEY,
@@ -352,7 +353,7 @@ class MainWindow(QMainWindow):
         try:
             migrated, report = migrate.migrate(self.project, target, target_skin)
         except Exception as exc:
-            QMessageBox.critical(self, "Change remote", str(exc))
+            problem_box.report(self, "Change Remote", exc, "change_remote")
             return
         if target_skin in target.skins:
             migrated.setdefault("settings", {})["skin"] = target_skin
@@ -428,7 +429,7 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open Project", e, "open", path)
 
     def _load_project_file(self, path):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
@@ -547,7 +548,7 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open an Earlier Version", e, "open", path)
             return
         # The earlier version is this project's, unsaved: Save puts it back in place of
         # the current one (which is kept as a backup in turn), not into Backups.
@@ -569,7 +570,7 @@ class MainWindow(QMainWindow):
             from .. import recording_repair
             repaired = recording_repair.repair(data)
         except Exception as exc:
-            QMessageBox.critical(self, "Open Failed", str(exc))
+            problem_box.report(self, "Open Project", exc, "open", path)
             return
         self.project.clear()
         self.project.update(drop_retired_fields(data))
@@ -604,7 +605,7 @@ class MainWindow(QMainWindow):
         try:
             notes = project_bundle.export(self.project, path, base_dir=base)
         except Exception as exc:
-            QMessageBox.warning(self, "Export Shareable Project", str(exc))
+            problem_box.report(self, "Export Shareable Project", exc, "export_bundle")
             return
         QMessageBox.information(
             self, "Export Shareable Project",
@@ -693,8 +694,7 @@ class MainWindow(QMainWindow):
             _log_import(path, parts, report, imported.warnings)
             QMessageBox.information(self, "Import Complete", "\n\n".join(parts))
         except Exception as e:
-            logging.getLogger(__name__).exception("import of %s failed", path)
-            QMessageBox.critical(self, "Import Failed", str(e))
+            problem_box.report(self, "Import .ezhex", e, "import", path)
             return
         # a remote that keeps no maker or model: what its devices are, if wanted
         try:
@@ -1207,16 +1207,14 @@ def _error_notice(window):
     are. One notice at a time: a fault that repeats on every repaint opens one box."""
     shown = []
 
-    def notice(summary):
+    def notice(error):
         if shown and shown[0].isVisible():
             return
-        box = QMessageBox(QMessageBox.Icon.Warning, "Something went wrong",
-                          f"{summary}\n\nWhat was being done may not have finished. "
-                          "Help > Show log file has the details, for a bug report.",
-                          QMessageBox.StandardButton.Ok, window)
-        box.setModal(False)
-        box.show()
-        shown[:] = [box]
+        from .. import problems
+        from .problem_box import show
+        said = problems.Said(problems.say("fault"), str(error), fault=True,
+                             headline=problems.say("doing.other"))
+        shown[:] = [show(window, "Something went wrong", said, modal=False)]
     return notice
 
 

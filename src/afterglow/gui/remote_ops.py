@@ -13,7 +13,11 @@ from ..qt.QtCore import QThread, pyqtSignal
 
 from ..applog import LOG
 
-from .. import concord, hao
+from .. import concord, hao, problems
+
+# what each operation is, for problems.explain's first sentence
+DOING = {"identify": "identify", "read": "read", "write": "write", "learn": "learn",
+         "flash": "flash_file"}
 
 # A Harmony 900 in Safe Mode (and an 1100, the same firmware family) still answers on
 # USB: it can be read, and a configuration written to it is how it gets out.
@@ -62,6 +66,7 @@ class RemoteWorker(QThread):
         self.kwargs = kwargs
         self._session = None
         self._cancel_asked = False
+        self.said = None                      # how it failed (problems.Said), if it did
         # Everything an operation says, and how it ended, also goes to the log file.
         self.log.connect(lambda line: LOG.info("%s: %s", operation, line))
         self.done.connect(lambda ok, message: (LOG.info if ok else LOG.warning)(
@@ -106,13 +111,21 @@ class RemoteWorker(QThread):
         except concord.Cancelled:
             self.done.emit(False, "Cancelled.")
         except concord.NotAvailable as exc:
-            self.done.emit(False, str(exc))
+            self._failed(exc)
         except (concord.RemoteError, hao.NotReachable) as exc:
-            LOG.warning("%s: %r", self.operation, exc, exc_info=True)
-            self.done.emit(False, str(exc))
+            LOG.warning("%s: %r - %s", self.operation, exc,
+                        getattr(exc, "details", ""), exc_info=True)
+            self._failed(exc)
         except Exception as exc:              # a bug here must not kill the interface
             LOG.exception("%s stopped", self.operation)
-            self.done.emit(False, f"{type(exc).__name__}: {exc}")
+            self._failed(exc)
+
+    def _failed(self, exc):
+        """End with `exc` as the person reads it (problems.explain); `said` keeps the
+        whole of it - a fault's details and report button - for whoever shows it."""
+        self.said = problems.explain(exc, DOING.get(self.operation, "other"),
+                                     self.kwargs.get("path"))
+        self.done.emit(False, self.said.full)
 
     # the operations
     def _identify(self):
@@ -382,8 +395,21 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     loop.exec()
     worker.wait()
     dialog.close()
-    if not outcome["ok"] and not outcome["message"]:
-        # The worker ended without a word: an empty error box reads as a crash.
-        outcome["message"] = ("It stopped without saying why. Help > Show log file has "
-                              "what it did; please attach it to a bug report.")
-    return outcome["ok"], outcome["message"], outcome["result"]
+    message = outcome["message"]
+    if not outcome["ok"]:
+        said = worker.said or problems.Said(
+            # the worker ended without a word: an empty error box reads as a crash
+            message or problems.say("fault"), fault=not message,
+            headline="" if message else problems.say(
+                f"doing.{DOING.get(operation, 'other')}", file="The file"))
+        message = Told(said.full)
+        message.said = said
+    return outcome["ok"], message, outcome["result"]
+
+
+class Told(str):
+    """A failure's text that also carries how it was said (`said`, a problems.Said), so
+    the box showing it can offer the problem report for a fault
+    (problem_box.show_text)."""
+
+    said = None
