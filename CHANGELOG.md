@@ -8,6 +8,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A bar at the bottom of the window shows how much of the remote a project takes.**
+  - It measures the configuration as it would be built now, in the background a moment
+    after each change, and greys while it catches up. It shows how full the remote is
+    against the size known to be safe for that remote: "0.69 of 1.72 MB", amber from
+    90%, and full and red past it, with "Over by 25 KB".
+  - Harmony 900 and 1100: it measures the memory the remote needs to load the
+    configuration, which runs out before the space does, and also the size of the file
+    and of the pictures. The fullest of these is shown, as a percentage.
+  - Editing is never blocked. Flash and Export > .ezhex ask first when a configuration is
+    over the safe size, and go on only once you tick that you understand. One the remote
+    cannot hold is not written or saved, and you are told what is over and by how much.
+    The same goes for Settings > Flash a Configuration File.
+  - Click the bar for each measure. A "Limits" marker beside it will show the counts
+    nearest their maximum, such as the commands on one device, once the remotes report
+    them.
+  - Remotes whose limits are not known yet show no bar.
+  - Harmony 650 and 700: a configuration larger than the remote's 1.77 MB was let
+    through; it is now refused.
+
 - **Opening a project says what it names but no longer has.** A command, input or
   device a project still uses but does not have any more is listed once when the
   project opens - whose it is and where it is used - and nothing is changed.

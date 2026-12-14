@@ -37,8 +37,8 @@ SLOT_SECTIONS = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19)
 ABSENT_SECTIONS = (8, 18)
 CHECKSUM_SEED = (0x21, 0x43)
 # The configuration region runs from the base to the log area, 0x070000 in the image's
-# own addresses: five 64 KiB blocks.
-MAX_SAFE_SIZE = 0x050000
+# own addresses: five 64 KiB blocks. That limit is the remote profiles' ("space",
+# space.py), the one place it is kept.
 
 
 def checksum(data: bytes, end: int) -> tuple[int, int]:
@@ -106,10 +106,6 @@ def validate(payload: bytes) -> dict:
         raise TypeError("AHCM payload must be bytes")
     if len(payload) < BUTTON_MAP_OFFSET + len(BUTTON_MAP_MAGIC) + 1:
         raise ValueError("AHCM payload is shorter than its fixed header")
-    if len(payload) >= MAX_SAFE_SIZE:
-        raise ValueError(
-            f"AHCM payload is {len(payload):#x} bytes; the configuration region ends at "
-            f"{MAX_SAFE_SIZE:#x}")
     if payload[:4] != MAGIC:
         raise ValueError(f"AHCM magic is {payload[:4]!r}, expected {MAGIC!r}")
 

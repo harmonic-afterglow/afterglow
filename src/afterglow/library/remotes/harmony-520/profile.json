@@ -11,6 +11,15 @@
   "payload": "blob",
   "backend": "harmony-555",
   "status": "experimental",
+  "space": {
+    "_comment": "Configuration area 0x020000 to the log at 0x070000 on the 512 KiB serial flash, five 64 KiB blocks (space-bar-facts-2026-12-12.md, section 7). Safe is 97%.",
+    "measures": [
+      {
+        "id": "image",
+        "true": 327680
+      }
+    ]
+  },
   "capabilities": {
     "ir_learning": true,
     "hard_keys": true

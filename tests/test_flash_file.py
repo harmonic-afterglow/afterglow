@@ -127,22 +127,23 @@ def test_force_never_writes_a_file_that_is_not_a_configuration(tmp_path, forced)
     assert not remote.lib.written
 
 
-def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path):
+def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path, monkeypatch):
     """libconcord erases as much flash as the file is long. A 5xx file past the
-    configuration region erases what follows it, so the backend's own validator runs
-    on the way to the remote, not only at build."""
+    configuration region erases what follows it, so the remote's limit (its profile's
+    "space", prewrite.fits) is checked on the way to the remote, not only at build."""
     from afterglow import ezhex, remotes
     from afterglow.backends.harmony_555 import gspm
 
+    monkeypatch.setattr(gspm, "validate", lambda _payload: {})   # well formed otherwise
     profile = remotes.get("harmony-555")
-    payload = gspm.MAGIC + bytes(gspm.MAX_SAFE_SIZE)
+    payload = gspm.MAGIC + bytes(327_680)
     path = tmp_path / "big.ezhex"
     path.write_bytes(ezhex.header_for_profile(profile, bds=len(payload),
                                               cks=ezhex.checksum(payload)) + payload)
     remote = _LibraryRemote({"arch": 9, "skin": 48, "flash": "0xFF:0x12",
                              "model": "Harmony 555", "can_write": True})
     remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION)
-    with pytest.raises(concord.RemoteError, match="configuration region ends"):
+    with pytest.raises(concord.RemoteError, match="does not fit on the remote"):
         remote.flash_file(path, force=True)
     assert not remote.lib.written
 

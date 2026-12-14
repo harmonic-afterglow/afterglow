@@ -1,0 +1,263 @@
+"""The space bar's measures and limits (space.py, profiles' "space", harmony_pk/ui_memory.py),
+and what Flash, Export and every write do with them."""
+from __future__ import annotations
+
+import gzip
+import io
+import zipfile
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from afterglow import prewrite, remotes, space
+from afterglow.backends.harmony_pk import ui_memory
+
+FIXTURES = Path(__file__).parent / "fixtures" / "ui_memory"
+
+
+def _xml(name: str) -> bytes:
+    return gzip.decompress((FIXTURES / f"{name}.xml.gz").read_bytes())
+
+
+# --- the 900's and 1100's memory count, on fixed builds (not rebuilt: the builder's
+# savings since change them, the count must not) ------------------------------------
+
+@pytest.mark.parametrize("name, v", [
+    # report-2-many-devices.md: the hardware points, as built before the savings
+    ("900-real-18", 72_598),          # loads
+    ("900-real-19", 76_519),          # loads
+    ("900-real-20", 80_529),          # white
+    ("900-tiny0-c1-n400", 88_593),    # white
+])
+def test_900_count_matches_the_hardware_table(name, v):
+    assert ui_memory.count(_xml(name), "900") == v
+
+
+@pytest.mark.parametrize("name, v11", [
+    # report-3-1100.md, section 3
+    ("1100-r1100-10", 39_552),
+    ("1100-t1100-c1-n100", 50_437),
+    ("1100-r1100-15", 61_715),
+])
+def test_1100_count_matches_its_report(name, v11):
+    assert ui_memory.count(_xml(name), "1100") == v11
+
+
+def test_counts_terms():
+    terms = ui_memory.counts(_xml("900-real-18"), "900")
+    assert (terms["dom"], terms["kept"], terms["objects"]) == (36_514, 14_507, 3_535)
+
+
+def test_whitespace_text_is_not_a_node():
+    assert ui_memory.counts(b"<Root>\n  <A>x</A>\n</Root>")["dom"] == 3
+
+
+# --- the limits in the profiles -----------------------------------------------------
+
+@pytest.mark.parametrize("remote, kind, true", [
+    ("harmony-650", "image", 1_769_472), ("harmony-700", "image", 1_769_472),
+    ("harmony-555", "image", 327_680), ("harmony-515", "image", 327_680),
+    ("harmony-520", "image", 327_680), ("harmony-525", "image", 327_680),
+    ("harmony-550", "image", 327_680), ("harmony-xbox360", "image", 327_680),
+    ("harmony-one", "image", 3_735_552), ("harmony-800", "image", 3_735_552),
+])
+def test_flash_remotes_have_their_true_limit_and_safe_at_97(remote, kind, true):
+    (m,) = remotes.get(remote).space["measures"]
+    assert (m["id"], m["true"], m["safe"]) == (kind, true, int(true * 0.97))
+
+
+def test_900_and_1100_limits():
+    ninehundred = {m["id"]: m for m in remotes.get("harmony-900").space["measures"]}
+    assert (ninehundred["memory"]["safe"], ninehundred["memory"]["true"]) == (76_000, 80_000)
+    assert (ninehundred["zip"]["safe"], ninehundred["zip"]["true"]) == (12_000_000, 14_000_000)
+    assert (ninehundred["unpacked"]["safe"], ninehundred["unpacked"]["true"]) == (
+        32_500 * 1024, 33_523 * 1024)
+    eleven = {m["id"]: m for m in remotes.get("harmony-1100").space["measures"]}
+    assert (eleven["memory"]["safe"], eleven["memory"]["true"]) == (42_000, 50_000)
+    assert eleven["memory"]["estimated"] is True and eleven["memory"]["count"] == "1100"
+    assert eleven["zip"] == ninehundred["zip"]
+
+
+def test_a_bad_space_block_fails_when_the_library_loads():
+    with pytest.raises(ValueError, match="unknown space measure"):
+        remotes._space("x", {"measures": [{"id": "bananas", "true": 1}]})
+    with pytest.raises(ValueError, match="above its true one"):
+        remotes._space("x", {"measures": [{"id": "image", "true": 10, "safe": 11}]})
+    assert remotes._space("x", None) == {}
+
+
+def test_a_remote_without_limits_is_not_judged():
+    profile = replace(remotes.get("harmony-650"), space={})
+    assert space.judge(profile, b"x" * 10_000_000) is None
+
+
+# --- judging, and the words -----------------------------------------------------------
+
+def _650(n: int):
+    return space.judge(remotes.get("harmony-650"), b"x" * n)
+
+
+def test_zones_and_bar_text():
+    under = _650(690_000)
+    assert under.zone == space.UNDER and space.bar_text(under.fullest) == "0.69 of 1.72 MB"
+    safe = _650(1_716_387)
+    assert safe.zone == space.UNDER                 # the safe limit itself is safe
+    over = _650(1_741_000)
+    assert over.zone == space.OVER_SAFE and space.bar_text(over.fullest) == "Over by 25 KB"
+    exact = _650(1_769_472)
+    assert exact.zone == space.OVER_SAFE            # the last byte of the area still fits
+    past = _650(1_830_000)
+    assert past.zone == space.OVER_TRUE
+    # the bar does not tell "past the true limit" apart: only the amount grows
+    assert space.bar_text(past.fullest) == "Over by 114 KB"
+
+
+def test_a_small_remote_counts_in_kb():
+    report = space.judge(remotes.get("harmony-555"), b"x" * 50_359)
+    assert space.bar_text(report.fullest) == "51 of 318 KB"
+
+
+def test_a_count_is_a_percentage():
+    reading = space.Reading("memory", 41_000, 76_000, 80_000)
+    assert space.bar_text(reading) == "Memory 53%"
+    assert space.bar_text(replace(reading, used=79_000)) == "Over by 4%"
+
+
+def test_the_fullest_measure_is_the_one_shown():
+    report = space.Report((space.Reading("memory", 30_000, 76_000, 80_000),
+                           space.Reading("zip", 11_000_000, 12_000_000, 14_000_000),
+                           space.Reading("unpacked", 1_000, 33_280_000, 34_327_552)))
+    assert report.fullest.kind == "zip"
+    assert space.bar_text(report.fullest) == "11.0 of 12.0 MB"
+
+
+def test_dialog_words_are_plain_ascii_and_name_the_amounts():
+    model = "Harmony 650"
+    title, heading, body = space.warning(_650(1_741_000), model, "flash")
+    assert title == "Over the safe size"
+    assert "25 KB over the size known to be safe" in heading
+    assert "remove at least 25 KB" in body and "1.77 MB" in body
+    title, heading, body = space.refusal(_650(1_830_000), model, "flashed")
+    assert heading.endswith("so it was not flashed.")
+    assert "Remove at least 61 KB to make it fit, or 114 KB" in body
+    line = space.refusal_line(_650(1_830_000), model)
+    assert "61 KB past the Harmony 650's limit" in line
+    for text in (title, heading, body, line):
+        assert text.isascii()
+
+
+def test_a_count_over_its_limit_adds_up_with_the_bar():
+    reading = space.Reading("memory", 82_830, 76_000, 80_000)
+    assert space.bar_text(reading) == "Over by 9%"
+    _title, _heading, body = space.refusal(space.Report((reading,)), "Harmony 900", "flashed")
+    assert "It needs 109% of the memory" in body
+
+
+def test_an_estimated_limit_says_so():
+    report = space.Report((space.Reading("memory", 51_000, 42_000, 50_000, True),))
+    _title, _heading, body = space.refusal(report, "Harmony 1100", "flashed")
+    assert "(estimated)" in body
+    report = space.Report((space.Reading("memory", 45_000, 42_000, 50_000, True),))
+    _title, _heading, body = space.warning(report, "Harmony 1100", "flash")
+    assert "estimated" in body
+
+
+# --- what the 900/1100 backend measures ------------------------------------------------
+
+def _pk_payload(xml: bytes, pictures: int = 0) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("userconfig/", b"")
+        archive.writestr("userconfig/UserConfiguration.xml", xml)
+        for n in range(pictures):
+            archive.writestr(f"userconfig/image/p{n}.png", bytes(1500))
+    return out.getvalue()
+
+
+def test_pk_measures_memory_zip_and_unpacked():
+    from afterglow.backends.harmony_pk import backend
+    xml = _xml("900-real-18")
+    payload = _pk_payload(xml, pictures=2)
+    used = backend.space_used(payload, remotes.get("harmony-900"))
+    assert used["memory"] == 72_598
+    assert used["zip"] == len(payload)
+    # each file rounded up to a KiB, plus a KiB per file; the folder entry is not a file
+    assert used["unpacked"] == (-(-len(xml) // 1024) * 1024 + 1024) + 2 * (2048 + 1024)
+    assert backend.space_used(payload, remotes.get("harmony-1100"))["memory"] == \
+        ui_memory.count(xml, "1100")
+
+
+# --- every write refuses past the true limit (prewrite) ---------------------------------
+
+def test_prewrite_refuses_past_the_true_limit():
+    profile = remotes.get("harmony-650")
+    plan = prewrite.Plan(path=Path("big.ezhex"), payload=b"x" * 1_830_000, profile=profile)
+    with pytest.raises(prewrite.Refused, match="61 KB past the Harmony 600 / 650 / 665's"):
+        prewrite.fits(plan)
+    prewrite.fits(replace(plan, payload=b"x" * 1_741_000))     # asked about, not refused
+
+
+# --- real builds ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-555"])
+def test_a_built_household_is_measured_under_the_safe_size(remote, tmp_path):
+    from projects import project_for
+
+    from afterglow.build_service import ConfigBuildService
+    project = project_for(remote)
+    project["settings"]["out_file"] = str(tmp_path / "out.ezhex")
+    artifact = ConfigBuildService(tmp_path, record=False).build_result(project).artifact
+    report = space.judge_file(remotes.get(remote), artifact)
+    assert report.zone == space.UNDER and 0 < report.fullest.share < 1
+
+
+def test_count_limits_are_none_until_a_backend_says():
+    from projects import project_for
+    assert space.count_limits(project_for("harmony-650"), remotes.get("harmony-650")) == []
+
+
+# --- the strip -----------------------------------------------------------------------
+
+def test_the_bar_stays_while_a_long_message_shows(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    bar.resize(400, 30)
+    bar.show()
+    bar.show_space(_650(690_000), False, "", "Harmony 650", [])
+    long = ("Opened the version saved in Living room-20261212-103105-482113-00.json - "
+            "save to keep it")
+    bar.showMessage(long)
+    assert not bar.space.isHidden() and bar.contents.isHidden()
+    assert bar.currentMessage().endswith("...") and bar.currentMessage().isascii()
+    assert bar.toolTip() == long
+    bar.clearMessage()
+    assert not bar.contents.isHidden()
+    bar.show_space(None, False, "", "", [])
+    assert bar.space.isHidden()
+
+
+def test_a_short_message_beside_the_bar_hides_the_fields_rather_than_be_cut(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    bar.resize(900, 30)
+    bar.show()
+    bar.show_space(_650(690_000), False, "", "Harmony 650", [])
+    for field, text in ((bar.contents, "12 devices - 3 activities"),
+                        (bar.file, "harmony-555-overtrue.json"),
+                        (bar.remote, "Harmony 555 - experimental"), (bar.saved, "Saved")):
+        field.setText(text)
+    message = "Saved harmony-555-overtrue.json"
+    fields = sum(f.sizeHint().width() for f in bar._fields)
+    bar.showMessage(message)
+    room = 900 - fields - 130 - 40
+    assert bar.contents.isHidden() == (bar.fontMetrics().horizontalAdvance(message) > room)
+
+
+def test_the_limits_marker_shows_only_near_a_maximum(qapp_or_skip):
+    from afterglow.gui.space_bar import LimitsMarker
+    marker = LimitsMarker()
+    assert marker.show_limits([{"name": "Commands on TV", "used": 200, "maximum": 255}]) \
+        is False
+    assert marker.show_limits([{"name": "Commands on TV", "used": 250, "maximum": 255}])
+    assert "Commands on TV - 250 of 255" in marker.toolTip()

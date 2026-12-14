@@ -3,11 +3,16 @@ so the CLI, the examples and the tests can all use it.
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Callable
 
 from . import paths
 
+# One build at a time: the space bar builds in the background (gui/space_meter.py), and
+# a Flash or Export started meanwhile waits for it rather than sharing the builders'
+# caches with it.
+BUILD_LOCK = threading.RLock()
 
 
 def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
@@ -32,9 +37,12 @@ def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
 
 
 class ConfigBuildService:
-    def __init__(self, root: Path, log: Callable[[str], None] | None = None):
+    def __init__(self, root: Path, log: Callable[[str], None] | None = None,
+                 record: bool = True):
         self.root = root
         self.log = log or (lambda _message: None)
+        # False for a build only measured (the space bar): no line in the log file
+        self.record = record
 
     def build(self, project: dict) -> Path:
         """Compatibility entry point returning only the completed artifact path."""
@@ -42,6 +50,10 @@ class ConfigBuildService:
 
     def build_result(self, project: dict):
         """Build while retaining backend validation, change and provenance evidence."""
+        with BUILD_LOCK:
+            return self._build_result(project)
+
+    def _build_result(self, project: dict):
         from . import backends, remotes, themes
 
         # Which remote is this for, and may it be built? The same gate as writing
@@ -70,7 +82,8 @@ class ConfigBuildService:
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
         self.log(f"Built {Path(result.artifact).name}. It is ready to write.")
-        log_build(result.artifact, profile, project)
+        if self.record:
+            log_build(result.artifact, profile, project)
         return result
 
 

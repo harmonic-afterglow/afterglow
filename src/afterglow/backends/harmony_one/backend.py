@@ -54,6 +54,12 @@ def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
+
+
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write changes, section by section, for review before Test write writes it
     (first_write.py). Test write asked every backend for this and the One had none, so
