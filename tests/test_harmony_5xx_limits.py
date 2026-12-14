@@ -42,7 +42,8 @@ def test_a_code_well_inside_the_limit_still_builds():
 
 def test_a_character_the_typeface_lacks_is_refused_with_where_it_is_written():
     from test_harmony_5xx import _device as named_device
-    with pytest.raises(ValueError, match=r"cannot draw 'ༀ', used in 'TV ༀ'"):
+    with pytest.raises(ValueError, match=r"The names 'TV ༀ', .* use characters this "
+                                         r"remote cannot show: ༀ"):
         _built(_project([named_device("TV ༀ", 0x20, ["PowerOn", "VolumeUp"])]))
 
 

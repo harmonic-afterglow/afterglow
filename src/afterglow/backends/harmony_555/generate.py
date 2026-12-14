@@ -1634,8 +1634,10 @@ class Image:
                 # where it is written, so the label can be found and changed
                 where = sorted({line["text"] for screen in placed for lines in screen
                                 for line in lines if set(line["text"]) & set(missing)})
-                raise Problem(say("build.cannot_show",
-                                  name="', '".join(where[:5]),
+                raise Problem(say("build.cannot_show", name=where[0],
+                                  characters=" ".join(missing)) if len(where) == 1 else
+                              say("build.cannot_show_many",
+                                  names=", ".join(f"'{text}'" for text in where[:5]),
                                   characters=" ".join(missing)))
             # A code past 127 would be written in two bytes, which no Logitech 5xx image
             # does: their fonts hold at most 115 characters (a Russian 550's, codes to

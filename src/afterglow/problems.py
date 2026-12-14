@@ -127,6 +127,9 @@ TEXT = {
     "build.cannot_show": (
         "The name '{name}' uses characters this remote cannot show: {characters}. Rename "
         "it without them."),
+    "build.cannot_show_many": (
+        "The names {names} use characters this remote cannot show: {characters}. Rename "
+        "them without those characters."),
     "build.too_wide": ("The name '{name}' is too wide for the remote's screen. Use a "
                        "shorter name."),
     # importing

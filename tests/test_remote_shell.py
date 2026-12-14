@@ -153,7 +153,7 @@ def test_nothing_listening_says_what_to_do_about_it():
     someone to run by hand what the application already ran - which is how a solved
     problem keeps looking unsolved.
     """
-    with pytest.raises(rs.NotReachable, match="not finished connecting"):
+    with pytest.raises(rs.NotReachable, match="wait a few seconds"):
         rs.run("sloginfo", host="127.0.0.1", timeout=1)
 
 

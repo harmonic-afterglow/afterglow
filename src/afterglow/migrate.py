@@ -375,7 +375,7 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
             from .problems import Problem
             reason = dict(commands)[vital[0]]
             raise Problem(
-                f"The {target.model} cannot send {', '.join(vital)} for "
+                f"The {_named(target, project)} cannot send {', '.join(vital)} for "
                 f"'{device.get('label')}' ({plain_reason(reason)}), and the device cannot "
                 "work without it. Delete the device and add it again with Find model, or "
                 "learn the command from the original remote.",
@@ -383,6 +383,12 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
     out, report = deepcopy(project), []
     _signals(out, target, report)
     return out, [f"{row['subject']}: {row['detail']}" for row in report]
+
+
+def _named(target, project) -> str:
+    """The remote by the model the project is for - "Harmony 650", not the profile's
+    shared "Harmony 600 / 650 / 665"."""
+    return remotes.model_name(target, (project.get("settings") or {}).get("skin"))
 
 
 def _signals(project, target, report):
@@ -402,7 +408,7 @@ def _signals(project, target, report):
             LOG.info("%s / %s left out for the %s: %s", device.get("label"), name,
                      target.model, reason)
             _row(report, f"'{device.get('label')}'", "removed",
-                 f"{name} - the {target.model} cannot send this command "
+                 f"{name} - the {_named(target, project)} cannot send this command "
                  f"({plain_reason(reason)}). Learn it again, or add the device again with "
                  "Find model.")
     if removed:

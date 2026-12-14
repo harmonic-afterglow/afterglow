@@ -242,7 +242,7 @@ def test_the_normal_write_takes_an_experimental_profile_and_refuses_a_read_only_
 
     profile = replace(profile, status=remotes.READ_ONLY)
     monkeypatch.setattr(remotes, "identify", lambda _header: profile)
-    with pytest.raises(concord.RemoteError, match="read-only"):
+    with pytest.raises(concord.RemoteError, match="cannot write to the .* yet"):
         concord.Remote._verify_intended_for(artifact, _identity(artifact))
 
 

@@ -66,7 +66,7 @@ def test_save_says_why_a_device_cannot_be_saved(qapp_or_skip, monkeypatch):
     monkeypatch.setattr(editor, "_collect", lambda: (_ for _ in ()).throw(
         ValueError("missing signals for ['X']")))
     editor.accept()
-    assert said and "missing signals" in said[0]
+    assert said and "missing signals" in said[0].lower()
     assert editor.result_spec is None
 
 
