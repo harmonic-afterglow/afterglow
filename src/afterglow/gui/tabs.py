@@ -1500,16 +1500,18 @@ class UpdateTab(QWidget):
         if build is None:
             self._build(out_path, write, operation="build")
             return
-        # "First flash only": the write may add the welcome, so the size is judged on
-        # the project with it (as the space bar measures it, and Export saves it), then
-        # the build written is made without it
+        # "First flash only": the write may build the welcome in (with "always", after
+        # its backup), so the size is judged here, before anything is read or written,
+        # on that build - the most it can write, as the space bar measures it - then the
+        # build written first is made without it
         import uuid
         measured = user_folder("generated") / f"measure-{uuid.uuid4().hex[:8]}.ezhex"
 
         def judged():
             measured.unlink(missing_ok=True)
             self._build(out_path, write, project=build, operation="build", judge=False)
-        self._build(measured, judged, operation="build")
+        self._build(measured, judged, project=welcome.most(self.project),
+                    operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.

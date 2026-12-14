@@ -352,3 +352,28 @@ def test_the_limits_marker_shows_only_near_a_maximum(qapp_or_skip):
         is False
     assert marker.show_limits([{"name": "Commands on TV", "used": 250, "maximum": 255}])
     assert "Commands on TV - 250 of 255" in marker.toolTip()
+
+
+def test_on_first_flash_only_a_900_is_measured_as_the_write_builds_its_welcome(tmp_path):
+    """The 900 builds its first-time setup only for "always", which is what the write
+    rebuilds with on a remote new to Afterglow; the bar and Flash judge that build."""
+    import copy
+
+    import projects
+    from afterglow import backends, ezhex, welcome
+    from afterglow.build_service import ConfigBuildService
+    profile = remotes.get("harmony-900")
+    project = projects.project_for("harmony-900")
+    project["settings"].pop("welcome", None)
+    assert welcome.setting(project) == "first"
+
+    def memory(variant, name):
+        variant = copy.deepcopy(variant)
+        variant["settings"]["out_file"] = str(tmp_path / name)
+        artifact = ConfigBuildService(tmp_path, record=False).build_result(variant).artifact
+        payload = ezhex.read(Path(artifact).read_bytes()).payload
+        return backends.for_profile(profile).space_used(payload, profile)["memory"]
+
+    written = memory(welcome.resolved(project, "always"), "always.ezhex")
+    assert memory(welcome.most(project), "judged.ezhex") == written
+    assert memory(project, "first.ezhex") < written

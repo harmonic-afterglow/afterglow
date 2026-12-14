@@ -38,10 +38,11 @@ class _Measure(QThread):
         recorded: list = []
         try:
             profile = remotes.for_project(self.project)
-            # as Export builds it: on "first flash only" with the welcome in, the most a
-            # Flash can write (it adds the welcome to a remote with no Afterglow
-            # configuration yet), and what Flash judges too
-            project = self.project
+            # on "first flash only" with the welcome in, the most a Flash can write (it
+            # builds the welcome in for a remote with no Afterglow configuration yet), as
+            # Flash judges it (welcome.most)
+            from .. import welcome
+            project = copy.deepcopy(welcome.most(self.project))
             project.setdefault("settings", {})["out_file"] = str(folder / "measure.ezhex")
             with limits.recording() as recorded:
                 result = ConfigBuildService(self.root, record=False).build_result(project)
@@ -102,14 +103,16 @@ class SpaceMeter(QObject):
             return
         worker = _Measure(self._generation, copy.deepcopy(self._project), self.root)
         worker.done.connect(self._done)
-        worker.finished.connect(self._finished)
+        # bound to its own worker: Qt says a thread is not running before `finished`
+        # reaches this thread, so the next build may have started by then
+        worker.finished.connect(lambda ended=worker: self._finished(ended))
         self._worker = worker
         worker.start()
 
-    def _finished(self) -> None:
-        worker, self._worker = self._worker, None
-        if worker is not None:
-            worker.deleteLater()
+    def _finished(self, ended) -> None:
+        if self._worker is ended:
+            self._worker = None
+        ended.deleteLater()
 
     def _done(self, generation: int, report, problem: str, rows) -> None:
         if generation != self._generation:

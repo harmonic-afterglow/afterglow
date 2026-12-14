@@ -119,8 +119,29 @@ def test_the_one_s_and_800_s_size_is_judged_by_their_profiles_saying_by_how_much
     report = space.judge(profile, b"GSPM" + bytes(3_735_552 - 4 + 1))
     assert report.zone == space.OVER_TRUE
     assert "1 KB past" in space.refusal_line(report, profile.model)
-    # the 800 measures its image without the erased flash after it (gsgd.trimmed)
-    assert remotes.get("harmony-800").space["measures"][0]["true"] == 3_735_552
+
+
+
+def test_the_800_s_size_is_its_image_without_the_erased_flash_after_it(tmp_path):
+    """The 800's payload is its whole partition; what counts is up to the end of what was
+    written (gsgd.trimmed), and the refusal says by how much, as the One's does."""
+    from dataclasses import replace
+
+    from afterglow import ezhex, space
+    profile = remotes.get("harmony-800")
+    _build(projects.project_for("harmony-800"), tmp_path)
+    payload = ezhex.read((tmp_path / "a.ezhex").read_bytes()).payload
+    used = backends.for_profile(profile).space_used(payload, profile)["image"]
+    assert used == len(payload)
+    # as a whole-partition read gives it back: the same size
+    read_back = payload + b"\xff" * 2_000_000
+    assert backends.for_profile(profile).space_used(read_back, profile)["image"] == used
+    assert space.judge(profile, payload).zone == space.UNDER
+    small = replace(profile, space={"measures": [{"id": "image", "true": used - 1024,
+                                                     "safe": used - 2048}]})
+    report = space.judge(small, read_back)
+    assert report.zone == space.OVER_TRUE
+    assert "2 KB past the Harmony 800's limit" in space.refusal_line(report, profile.model)
 
 
 def test_a_limit_is_said_as_a_sentence_with_grouped_numbers():
