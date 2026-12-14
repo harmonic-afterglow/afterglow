@@ -212,9 +212,14 @@ def test_a_built_household_is_measured_under_the_safe_size(remote, tmp_path):
     assert report.zone == space.UNDER and 0 < report.fullest.share < 1
 
 
-def test_count_limits_are_none_until_a_backend_says():
-    from projects import project_for
-    assert space.count_limits(project_for("harmony-650"), remotes.get("harmony-650")) == []
+def test_limit_rows_keep_the_place_closest_to_each_maximum():
+    from afterglow import limits
+    rows = [limits.Limit("commands_per_device", "commands", 120, 255, 'device "AV Receiver"'),
+            limits.Limit("commands_per_device", "commands", 250, 255, 'device "TV"'),
+            limits.Limit("steps", "steps", 10, 247, 'activity "Watch TV"')]
+    shown = space.limit_rows(rows)
+    assert {"name": 'Commands on device "TV"', "used": 250, "maximum": 255} in shown
+    assert len(shown) == 2
 
 
 # --- the strip -----------------------------------------------------------------------

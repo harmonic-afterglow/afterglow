@@ -133,24 +133,14 @@ def judge(profile, payload: bytes) -> Report | None:
         for m in wanted))
 
 
-def count_limits(project: dict, profile) -> list[dict]:
-    """The counts the remote caps (commands on a device, steps in a sequence...), each
-    {"name", "used", "maximum"}, for the Limits marker. Each backend says its own, from
-    the project and without a build (`count_limits(project, profile)`); a backend that
-    does not say yet gives none, and the marker stays hidden."""
-    from . import backends
-    try:
-        found = getattr(backends.for_profile(profile), "count_limits", None)
-    except LookupError:
-        return []
-    if not callable(found):
-        return []
-    try:
-        return [dict(lim) for lim in found(project, profile) if lim.get("maximum")]
-    except Exception as exc:          # noqa: BLE001 - a marker must never stop editing
-        from .applog import LOG
-        LOG.info("count limits could not be read: %s", exc)
-        return []
+def limit_rows(rows) -> list[dict]:
+    """The counts a build made (limits.Limit rows, limits.py), one per kind of thing
+    counted - the place closest to its maximum - as {"name", "used", "maximum"} for the
+    Limits marker: "Commands on device "TV"", 250, 255."""
+    from . import limits
+    return [{"name": f"{row.label[:1].upper()}{row.label[1:]} on {row.where}",
+             "used": row.used, "maximum": row.maximum}
+            for row in limits.most(rows or ()).values() if row.maximum]
 
 
 def judge_file(profile, path) -> Report | None:

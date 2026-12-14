@@ -20,9 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     over the safe size, and go on only once you tick that you understand. One the remote
     cannot hold is not written or saved, and you are told what is over and by how much.
     The same goes for Settings > Flash a Configuration File.
-  - Click the bar for each measure. A "Limits" marker beside it will show the counts
-    nearest their maximum, such as the commands on one device, once the remotes report
-    them.
+  - A "Limits" marker appears beside it while something the remote counts is near its
+    maximum, such as the commands on one device (amber), or over it (red). Click the
+    bar or the marker for each measure and the counts nearest their limits.
   - Remotes whose limits are not known yet show no bar.
 
 - **Opening a project says what it names but no longer has.** A command, input or

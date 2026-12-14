@@ -22,16 +22,20 @@ DELAY_MS = 1200
 
 
 class _Measure(QThread):
-    done = pyqtSignal(int, object, str)          # generation, Report or None, problem
+    done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
+    #                                              the count limits (space.limit_rows)
 
     def __init__(self, generation: int, project: dict, root: Path):
         super().__init__()
         self.generation, self.project, self.root = generation, project, root
 
     def run(self) -> None:
-        from .. import remotes, space
+        from .. import limits, remotes, space
         from ..build_service import ConfigBuildService
         folder = Path(tempfile.mkdtemp(prefix="afterglow-space-"))
+        # the counts (commands on a device, steps in a sequence...) the build makes on
+        # the way (limits.py): the Limits marker's, with no second build for them
+        recorded: list = []
         try:
             profile = remotes.for_project(self.project)
             # as Export builds it: on "first flash only" with the welcome in, the most a
@@ -39,12 +43,15 @@ class _Measure(QThread):
             # configuration yet), and what Flash judges too
             project = self.project
             project.setdefault("settings", {})["out_file"] = str(folder / "measure.ezhex")
-            result = ConfigBuildService(self.root, record=False).build_result(project)
-            self.done.emit(self.generation, space.judge_file(profile, result.artifact), "")
+            with limits.recording() as recorded:
+                result = ConfigBuildService(self.root, record=False).build_result(project)
+            self.done.emit(self.generation, space.judge_file(profile, result.artifact), "",
+                           space.limit_rows(recorded))
         except Exception as exc:     # noqa: BLE001 - said on the bar, never raised
             from ..applog import LOG
             LOG.info("space bar: the project could not be measured: %s", exc)
-            self.done.emit(self.generation, None, str(exc) or type(exc).__name__)
+            self.done.emit(self.generation, None, str(exc) or type(exc).__name__,
+                           space.limit_rows(recorded))
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
@@ -53,7 +60,8 @@ class SpaceMeter(QObject):
     """Emits `stale` when the project changes and `measured` when its build is measured."""
 
     stale = pyqtSignal()
-    measured = pyqtSignal(object, str)           # Report or None, problem ("" if none)
+    measured = pyqtSignal(object, str, object)   # Report or None, problem ("" if none),
+    #                                              count limits
 
     def __init__(self, root: Path, parent=None):
         super().__init__(parent)
@@ -101,10 +109,10 @@ class SpaceMeter(QObject):
         if worker is not None:
             worker.deleteLater()
 
-    def _done(self, generation: int, report, problem: str) -> None:
+    def _done(self, generation: int, report, problem: str, rows) -> None:
         if generation != self._generation:
             return                               # the project changed since; next build
-        self.measured.emit(report, problem)
+        self.measured.emit(report, problem, rows)
 
     def wait(self, msecs: int = 30000) -> None:
         """For the window closing: let a running build finish rather than kill it."""

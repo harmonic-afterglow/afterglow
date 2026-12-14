@@ -238,15 +238,13 @@ class MainWindow(QMainWindow):
         self._measure_space()
 
     def _measure_space(self):
-        """Hand the project to the space meter, and the count limits to the marker."""
-        from .. import space
+        """Hand the project to the space meter; its build brings the count limits too."""
         profile = self._profile()
         if profile is None:
             self.status.show_space(None, False, "", "", [])
             return
         if self._space["remote"] != profile.id:
-            self._space.update(report=None, problem="", remote=profile.id)
-        self._space["limits"] = space.count_limits(self.project, profile)
+            self._space.update(report=None, problem="", remote=profile.id, limits=[])
         self.space_meter.consider(self.project, profile)
         self._show_space_state()
 
@@ -265,9 +263,10 @@ class MainWindow(QMainWindow):
         self._space["stale"] = True
         self._show_space_state()
 
-    def _space_measured(self, report, problem):
-        self._space.update(report=report if not problem else self._space["report"],
-                           problem=problem, stale=False)
+    def _space_measured(self, report, problem, rows):
+        # a build that could not be measured keeps no earlier number: it may be another
+        # project's, or from before a change that broke the build
+        self._space.update(report=report, problem=problem, stale=False, limits=rows)
         self._show_space_state()
 
     def _show_space(self):
