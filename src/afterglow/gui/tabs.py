@@ -1007,6 +1007,23 @@ def bar_draws_text() -> bool:
     return sys.platform != "darwin"
 
 
+def text_keeps_bar_whole(bar) -> bool:
+    """Whether `bar`'s style draws its text inside the bar, leaving the bar the whole
+    width. Centred text is drawn inside in most styles, but a style may put it beside the
+    bar whatever the alignment asks - Windows 11's does - and keep that strip even while
+    idle; there the bar's own text is turned off and the label above says the step."""
+    from ..qt.QtCore import QRect
+    from ..qt.QtWidgets import QStyle, QStyleOptionProgressBar
+    option = QStyleOptionProgressBar()
+    bar.initStyleOption(option)
+    option.rect = QRect(0, 0, 600, max(bar.sizeHint().height(), 1))
+    option.textVisible = True
+    option.minimum, option.maximum, option.progress = 0, 100, 100
+    option.text = "Writing configuration - 100%"
+    groove = bar.style().subElementRect(QStyle.SubElement.SE_ProgressBarGroove, option, bar)
+    return groove.width() >= option.rect.width()
+
+
 def _select_keeping(combo, stored, default) -> None:
     """Show ``stored`` in ``combo``; one the combo does not offer - a language or a
     setting another Afterglow or an import wrote - is listed as it is, so saving keeps
@@ -1096,13 +1113,20 @@ class UpdateTab(QWidget):
             layout.addWidget(warning)
 
         # The step and how far it is ("Writing configuration - 42%") are written inside
-        # the bar. The macOS style never draws a bar's text, so there the bar's text is
-        # off and a label above the bar says it instead (#40).
+        # the bar, which spans the whole width. Where the style cannot do both - the
+        # macOS style never draws a bar's text (#40), Windows 11's draws it beside the
+        # bar - the bar's text is off and a label above the bar says it instead.
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
+        # Centred, the text is inside the bar in most styles. Left-aligned (Qt's
+        # default) the Windows styles keep a strip beside the bar for it, empty while
+        # idle, and the bar looked short with nothing next to it.
+        self.progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.progress_text = QLabel()
-        self._text_in_bar = bar_draws_text()
-        self.progress.setTextVisible(self._text_in_bar)
+        # its line is kept from the moment it shows, before the first step has a name,
+        # so the bar below does not jump when one arrives; idle, both are hidden
+        self.progress_text.setMinimumHeight(self.progress_text.fontMetrics().height())
+        self._place_progress_text()
         self.progress_text.setVisible(False)
         self.progress.setVisible(False)
         layout.addWidget(self.progress_text)
@@ -1259,9 +1283,16 @@ class UpdateTab(QWidget):
             self.log_box.append(f"\nSUCCESS: Saved {path}.")
         self._build(staged, keep)
 
+    def _place_progress_text(self):
+        """Inside the bar or in the label above it, for the bar's style as it is now."""
+        self._text_in_bar = bar_draws_text() and text_keeps_bar_whole(self.progress)
+        self.progress.setTextVisible(self._text_in_bar)
+
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
             button.setEnabled(not busy and self._reachable)
+        if busy:
+            self._place_progress_text()             # the style may have changed since
         self.progress.setVisible(busy)
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
