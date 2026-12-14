@@ -20,6 +20,8 @@ HAS_HOLD = 0x02              # flag bit 1: the second frame set repeats while th
 # Flag bit 4, set on every signal of Logitech's 688 configuration of 2016: without it a
 # key let go during the press cuts the signal short, and a quick tap sends nothing whole.
 WHOLE_PRESS = 0x10
+# the carrier period is a u16 in 10 ns: 65,535 is 1,526 Hz
+LOWEST_CARRIER = 1526
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,9 @@ def lower(signal: dict, library=None) -> Signal:
         raise ValueError("an opaque command has no portable IR meaning to lower")
     if not carrier:
         raise ValueError("a Harmony 688 signal needs a carrier")
+    if carrier < LOWEST_CARRIER:
+        raise ValueError(f"its carrier, {carrier:,.0f} Hz, is below the {LOWEST_CARRIER:,} Hz "
+                         "a Harmony 688 can send")
 
     press, gap = _trailing_space(press)
     if hold is not None:

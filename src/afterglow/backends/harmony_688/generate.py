@@ -141,6 +141,8 @@ KEY_GAP = 1
 LONGEST_KEY_GAP = 5          # tenths of a second
 BARE_KEY_GAP = 10            # the shortest gap Logitech sent keys with no wait for (1 s)
 LONGEST_ROUTINE = 16         # instructions; a longer routine goes on in another
+CHANNEL_DIGITS = 6           # a number entry's number: three bytes of BCD
+LONGEST_WAIT = 0xFF          # tenths of a second one 7C waits; a longer wait is several
 PICTURE_FLAGS, LIST_FLAGS = 0x89, 0x83
 # a list of favorites, as the 659's favourite channels (type 10): flags 0 and 1, a label
 # (1), a two-byte value (4), keys to the selected item first (6), paging round (7)
@@ -213,7 +215,8 @@ class CodePage:
             if char not in self.extra:
                 if len(self.extra) == len(SPARE_CODES):
                     raise ValueError(f"{text!r}: the Harmony 688's labels hold at most "
-                                     f"{len(SPARE_CODES)} letters beyond Latin-1")
+                                     f"{len(SPARE_CODES)} different letters beyond Latin-1 "
+                                     "in all. Write some names in Latin letters.")
                 self.extra[char] = SPARE_CODES[len(self.extra)]
             out.append(self.extra[char])
         return bytes(out) + b"\0"
@@ -262,10 +265,11 @@ def label(text: str, page: CodePage | None = None) -> bytes:
             return text.encode("latin-1") + b"\0"
         except UnicodeEncodeError:
             raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot "
-                             "hold") from None
+                             "hold. Rename it.") from None
     for char in text:
         if char != " " and not char.isprintable():
-            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot hold")
+            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot hold. "
+                             "Rename it.")
     return page.encode(text)
 
 
@@ -412,6 +416,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
     acts = planned["activities"]
+    check_counts(_counts(devices, plan, acts, keypad, welcome))
     # Off and an activity switch devices off in the project's chosen order; Help still
     # asks after them in the project's own
     ids = [device.get("id") for device in devices]
@@ -926,7 +931,8 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     for a, t in entry_of.items():
         numbers = acts[a]["channels"]
         pairs = [(int(numbers[i], 16), op(CALL, routine[f"entered {a} {i}"]))
-                 for i in listing[a] if i < len(numbers) and numbers[i]]
+                 for i in listing[a] if i < len(numbers) and numbers[i]
+                 and len(numbers[i]) <= CHANNEL_DIGITS]
         asm.place(f"number entry {t}", bytes(6) + len(pairs).to_bytes(3, "little")
                   + b"".join(number.to_bytes(3, "little") + run for number, run in pairs))
     asm.table("indexed", bytes((len(entry_of),)),
@@ -956,7 +962,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         code[f"no, now {n}"] = [off, quiet, op(SHOW, screen[f"is off {n}"])]
         code[f"no, is {n}"] = [off, quiet, op(SHOW, screen[f"now off {n}"])]
         code[f"power on {n}"] = [op(CALL, routine[f"send {n} {device['on']}"]),
-                                 op(IR_END, n << 8 | device["power delay"])]
+                                 *_waits(n, device["power delay"])]
         variable = 0x80 + power_variable[n]
         code[f"quietly off {n}"] = [op(QUIET, 0xFFFF), op(variable, 1)]
         code[f"quietly on {n}"] = [op(QUIET, 0xFFFF), op(variable, 0)]
@@ -985,7 +991,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             if step[0] == "send":
                 out.append(op(CALL, routine[f"sequence {step[1]} {step[2]}"]))
             elif step[0] == "wait":
-                out.append(op(IR_END, step[1] << 8 | min(0xFF, max(1, round(step[2] / 100)))))
+                out += _waits(step[1], max(1, round(step[2] / 100)))
             else:
                 out.append(op(0x80 + input_variable[step[1]], step[2]))
         return out
@@ -1175,7 +1181,114 @@ def _mode_items(device: dict, plan: dict,
             if keypad.mode_key(kind) is not None}
 
 
-def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) -> dict:
+@dataclass(frozen=True)
+class Limit:
+    """One count a configuration holds: `used` of its `maximum`, for `where` (a device or
+    an activity by its label, or the project)."""
+    key: str
+    label: str
+    used: int
+    maximum: int
+    where: str
+    advice: str
+
+    @property
+    def over(self) -> bool:
+        return self.used > self.maximum
+
+    def message(self) -> str:
+        place = f"{self.where}: " if self.where else ""
+        return (f"{place}{self.label} is {self.used:,}; a Harmony 688 holds "
+                f"{self.maximum:,}. {self.advice}")
+
+
+# The counts the format holds, each a byte in a table or an instruction (report-2 of
+# afterglow-research/688-limits-2026-12-13). On a 688 on 2026-12-14: 251 activities, a
+# 255-row device page, 120 devices, a 200-step macro, a 1.75 MB configuration.
+MOST_ROWS = 0xFF             # items on a screen, the writer's byte: a page's title and 254
+MOST_DEVICES = 0xFF          # IR banks: a byte; the Devices list: a byte
+MOST_SIGNALS = 0xFF          # signals in a bank: a byte, and the IR operand's low byte
+MOST_ACTIVITIES = 0xFF - FIRST_ACTIVITY_MODE    # modes: a byte, four of them the remote's
+MOST_GAP = LONGEST_WAIT * 100                    # ms between keys: one wait
+
+
+def counts(devices: list[dict], activities: list[dict] = (),
+           keypad: keys.Keypad = keys.H688, welcome: bool = False) -> list[Limit]:
+    """Every count a build of the project fills, against what a Harmony 688 holds: what a
+    build checks (check_counts) and an editor can show. Nothing is lowered to IR."""
+    plan = [_device_plan(device, None, keypad, lower=False) for device in devices]
+    acts = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
+                               plan, keypad)["activities"]
+    return _counts(devices, plan, acts, keypad, welcome)
+
+
+def _counts(devices, plan, acts, keypad, welcome) -> list[Limit]:
+    out = [Limit("devices", "the number of devices", len(plan), MOST_DEVICES, "",
+                 "Remove devices."),
+           Limit("activities", "the number of activities", len(acts), MOST_ACTIVITIES, "",
+                 "Remove activities.")]
+    powered = [d["name"] for d in plan if d["powered"]]
+    selecting = [d["name"] for d in plan if d["inputs"]]
+    used = len(CLOCK) + 1 + len(powered) + len(selecting) + (1 if welcome else 0)
+    out.append(Limit(
+        "memory", "the memory for devices' power and inputs (bytes)", used,
+        limits.VARIABLE_BYTES, "",
+        f"Each device switched on and off takes a byte ({len(powered)}), each with inputs "
+        f"another ({len(selecting)}), the clock {len(CLOCK) + 1}"
+        f"{', the welcome 1' if welcome else ''}. Mark some devices as always on, or "
+        "leave the inputs off some."))
+    for device, entry in zip(devices, plan):
+        name = repr(entry["name"])
+        out.append(Limit("commands", "the number of commands with IR",
+                         len(entry["commands"]), MOST_SIGNALS, name,
+                         "Remove commands, or split the device in two."))
+        out.append(Limit("device page", "the number of commands on its page",
+                         len(entry["page"]), MOST_ROWS - 1, name,
+                         "Put more of them on keys, or leave some off its Screen page."))
+        for mode, items in entry["modes"].items():
+            out.append(Limit("device page", f"the number of commands on its {mode} page",
+                             len(items), MOST_ROWS - 2, name, "Remove some."))
+        gap = device.get("press_interkey") or 0
+        out.append(Limit("gap", "the wait between keys (ms)", gap, MOST_GAP, name,
+                         "Shorten it."))
+    for act in acts:
+        name = f"activity {act['name']!r}"
+        listed = keypad.media is not None
+        buttons = act["favorites"] if listed else len(act["page"])
+        out.append(Limit("activity page", "the number of screen buttons"
+                         + ("" if listed else " and favorites"), buttons,
+                         MOST_ROWS - 1, name, "Remove some."))
+        if listed:
+            out.append(Limit("favorites", "the number of favorites",
+                             len(act["page"]) - act["favorites"], MOST_ROWS - 1, name,
+                             "Remove some."))
+        for kind, layout in act["layouts"].items():
+            out.append(Limit("activity page", f"the number of buttons on its {kind} page",
+                             sum(1 for _n, steps in layout["page"] if steps),
+                             MOST_ROWS - 2, name, "Remove some."))
+    return out
+
+
+def check_counts(found: list[Limit]) -> None:
+    """Raise ValueError naming every count a project is over, in plain words."""
+    over = [limit.message() for limit in found if limit.over]
+    if over:
+        raise ValueError("This project does not fit a Harmony 688:\n- " + "\n- ".join(over))
+
+
+def _waits(bank: int, tenths: int) -> list[bytes]:
+    """Wait `tenths` of a second: one 7C holds 25.5 s, a longer wait is several in a row."""
+    out = []
+    while True:
+        part = min(tenths, LONGEST_WAIT)
+        out.append(op(IR_END, bank << 8 | part))
+        tenths -= part
+        if tenths <= 0:
+            return out
+
+
+def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688,
+                 lower: bool = True) -> dict:
     """What a device brings: its commands in the order their signals are laid out -
     those on keys in key order, then those on its page - and its power, inputs and
     digits, each by command name."""
@@ -1227,17 +1340,26 @@ def _device_plan(device: dict, library=None, keypad: keys.Keypad = keys.H688) ->
         "keys": on_keys,
         "page": page,
         "commands": commands,
-        "signals": [infrared.lower(signals[name], library) for name in commands],
+        "signals": [_lowered(device, name, signals[name], library) for name in commands]
+        if lower else [],
         "on": on, "off": off,
         "powered": not always_on,       # an always-on device is left out of power and Help
         "inputs": inputs, "stepped": stepped,
         "digits": digits if all(digits) else [],
         "interkey": min(0xFF, max(1, round((device.get("press_interkey") or 100) / 100))),
         "key gap": _key_gap(device.get("press_interkey")),
-        "power delay": min(0xFF, max(1, round((device.get("power_delay") or 0) / 100))),
+        "power delay": max(1, round((device.get("power_delay") or 0) / 100)),
     }
     plan["modes"] = _mode_items(device, plan, keypad)
     return plan
+
+
+def _lowered(device: dict, name: str, signal: dict, library) -> infrared.Signal:
+    try:
+        return infrared.lower(signal, library)
+    except ValueError as exc:
+        raise ValueError(f"{device.get('label')!r}: its command {name!r} cannot be sent: "
+                         f"{exc}") from None
 
 
 def _key_gap(interkey) -> int | None:

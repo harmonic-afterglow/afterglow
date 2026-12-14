@@ -113,6 +113,19 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     return {"supported": True, "strategy": strategy, "reason": reason}
 
 
+def project_limits(project: dict, profile) -> list[dict]:
+    """Every count a build of `project` fills against what the remote holds, for an editor
+    to show and for the build to refuse: key, label, used, maximum, where (a device's or
+    an activity's label, or "" for the project). Nothing is checked while editing; a
+    build raises the ones over (generate.check_counts)."""
+    settings = project.get("settings") or {}
+    found = generate.counts(project.get("devices") or [], project.get("activities") or [],
+                            keypad_for(profile, settings),
+                            welcome=build_options(settings).get("welcome", False))
+    return [{"key": f.key, "label": f.label, "used": f.used, "maximum": f.maximum,
+             "where": f.where} for f in found]
+
+
 def translations() -> list[str]:
     """The languages a build's words can be in (catalogue.py, locale/<language>.po)."""
     return catalogue.translations()

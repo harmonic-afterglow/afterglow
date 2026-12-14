@@ -38,8 +38,10 @@ def check(payload: bytes) -> None:
     for number in range(len(program.routines)):
         deepest = program.deepest([(number, CALL)])
         if deepest > QUEUE:
-            raise ValueError(f"routine {number} can queue {deepest} instructions; a Harmony "
-                             f"688 holds {QUEUE}")
+            raise ValueError(f"a sequence (routine {number}: an activity's start, a macro or "
+                             f"a device's power) can queue {deepest} instructions at once; a "
+                             f"Harmony 688 holds {QUEUE}. Shorten the activity's start or "
+                             "its macros.")
 
 
 def check_size(payload: bytes) -> None:

@@ -200,6 +200,20 @@ def _question(screen: reading.Screen) -> str:
     return "".join(screen.lines).strip()
 
 
+def _chained(steps: list[tuple]) -> list[tuple]:
+    """Steps with a wait longer than one instruction holds back as one: our build writes
+    it as full waits (generate.LONGEST_WAIT) and the rest, each on the same bank."""
+    out: list[tuple] = []
+    for step in steps:
+        last = out[-1] if out else None
+        if (step[0] == "wait" and last is not None and last[0] == "wait"
+                and last[1] == step[1] and last[2] % generate.LONGEST_WAIT == 0):
+            out[-1] = ("wait", step[1], last[2] + step[2])
+        else:
+            out.append(step)
+    return out
+
+
 class Importer:
     def __init__(self, config: reading.Config, keypad: keys.Keypad, library=None):
         self.config = config
@@ -437,7 +451,9 @@ class Importer:
                 command = name_of(sends[0][2], "PowerOn" if handler.after == 0 else "PowerOff")
                 if handler.after == 0:
                     device["power_on_cmd"] = command
-                    tenths = waits[0][2] if waits else (sends[0][3] or 0)
+                    tenths = self._power_wait(handler.instruction, bank)
+                    if tenths is None:
+                        tenths = waits[0][2] if waits else (sends[0][3] or 0)
                     device["power_delay"] = tenths * 100
                 elif handler.after == 1:
                     device["power_off_cmd"] = command
@@ -489,6 +505,20 @@ class Importer:
         if known:
             device["press_interkey"] = Counter(known).most_common(1)[0][0] * 100
 
+    def _power_wait(self, instruction, bank: int) -> int | None:
+        """The power-on delay: the waits that follow the send in the routine the handler
+        calls - ours, `CALL send`, then one wait or several in a row for a long one;
+        Logitech's, the signal and its wait. None if the routine is not so."""
+        if instruction[0] != generate.CALL:
+            return None
+        body = self.config.routines[instruction[1]]
+        waits = [operand & 0xFF for code, operand in body[1:]
+                 if code == generate.IR_END and operand >> 8 == bank]
+        if not body or body[0][0] not in (generate.CALL, generate.IR_PRESS) or not waits \
+                or len(waits) != len(body) - 1:
+            return None
+        return sum(waits)
+
     def _input_names(self) -> dict[tuple[int, int], str]:
         """{(variable, value): name} as an activity's Help asks after an input - "Is the
         TV set to Hdmi 2?", Logitech's "... set to the EXT 1 input?" - whose No sets the
@@ -528,7 +558,7 @@ class Importer:
     # --- activities -----------------------------------------------------------------
     def _project_steps(self, steps: list[tuple], devices: list[dict]) -> list[list]:
         out = []
-        for step in steps:
+        for step in _chained(steps):
             if step[0] == "send" and step[1] in self.bank_device:
                 did = devices[self.bank_device[step[1]]]["id"]
                 out.append(["command", did, self.signal_name[(step[1], step[2])]])

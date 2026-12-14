@@ -153,6 +153,11 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
             # cannot be, as 91 is another channel
             digits = str(payload) if str(payload).isdigit() else ""
             number = digits.lstrip("0") or digits or None
+            if number and len(number) > 6:   # a number entry holds three bytes of BCD
+                skipped.append(f"{here}: its channel {number} has more than the 6 digits "
+                               "the remote can take typed; it stays on the list, but typing "
+                               "it does not pick it")
+                number = None
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
         elif kind == "macro":

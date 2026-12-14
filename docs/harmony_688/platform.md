@@ -362,3 +362,24 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
 
 An input variable's handlers go from `FFFD`, any other value, from 2016: an input is sent
 only when it changes. Those of 2012 went from `FFFE`, any value.
+
+## What a configuration holds
+
+A build refuses a project over any of these, saying what, where and what to do
+(`generate.counts`, which an editor can also show as used / most; nothing is checked while
+editing). Each is a byte in the format; those marked were run on a 688 (2026-12-14).
+
+| Count | Most |
+| --- | --- |
+| Devices | 255 (120 run) |
+| Activities | 251: four modes are the remote's own (251 run) |
+| Commands with IR on one device | 255 |
+| Commands on a device's page | 254 (run) |
+| Screen buttons on an activity's page; favorites on its Media list | 254 each |
+| Memory for power and inputs | 64 bytes: the clock 6, a byte for each device switched on and off, one for each with inputs, one for the welcome |
+| Wait between keys | 25.5 s |
+| The configuration | 1,835,008 bytes (1,746,215 run) |
+
+A longer wait - a power-on delay or a macro's delay - is several waits in a row, and reads
+back as one. A macro has no length limit (200 steps run). A favorite channel of more than
+six digits is listed but cannot be typed; a carrier below 1,526 Hz cannot be sent.
