@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A Flipper .ir file with two commands of the same name brings in both.** Only the
+  last one was kept, without a word, while the count said both. The later ones are now
+  numbered, as copied commands are: "Power (2)".
+
 - **A command copied from another device brings its protocol.** Copy from... took the
   code but not the definition of a protocol only the source device carried (a typed
   or Flipper code, or one from Logitech's database), so the copy stopped building once

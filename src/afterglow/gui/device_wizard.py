@@ -1722,7 +1722,7 @@ class CommandsPage(QWizardPage):
             from .problem_box import report
             report(self, "A Flipper .ir file", error, "open", path)
             return
-        usable = [entry for entry in commands if entry["signal"] is not None]
+        usable = _distinct_names([entry for entry in commands if entry["signal"] is not None])
         left_out = [entry for entry in commands if entry["signal"] is None]
         if not usable:
             QMessageBox.warning(self, "A Flipper .ir file",
@@ -2120,6 +2120,20 @@ def _said(exc, doing: str = "lookup") -> str:
     `doing` is "lookup" (searching the database) or "use_model" (fetching a chosen
     model's commands), which says what did not happen."""
     return problems.explain(exc, doing).full
+
+
+def _distinct_names(entries: list[dict]) -> list[dict]:
+    """A file's commands with every name its own: a Flipper file can hold two commands of
+    one name (or of names differing only in case), and bringing both in under it kept
+    only the last. The later ones are numbered, as a copied command is: "Power (2)"."""
+    taken, out = set(), []
+    for entry in entries:
+        name, number = entry["name"], 2
+        while name.lower() in taken:
+            name, number = f"{entry['name']} ({number})", number + 1
+        taken.add(name.lower())
+        out.append(dict(entry, name=name) if name != entry["name"] else entry)
+    return out
 
 
 def _attach_copied(spec: dict, copied: dict) -> None:
