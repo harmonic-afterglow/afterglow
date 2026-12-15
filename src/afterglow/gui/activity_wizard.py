@@ -11,7 +11,8 @@ from ..qt.QtCore import Qt, QSize, pyqtSignal
 
 from .macro import MacroEditorWidget, StartupEditor
 from .project import (drop_retired_fields)
-from .activity_buttons import FavouritesPage, ScreenButtonsPage
+from .activity_buttons import FavouritesPage
+from .activity_sheet import ActivityScreenPage
 from .ui_helpers import (FilterCombo, icon_button)
 
 from .. import activity_layouts, project_devices, vocabulary
@@ -43,11 +44,12 @@ def _does(macro, devices) -> str:
 
 def screen_page(devices, existing, profile):
     """The page for an activity's screen buttons: its tabs, on a remote whose activity
-    screen is a set of them (the 1100), or its one page of buttons."""
+    screen is a set of them (the 1100), or its pages of buttons, as the remote lays
+    them out (activity_sheet)."""
     if getattr(profile, "activity_screens", None):
         from .activity_screens import ActivityTabsPage
         return ActivityTabsPage(devices, existing, remote=profile)
-    return ScreenButtonsPage(devices, existing, remote=profile)
+    return ActivityScreenPage(devices, existing, remote=profile)
 
 
 # "Custom / Other": what an activity without a type is shown as.

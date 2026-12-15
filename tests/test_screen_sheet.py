@@ -11,6 +11,7 @@ import pytest
 
 from afterglow.qt.QtCore import QPointF
 
+from afterglow.gui.device_screen import PAGE_ROLE
 from afterglow.gui.screen_sheet import fit_lines, grow, pieces
 
 
@@ -289,3 +290,45 @@ def test_commands_dragged_from_the_list_go_to_the_exact_place(qapp_or_skip):
     page.commands.item(0).setSelected(True)          # and A
     page._dropped_in("insert", 0)
     assert [e and e[0] for e in page.entries()] == ["A", "D", "A", "C", "B"]
+
+
+# an activity's page on the sheet
+DEVICES = [{"id": "1", "label": "TV", "commands": [["Menu", "Menu", "", "", None],
+                                                   ["Guide", "Guide", "", "", None]]},
+           {"id": "2", "label": "Box", "commands": [["Record", "Record", "", "", None]]}]
+
+
+def test_an_activity_page_adds_by_drag_and_button_into_its_empty_place(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_sheet import COMMAND_ROLE, ActivityScreenPage
+    page = ActivityScreenPage(DEVICES, {"soft_buttons": [None, ["Menu", "1", "Menu"]]},
+                              remote=remotes.get("harmony-900"))
+    page.set_participating(["1", "2"])
+    names = [page.commands.topLevelItem(0).child(i).data(0, COMMAND_ROLE)
+             for i in range(2)]
+    assert names == [("1", "Guide"), ("1", "Menu")]
+    assert page.commands.topLevelItem(0).child(1).data(0, PAGE_ROLE) == "page 1"
+    page.sheet.set_current(0)
+    assert page.add_btn.text() == "Put in the empty place"
+    page.commands.setCurrentItem(page.commands.topLevelItem(1).child(0))   # Record
+    page._add()
+    assert page.get_buttons() == [{"label": "Record", "device": "2", "command": "Record"},
+                                  {"label": "Menu", "device": "1", "command": "Menu"}]
+    page.commands.setCurrentItem(page.commands.topLevelItem(0).child(0))   # Guide
+    page._dropped_in("insert", 0)
+    assert [b["command"] for b in page.get_buttons()] == ["Guide", "Record", "Menu"]
+    page._exchanged(0, 2)
+    assert [b["command"] for b in page.get_buttons()] == ["Menu", "Record", "Guide"]
+    page.sheet.set_current(1)
+    page._text_edited("Rec")
+    assert page.get_buttons()[1]["label"] == "Rec"
+    assert page._describe(page.get_buttons()[1]) == ("Rec", "Record", None)
+
+
+def test_the_layouts_dialog_draws_its_buttons_on_the_sheet(qapp_or_skip):
+    from afterglow.gui.activity_layouts_dialog import LayoutDialog
+    from afterglow.gui.activity_sheet import ActivityScreenPage
+    activity = {"label": "TV", "power_on_devices": ["1"], "layouts": {}}
+    dialog = LayoutDialog(activity, DEVICES, "sound")
+    assert isinstance(dialog.buttons, ActivityScreenPage)
+    dialog.close()

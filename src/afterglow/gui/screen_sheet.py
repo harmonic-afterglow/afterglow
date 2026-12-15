@@ -372,7 +372,8 @@ class SheetCanvas(QWidget):
             index = self.place_at(event.position())
             if 0 <= index < len(self.sheet.entries):
                 self.sheet.set_current(index)
-                self._press = (event.position(), index)
+                self._press = (event.position(), index) if index >= self.sheet.fixed \
+                    else None
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -457,6 +458,7 @@ class ScreenSheet(QScrollArea):
         self.setMinimumSize(QSize(2 * (TILE_MIN[0] + PAD) + SPACING + 24, 160))
         self.setAccessibleName("Screen pages")
         self.gaps = True                   # whether a drop may fill an empty place
+        self.fixed = 0                     # leading places the remote puts there itself
         self.drag = None
         self._scroller = QTimer(self)
         self._scroller.setInterval(SCROLL_EVERY_MS)
@@ -537,7 +539,8 @@ class ScreenSheet(QScrollArea):
         if step is not None:
             target = max(0, min(len(self.entries) - 1, here + step))
             if moving:
-                if self.current >= 0 and target != self.current:
+                if self.current >= self.fixed and target >= self.fixed and \
+                        target != self.current:
                     self.moved.emit(self.current, target)
             else:
                 self.set_current(target)
@@ -549,10 +552,11 @@ class ScreenSheet(QScrollArea):
         elif key in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
             step = self.per_page if key == Qt.Key.Key_PageDown else -self.per_page
             self.set_current(max(0, min(len(self.entries) - 1, here + step)))
-        elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.current >= 0:
+        elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and \
+                self.current >= self.fixed:
             self.remove_requested.emit(self.current)
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2) and \
-                self.current >= 0:
+                self.current >= self.fixed:
             self.edit_requested.emit(self.current)
         else:
             return False
@@ -635,6 +639,9 @@ class ScreenSheet(QScrollArea):
         if index < 0:
             return None
         source = drag["source"]
+        if index < self.fixed:
+            index = self.fixed            # nothing goes before what the remote puts first
+            point = QPointF(self.canvas.place_rect(index).left(), point.y())
         if index >= len(entries):
             target = ("insert", len(entries))
         elif index != source and entries[index] is None and self.gaps:

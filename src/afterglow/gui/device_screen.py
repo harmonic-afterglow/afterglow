@@ -98,15 +98,18 @@ class WholeRows(QWidget):
     """Holds a list at a height of whole rows, so its last row is never cut in half at
     the bottom edge (it was, on every remote); what is left over stays blank."""
 
-    def __init__(self, view: QListWidget, parent=None):
+    def __init__(self, view: QAbstractItemView, parent=None):
         super().__init__(parent)
         self.view = view
         view.setParent(self)
-        view.setUniformItemSizes(True)
+        if hasattr(view, "setUniformItemSizes"):
+            view.setUniformItemSizes(True)
+        else:
+            view.setUniformRowHeights(True)
         view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
 
     def row_height(self) -> int:
-        height = self.view.sizeHintForRow(0) if self.view.count() else -1
+        height = self.view.sizeHintForRow(0) if self.view.model().rowCount() else -1
         return height if height > 0 else self.view.fontMetrics().height() + 4
 
     def sizeHint(self):
