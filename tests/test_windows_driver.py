@@ -169,6 +169,9 @@ def test_the_offer_is_made_only_for_a_remote_that_needs_it(monkeypatch, qapp_or_
     monkeypatch.setattr(usb_driver, "QMessageBox", lambda *a, **k: asked.append(a)
                         or pytest.fail("asked"))
     monkeypatch.setattr(usb_driver, "_relevant", lambda: True)
+    # The other offer made from here looks at the PC's own USB devices: not this test's
+    # subject, and on a Windows machine with such a remote plugged in it would ask.
+    monkeypatch.setattr(usb_driver, "_sleepers", lambda: [])
 
     monkeypatch.setattr(usb_driver, "_remotes", lambda: [])
     usb_driver.offer_before_operation(None)            # nothing plugged in

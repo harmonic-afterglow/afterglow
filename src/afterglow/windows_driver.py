@@ -580,7 +580,7 @@ def run_elevated(action: str) -> tuple[bool, str]:
             error = ctypes.get_last_error()
             if error == 1223:                    # ERROR_CANCELLED: the prompt said no
                 return False, CANCELLED
-            return False, f"Windows could not start the driver setup (error {error})."
+            return False, f"Windows could not start the change (error {error})."
         kernel32.WaitForSingleObject(info.hProcess, 0xFFFFFFFF)
         code = wintypes.DWORD()
         kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
@@ -590,7 +590,7 @@ def run_elevated(action: str) -> tuple[bool, str]:
                 result = json.load(stream)
         except (OSError, ValueError):
             result = {"ok": False,
-                      "message": f"The driver setup ended without a result (exit {code.value})."}
+                      "message": f"The change ended without a result (exit {code.value})."}
         return bool(result.get("ok")), str(result.get("message", ""))
     finally:
         try:
@@ -600,11 +600,21 @@ def run_elevated(action: str) -> tuple[bool, str]:
 
 
 def main(argv=None) -> int:
-    """The elevated half: `--usb-driver install|restore [--result FILE]`."""
+    """The elevated half: `--usb-driver install|restore|keep-awake|allow-sleep
+    [--result FILE]`."""
     argv = sys.argv[1:] if argv is None else argv
     action = argv[argv.index("--usb-driver") + 1] if "--usb-driver" in argv else ""
     result_path = argv[argv.index("--result") + 1] if "--result" in argv else None
-    if action not in (INSTALL, RESTORE):
+    from . import windows_awake
+    if action in windows_awake.ACTIONS:
+        # The other change that needs an administrator, through the same door.
+        try:
+            result = {"ok": True, "message": windows_awake.apply(action)}
+        except windows_awake.AwakeError as exc:
+            result = {"ok": False, "message": str(exc)}
+        except Exception as exc:                                   # noqa: BLE001
+            result = {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+    elif action not in (INSTALL, RESTORE):
         result = {"ok": False, "message": f"unknown action {action!r}"}
     else:
         try:
