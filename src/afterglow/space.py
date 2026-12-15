@@ -286,26 +286,26 @@ def past_edge(r: Reading) -> bool:
 
 # Past the measured edge of a remote's memory in use: what happened there.
 EDGE_SAYS = {
-    "memory": "a remote this full starts, but its buttons stop working: activities "
-              "cannot be started",
+    "memory": "starts, but its buttons stop working and no activity can be started",
 }
 
 
 def _still_fits(r: Reading, model: str) -> str:
     if past_edge(r):
-        where = ("in an emulator running the remote's own software" if r.basis ==
-                 "emulator" else "on a remote")
-        said = EDGE_SAYS.get(r.kind, "a remote this full did not work")
-        # the emulator said once: where it was measured, and that it is not yet a real one
-        where = (f"{where}, not yet on a real {model}" if r.basis == "emulator" else where)
-        return (f"It is past where the {model} stopped working when it was measured "
-                f"{where} (about {percent(r, r.edge)}%): there {said}. Afterglow warns "
+        said = EDGE_SAYS.get(r.kind, "does not work")
+        past = (f"That happens from about {percent(r, r.edge)}% of the safe size, and "
+                "this configuration is past it.")
+        if r.basis == "emulator":       # the emulator said once, with what it is not
+            return (f"In an emulator running the remote's own software, a {model} this "
+                    f"full {said}. {past} It has not been tried on a real {model} yet, so "
+                    "Afterglow warns but does not stop you.")
+        return (f"When it was tried, a {model} this full {said}. {past} Afterglow warns "
                 "but does not stop you.")
     if r.true is None:
         found = ("was found in an emulator running the remote's own software, not yet on "
                  f"a real {model}" if r.basis == "emulator"
                  else "is the most known to work")
-        return (f"It may still load: the safe size {found}, and no hard limit is known, "
+        return (f"It may still load. The safe size {found}, and no hard limit is known, "
                 "so Afterglow warns but does not stop you.")
     if r.kind == "memory":
         if r.estimated:
