@@ -43,7 +43,7 @@ def check(specs, activities) -> None:
                               device=label(ref.device), command=ref.name))
 
     for act in activities or []:
-        where = f"activity {act.get('label') or act.get('id')!r}"
+        where = f"activity '{act.get('label') or act.get('id')}'"
         for favourite in act.get("image_buttons") or []:
             if favourite[1] == "channel" and not str(favourite[2] or "").strip():
                 raise Problem(say("build.favourite_no_number", where=where,

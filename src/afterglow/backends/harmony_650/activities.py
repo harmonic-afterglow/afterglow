@@ -61,7 +61,7 @@ def _device(index_of: dict, did, where: str) -> int:
 
 def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
     label = activity.get("label") or "Activity"
-    where = f"activity {label!r}"
+    where = f"activity '{label}'"
 
     def device(did):
         return _device(index_of, did, where)

@@ -334,6 +334,12 @@ class Said:
             f"{self.headline}\n\n{self.text}"
 
 
+def quoted(text) -> str:
+    """A name as the person reads it: in single quotes, as it is - never repr(), which
+    turns a name with an apostrophe into one in double quotes."""
+    return f"'{text}'"
+
+
 def sentence_start(text: str) -> str:
     """`text` as the start of a sentence: its first letter a capital."""
     return text[:1].upper() + text[1:]

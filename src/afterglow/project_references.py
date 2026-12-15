@@ -20,6 +20,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .problems import quoted
+
 DEVICE, COMMAND, INPUT = "device", "command", "input"
 POWER_FIELDS = ("power_cmd", "power_on_cmd", "power_off_cmd")
 SEQUENCE_KEYS = ("next", "previous", "start", "finish")
@@ -79,7 +81,7 @@ def _listed(holder: dict, key) -> list | None:
 
 
 def _label(item: dict, fallback: str) -> str:
-    return repr(item.get("label") or item.get("id") or fallback)
+    return quoted(item.get("label") or item.get("id") or fallback)
 
 
 class _Walk:
@@ -182,7 +184,7 @@ class _Walk:
             if button is None:
                 continue
             label = button.get("label") if isinstance(button, dict) else button[0]
-            self.step(buttons, i, f"{where}, button {label!r}", holder, container,
+            self.step(buttons, i, f"{where}, button {quoted(label)}", holder, container,
                       button=True)
 
     def device(self, device: dict):
@@ -209,7 +211,7 @@ class _Walk:
                 continue
             if isinstance(entry[1], tuple):
                 entry[1] = list(entry[1])
-            self.sequence(did, device, entry[1], f"{where}, input {entry[0]!r}", "inputs",
+            self.sequence(did, device, entry[1], f"{where}, input {quoted(entry[0])}", "inputs",
                           lambda new, entry=entry: entry.__setitem__(1, new), part="input")
         for name in list(device.get("online_inputs") or []):
             online = device["online_inputs"]
@@ -229,7 +231,7 @@ class _Walk:
                          lambda new, name=name: values.__setitem__(values.index(name), new),
                          lambda name=name: _remove(values, name))
         for state in device.get("control_states") or []:
-            there = f"{where}, state {state.get('id')!r}"
+            there = f"{where}, state {quoted(state.get('label') or state.get('id'))}"
             for route in (state.get("select") or {}).values():
                 if isinstance(route, dict) and isinstance(route.get("steps"), list):
                     self.sequence(did, device, route["steps"], there, "states",
@@ -347,13 +349,13 @@ class _Walk:
                 if not isinstance(member, dict) or member.get("blank"):
                     continue
                 self.step(members, i, f"{where}, {group[0]} button "
-                          f"{member.get('label') or member.get('slot') or i!r}", activity,
+                          f"{quoted(member.get('label') or member.get('slot') or i)}", activity,
                           "screen_groups")
         favourites = _listed(activity, "image_buttons")
         for i, favourite in enumerate(list(favourites or [])):
             if not isinstance(favourite, (list, tuple)) or len(favourite) < 3:
                 continue
-            there = f"{where}, favourite {favourite[0]!r}"
+            there = f"{where}, favourite {quoted(favourite[0])}"
             if favourite[1] == "command" and isinstance(favourite[2], (list, tuple)):
                 def put_favourite(at, new, i=i):
                     favourites[i] = _with(favourites[i], 2, _with(favourites[i][2], at, new))

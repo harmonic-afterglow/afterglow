@@ -120,3 +120,12 @@ def test_a_build_failure_in_the_flash_log_says_nothing_was_sent(qapp_or_skip, mo
         problems.Problem("Device 'TV' has 300 commands."), "build"))
     assert "build did not complete" not in "\n".join(Tab.log)
     assert len(problem_boxes) == 1          # a project problem stays in the log
+
+
+def test_a_name_with_an_apostrophe_keeps_single_quotes_in_where_it_is_used():
+    from afterglow import project_references as refs
+    project = {"devices": [], "activities": [
+        {"id": "a", "label": "Mum's TV", "display": "gone", "enter": []}]}
+    wheres = {ref.where for ref in refs.walk(project)}
+    assert "activity 'Mum's TV', display" in wheres
+    assert not any('"' in where for where in wheres)
