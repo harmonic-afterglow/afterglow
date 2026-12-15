@@ -36,6 +36,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Screen buttons are arranged on the remote's own pages.** A device's Screen page, an
+  activity's Screen buttons and the Sound and Picture layouts now draw every page at once,
+  as the remote lays them out, in place of a list beside a one-page preview:
+  - drag a button to the exact place it should go, within a page or to another one; drop
+    it on an empty place to fill it, or hold Alt (Option on a Mac) to swap two buttons;
+  - drag commands from the list beside the pages, one or several at once; the list marks
+    the page each command's button is on;
+  - the picked button's text and command sit under the pages, with Move and Remove, and
+    the keyboard does all of it too;
+  - the 5xx and 800 device pages now show what the build puts on the remote.
+  The 1100's four activity screens keep their own editor.
+
 - **Error messages say what happened, whether anything changed, and what to do next** -
   opening a project, building, and talking to the remote - with the technical part under
   Show Details.
