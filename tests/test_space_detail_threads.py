@@ -209,4 +209,33 @@ def test_while_it_measures_a_moving_bar_shows_it_is_working(qapp_or_skip, tmp_pa
     gates[0].set()
     assert _settle(app, lambda: bool(dialog.views))
     assert not dialog.busy.isVisible() and not dialog.status.isVisible()
+    assert dialog.status.text() == ""            # a screen reader finds no "Measuring..."
+    dialog.close()
+
+
+def test_one_measure_is_shown_without_a_tab_widget_and_several_with_one(
+        qapp_or_skip, tmp_path, stuck):
+    """The 650 has one measure; in a tab widget with its bar hidden, macOS left the
+    tabs' band empty above it. It is shown on its own; several measures get tabs."""
+    import types
+
+    from afterglow import space_detail as sd
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    assert _settle(app, lambda: len(started) == 1)
+    gates[0].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    assert dialog.pages.currentWidget() is dialog.single
+    assert dialog.tabs.count() == 0 and dialog.current_view() is dialog.views[0]
+    assert _settle(app, lambda: dialog.worker is None)
+    two = _fake_breakdown({}) + [sd.Breakdown("zip", 10, 100, 110, [
+        sd.Part('Device "TV"', 10, sd.DEVICE, key=("device", "tv"))])]
+    worker = object()                     # as if this result came from the running one
+    dialog.worker = worker
+    dialog.sender = types.MethodType(lambda self: worker, dialog)
+    dialog._shown(two, "")
+    assert dialog.pages.currentWidget() is dialog.tabs and dialog.tabs.count() == 2
+    assert dialog.single.layout().count() == 0
+    dialog.worker = None
     dialog.close()

@@ -25,9 +25,9 @@ import math
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                             QProgressBar, QPushButton, QSplitter, QSplitterHandle, QStyle,
-                             QStyledItemDelegate, QTabWidget, QToolTip, QTreeWidget,
-                             QTreeWidgetItem, QVBoxLayout, QWidget)
+                             QProgressBar, QPushButton, QSplitter, QSplitterHandle,
+                             QStackedWidget, QStyledItemDelegate, QTabWidget, QToolTip,
+                             QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import space, space_detail as sd
 from .space_meter import Stoppable
 
@@ -72,20 +72,21 @@ def heading(b: sd.Breakdown, model: str) -> str:
     else:
         # written as the bar writes it, so the two say the same number the same way
         line = f"{label}: {space.of_safe(reading)} known to be safe"
-    if b.counted and b.unit:
-        line += f" ({b.used:,} of {b.safe:,} {b.unit})"
     if b.used > b.safe:
         line += f" - over by {space.amount(reading, b.used - b.safe)}"
     if b.true is not None and b.used > b.true:
         # one base: a count is said in % of the safe count throughout, so the limit is
         # given as such, never as a second difference beside "over by"
+        # its own line: one long sentence ran to the window's edge (Windows, macOS)
         if b.counted:
-            line += (f". It is past the remote's limit, about {space.percent(reading, b.true)}"
-                     "% of the same count, so it cannot be written until it is under that")
+            line += (f"\nIt is past the remote's limit, about {space.percent(reading, b.true)}"
+                     "% of the same count, so it cannot be written until it is under that.")
         else:
-            line += (f". It is past the remote's limit of {amount(b, b.true)}, so it cannot "
+            line += (f"\nIt is past the remote's limit of {amount(b, b.true)}, so it cannot "
                      f"be written: remove at least {space.amount(reading, b.used - b.true)} "
-                     "to make it fit")
+                     "to make it fit.")
+    if b.counted and b.unit:            # the count itself, under the percentage
+        line += f"\n{b.used:,} of {b.safe:,} {b.unit}"
     return line
 
 
@@ -624,8 +625,8 @@ class MeasureView(QWidget):
         crumbs = QHBoxLayout()
         # a push button on every platform: a tool button outside a toolbar is an old
         # square bevelled box on macOS (as the rows' buttons were, ui_helpers.icon_button)
-        self.back = QPushButton(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack),
-                                "Back")
+        from .symbols import icon as symbol
+        self.back = QPushButton(symbol("arrow_back"), "Back")     # the app's own arrow
         self.back.setAutoDefault(False)          # Return in the dialog does not go back
         self.back.clicked.connect(self.go_back)
         self.crumb = QLabel()
@@ -825,7 +826,15 @@ class DetailDialog(QDialog):
         import sys
         self.tabs.setDocumentMode(sys.platform != "darwin")
         self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        layout.addWidget(self.tabs, 1)
+        # one measure (the 650's) is shown on its own, not in a tab widget with its bar
+        # hidden: on macOS that left the tabs' band empty above it
+        self.single = QWidget()
+        single = QVBoxLayout(self.single)
+        single.setContentsMargins(0, 0, 0, 0)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.tabs)
+        self.pages.addWidget(self.single)
+        layout.addWidget(self.pages, 1)
         foot = QHBoxLayout()
         hint = QLabel("Hover a part to see what it is; click it to open it. Double-click a "
                       "device or activity to edit it. Nothing here removes anything.")
@@ -885,7 +894,7 @@ class DetailDialog(QDialog):
 
     def _state(self):
         """What is open, by name, to reopen after a new breakdown."""
-        view = self.tabs.currentWidget()
+        view = self.current_view()
         if not isinstance(view, MeasureView):
             return None
         current = view.list.currentItem()
@@ -897,26 +906,39 @@ class DetailDialog(QDialog):
             return                      # an older project's; the newest is next
         state = self._state()
         self.tabs.clear()
+        for old in self.views:
+            old.setParent(None)
+            old.deleteLater()
         self.views = []
         self.busy.hide()
         if not breakdowns:
             self.status.setText("This project could not be split: " + reason)
             return
+        self.status.setText("")                # read by nothing once it is hidden
         self.status.hide()
         self._numbers = {b.measure: b.used for b in breakdowns}
         for b in breakdowns:
             view = MeasureView(b, self.model)
             view.open_owner.connect(self.open_owner)
             self.views.append(view)
-            self.tabs.addTab(view, TAB_NAMES.get(b.measure, b.measure))
-        self.tabs.tabBar().setVisible(len(breakdowns) > 1)
+            if len(breakdowns) > 1:
+                self.tabs.addTab(view, TAB_NAMES.get(b.measure, b.measure))
+            else:
+                self.single.layout().addWidget(view)
+        self.pages.setCurrentWidget(self.tabs if len(breakdowns) > 1 else self.single)
         if state is not None:
             self._restore(*state)
+
+    def current_view(self):
+        """The measure shown: the current tab's, or the one measure's."""
+        if self.pages.currentWidget() is self.single:
+            return self.views[0] if self.views else None
+        return self.tabs.currentWidget()
 
     def _restore(self, tab, path, current):
         if 0 <= tab < self.tabs.count():
             self.tabs.setCurrentIndex(tab)
-        view = self.tabs.currentWidget()
+        view = self.current_view()
         parts = view.breakdown.parts
         for name in path:
             match = next((p for p in parts if p.name == name), None)

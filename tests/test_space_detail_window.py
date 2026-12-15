@@ -225,8 +225,11 @@ def test_the_1100_s_count_is_said_with_its_unit_and_no_limit_past_the_safe_one()
                      unit="entries in its configuration file")
     said = heading(b, "Harmony 1100")
     assert said == ("Memory the Harmony 1100 needs to load it: 110% of what it is known to "
-                    "handle (44,000 of 40,000 entries in its configuration file) - over "
-                    "by 10%")
+                    "handle - over by 10%\n44,000 of 40,000 entries in its configuration "
+                    "file")
+    big = sd.Breakdown("memory", 144_918, 40_000, None, [], counted=True,
+                       unit="entries in its configuration file")
+    assert all(len(line) <= 100 for line in heading(big, "Harmony 1100").splitlines())
 
 
 NAMES = ['Device "Console d\'eclairage"', 'Device "Tom & <b>Jerry</b>"']

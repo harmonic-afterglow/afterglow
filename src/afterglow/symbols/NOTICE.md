@@ -7,5 +7,5 @@ taken unchanged. They are licensed under the **Apache License 2.0**; its text is
 `LICENSE` beside them. Afterglow draws them in the text colour of the window's theme
 (`gui/symbols.py`).
 
-Files: add, arrow_forward, chevron_left, chevron_right, content_copy, delete,
-drag_indicator, edit, menu, search.
+Files: add, arrow_back, arrow_forward, chevron_left, chevron_right, content_copy, delete,
+drag_indicator, edit, menu, search, warning.
