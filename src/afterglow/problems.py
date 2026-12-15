@@ -313,6 +313,10 @@ TEXT = {
         "Reading the remote stopped part-way. Nothing on the remote was changed.\n\n"
         "Unplug it, plug it back in and try again. If it fails again, "
         + REPORT[0].lower() + REPORT[1:]),
+    "remote.write_unstarted": (
+        "The remote stopped answering before writing began. Nothing on the remote was "
+        "changed.\n\nUnplug it, plug it back in and try again. If it fails again, "
+        + REPORT[0].lower() + REPORT[1:]),
     "remote.write_stopped": (
         "Writing stopped part-way, so the remote may not start normally until a "
         "configuration is written to it.\n\nLeave it plugged in and press Flash to "

@@ -78,3 +78,56 @@ def test_a_configuration_too_large_says_nothing_was_written(monkeypatch, tmp_pat
     # refused before the write: no restart follows, and no clock error is reported
     assert restarts == []
     assert remote.last_clock_error is None
+
+
+HID_STAGES = (8, concord.STAGE_INVALIDATE_FLASH, 10, 11, 12, 13, concord.STAGE_SET_TIME)
+
+
+class HidLib(FakeLib):
+    """A 600/650/One's update as libconcord reports it: the planned stages first, then
+    each stage's callback before its work."""
+
+    def __init__(self, fail_at, stages=HID_STAGES):
+        super().__init__(fail_at)
+        self.stages = stages
+
+    def update_configuration(self, callback, _arg, _noreset):
+        planned = (ctypes.c_uint32 * len(self.stages))(*self.stages)
+        callback(concord.STAGE_NUM_STAGES, len(self.stages), 0, 0, 0, None, planned)
+        if self.fail_at == concord.STAGE_NUM_STAGES:
+            return 7
+        for stage in self.stages:
+            callback(stage, 0, 0, 1, 0, None, None)
+            if stage == self.fail_at:
+                return 7
+        return 0
+
+
+@pytest.mark.parametrize("fail_at", [concord.STAGE_NUM_STAGES, 8])
+def test_a_write_that_stops_before_the_flash_says_nothing_changed(fail_at, monkeypatch,
+                                                                 tmp_path):
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    remote.lib = HidLib(fail_at)
+    with pytest.raises(concord.RemoteError) as raised:
+        remote._apply_config(config, reset=False)
+    assert raised.value.operation == "write_unstarted"
+    assert "Nothing on the remote was changed." in str(raised.value)
+    assert "part-way" not in str(raised.value)
+
+
+@pytest.mark.parametrize("fail_at", [concord.STAGE_INVALIDATE_FLASH, 10, 11, 12])
+def test_a_write_that_stops_once_the_flash_is_reached_says_part_way(fail_at, monkeypatch,
+                                                                   tmp_path):
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    remote.lib = HidLib(fail_at)
+    with pytest.raises(concord.RemoteError, match="Writing stopped part-way") as raised:
+        remote._apply_config(config, reset=False)
+    assert raised.value.operation == "write"
+
+
+def test_a_900_s_write_is_never_said_to_have_changed_nothing(monkeypatch, tmp_path):
+    """Its update is one call whose stages do not say when the flash is reached."""
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    remote.lib = HidLib(8, stages=(8, 11, 13, concord.STAGE_SET_TIME))
+    with pytest.raises(concord.RemoteError, match="Writing stopped part-way"):
+        remote._apply_config(config, reset=False)

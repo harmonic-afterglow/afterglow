@@ -106,6 +106,10 @@ TRACE_LOG = logging.getLogger("afterglow.libconcord")
 LOG = logging.getLogger("afterglow.concord")
 # libconcord's LC_CB_STAGE_SET_TIME: the last step of a configuration update
 STAGE_SET_TIME = 19
+# libconcord's callback stages before a HID remote's flash is touched: the list of stages
+# (NUM_STAGES, sent first) and INITIALIZE_UPDATE. Its first change to the remote is
+# INVALIDATE_FLASH, whose callback comes before the change is sent.
+STAGE_NUM_STAGES, STAGE_INITIALIZE_UPDATE, STAGE_INVALIDATE_FLASH = 0xFF, 8, 9
 TRACE_LIMIT = 16_000
 # And Afterglow's own: each call it made into libconcord in a session, what it passed
 # and what came back - never a file's or a configuration's contents, never a folder:
@@ -447,6 +451,7 @@ def said_for(code: int, operation: str, file=None) -> tuple[str, bool]:
     """What libconcord's `code` during `operation` means for the person, and whether it
     is Afterglow's fault: the cable, a replug, another program holding the remote, a
     remote in the wrong mode. `operation` is one of connect, identify, read, write,
+    write_unstarted (a write that stopped before the remote's flash was touched),
     learn_mode, learn, parse (libconcord reading a file Afterglow staged for a write)
     and save (libconcord writing what it read to a staged file).
 
@@ -456,6 +461,8 @@ def said_for(code: int, operation: str, file=None) -> tuple[str, bool]:
     name = f"'{Path(file).name}'" if file else "The file"
     if operation == "write":
         return wording.say("remote.write_stopped"), False
+    if operation == "write_unstarted":       # before the flash was touched (concord stages)
+        return wording.say("remote.write_unstarted"), False
     if operation in ("parse", "save"):
         return wording.say("remote.file_not_taken", file=name), True
     if code == LC_ERROR_CONNECT:
@@ -879,10 +886,13 @@ class Remote:
     def _callback(self, on_progress):
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
         self._last_stage = None
+        self._planned_stages = ()
 
-        def relay(stage, _count, current, total, _kind, _arg, _stages):
+        def relay(stage, count, current, total, _kind, _arg, stages):
             # the stage reached, so an error after the write can be told from one in it
             self._last_stage = stage
+            if stage == STAGE_NUM_STAGES and stages:
+                self._planned_stages = tuple(stages[i] for i in range(count))
             if on_progress is None:
                 return
             try:
@@ -1265,11 +1275,22 @@ class Remote:
                 LOG.warning("the configuration was written; setting the remote's clock "
                             "failed: %s", self.last_clock_error)
             else:
-                self._check(error, "write")
+                self._check(error, "write" if self._flash_may_have_changed() else
+                            "write_unstarted")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
             self.restart(on_progress)
+
+    def _flash_may_have_changed(self) -> bool:
+        """After a failed update: False only when libconcord's stages say the remote's
+        flash was not reached yet - a HID remote's update (one that lists
+        INVALIDATE_FLASH) stopped before that stage began. A 900/1000/1100 sends its
+        whole update in one call whose stages say nothing of that, so it may always have
+        changed."""
+        return not (STAGE_INVALIDATE_FLASH in getattr(self, "_planned_stages", ())
+                    and getattr(self, "_last_stage", None) in (STAGE_NUM_STAGES,
+                                                               STAGE_INITIALIZE_UPDATE))
 
     def restart(self, on_progress=None) -> bool:
         """Reboot the remote. True if it was seen coming back, False if it was not.
