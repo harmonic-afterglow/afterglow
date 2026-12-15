@@ -152,10 +152,10 @@ def _leave(activity, specs, devices, index_of, where, skipped) -> tuple | None:
         return None
     rest = len(steps) - 1
     if rest:
-        skipped.append(f"{where}: on leaving it sends only {devices[sends[0][1]]['name']!r}"
-                       f" {sends[0][2]!r}; the other {rest} step{'s' * (rest > 1)} "
-                       "(a Harmony 688 sends one IR command as an activity is left) "
-                       f"{'are' if rest > 1 else 'is'} left out")
+        others = "the other step is" if rest == 1 else f"the other {rest} steps are"
+        skipped.append(f"{where}: a Harmony 688 sends one IR command as an activity is "
+                       f"left, so on leaving it sends only {devices[sends[0][1]]['name']!r} "
+                       f"{sends[0][2]!r}; {others} left out")
     return sends[0]
 
 

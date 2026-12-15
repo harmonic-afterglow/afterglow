@@ -407,7 +407,8 @@ def test_steps_on_leaving_beyond_one_command_are_noted_as_left_out():
                                       ["input", "3", "Cd"]])
     built = generate.platform(BUILT, [television(), receiver()], activities=[leaving],
                               skipped=skipped)
-    assert any("on leaving it sends only 'Television' 'Sleep'; the other 2 steps" in line
+    assert any("on leaving it sends only 'Television' 'Sleep'; the other 2 steps are left "
+               "out" in line
                for line in skipped)
     read, _notes = importing.read_project(built)
     assert [step[2] for step in read["activities"][0]["leave"]] == ["Sleep"]
@@ -460,3 +461,20 @@ def test_logitechs_commands_on_leaving_come_in_and_build_back():
         again, _notes = importing.read_project(built, keypad)
         assert {a["label"]: a.get("leave") for a in again["activities"] if a.get("leave")} \
             == leaving
+
+def test_an_imported_688_project_names_its_own_remote(tmp_path):
+    """A file off a 688 keeps its skin in the project, though it is the profile's
+    default, so the window calls the remote "Harmony 688", not the family's name."""
+    import contextlib
+    import io
+
+    from afterglow import ezhex, importer, remotes
+    profile = remotes.get("harmony-688")
+    payload = generate.platform(BUILT, [television(), receiver()], activities=[watching()])
+    path = tmp_path / "off-a-688.ezhex"
+    path.write_bytes(ezhex.header_for_profile(profile, len(payload), ezhex.checksum(payload))
+                     + payload)
+    with contextlib.redirect_stdout(io.StringIO()):
+        project = importer.import_file(str(path)).project
+    assert project["settings"]["skin"] == 10
+    assert remotes.model_name(profile, project["settings"]["skin"]) == "Harmony 688"

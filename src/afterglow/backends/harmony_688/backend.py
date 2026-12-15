@@ -97,6 +97,10 @@ def import_project(source, profile, context) -> ImportResult:
     keypad = keys.SKINS.get(int(skin)) if str(skin or "").isdigit() else None
     project, notes = importing.read_project(payload, keypad or keys.SKINS[profile.skin])
     settings = {"remote": profile.id, **project["settings"]}
+    if keypad is not None:
+        # the remote it came off, by its own name: a 688 too, though its skin is the
+        # profile's default, so the window says "Harmony 688", not the family's name
+        settings.setdefault("skin", int(skin))
     if context.get("out_file"):
         settings["out_file"] = str(context["out_file"])
     project["settings"] = settings
