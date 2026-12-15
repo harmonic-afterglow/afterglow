@@ -435,10 +435,17 @@ class MainWindow(QMainWindow):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
         window is left on an empty project rather than half of a broken one."""
         from .. import project_devices, recording_repair
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        from .. import problems
+        data = Path(path).read_bytes()
+        try:
+            raw = json.loads(data.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            if problems.looks_like_a_project(data):
+                raise problems.Problem(problems.damaged_project(path),
+                                       problems._technical(exc)) from exc
+            raise
         if not isinstance(raw, dict) or not {"devices", "activities", "settings"} & set(raw):
             # JSON, but not a project: a list, or another program's file
-            from .. import problems
             raise problems.Problem(problems.say("file.not_project",
                                                 file=f"'{Path(path).name}'"))
         raw = drop_retired_fields(raw)

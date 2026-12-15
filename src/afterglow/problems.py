@@ -201,8 +201,15 @@ TEXT = {
         "{file} is not an Afterglow project, so it was not opened. A project is the .json "
         "file Afterglow saves. To bring in a remote's configuration (.ezhex), use "
         "File > Import .ezhex."),
-    "file.damaged_project": ("{file} is damaged and could not be opened. Earlier "
-                             "versions are kept - File > Show Earlier Versions."),
+    "file.damaged_project": (
+        "{file} is damaged - it may have been saved only part-way - so it was not "
+        "opened. Nothing was changed.\n\nAfterglow keeps the earlier versions of a "
+        "project. The newest is {newest}, in\n{folder}\nOpen it with File > Open "
+        "Project."),
+    "file.damaged_project_no_copy": (
+        "{file} is damaged - it may have been saved only part-way - so it was not "
+        "opened. Nothing was changed.\n\nAfterglow has no earlier version of it. If you "
+        "have a copy somewhere else, open that one."),
     # the remote, by libconcord's codes (concord.py says which applies)
     "remote.not_found": "Afterglow could not find the remote. Nothing was changed.",
     "remote.not_found_advice": (
@@ -328,6 +335,23 @@ def _sentence(text: str) -> str:
 
 def _technical(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
+
+
+def damaged_project(path) -> str:
+    """A project file that is cut short or garbled - JSON that starts as a project but
+    does not parse - said with where its earlier versions are, if any were kept."""
+    from . import project_backups
+    kept = project_backups.history(path)
+    if not kept:
+        return say("file.damaged_project_no_copy", file=_name(path))
+    return say("file.damaged_project", file=_name(path), newest=f"'{kept[-1].name}'",
+               folder=kept[-1].parent)
+
+
+def looks_like_a_project(data: bytes) -> bool:
+    """Whether a file that did not parse began as a project does: a JSON object. A
+    damaged project is said as damaged, anything else as not a project."""
+    return data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{")
 
 
 def unsupported(exc, doing: str, file=None) -> str:
