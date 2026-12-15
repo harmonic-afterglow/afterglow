@@ -855,6 +855,11 @@ def _space(profile_id, space) -> dict:
         if not isinstance(safe, int) or not 0 < safe <= (true or safe):
             raise ValueError(f"{profile_id}: space measure {kind} has a safe limit "
                              "above its true one")
+        edge = entry.get("edge")
+        if edge is not None and (not isinstance(edge, int) or edge <= safe
+                                 or (true is not None and edge > true)):
+            raise ValueError(f"{profile_id}: space measure {kind} has an edge outside "
+                             "its safe and true limits")
         if entry.get("basis", "") not in space_rules.BASES:
             raise ValueError(f"{profile_id}: space measure {kind} has an unknown basis "
                              f"{entry.get('basis')!r}")

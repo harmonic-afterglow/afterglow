@@ -86,7 +86,8 @@ def test_900_and_1100_limits():
         32_500 * 1024, 33_523 * 1024)
     eleven = {m["id"]: m for m in remotes.get("harmony-1100").space["measures"]}
     # the 1100: its XML's nodes, a safe limit found in an emulator, and no true limit
-    assert eleven["memory"]["safe"] == 40_000 and "true" not in eleven["memory"]
+    assert eleven["memory"]["safe"] == 36_000 and "true" not in eleven["memory"]
+    assert eleven["memory"]["edge"] == 39_000
     assert eleven["memory"]["count"] == "nodes" and eleven["memory"]["basis"] == "emulator"
     assert eleven["zip"] == ninehundred["zip"]
     assert ninehundred["memory"]["count"] == "900" and "basis" not in ninehundred["memory"]
@@ -516,3 +517,38 @@ def test_a_size_reads_the_same_in_the_bar_its_tooltip_its_popup_and_the_heading(
     popup = SpacePopup(None, space.Report((reading,)), [], "Harmony 900")
     assert said in {label.text() for label in popup.findChildren(QLabel)}
     popup.deleteLater()
+
+
+def test_past_the_measured_edge_the_warning_says_what_happens_there():
+    """The 1100 stops being usable at about 39,000 elements in the emulator (it still
+    starts; activities cannot be started). Between 36,000 and 39,000 the warning is the
+    usual one; past 39,000 it says what happens; neither refuses."""
+    def said(used):
+        reading = space.Reading("memory", used, 36_000, None, basis="emulator",
+                                unit="entries in its configuration file", edge=39_000)
+        report = space.Report((reading,))
+        assert report.zone == space.OVER_SAFE and space.refusal_line(report, "x") == ""
+        return space.warning(report, "Harmony 1100")
+    _title, heading, body = said(37_697)          # the tester's own, rebuilt
+    assert "stopped working" not in heading + body and "emulator" in body
+    _title, heading, body = said(41_096)          # the emulator's test B
+    assert heading == ("This configuration is past where the Harmony 1100 stopped "
+                       "working in an emulator.")
+    assert "its buttons stop working: activities cannot be started" in body
+    assert "not yet on a real Harmony 1100" in body and "does not stop you" in body
+    assert (heading + body).isascii()
+    edge_paragraph = body.split("\n\n")[0]
+    assert edge_paragraph.count("emulator") == 1, edge_paragraph
+
+
+def test_an_edge_outside_the_limits_fails_when_the_library_loads():
+    with pytest.raises(ValueError, match="edge outside"):
+        remotes._space("x", {"measures": [{"id": "memory", "safe": 10, "edge": 5}]})
+
+
+def test_the_logitech_built_1100_backup_that_works_on_a_real_remote_gets_no_warning():
+    """A tester's 1100 runs a Logitech-built configuration of 35,072 nodes: under the
+    safe limit, so the bar is not over it and no warning is shown."""
+    profile = remotes.get("harmony-1100")
+    safe = next(m for m in profile.space["measures"] if m["id"] == "memory")["safe"]
+    assert 35_072 < safe < 39_000

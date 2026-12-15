@@ -24,12 +24,13 @@
   "backend": "harmony-pk",
   "status": "experimental",
   "space": {
-    "_comment": "memory: the nodes (elements and text) of UserConfiguration.xml (harmony_pk/ui_memory.py). In an emulator running the 1100's own firmware it splits every build, whatever its shape: loads up to 43.7k nodes (r1100-16), blank from 47.1k (r1100-17) (afterglow-research/ethanol-emu/STATUS.md). Not yet confirmed on a real 1100, and memory after the welcome assistant is not measured, so the safe limit sits below the last build that loads and there is no true limit: past it Flash and Export only warn. zip and unpacked as the 900 until measured (900-ui-memory/report-3-1100.md, section 8).",
+    "_comment": "memory: the nodes (elements and text) of UserConfiguration.xml (harmony_pk/ui_memory.py; the emulator's 'dom'). In an emulator running the 1100's own firmware, walked in use (welcome assistant, an activity, favourites, commands, a device page), every run up to 39.3k elements passed, the first failure was at 39.7k and from 40.0k every run failed: the remote starts but its buttons stop working (afterglow-research/ethanol-emu/STATUS.md, 'The 1100 edge in use'). Boot alone reaches 43.7k. Safe 36,000: above the Logitech-built configuration read off a tester's working 1100 (35,072), about 8% under the edge for what the walk did not visit; past the edge (39,000) the warning says what happens there. Not yet confirmed on a real 1100, so there is no true limit: past the safe one Flash and Export only warn. zip and unpacked as the 900 until measured (900-ui-memory/report-3-1100.md, section 8).",
     "measures": [
       {
         "id": "memory",
         "count": "nodes",
-        "safe": 40000,
+        "safe": 36000,
+        "edge": 39000,
         "basis": "emulator",
         "unit": "entries in its configuration file"
       },

@@ -78,6 +78,9 @@ class Reading:
     estimated: bool = False      # the true limit is predicted, not tested on a remote
     basis: str = ""              # "emulator": the safe limit was found in one
     unit: str = ""               # what a count counts, said beside its numbers
+    edge: int | None = None      # where the remote stopped working in use when measured
+    #                              (in an emulator for the 1100): warned about more
+    #                              strongly past it, never refused
 
     @property
     def share(self) -> float:
@@ -145,7 +148,8 @@ def judge(profile, payload: bytes) -> Report | None:
     used = counter(payload, profile)
     return Report(tuple(
         Reading(m["id"], int(used[m["id"]]), m["safe"], m.get("true"),
-                bool(m.get("estimated")), m.get("basis", ""), m.get("unit", ""))
+                bool(m.get("estimated")), m.get("basis", ""), m.get("unit", ""),
+                m.get("edge"))
         for m in wanted))
 
 
@@ -250,7 +254,27 @@ def _numbers(r: Reading, model: str) -> str:
             f"{size(r.used)}.")
 
 
+def past_edge(r: Reading) -> bool:
+    return r.edge is not None and r.used > r.edge
+
+
+# Past the measured edge of a remote's memory in use: what happened there.
+EDGE_SAYS = {
+    "memory": "a remote this full starts, but its buttons stop working: activities "
+              "cannot be started",
+}
+
+
 def _still_fits(r: Reading, model: str) -> str:
+    if past_edge(r):
+        where = ("in an emulator running the remote's own software" if r.basis ==
+                 "emulator" else "on a remote")
+        said = EDGE_SAYS.get(r.kind, "a remote this full did not work")
+        # the emulator said once: where it was measured, and that it is not yet a real one
+        where = (f"{where}, not yet on a real {model}" if r.basis == "emulator" else where)
+        return (f"It is past where the {model} stopped working when it was measured "
+                f"{where} (about {percent(r, r.edge)}%): there {said}. Afterglow warns "
+                "but does not stop you.")
     if r.true is None:
         found = ("was found in an emulator running the remote's own software, not yet on "
                  f"a real {model}" if r.basis == "emulator"
@@ -276,9 +300,15 @@ def warning(report: Report, model: str) -> tuple[str, str, str]:
             else "over the size known to be safe for this remote")
     heading = (f"This configuration needs {excess} more {what}." if first.counted
                else f"This configuration is {excess} {what}.")
+    if past_edge(first):
+        heading = (f"This configuration is past where the {model} stopped working in "
+                   + ("an emulator." if first.basis == "emulator" else "use."))
     parts = [f"{_numbers(first, model)} {_still_fits(first, model)}"]
-    parts.append("What could happen: the remote may not start the configuration "
-                 "properly. If so, write back the copy of its previous configuration "
+    parts.append(("What could happen: the remote starts, but you cannot use it. "
+                  if past_edge(first) else
+                  "What could happen: the remote may not start the configuration "
+                  "properly. ")
+                 + "If so, write back the copy of its previous configuration "
                  "(Read from Remote saves one; Afterglow saves one before writing to an "
                  "experimental remote).")
     for r in over:

@@ -183,8 +183,10 @@ class SpacePopup(QFrame):
         if first.true is None:
             found = (" The safe size was found in an emulator, not yet on a real remote."
                      if first.basis == "emulator" else "")
-            text = ("Past the safe size, Flash and Export ask before going on; no limit "
-                    f"past it is known, so they never stop.{found}")
+            edge = (f" Past about {space.percent(first, first.edge)}% the remote stopped "
+                    "working in use when measured." if first.edge else "")
+            text = ("Past the safe size, Flash and Export ask before going on; they never "
+                    f"stop.{edge}{found}")
         else:
             end = (f"about {space.percent(first, first.true)}%" if first.counted
                    else space.size(first.true))
