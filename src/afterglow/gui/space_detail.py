@@ -25,7 +25,7 @@ import math
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                             QPushButton, QSplitter, QStyle, QStyledItemDelegate,
+                             QProgressBar, QPushButton, QSplitter, QStyle, QStyledItemDelegate,
                              QTabWidget, QToolTip, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 from .. import space, space_detail as sd
@@ -766,7 +766,16 @@ class DetailDialog(QDialog):
         layout = QVBoxLayout(self)
         self.status = QLabel("Measuring...")
         self.status.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.status)
+        # a moving bar while a breakdown builds, so the page is seen to be working
+        self.busy = QProgressBar()
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setFixedWidth(160)
+        top = QHBoxLayout()
+        top.addWidget(self.status)
+        top.addWidget(self.busy)
+        top.addStretch(1)
+        layout.addLayout(top)
         self.tabs = QTabWidget()
         # built as the main window's (app.py): document mode but on macOS, where it
         # turns the centred segmented tabs into a flat strip of old left-aligned ones
@@ -810,6 +819,7 @@ class DetailDialog(QDialog):
         self._pending = copy.deepcopy(project)
         self.status.setText("Measuring...")
         self.status.show()
+        self.busy.show()
         if self.worker is not None:
             self.worker.cancel()
             return
@@ -845,6 +855,7 @@ class DetailDialog(QDialog):
         state = self._state()
         self.tabs.clear()
         self.views = []
+        self.busy.hide()
         if not breakdowns:
             self.status.setText("This project could not be split: " + reason)
             return

@@ -196,3 +196,17 @@ def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
     for _ in range(10):
         app.processEvents()
     assert dialog.views == [] and dialog.worker is None
+
+
+def test_while_it_measures_a_moving_bar_shows_it_is_working(qapp_or_skip, tmp_path, stuck):
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    dialog.show()
+    assert _settle(app, lambda: len(started) == 1)
+    assert dialog.status.text() == "Measuring..." and dialog.busy.isVisible()
+    assert dialog.busy.maximum() == 0                   # moving, no number
+    gates[0].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    assert not dialog.busy.isVisible() and not dialog.status.isVisible()
+    dialog.close()
