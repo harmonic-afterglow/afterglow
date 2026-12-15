@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Saving a device keeps a wait longer than its timing box offers.** An imported
+  device whose power-on wait or other delay was longer than the box's maximum - a
+  projector's 45-second warm-up - was saved with the maximum instead, even when the
+  save was for something else.
+
 - **"First flash only" works for Harmony 900 projects from before remotes were named.**
   Such a project names no remote, and the welcome was built into every flash of it as
   if "Every flash" had been chosen. It is now judged as the 900's.

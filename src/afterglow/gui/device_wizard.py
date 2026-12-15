@@ -1950,7 +1950,9 @@ class TimingPage(QWizardPage):
 
         def spin(key, top, step, value):
             box = QSpinBox()
-            box.setRange(0, top)
+            # never below what the device has: an imported wait longer than the box
+            # offers (a projector's 45 s warm-up) must survive a save made for another reason
+            box.setRange(0, max(top, int(value or 0)))
             box.setSingleStep(step)
             box.setSuffix(" ms")
             box.setValue(value)

@@ -213,3 +213,15 @@ def test_a_model_s_inter_key_delay_is_kept_when_it_is_added(templates):
     assert (timing.inter_key.value(), timing.pre_sil.value(), timing.hold_sil.value(),
             timing.hold_key.value()) == (800, 1200, 60, 120)
     assert wizard._collect()["press_interkey"] == 800
+
+
+def test_a_timing_longer_than_the_box_offers_survives_a_save(qapp_or_skip):
+    """An imported device can carry a longer wait than the editor's box offers - a
+    projector's 45 s warm-up. Saving the device for any other reason must not cut it to
+    the box's maximum."""
+    from afterglow.gui.device_wizard import TimingPage
+    long = {"power_delay": 45000, "press_interkey": 2500, "inter_device_delay": 40000,
+            "input_delay": 31000}
+    values = TimingPage(dict(long), fields=None).values()
+    for key, value in long.items():
+        assert values[key] == value, key
