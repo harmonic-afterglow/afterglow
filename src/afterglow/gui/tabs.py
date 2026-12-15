@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QLineEdit, QComboBox,
-    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu, QToolButton,
+    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu,
     QListWidgetItem, QAbstractItemView, QCheckBox,
     QProgressBar
 )
@@ -23,6 +23,7 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
 from ..project_devices import ROLE_NAMES
@@ -139,10 +140,8 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     behind a button and on a right-click: one button a row, not four."""
     # a pencil, beside the menu button and the same size as it: the word made the
     # row's one action look like a form's button
-    edit = QToolButton()
-    edit.setIcon(symbol("edit"))
-    edit.setToolTip("Edit")
-    edit.setAccessibleName("Edit")
+    side = max(QPushButton().sizeHint().height(), 26)
+    edit = icon_button(symbol("edit"), "Edit", "Edit", size=(side, side))
     edit.clicked.connect(on_edit)
     menu = QMenu(card)
     for text, call, tip in actions:
@@ -153,15 +152,9 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
             action.setToolTip(tip)
         action.triggered.connect(call)
     menu.setToolTipsVisible(True)
-    more = QToolButton()
-    more.setIcon(symbol("menu"))
-    more.setToolTip("More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions))
-    more.setMenu(menu)
-    more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-    more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-    side = max(QPushButton().sizeHint().height(), 26)
-    for button in (edit, more):
-        button.setFixedSize(side, side)
+    more = icon_button(symbol("menu"),
+                       "More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions),
+                       "More", menu=menu, size=(side, side))
     card.edit = edit
     card.more = more
     layout.addWidget(edit)
@@ -189,6 +182,7 @@ class CardList(QListWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setStyleSheet("QListWidget::item { border-bottom: 1px solid palette(midlight); }")
+        keep_sheet_live(self)
         self._empty = QLabel(self.viewport())
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet("color: gray; padding: 20px;")
@@ -485,14 +479,12 @@ class ActivityCard(_RowCard):
             # a pencil, or a plus where there is none yet, under the activity's own
             # pencil and smaller: a part of it, not one beside it
             word = "Edit" if has else "Add"
-            button = QToolButton()
-            button.setIcon(symbol("edit" if has else "add"))
-            button.setAccessibleName(word)
-            button.setFixedSize(self.edit.maximumWidth(),
-                                max(20, button.fontMetrics().height() + 6))
-            button.setToolTip(
+            button = icon_button(
+                symbol("edit" if has else "add"),
                 f"{word} what {activity_layouts.TITLES[kind]} does in this activity: the "
-                f"device, the keys it takes over and its screen buttons")
+                f"device, the keys it takes over and its screen buttons", word,
+                size=(self.edit.maximumWidth(), max(20, self.fontMetrics().height() + 6)),
+                small=True)
             if on_layout is not None:
                 button.clicked.connect(lambda _=False, k=kind: on_layout(k))
             self.layout_buttons[kind] = button
