@@ -145,3 +145,102 @@ def test_a_command_left_out_of_a_build_is_one_whole_sentence(monkeypatch):
     assert lines[0].startswith("Mystery on 'Mum's TV' was left out of this build: the "
                                "Harmony 900 cannot send it")
     assert lines[0].endswith("add the device again with Find model.")
+
+
+# A name a remote cannot draw: too wide for its screen, or with a character its fonts
+# lack. One test per remote per message, so a merge that drops one is seen.
+
+def test_a_pad_label_with_a_character_the_one_cannot_show_is_named_with_it(monkeypatch):
+    from afterglow.backends.harmony_one import pages
+    codes = {c: n for n, c in enumerate("Kjken")}
+    monkeypatch.setattr(pages, "measure", lambda _font: ({n: 5 for n in codes.values()},
+                                                         codes))
+    with pytest.raises(problems.Problem) as raised:
+        pages.pad_label("Kjøkken", {})
+    assert str(raised.value) == ("The name 'Kjøkken' uses characters this remote "
+                                 "cannot show: ø. Rename it without them.")
+
+
+def test_a_name_with_a_character_the_800_cannot_show_is_named_with_it(monkeypatch):
+    from afterglow.backends.harmony_800 import pages
+    codes = {c: n for n, c in enumerate("Kjken")}
+    monkeypatch.setattr(pages, "measure", lambda _font: ({n: 5 for n in codes.values()},
+                                                         codes))
+    with pytest.raises(problems.Problem) as raised:
+        pages.fit_label("Kjøkken", {}, 100)
+    assert str(raised.value).startswith("The name 'Kjøkken' uses characters this "
+                                        "remote cannot show: ø.")
+
+
+def _650_fonts():
+    from afterglow.backends.harmony_650 import compose
+    codes = {c: n for n, c in enumerate("TV Guide")}
+    return compose.Fonts(records=[{"codes": codes, "widths": {n: 6 for n in codes.values()},
+                                   "height": 10, "look": ""}], roles={})
+
+
+def test_a_name_with_a_character_the_650_cannot_show_is_named_with_it():
+    with pytest.raises(problems.Problem) as raised:
+        _650_fonts().label("TV é", 0)
+    assert str(raised.value) == ("The name 'TV é' uses characters this remote "
+                                 "cannot show: é. Rename it without them.")
+
+
+def test_a_name_too_wide_for_the_650_s_screen_says_to_shorten_it():
+    with pytest.raises(problems.Problem) as raised:
+        _650_fonts().label("TV", 0, room=5)            # two letters of 6 px; nothing to cut
+    said = raised.value
+    assert str(said) == ("The name 'TV' is too wide for the remote's screen. Use a "
+                         "shorter name.")
+    assert "12 pixels" in said.details and not said.fault
+
+
+class _555Face:
+    """A typeface of 6-pixel letters that has only the letters given."""
+
+    def __init__(self, letters):
+        self.letters = letters
+
+    def has(self, character):
+        return character in self.letters
+
+    def width(self, text):
+        return 6 * len(text)
+
+
+def _555_image(letters="TV Guide"):
+    from afterglow.backends.harmony_555 import generate
+    image = generate.Image.__new__(generate.Image)
+    image.face, image.english_words = _555Face(letters), {}
+    return image
+
+
+def test_a_name_too_wide_for_the_555_s_screen_says_to_shorten_it():
+    from afterglow.backends.harmony_555 import generate
+    text = "W" * (generate.WIDTH // 6 + 1)
+    page = {"lines": [{"text": text, "align": "centre", "x": 0, "y": 20,
+                       "attribute": 0}]}
+    with pytest.raises(problems.Problem) as raised:
+        _555_image(letters="W").lines(page)
+    assert str(raised.value) == (f"The name '{text}' is too wide for the remote's screen. "
+                                 "Use a shorter name.")
+    assert "wider than the screen" in raised.value.details
+
+
+def _555_line(text):
+    return {"text": text, "attribute": 0}
+
+
+def test_a_name_with_a_character_the_555_cannot_show_is_named_with_it():
+    with pytest.raises(problems.Problem) as raised:
+        _555_image()._codes([[[_555_line("TV é")]]])
+    assert str(raised.value) == ("The name 'TV é' uses characters this remote "
+                                 "cannot show: é. Rename it without them.")
+
+
+def test_names_with_a_character_the_555_cannot_show_are_named_together():
+    with pytest.raises(problems.Problem) as raised:
+        _555_image()._codes([[[_555_line("TV é"), _555_line("Guide é")]]])
+    assert str(raised.value) == ("The names 'Guide é', 'TV é' use characters this "
+                                 "remote cannot show: é. Rename them without those "
+                                 "characters.")
