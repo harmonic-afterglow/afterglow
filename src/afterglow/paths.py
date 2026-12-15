@@ -363,6 +363,22 @@ def helper_is_shipped(copy: Path) -> bool:
     return True
 
 
+def plain_file_name(name: str) -> str:
+    """`name` cut to a bare file name that stays in whatever folder it is joined to, on
+    every system, or "" when nothing usable is left.
+
+    A POSIX path's last part is not enough on Windows: `D:evil.dll` keeps its drive and
+    `..\\..\\evil.dll` its backslashes, and either one joined to a folder there lands
+    somewhere else. A colon left over (`logo.png:stream`) names an alternate data stream.
+    """
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    plain = PureWindowsPath(PurePosixPath(str(name or "")).name).name
+    if plain in ("", ".", "..") or ":" in plain:
+        return ""
+    return plain
+
+
 def scaffolds(*parts) -> Path:
     """The unpacked configuration each build starts from, per remote model."""
     return root().joinpath("scaffolds", *parts)

@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Windows: a shared project can no longer name a picture outside its own folder.** A
+  picture named like `D:logo.png` or with backslashes in a shared `.afterglow` file was
+  written where that name pointed. Only the bare file name is kept now, and a build
+  refuses a picture name that is not one.
+
 - **Linux: the USB link helpers are checked again by root before they run.** The copy
   run with your password sits in a folder your own programs can write to, and it was
   checked only before the password prompt. Root now copies it to a folder of its own,
