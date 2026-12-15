@@ -35,6 +35,8 @@ SUB_NAMES = {"ControlGroup": "Screen buttons", "ChannelList": "Favourites",
              "Property": "Settings", "Commands": "Commands",
              "Role": "Roles (which device does what)"}
 ITSELF = "Itself (name, type, ids, its place in the lists)"
+PLAYED = "What each command plays, pressed and held (its sequences)"
+OFF_STEP = "Its step in the Off activity (powering it off)"
 FILES = {"userconfig/ActionLists.xml": "All sequences (one file, ActionLists.xml)",
          "userconfig/IrProto.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)",
          "userconfig/SsIr.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)"}
@@ -87,6 +89,8 @@ def _owners(root, project) -> dict:
 # --- memory ---------------------------------------------------------------------------
 
 def _value(model, dom, kept, objects, device=0, activity=0) -> int:
+    if model == "nodes":
+        return dom
     if model == "1100":
         return dom + 5 * objects + 250 * device + 125 * activity
     return dom + 2 * kept + 2 * objects
@@ -175,25 +179,82 @@ def _picture_names_cost(c, model) -> int:
     return total
 
 
+def _extras(root, owners) -> dict:
+    """{owner element: [elements elsewhere in the file that are its]}: what grows with a
+    device though it sits outside its Device element - its command sequences (the 1100's
+    top-level ActionList elements, "<device id>_<command>_<press or hold>") and its
+    step in the Off activity (the Action that powers it off, and its Power/Off entry).
+    Left under Fixed, they made Fixed grow with every device."""
+    # devices only: what is matched here names a device (an ActionList's prefix, the
+    # Off activity's DeviceId and Power/Off), and an activity with the same number must
+    # never be taken for it
+    by_id = {(c.findtext("Id") or "").strip(): c for c in owners if c.tag == "Device"}
+    out: dict = {}
+    for c in root:
+        if c.tag == "ActionList":
+            owner = by_id.get((c.get("name") or "").split("_")[0])
+            if owner is not None:
+                out.setdefault(owner, []).append(c)
+        elif c.tag == "Activity" and c not in owners:          # the Off activity
+            for action in c.iterfind("EnterActions/Action"):
+                found = action.find("Operation/Parameter[@name='DeviceId']")
+                owner = by_id.get((found.text or "").strip()) if found is not None else None
+                if owner is not None:
+                    out.setdefault(owner, []).append(action)
+            for off in c.iterfind("Power/Off"):
+                owner = by_id.get((off.text or "").strip())
+                if owner is not None:
+                    out.setdefault(owner, []).append(off)
+    return out
+
+
+def _extra_groups(found) -> list:
+    """(row name, elements) for an owner's elements outside its own."""
+    played = [x for x in found if x.tag == "ActionList"]
+    off = [x for x in found if x.tag != "ActionList"]
+    return [(label, xs) for label, xs in ((PLAYED, played), (OFF_STEP, off)) if xs]
+
+
+def _inside(element) -> set:
+    return {id(x) for x in element.iter()}
+
+
+def _bytes(element) -> int:
+    """An element's bytes in the file, without the text after it."""
+    return len(ET.tostring(element, encoding="unicode").encode()) - len(
+        (element.tail or "").encode())
+
+
 def _memory(root, owners, model) -> list:
     rules = U.RULES_1100 if model == "1100" else U.RULES
     own = 1 + sum(1 for t in (root.text, *[c.tail for c in root]) if U._has_text(t))
     fixed = [Part("The configuration's own lists", _value(model, own, 1, 1 + 2 * U.HASHMAP))]
     parts = []
+    extras = _extras(root, owners)
+    theirs = {id(x) for found in extras.values() for x in found}
     for c in root:
         value = _element_value(c, rules, model)
+        if id(c) in theirs:
+            continue                          # a device's sequences: counted with it
         if c in owners:
             key, name = owners[c]
             subs = _sub_parts(c, rules, model)
             children = [Part(n, v) for n, v in subs.items()]
             children.append(Part(ITSELF, value - sum(subs.values())))
+            for label, found in _extra_groups(extras.get(c, [])):
+                n = sum(_value(model, U._dom(x), 0, 0) for x in found)
+                children.append(Part(label, n))
+                value += n
             pictures = _picture_names_cost(c, model)
             parts.append(Part(name, value, key[0], key=key, children=children,
                               pictures=pictures))
         elif c.tag in ("User", "Controller", "Properties"):
             fixed.append(Part("The remote's and its owner's settings", value))
         elif c.tag == "Activity":
-            fixed.append(Part("The Off activity every configuration has", value))
+            inside = _inside(c)                # once per Off activity, not per step
+            steps = sum(_value(model, U._dom(x), 0, 0) for found in extras.values()
+                        for x in found if id(x) in inside)
+            fixed.append(Part("The Off activity every configuration has", value - steps))
         else:
             fixed.append(Part(f"{c.tag} list", value))
     return parts + [_fixed(fixed)]
@@ -255,12 +316,15 @@ def _files(archive, root, owners, measure, whole) -> list:
             fixed.append(Part("Files every configuration carries", cost(info)))
     # the settings file: each owner's share of its bytes
     xml_info = archive.getinfo(XML)
-    shares = _shares(cost(xml_info), {e: len(t.encode()) for e, t in texts.items()},
+    extras = _extras(root, owners)
+    shares = _shares(cost(xml_info), {e: len(t.encode()) + sum(_bytes(x) for x in
+                                                               extras.get(e, ()))
+                                      for e, t in texts.items()},
                      len(archive.read(XML)))
     parts = []
     for element, (key, title) in owners.items():
         pictures = owned.get(key, [])
-        xml_part = Part("Its part of the settings file (UserConfiguration.xml)",
+        xml_part = Part("What it adds to the settings file (UserConfiguration.xml)",
                         shares[element])
         children = [xml_part] + pictures
         picture_bytes = sum(p.size for p in pictures)

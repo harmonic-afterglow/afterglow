@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import copy
 import shutil
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,9 +59,10 @@ class Breakdown:
     measure: str                     # space.KINDS
     used: int                        # the bar's number for this build
     safe: int
-    true: int
+    true: int | None                 # None: no limit past the safe one is known
     parts: list                      # top level, largest first; Free last
     counted: bool = False            # memory: a count, said in % of the safe count
+    unit: str = ""                   # what that count counts, if the profile says
 
     @property
     def left_out(self) -> int:
@@ -87,10 +87,13 @@ def available(profile) -> bool:
     return callable(getattr(backend, "space_breakdown", None))
 
 
-def breakdown(project: dict, root: Path) -> list[Breakdown]:
+def breakdown(project: dict, root: Path, built: Path | None = None) -> list[Breakdown]:
     """Build the project as the bar measures it (welcome.most) and split each measure,
     past the true limit too (nothing built here is written). Raises what the build
-    raises (limits.TooMuch) and NotSplit."""
+    raises (limits.TooMuch) and NotSplit. `built`: the bar's own build of this same
+    project, split instead of building again where the backend splits a finished file
+    (SPACE_BREAKDOWN_READS_FILE: the 900 and 1100; the 650 follows its build as it runs,
+    so it builds)."""
     from . import backends, remotes, space, welcome
     from .build_service import ConfigBuildService
 
@@ -99,9 +102,20 @@ def breakdown(project: dict, root: Path) -> list[Breakdown]:
     split = getattr(backend, "space_breakdown", None)
     if split is None:
         raise NotSplit(f"the {profile.model}'s builds cannot be split yet")
-    folder = Path(tempfile.mkdtemp(prefix="afterglow-detail-"))
+    from . import work_folder
+    folder = work_folder.mkdtemp("detail-")
     try:
+        reuse = built is not None and Path(built).is_file() and getattr(
+            backend, "SPACE_BREAKDOWN_READS_FILE", False)
+
         def build(variant: dict) -> Path:
+            if reuse:
+                try:
+                    return Path(shutil.copy2(built, folder / "detail.ezhex"))
+                except OSError:
+                    pass       # replaced by a newer measure meanwhile: build it here
+            from . import cancel
+            cancel.checkpoint()          # a split no one wants any more stops here
             variant = copy.deepcopy(variant)
             variant.setdefault("settings", {})["out_file"] = str(folder / "detail.ezhex")
             # measured, never written: past the true limit it is split all the same
@@ -128,7 +142,7 @@ def breakdown(project: dict, root: Path) -> list[Breakdown]:
             parts.append(Part("Free, up to the safe size", reading.safe - reading.used,
                               FREE, note="What can still be added before the bar is full."))
         out.append(Breakdown(reading.kind, reading.used, reading.safe, reading.true, parts,
-                             counted=reading.counted))
+                             counted=reading.counted, unit=reading.unit))
     return out
 
 

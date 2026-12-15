@@ -99,7 +99,7 @@ def stuck(monkeypatch):
     from afterglow import space_detail as sd
     gates, started = [], []
 
-    def breakdown(project, root):
+    def breakdown(project, root, built=None):
         gate = threading.Event()
         gates.append(gate)
         started.append(len(project.get("devices") or []))
@@ -143,7 +143,7 @@ def test_it_splits_again_only_when_the_project_or_its_number_changed(
     app = qapp_or_skip
     started = []
 
-    def breakdown(project, root):
+    def breakdown(project, root, built=None):
         started.append(project)
         return _fake_breakdown(project)
     monkeypatch.setattr(sd, "breakdown", breakdown)
@@ -181,7 +181,7 @@ def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
     app = qapp_or_skip
     started = threading.Event()
 
-    def breakdown(project, root):
+    def breakdown(project, root, built=None):
         started.set()
         from afterglow import cancel
         while True:                      # work with a checkpoint per step, as a build's
@@ -196,3 +196,147 @@ def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
     for _ in range(10):
         app.processEvents()
     assert dialog.views == [] and dialog.worker is None
+
+
+def test_while_it_measures_a_moving_bar_shows_it_is_working(qapp_or_skip, tmp_path, stuck):
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    dialog.show()
+    assert _settle(app, lambda: len(started) == 1)
+    assert dialog.status.text() == "Measuring..." and dialog.busy.isVisible()
+    assert dialog.busy.maximum() == 0                   # moving, no number
+    gates[0].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    assert not dialog.busy.isVisible() and not dialog.status.isVisible()
+    assert dialog.status.text() == ""            # a screen reader finds no "Measuring..."
+    dialog.close()
+
+
+def test_one_measure_is_shown_without_a_tab_widget_and_several_with_one(
+        qapp_or_skip, tmp_path, stuck):
+    """The 650 has one measure; in a tab widget with its bar hidden, macOS left the
+    tabs' band empty above it. It is shown on its own; several measures get tabs."""
+    import types
+
+    from afterglow import space_detail as sd
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    assert _settle(app, lambda: len(started) == 1)
+    gates[0].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    assert dialog.pages.currentWidget() is dialog.single
+    assert dialog.tabs.count() == 0 and dialog.current_view() is dialog.views[0]
+    assert _settle(app, lambda: dialog.worker is None)
+    two = _fake_breakdown({}) + [sd.Breakdown("zip", 10, 100, 110, [
+        sd.Part('Device "TV"', 10, sd.DEVICE, key=("device", "tv"))])]
+    worker = object()                     # as if this result came from the running one
+    dialog.worker = worker
+    dialog.sender = types.MethodType(lambda self: worker, dialog)
+    dialog._shown(two, "")
+    assert dialog.pages.currentWidget() is dialog.tabs and dialog.tabs.count() == 2
+    assert dialog.single.layout().count() == 0
+    dialog.worker = None
+    dialog.close()
+
+
+def test_opened_again_on_the_same_project_it_shows_the_last_breakdown_at_once(
+        qapp_or_skip, tmp_path, stuck):
+    """A big 1100 took 30 s to split again each time the window was opened. The same
+    project with the same numbers shows the last breakdown without building; a changed
+    project, or changed numbers (a picture edited on disk), splits again."""
+    from afterglow.gui.space_detail import DetailDialog
+    app = qapp_or_skip
+    gates, started = stuck
+    DetailDialog._last = None
+    project = {"devices": [{"id": "1"}], "settings": {}}
+    first = DetailDialog(None, project, tmp_path, "Harmony 650", numbers={"image": 1_001})
+    assert _settle(app, lambda: len(started) == 1)
+    gates[0].set()
+    assert _settle(app, lambda: bool(first.views))
+    first.close()
+    again = DetailDialog(None, project, tmp_path, "Harmony 650", numbers={"image": 1_001})
+    again.resize(980, 620)
+    again.show()
+    assert _settle(app, lambda: bool(again.views))
+    assert again.views[0].breakdown.used == 1_001
+    heading = again.views[0].heading
+    app.processEvents()
+    # sized for the width it got, not a narrow one; and the line under it, when it has
+    # nothing to say, takes no room: no blank space around the heading
+    assert heading.height() <= heading.heightForWidth(heading.width()) + 4
+    assert again.views[0].left_out.isHidden() == (again.views[0].left_out.text() == "")
+    assert len(started) == 1 and again.worker is None            # nothing built
+    again.close()
+    moved = DetailDialog(None, project, tmp_path, "Harmony 650", numbers={"image": 2_000})
+    assert _settle(app, lambda: len(started) == 2)                 # split again
+    gates[1].set()
+    assert _settle(app, lambda: moved.worker is None)
+    moved.close()
+    DetailDialog._last = None
+
+
+def test_a_window_opened_while_the_bar_measures_takes_the_bar_s_build(
+        qapp_or_skip, tmp_path, stuck, monkeypatch):
+    """Clicked while the bar still said Measuring..., the window opens on its Measuring
+    page and builds; once the bar's build of the same project arrives, the window drops
+    its own and splits the bar's."""
+    from afterglow.gui import space_meter
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    assert _settle(app, lambda: len(started) == 1)
+    assert dialog.status.text() == "Measuring..." and not dialog._using_built
+    project = {"devices": [{"id": "0"}], "settings": {}}
+    monkeypatch.setattr(space_meter, "built_for", lambda p: tmp_path / "bar.ezhex")
+    dialog.refresh(project, None)
+    assert dialog._pending is not None           # its own split stopped for the bar's
+    gates[0].set()
+    assert _settle(app, lambda: len(started) == 2)
+    assert dialog._using_built
+    gates[1].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    dialog.close()
+
+
+def test_a_superseded_split_that_fails_says_nothing(qapp_or_skip, tmp_path, monkeypatch):
+    """A split copying the bar's kept build while a newer measure replaces it can fail;
+    stopped already, it emits nothing and logs nothing."""
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_detail import _Split
+    monkeypatch.setattr(sd, "breakdown", lambda project, root, built=None: (_ for _ in ())
+                        .throw(FileNotFoundError("replaced")))
+    split = _Split({"devices": [], "settings": {}}, tmp_path)
+    said = []
+    split.done.connect(lambda *args: said.append(args))
+    split.cancel()
+    split.run()
+    qapp_or_skip.processEvents()
+    assert said == []
+
+
+def test_a_kept_build_replaced_meanwhile_is_built_instead(tmp_path):
+    """Not superseded: the copy of a kept build that has gone falls back to building."""
+    import contextlib
+    import io
+
+    import projects
+    from afterglow import space_detail as sd
+    project = projects.project_for("harmony-900")
+    with contextlib.redirect_stdout(io.StringIO()):
+        parts = sd.breakdown(project, tmp_path, built=tmp_path / "gone.ezhex")
+    assert parts
+
+
+def test_a_split_s_uncaught_error_still_says_it_failed(qapp_or_skip, tmp_path,
+                                                        monkeypatch):
+    from afterglow.gui import space_detail as gsd
+    monkeypatch.setattr(gsd._Split, "work", lambda self: (_ for _ in ()).throw(
+        RuntimeError("outside the try")))
+    split = gsd._Split({"devices": []}, tmp_path)
+    said = []
+    split.done.connect(lambda *args: said.append(args))
+    split.run()
+    qapp_or_skip.processEvents()
+    assert said == [(None, "outside the try")]

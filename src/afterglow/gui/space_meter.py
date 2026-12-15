@@ -13,7 +13,6 @@ from __future__ import annotations
 import copy
 import json
 import shutil
-import tempfile
 import threading
 from pathlib import Path
 
@@ -24,6 +23,13 @@ DELAY_MS = 1200
 # a problem that is a count past its maximum (limits.TooMuch) starts with this; the bar
 # then says why it has no number, and points at the Limits marker
 OVER_A_LIMIT = "over a limit: "
+# a problem that is no room to build in (the disk full, the cache and temp folders not
+# writable) starts with this; the bar says so in words a user can act on
+NO_ROOM = "no room: "
+
+
+class _NoRoom(Exception):
+    """The measure could not make its folder to build in."""
 
 
 def fingerprint(project: dict) -> str:
@@ -31,6 +37,53 @@ def fingerprint(project: dict) -> str:
     version a save stamps on it, is not part of what is built."""
     return json.dumps({k: v for k, v in project.items() if k != "saved_by"},
                       sort_keys=True, default=str)
+
+
+_BUILT = {"seen": None, "path": None}
+_BUILT_LOCK = threading.Lock()
+
+
+def _keep(project: dict, artifact) -> None:
+    """Keep the measure's build of `project` for what takes the space, which splits the
+    same build (space_detail.breakdown): a 222-device 900 took 87 s more to build it again
+    for the window after the bar had measured it."""
+    artifact = Path(artifact)
+    if not artifact.is_file():
+        return
+    from .. import work_folder
+    try:
+        kept = str(work_folder.mkstemp("measured-", ".ezhex"))     # gone with the process
+        shutil.copy2(artifact, kept)
+    except OSError as exc:
+        # no room to keep it: the bar still has its number, the window builds its own
+        from ..applog import LOG
+        LOG.info("space bar: the measured build was not kept: %s", exc)
+        return
+    with _BUILT_LOCK:
+        old = _BUILT["path"]
+        _BUILT.update(seen=fingerprint(project), path=kept)
+    if old:
+        Path(old).unlink(missing_ok=True)
+
+
+def built_for(project: dict) -> Path | None:
+    """The measure's build of exactly this project, if it is the last one measured."""
+    with _BUILT_LOCK:
+        if _BUILT["path"] and _BUILT["seen"] == fingerprint(project) \
+                and Path(_BUILT["path"]).is_file():
+            return Path(_BUILT["path"])
+    return None
+
+
+def _forget_built() -> None:
+    with _BUILT_LOCK:
+        if _BUILT["path"]:
+            Path(_BUILT["path"]).unlink(missing_ok=True)
+        _BUILT.update(seen=None, path=None)
+
+
+import atexit  # noqa: E402 - the kept build goes with the process
+atexit.register(_forget_built)
 
 
 class Stoppable(QThread):
@@ -57,8 +110,22 @@ class Stoppable(QThread):
         except cancel.Cancelled:
             from ..applog import LOG
             LOG.info("space bar: the %s was stopped", self.what)
+        except Exception as exc:          # noqa: BLE001 - the last resort, see failed()
+            from ..applog import LOG
+            LOG.exception("space bar: the %s stopped on an error", self.what)
+            if not self._stop.is_set():
+                try:
+                    self.failed(str(exc) or type(exc).__name__)
+                except Exception:         # noqa: BLE001 - nothing more can be done here
+                    LOG.exception("space bar: the %s could not say it failed", self.what)
 
     def work(self) -> None:
+        raise NotImplementedError
+
+    def failed(self, reason: str) -> None:
+        """An error work() did not catch: say so the way a finished one does, so nothing
+        waits on this thread for ever (the bar on "Measuring..."). Stopped ones say
+        nothing, as always."""
         raise NotImplementedError
 
 
@@ -74,14 +141,22 @@ class _Measure(Stoppable):
     def work(self) -> None:
         self._measure()
 
+    def failed(self, reason: str) -> None:
+        self.done.emit(self.generation, None, reason, [])
+
     def _measure(self) -> None:
         from .. import limits, remotes, space
         from ..build_service import ConfigBuildService
-        folder = Path(tempfile.mkdtemp(prefix="afterglow-space-"))
+        from .. import work_folder
         # the counts (commands on a device, steps in a sequence...) the build makes on
         # the way (limits.py): the Limits marker's, with no second build for them
         recorded: list = []
+        folder = None
         try:
+            try:
+                folder = work_folder.mkdtemp("space-")
+            except OSError as exc:
+                raise _NoRoom(str(exc) or type(exc).__name__) from exc
             profile = remotes.for_project(self.project)
             # on "first flash only" with the welcome in, the most a Flash can write (it
             # builds the welcome in for a remote with no Afterglow configuration yet), as
@@ -90,11 +165,17 @@ class _Measure(Stoppable):
             project = copy.deepcopy(welcome.most(self.project))
             project.setdefault("settings", {})["out_file"] = str(folder / "measure.ezhex")
             with limits.recording() as recorded:
-                result = ConfigBuildService(self.root, record=False).build_result(project)
+                # not refused here: a refusal removes its file, and the breakdown wants
+                # it; past the true limit the report says so all the same
+                result = ConfigBuildService(self.root, record=False,
+                                            refuse=False).build_result(project)
+            _keep(self.project, result.artifact)
             self.done.emit(self.generation, space.judge_file(profile, result.artifact), "",
                            space.limit_rows(recorded))
-        except space.TooBig as refused:   # past the true limit: the bar says by how much
-            self.done.emit(self.generation, refused.report, "", space.limit_rows(recorded))
+        except _NoRoom as exc:            # nowhere to build: said on the bar, logged
+            from ..applog import LOG
+            LOG.warning("space bar: no folder to measure in: %s", exc)
+            self.done.emit(self.generation, None, NO_ROOM + str(exc), [])
         except limits.TooMuch as over:    # not built: a count is past its maximum
             self.done.emit(self.generation, None, OVER_A_LIMIT + str(over),
                            space.limit_rows(recorded))
@@ -104,7 +185,8 @@ class _Measure(Stoppable):
             self.done.emit(self.generation, None, str(exc) or type(exc).__name__,
                            space.limit_rows(recorded))
         finally:
-            shutil.rmtree(folder, ignore_errors=True)
+            if folder is not None:
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 class SpaceMeter(QObject):
@@ -139,8 +221,18 @@ class SpaceMeter(QObject):
             return
         self._seen, self._project = seen, project
         self._generation += 1
+        # the measure running now is of what the project was: its number would be
+        # dropped, so it is stopped at its next checkpoint rather than run on (a minute,
+        # for a 222-device 900) while the new one waits for it
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
         self.stale.emit()
         self._timer.start(DELAY_MS)
+
+    def forget(self) -> None:
+        """Another project was opened: measure the next one shown even if it is the same
+        as the last (reopened), since what the bar showed was cleared."""
+        self._seen = None
 
     def recheck(self) -> None:
         """Measure the same project again, keeping its number shown meanwhile: a logo or

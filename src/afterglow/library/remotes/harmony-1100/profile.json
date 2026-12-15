@@ -24,14 +24,15 @@
   "backend": "harmony-pk",
   "status": "experimental",
   "space": {
-    "_comment": "memory: V11 = DOM + 5 x objects + 250 x devices + 125 x activities (harmony_pk/ui_memory.py); the limit is predicted from the 900's calibration and not tested on an 1100 (900-ui-memory/report-3-1100.md, sections 2-3). zip and unpacked as the 900 until measured (section 8).",
+    "_comment": "memory: the nodes (elements and text) of UserConfiguration.xml (harmony_pk/ui_memory.py; the emulator's 'dom'). In an emulator running the 1100's own firmware, walked in use (welcome assistant, an activity, favourites, commands, a device page), every run up to 39.3k elements passed, the first failure was at 39.7k and from 40.0k every run failed: the remote starts but its buttons stop working (afterglow-research/ethanol-emu/STATUS.md, 'The 1100 edge in use'). Boot alone reaches 43.7k. Safe 36,000: above the Logitech-built configuration read off a tester's working 1100 (35,072), about 8% under the edge for what the walk did not visit; past the edge (39,000) the warning says what happens there. Not yet confirmed on a real 1100, so there is no true limit: past the safe one Flash and Export only warn. zip and unpacked as the 900 until measured (900-ui-memory/report-3-1100.md, section 8).",
     "measures": [
       {
         "id": "memory",
-        "count": "1100",
-        "safe": 42000,
-        "true": 50000,
-        "estimated": true
+        "count": "nodes",
+        "safe": 36000,
+        "edge": 39000,
+        "basis": "emulator",
+        "unit": "entries in its configuration file"
       },
       {
         "id": "zip",

@@ -9,6 +9,9 @@ that can fill it, each with two limits:
   otherwise - up to it nothing is said; between it and the true limit a Flash or an Export
   asks first.
 
+A measure may have a safe limit and no true one (the 1100's memory, found in an emulator
+and not yet on a real remote): past it Flash and Export only ask, never refuse.
+
 A remote whose profile has no "space" gets no bar and no warning. The size the remote
 reports of itself is never used: it is wrong for several of them (space-bar facts, 2026-12-12).
 
@@ -34,6 +37,7 @@ KINDS = ("image", "memory", "zip", "unpacked")
 NEAR = 0.9                      # the bar turns amber from here, as a cue only
 
 UNDER, OVER_SAFE, OVER_TRUE = "under", "over safe", "over true"
+BASES = ("", "emulator")       # where a safe limit was found, if not on a real remote
 
 LABELS = {
     "image": "Space on the remote",
@@ -70,8 +74,13 @@ class Reading:
     kind: str
     used: int
     safe: int
-    true: int
+    true: int | None             # None: no known limit past the safe one, warn only
     estimated: bool = False      # the true limit is predicted, not tested on a remote
+    basis: str = ""              # "emulator": the safe limit was found in one
+    unit: str = ""               # what a count counts, said beside its numbers
+    edge: int | None = None      # where the remote stopped working in use when measured
+    #                              (in an emulator for the 1100): warned about more
+    #                              strongly past it, never refused
 
     @property
     def share(self) -> float:
@@ -80,7 +89,7 @@ class Reading:
 
     @property
     def zone(self) -> str:
-        if self.used > self.true:
+        if self.true is not None and self.used > self.true:
             return OVER_TRUE
         if self.used > self.safe:
             return OVER_SAFE
@@ -138,8 +147,9 @@ def judge(profile, payload: bytes) -> Report | None:
                           "measure a configuration")
     used = counter(payload, profile)
     return Report(tuple(
-        Reading(m["id"], int(used[m["id"]]), m["safe"], m["true"],
-                bool(m.get("estimated")))
+        Reading(m["id"], int(used[m["id"]]), m["safe"], m.get("true"),
+                bool(m.get("estimated")), m.get("basis", ""), m.get("unit", ""),
+                m.get("edge"))
         for m in wanted))
 
 
@@ -167,19 +177,37 @@ def judge_file(profile, path) -> Report | None:
 
 # --- words --------------------------------------------------------------------------
 
-def size(n: int) -> str:
-    """A size as an owner reads it: KB under a megabyte, else MB (decimal)."""
+def size(n: int, like: int | None = None) -> str:
+    """A size as an owner reads it, the one way every place writes one - the bar, its
+    tooltip and popup, the window's heading and the dialogs: KB under a megabyte (rounded
+    up, at least 1), else MB, to two decimals under 10 MB and one from there. `like`, the
+    size it is said beside ("X of Y"), so both take the same decimals."""
     if n < 1_000_000:
         return f"{max(1, math.ceil(n / 1000)):,} KB"
-    return f"{n / 1_000_000:.2f} MB"
-
-
-def _mb(n: int, of: int) -> str:
-    return f"{n / 1_000_000:.{1 if of >= 10_000_000 else 2}f}"
+    return f"{n / 1_000_000:.{1 if (like or n) >= 10_000_000 else 2}f} MB"
 
 
 def percent(reading: Reading, n: int | None = None) -> int:
     return math.floor(100 * (reading.used if n is None else n) / reading.safe)
+
+
+def share_shown(reading: Reading) -> str:
+    """A count's percentage of its safe limit, as every place says it - the bar, its
+    tooltip and popup, the window's heading and the warning. One rule:
+
+    - past the safe limit, rounded up, as "Over by N%" is (needed): an overrun is never
+      said smaller than it is;
+    - under it, to the nearest whole percent, but never 100 while it is under;
+    - under 10%, to one decimal, so the heading agrees with the parts listed under it
+      (2,286 of 40,000 is 5.7%, the parts' 5.7%, not 5%), and never 0.0 when there is
+      something.
+    """
+    if reading.used > reading.safe:
+        return str(needed(reading))
+    exact = 100 * reading.used / reading.safe
+    if exact < 10:
+        return f"{max(0.1, math.floor(exact * 10 + 0.5) / 10):.1f}" if reading.used else "0"
+    return str(min(99 if reading.used < reading.safe else 100, math.floor(exact + 0.5)))
 
 
 def needed(reading: Reading) -> int:
@@ -195,25 +223,49 @@ def amount(reading: Reading, n: int) -> str:
     return size(n)
 
 
+def removal(reading: Reading, n: int) -> str:
+    """How much to take out, never more than all of it: a size as itself; a count in its
+    unit with its share of this configuration ("934,483 entries in its configuration
+    file (96% of it)"), or that share alone where the count has no unit. A share of the
+    safe limit read "remove at least 2337%" on a big 1100."""
+    if not reading.counted:
+        return size(n)
+    # rounded up, so "at least" stays true without an "about" beside it
+    share = f"{min(100, max(1, math.ceil(100 * n / reading.used)))}% of it"
+    return f"{n:,} {reading.unit} ({share})" if reading.unit else share
+
+
 def bar_text(reading: Reading) -> str:
     """The text inside the bar: nothing about the true limit."""
     if reading.used > reading.safe:
         return f"Over by {amount(reading, reading.used - reading.safe)}"
     if reading.counted:
-        return f"Memory {percent(reading)}%"
-    if reading.safe < 1_000_000:          # the 5xx: KB, as megabytes would read 0.05
+        return f"Memory {share_shown(reading)}%"
+    return of_safe(reading)
+
+
+def of_safe(reading: Reading) -> str:
+    """A size against its safe limit as the bar and the window's heading both write it.
+    Each number takes the unit its own value needs: under a megabyte in KB (rounded up,
+    at least 1), so an 11 KB file is never "0.0 of 12.0 MB"; from a megabyte in MB
+    ("1.20 of 1.72 MB", the unit said once when both are)."""
+    safe_kb = reading.safe < 1_000_000                 # the 5xx: everything in KB
+    if safe_kb:
         return f"{math.ceil(reading.used / 1000)} of {math.ceil(reading.safe / 1000)} KB"
-    return f"{_mb(reading.used, reading.safe)} of {_mb(reading.safe, reading.safe)} MB"
+    used, safe = size(reading.used, like=reading.safe), size(reading.safe)
+    if used.endswith(" MB"):
+        used = used[:-3]                     # "1.20 of 1.72 MB": the unit said once
+    return f"{used} of {safe}"
 
 
 def bar_tooltip(report: Report, model: str) -> str:
     lines = []
     for r in sorted(report.readings, key=lambda r: -r.share):
         if r.counted:
-            lines.append(f"{LABELS[r.kind]}: {percent(r)}% of what is known to be safe")
+            lines.append(f"{LABELS[r.kind]}: {share_shown(r)}% of what is known to be safe"
+                         + (f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""))
         else:
-            lines.append(f"{LABELS[r.kind]}: {size(r.used)} of {size(r.safe)} known to "
-                         "be safe")
+            lines.append(f"{LABELS[r.kind]}: {of_safe(r)} known to be safe")
     return (f"How much of the {model} this configuration takes, measured on the "
             "configuration as it would be built now.\n" + "\n".join(lines)
             + "\nClick for details.")
@@ -221,12 +273,40 @@ def bar_tooltip(report: Report, model: str) -> str:
 
 def _numbers(r: Reading, model: str) -> str:
     if r.counted:
-        return (f"Safe for a {model}: up to 100%. This configuration: {needed(r)}%.")
+        counted = f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""
+        return (f"Safe for a {model}: up to 100%. This configuration: {share_shown(r)}%"
+                f"{counted}.")
     return (f"Safe size for a {model}: {size(r.safe)}. This configuration: "
             f"{size(r.used)}.")
 
 
+def past_edge(r: Reading) -> bool:
+    return r.edge is not None and r.used > r.edge
+
+
+# Past the measured edge of a remote's memory in use: what happened there.
+EDGE_SAYS = {
+    "memory": "a remote this full starts, but its buttons stop working: activities "
+              "cannot be started",
+}
+
+
 def _still_fits(r: Reading, model: str) -> str:
+    if past_edge(r):
+        where = ("in an emulator running the remote's own software" if r.basis ==
+                 "emulator" else "on a remote")
+        said = EDGE_SAYS.get(r.kind, "a remote this full did not work")
+        # the emulator said once: where it was measured, and that it is not yet a real one
+        where = (f"{where}, not yet on a real {model}" if r.basis == "emulator" else where)
+        return (f"It is past where the {model} stopped working when it was measured "
+                f"{where} (about {percent(r, r.edge)}%): there {said}. Afterglow warns "
+                "but does not stop you.")
+    if r.true is None:
+        found = ("was found in an emulator running the remote's own software, not yet on "
+                 f"a real {model}" if r.basis == "emulator"
+                 else "is the most known to work")
+        return (f"It may still load: the safe size {found}, and no hard limit is known, "
+                "so Afterglow warns but does not stop you.")
     if r.kind == "memory":
         if r.estimated:
             return (f"It may still load, but the {model}'s limit is estimated: nobody has "
@@ -246,14 +326,20 @@ def warning(report: Report, model: str) -> tuple[str, str, str]:
             else "over the size known to be safe for this remote")
     heading = (f"This configuration needs {excess} more {what}." if first.counted
                else f"This configuration is {excess} {what}.")
+    if past_edge(first):
+        heading = (f"This configuration is past where the {model} stopped working in "
+                   + ("an emulator." if first.basis == "emulator" else "use."))
     parts = [f"{_numbers(first, model)} {_still_fits(first, model)}"]
-    parts.append("What could happen: the remote may not start the configuration "
-                 "properly. If so, write back the copy of its previous configuration "
+    parts.append(("What could happen: the remote starts, but you cannot use it. "
+                  if past_edge(first) else
+                  "What could happen: the remote may not start the configuration "
+                  "properly. ")
+                 + "If so, write back the copy of its previous configuration "
                  "(Read from Remote saves one; Afterglow saves one before writing to an "
                  "experimental remote).")
     for r in over:
         parts.append(f"To get under the safe size, remove at least "
-                     f"{amount(r, r.used - r.safe)}"
+                     f"{removal(r, r.used - r.safe)}"
                      + (f" ({LABELS[r.kind].lower()})" if len(over) > 1 else "")
                      + f". {HINTS[r.kind]}")
     parts[-1] += " Click the space bar at the bottom of the window to see each measure."
@@ -275,8 +361,8 @@ def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
             parts.append(f"{LABELS[r.kind]}: {size(r.used)}, over the safe size of "
                          f"{size(r.safe)} as the space bar shows, and over the remote's "
                          f"limit of {size(r.true)}{estimate}. {REASONS[r.kind]}")
-        parts.append(f"Remove at least {amount(r, r.used - r.true)} to make it fit, or "
-                     f"{amount(r, r.used - r.safe)} to get back under the safe size. "
+        parts.append(f"Remove at least {removal(r, r.used - r.true)} to make it fit, or "
+                     f"{removal(r, r.used - r.safe)} to get back under the safe size. "
                      f"{HINTS[r.kind]}")
     return "Too big for the remote", heading, "\n\n".join(parts)
 
@@ -297,4 +383,5 @@ def refusal_line(report: Report, model: str) -> str:
     parts = [f"{LABELS[r.kind].lower()} is {amount(r, r.used - r.true)} past the "
              f"{model}'s limit{' (estimated)' if r.estimated else ''}" for r in over]
     return ("This configuration does not fit on the remote: " + "; ".join(parts)
-            + f". Remove at least that much and build it again. {HINTS[over[0].kind]}")
+            + ". Remove at least " + "; ".join(removal(r, r.used - r.true) for r in over)
+            + f" and build it again. {HINTS[over[0].kind]}")

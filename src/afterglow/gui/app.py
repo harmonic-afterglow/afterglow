@@ -316,8 +316,9 @@ class MainWindow(QMainWindow):
         else the popup."""
         from .. import remotes, space_detail
         profile = self._profile()
-        if profile is None or not space_detail.available(profile) \
-                or self._space["report"] is None:
+        # open at once even while the bar still measures: the window says Measuring...
+        # and takes the bar's build when it arrives (it did nothing, then or later)
+        if profile is None or not space_detail.available(profile):
             self._show_space()
             return
         if self._detail is not None and self._detail.isVisible():
@@ -326,8 +327,11 @@ class MainWindow(QMainWindow):
             return
         from .space_detail import DetailDialog
         skin = (self.project.get("settings") or {}).get("skin")
-        self._detail = DetailDialog(self, self.project, user_folder("generated"),
-                                    remotes.model_name(profile, skin))
+        report = self._space["report"]
+        self._detail = DetailDialog(
+            self, self.project, user_folder("generated"), remotes.model_name(profile, skin),
+            numbers=({r.kind: r.used for r in report.readings}
+                     if report is not None and not self._space["stale"] else None))
         self._detail.open_owner.connect(self._open_owner)
         self._detail.show()
 
@@ -417,6 +421,10 @@ class MainWindow(QMainWindow):
 
     def _reload_tabs(self):
         """Everything shown depends on the project and on its remote; redraw it all."""
+        # another project: the bar's last number was the other one's (it showed greyed
+        # while this one was measured), and this one is measured even if it is the same
+        self._space.update(report=None, problem="", limits=[])
+        self.space_meter.forget()
         self._show_state()
         self._show_tabs()
         self.devices_tab.refresh()
@@ -1471,6 +1479,11 @@ def main():
     # before any worker thread starts: a cycle collected on one deletes widgets there
     from .garbage import collect_on_gui_thread
     collect_on_gui_thread()
+    from .background import keep_window_answering
+    keep_window_answering()
+    # what an Afterglow that was killed or crashed left in its work folder
+    from .. import work_folder
+    work_folder.sweep()
     from .ui_helpers import keep_wrapped_labels_whole, let_form_fields_grow
     let_form_fields_grow(app)
     keep_wrapped_labels_whole(app)

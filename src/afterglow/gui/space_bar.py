@@ -12,7 +12,7 @@ from ..qt.QtCore import QPoint, QRectF, Qt
 from ..qt.QtGui import QColor, QPainter, QPalette
 from ..qt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
-from .space_meter import OVER_A_LIMIT     # the meter's wording of a count over
+from .space_meter import NO_ROOM, OVER_A_LIMIT     # the meter's wording of a count over
 
 GREEN, AMBER, RED, GREY = "#3a8a3a", "#c98a00", "#c62828", "#8a8a8a"
 WIDTH = 130
@@ -39,13 +39,22 @@ class SpaceBar(QToolButton):
     def show_report(self, report, stale: bool, problem: str, model: str) -> None:
         from .. import space
         self.report, self.stale, self.problem, self.model = report, stale, problem, model
-        if report is not None and not problem:
+        if stale and (problem or report is None):
+            # a measure is running: what an earlier build could not say is not this one's
+            tip = ("Measuring how much of the remote this configuration takes - a large "
+                   "project can take a minute...")
+        elif report is not None and not problem:
             tip = space.bar_tooltip(report, model)
             if stale:
                 tip = "Measuring the latest changes - this is the last number.\n" + tip
         elif problem.startswith(OVER_A_LIMIT):
             tip = ("Not built: this project is over a limit of the remote, so its size is "
                    "not known - see Limits.\n" + problem[len(OVER_A_LIMIT):])
+        elif problem.startswith(NO_ROOM):
+            tip = ("Not measured: there is no room to build the configuration in. The disk "
+                   "may be full, or Afterglow cannot write to its cache or temp folder. "
+                   "Free some space; the next change to the project measures it again.\n"
+                   + problem[len(NO_ROOM):])
         elif problem:
             tip = ("The configuration could not be built to measure it, so its size is not "
                    f"known: {problem}")
@@ -56,6 +65,8 @@ class SpaceBar(QToolButton):
 
     def text_shown(self) -> str:
         from .. import space
+        if self.stale and (self.problem or self.report is None):
+            return "Measuring..."
         if self.problem.startswith(OVER_A_LIMIT):
             return "Over a limit"
         if self.problem:
@@ -166,19 +177,28 @@ class SpacePopup(QFrame):
         grid = QGridLayout()
         for row, r in enumerate(sorted(report.readings, key=lambda r: -r.share)):
             grid.addWidget(QLabel(space.LABELS[r.kind]), row, 0)
-            value = (f"{space.needed(r) if r.share > 1 else space.percent(r)}%" if r.counted
-                     else f"{space.size(r.used)} of {space.size(r.safe)}")
+            value = (f"{space.share_shown(r)}%" if r.counted
+                     else space.of_safe(r))
             shown = QLabel(value)
             shown.setAlignment(Qt.AlignmentFlag.AlignRight)
             grid.addWidget(shown, row, 1)
             grid.addWidget(_MiniBar(r.share, colour(r.share)), row, 2)
         lay.addLayout(grid)
         first = report.fullest
-        end = (f"about {space.percent(first, first.true)}%" if first.counted
-               else space.size(first.true))
-        note = QLabel(f"Past the safe size, Flash and Export ask before going on; past "
-                      f"{end}{' (estimated)' if first.estimated else ''} the remote cannot "
-                      "take it, and they stop.")
+        if first.true is None:
+            found = (" The safe size was found in an emulator, not yet on a real remote."
+                     if first.basis == "emulator" else "")
+            edge = (f" Past about {space.percent(first, first.edge)}% the remote stopped "
+                    "working in use when measured." if first.edge else "")
+            text = ("Past the safe size, Flash and Export ask before going on; they never "
+                    f"stop.{edge}{found}")
+        else:
+            end = (f"about {space.percent(first, first.true)}%" if first.counted
+                   else space.size(first.true))
+            text = (f"Past the safe size, Flash and Export ask before going on; past "
+                    f"{end}{' (estimated)' if first.estimated else ''} the remote cannot "
+                    "take it, and they stop.")
+        note = QLabel(text)
         note.setWordWrap(True)
         note.setFixedWidth(420)
         lay.addWidget(note)

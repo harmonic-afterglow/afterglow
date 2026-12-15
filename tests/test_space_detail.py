@@ -192,3 +192,74 @@ def test_following_a_650_build_does_not_change_one_byte_of_it(remote, tmp_path,
     assert followed == plain
     assert sum(p.size for p in tops["image"]) == len(plain)
     assert compose.OBSERVE.get() is None           # nothing left following later builds
+
+
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100", "harmony-650"])
+def test_fixed_is_what_every_configuration_carries_not_what_grows_with_devices(
+        remote, tmp_path):
+    """On the 1100 its command sequences (ActionList elements in UserConfiguration.xml)
+    were put under Fixed: 129% of the safe count on a big project. What is Fixed stays
+    the same when devices are added; what a device adds is its own."""
+    import copy
+    project = projects.project_for(remote)
+    for i, activity in enumerate(project["activities"]):
+        activity.setdefault("id", f"act{i}")
+    more = copy.deepcopy(project)
+    for n in range(3):
+        extra = copy.deepcopy(project["devices"][0])
+        extra["id"] = f"{extra['id']}x{n}"
+        extra["label"] = f"{extra.get('label', 'Device')} {n}"
+        more["devices"].append(extra)
+
+    def fixed(p):
+        return {m: sum(x.size for x in b.parts if x.kind == space_detail.FIXED)
+                for m, b in _breakdown(p, tmp_path).items()}
+    before, after = fixed(project), fixed(more)
+    for measure in before:
+        # a little may move (a list's own entries), never a device's worth
+        assert after[measure] - before[measure] <= max(16, before[measure] // 20), measure
+
+
+def test_a_device_s_extras_are_never_given_to_an_activity_with_its_number():
+    """The 1100's ActionList names and the Off activity's steps name a device by its id;
+    an activity numbered the same must not be taken for it."""
+    import xml.etree.ElementTree as ET
+
+    from afterglow.backends.harmony_pk import accounting
+    root = ET.fromstring(
+        "<Config><Device><Id>7</Id></Device><Activity><Id>7</Id></Activity>"
+        "<Activity><Id>-1</Id><Power><Off>7</Off></Power></Activity>"
+        '<ActionList name="7_Power_Press"><Action/></ActionList></Config>')
+    device, activity = root[0], root[1]
+    owners = {device: (("device", "d"), "Device"), activity: (("activity", "a"), "Activity")}
+    extras = accounting._extras(root, owners)
+    assert set(extras) == {device} and len(extras[device]) == 2
+
+
+@pytest.mark.parametrize("remote, reused", [("harmony-900", True), ("harmony-1100", True),
+                                            ("harmony-650", False)])
+def test_the_bar_s_build_is_split_without_building_again(remote, reused, tmp_path,
+                                                          monkeypatch):
+    """A 222-device 900 took 87 s more in the window after the bar had measured it. The
+    900's and 1100's breakdown splits the finished file, so the bar's build is used; the
+    650's follows its build as it runs, so it builds."""
+    import copy
+
+    from afterglow import build_service
+    project = projects.project_for(remote)
+    for i, activity in enumerate(project["activities"]):
+        activity.setdefault("id", f"act{i}")
+    variant = copy.deepcopy(welcome.most(project))
+    variant["settings"]["out_file"] = str(tmp_path / "bar.ezhex")
+    with contextlib.redirect_stdout(io.StringIO()):
+        built = ConfigBuildService(tmp_path, record=False).build_result(variant).artifact
+    plain = _breakdown(project, tmp_path)
+    builds = []
+    real = build_service.ConfigBuildService.build_result
+    monkeypatch.setattr(build_service.ConfigBuildService, "build_result",
+                        lambda self, p: builds.append(1) or real(self, p))
+    with contextlib.redirect_stdout(io.StringIO()):
+        shared = {b.measure: b for b in space_detail.breakdown(project, tmp_path, built)}
+    assert (builds == []) is reused
+    assert {m: [(p.name, p.size) for p in b.parts] for m, b in shared.items()} == \
+        {m: [(p.name, p.size) for p in b.parts] for m, b in plain.items()}

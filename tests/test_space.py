@@ -67,6 +67,17 @@ def test_flash_remotes_have_their_true_limit_and_safe_at_97(remote, kind, true):
     assert (m["id"], m["true"], m["safe"]) == (kind, true, int(true * 0.97))
 
 
+@pytest.mark.parametrize("name, nodes", [
+    # the emulator's 1100 points (ethanol-emu/STATUS.md): r1100-15 loads, as everything
+    # up to 43.7k nodes did; the one-activity build is far smaller in nodes than in V11
+    ("1100-r1100-10", 26_777),
+    ("1100-r1100-15", 42_330),
+    ("1100-t1100-c1-n100", 12_892),
+])
+def test_1100_counts_its_xml_s_nodes(name, nodes):
+    assert ui_memory.count(_xml(name), "nodes") == nodes == ui_memory.counts(_xml(name))["dom"]
+
+
 def test_900_and_1100_limits():
     ninehundred = {m["id"]: m for m in remotes.get("harmony-900").space["measures"]}
     assert (ninehundred["memory"]["safe"], ninehundred["memory"]["true"]) == (76_000, 80_000)
@@ -74,9 +85,12 @@ def test_900_and_1100_limits():
     assert (ninehundred["unpacked"]["safe"], ninehundred["unpacked"]["true"]) == (
         32_500 * 1024, 33_523 * 1024)
     eleven = {m["id"]: m for m in remotes.get("harmony-1100").space["measures"]}
-    assert (eleven["memory"]["safe"], eleven["memory"]["true"]) == (42_000, 50_000)
-    assert eleven["memory"]["estimated"] is True and eleven["memory"]["count"] == "1100"
+    # the 1100: its XML's nodes, a safe limit found in an emulator, and no true limit
+    assert eleven["memory"]["safe"] == 36_000 and "true" not in eleven["memory"]
+    assert eleven["memory"]["edge"] == 39_000
+    assert eleven["memory"]["count"] == "nodes" and eleven["memory"]["basis"] == "emulator"
     assert eleven["zip"] == ninehundred["zip"]
+    assert ninehundred["memory"]["count"] == "900" and "basis" not in ninehundred["memory"]
 
 
 def test_a_bad_space_block_fails_when_the_library_loads():
@@ -100,7 +114,7 @@ def _650(n: int):
 
 def test_zones_and_bar_text():
     under = _650(690_000)
-    assert under.zone == space.UNDER and space.bar_text(under.fullest) == "0.69 of 1.72 MB"
+    assert under.zone == space.UNDER and space.bar_text(under.fullest) == "690 KB of 1.72 MB"
     safe = _650(1_716_387)
     assert safe.zone == space.UNDER                 # the safe limit itself is safe
     over = _650(1_741_000)
@@ -120,7 +134,7 @@ def test_a_small_remote_counts_in_kb():
 
 def test_a_count_is_a_percentage():
     reading = space.Reading("memory", 41_000, 76_000, 80_000)
-    assert space.bar_text(reading) == "Memory 53%"
+    assert space.bar_text(reading) == "Memory 54%"          # 53.9: to the nearest
     assert space.bar_text(replace(reading, used=79_000)) == "Over by 4%"
 
 
@@ -163,6 +177,42 @@ def test_an_estimated_limit_says_so():
     assert "estimated" in body
 
 
+def test_a_measure_with_no_true_limit_only_warns():
+    """The 1100: past its safe limit it is asked about, however far past, never refused;
+    the words say the limit was found in an emulator."""
+    reading = space.Reading("memory", 400_000, 40_000, None, basis="emulator",
+                            unit="entries in its configuration file")
+    report = space.Report((reading,))
+    assert report.zone == space.OVER_SAFE and not report.over(space.OVER_TRUE)
+    assert space.refusal_line(report, "Harmony 1100") == ""
+    _title, heading, body = space.warning(report, "Harmony 1100")
+    assert "emulator" in body and "not yet on a real Harmony 1100" in body
+    assert "does not stop you" in body and body.isascii() and heading.isascii()
+    assert "(400,000 of 40,000 entries in its configuration file)" in space.bar_tooltip(
+        report, "Harmony 1100")
+
+
+def test_the_1100_is_never_refused_however_big():
+    from afterglow.backends.harmony_pk import backend
+    xml = _xml("1100-r1100-15")
+    payload = _pk_payload(xml, pictures=0)
+    profile = remotes.get("harmony-1100")
+    report = space.judge(profile, payload)
+    memory = next(r for r in report.readings if r.kind == "memory")
+    assert memory.used == 42_330 and memory.zone == space.OVER_SAFE
+    assert memory.true is None and memory.basis == "emulator"
+    prewrite.fits(prewrite.Plan(path=Path("big.ezhex"), payload=payload, profile=profile))
+    assert backend.space_used(payload, profile)["memory"] == 42_330
+
+
+def test_a_space_block_without_a_true_limit_needs_a_safe_one():
+    assert remotes._space("x", {"measures": [{"id": "memory", "safe": 5}]})
+    with pytest.raises(ValueError, match="needs a true limit"):
+        remotes._space("x", {"measures": [{"id": "memory"}]})
+    with pytest.raises(ValueError, match="unknown basis"):
+        remotes._space("x", {"measures": [{"id": "memory", "safe": 5, "basis": "guess"}]})
+
+
 # --- what the 900/1100 backend measures ------------------------------------------------
 
 def _pk_payload(xml: bytes, pictures: int = 0) -> bytes:
@@ -185,7 +235,7 @@ def test_pk_measures_memory_zip_and_unpacked():
     # each file rounded up to a KiB, plus a KiB per file; the folder entry is not a file
     assert used["unpacked"] == (-(-len(xml) // 1024) * 1024 + 1024) + 2 * (2048 + 1024)
     assert backend.space_used(payload, remotes.get("harmony-1100"))["memory"] == \
-        ui_memory.count(xml, "1100")
+        ui_memory.counts(xml)["dom"]
 
 
 # --- every write refuses past the true limit (prewrite) ---------------------------------
@@ -356,6 +406,20 @@ def test_a_project_over_a_count_limit_says_why_it_has_no_size(qapp_or_skip):
     assert bar.text_shown() == "Not measured"
 
 
+def test_while_a_measure_runs_the_bar_says_so_whatever_the_last_one_said(qapp_or_skip):
+    """A large project's first measure can take a minute: the bar says it is measuring,
+    not what an earlier build could not say."""
+    from afterglow.gui.space_bar import SpaceBar
+    from afterglow.gui.space_meter import OVER_A_LIMIT
+    bar = SpaceBar()
+    for problem in ("the scaffold is missing", OVER_A_LIMIT + 'Device "TV" has 256', ""):
+        bar.show_report(None, True, problem, "Harmony 1100")
+        assert bar.text_shown() == "Measuring..."
+        assert "can take a minute" in bar.toolTip()
+    bar.show_report(None, False, "the scaffold is missing", "Harmony 1100")
+    assert bar.text_shown() == "Not measured"
+
+
 def test_the_popup_carries_the_flash_dialogs_hint(qapp_or_skip):
     from afterglow.gui.space_bar import SpacePopup
     from afterglow.qt.QtWidgets import QLabel
@@ -396,3 +460,157 @@ def test_on_first_flash_only_a_900_is_measured_as_the_write_builds_its_welcome(t
     written = memory(welcome.resolved(project, "always"), "always.ezhex")
     assert memory(welcome.most(project), "judged.ezhex") == written
     assert memory(project, "first.ezhex") < written
+
+
+@pytest.mark.parametrize("used, safe, said", [
+    (11_000, 12_000_000, "11 KB of 12.0 MB"),          # tiny: never "0.0 of 12.0 MB"
+    (300, 12_000_000, "1 KB of 12.0 MB"),
+    (715_000, 1_720_000, "715 KB of 1.72 MB"),         # mid, under a megabyte
+    (1_200_000, 1_720_000, "1.20 of 1.72 MB"),          # mid, both in megabytes
+    (1_761_000, 1_720_000, None),                       # over: the bar says by how much
+    (48_000, 60_000, "48 of 60 KB"),                    # the 5xx, all in KB
+])
+def test_a_size_is_written_in_the_unit_its_value_needs(used, safe, said):
+    """One rule in the bar and in the window's heading (space.of_safe)."""
+    reading = space.Reading("image", used, safe, safe * 2)
+    assert space.of_safe(reading) == (said or space.of_safe(reading))
+    if said is not None:
+        assert space.bar_text(reading) == said
+    else:
+        assert space.bar_text(reading) == "Over by 41 KB"
+        assert space.of_safe(reading) == "1.76 of 1.72 MB"
+
+
+@pytest.mark.parametrize("used", [145_000, 144_918, 40_000, 39_999, 2_286])
+def test_a_count_s_percentage_is_one_number_everywhere(qapp_or_skip, used):
+    """The big 1100's heading said 363% and the bar's tooltip 362%: one rounding."""
+    from afterglow.gui.space_detail import heading
+    from afterglow import space_detail as sd
+    reading = space.Reading("memory", used, 40_000, None, unit="entries")
+    shown = space.share_shown(reading)
+    assert f"{shown}% of what is known to be safe" in space.bar_tooltip(
+        space.Report((reading,)), "Harmony 1100")
+    b = sd.Breakdown("memory", used, 40_000, None, [], counted=True, unit="entries")
+    assert f": {shown}% of what it is known to handle" in heading(b, "Harmony 1100")
+    if used > 40_000:
+        assert space.bar_text(reading) == f"Over by {int(shown) - 100}%"
+
+
+@pytest.mark.parametrize("used, safe", [(11_000, 12_000_000), (715_000, 1_720_000),
+                                         (1_200_000, 1_720_000), (9_500_000, 12_000_000),
+                                         (48_000, 60_000)])
+def test_a_size_reads_the_same_in_the_bar_its_tooltip_its_popup_and_the_heading(
+        qapp_or_skip, used, safe):
+    """The 900's File size said "11 KB of 12.0 MB" in the heading and "11 KB of 12.00 MB"
+    in the bar's tooltip: one formatter (space.size, space.of_safe) for all of them."""
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_bar import SpacePopup
+    from afterglow.gui.space_detail import heading
+    from afterglow.qt.QtWidgets import QLabel
+    reading = space.Reading("zip", used, safe, safe * 2)
+    said = space.of_safe(reading)
+    assert space.bar_text(reading) == said
+    assert f": {said} known to be safe" in space.bar_tooltip(space.Report((reading,)),
+                                                             "Harmony 900")
+    assert f": {said} known to be safe" in heading(
+        sd.Breakdown("zip", used, safe, safe * 2, []), "Harmony 900")
+    popup = SpacePopup(None, space.Report((reading,)), [], "Harmony 900")
+    assert said in {label.text() for label in popup.findChildren(QLabel)}
+    popup.deleteLater()
+
+
+def test_past_the_measured_edge_the_warning_says_what_happens_there():
+    """The 1100 stops being usable at about 39,000 elements in the emulator (it still
+    starts; activities cannot be started). Between 36,000 and 39,000 the warning is the
+    usual one; past 39,000 it says what happens; neither refuses."""
+    def said(used):
+        reading = space.Reading("memory", used, 36_000, None, basis="emulator",
+                                unit="entries in its configuration file", edge=39_000)
+        report = space.Report((reading,))
+        assert report.zone == space.OVER_SAFE and space.refusal_line(report, "x") == ""
+        return space.warning(report, "Harmony 1100")
+    _title, heading, body = said(37_697)          # the tester's own, rebuilt
+    assert "stopped working" not in heading + body and "emulator" in body
+    _title, heading, body = said(41_096)          # the emulator's test B
+    assert heading == ("This configuration is past where the Harmony 1100 stopped "
+                       "working in an emulator.")
+    assert "its buttons stop working: activities cannot be started" in body
+    assert "not yet on a real Harmony 1100" in body and "does not stop you" in body
+    assert (heading + body).isascii()
+    edge_paragraph = body.split("\n\n")[0]
+    assert edge_paragraph.count("emulator") == 1, edge_paragraph
+
+
+def test_an_edge_outside_the_limits_fails_when_the_library_loads():
+    with pytest.raises(ValueError, match="edge outside"):
+        remotes._space("x", {"measures": [{"id": "memory", "safe": 10, "edge": 5}]})
+
+
+def test_the_logitech_built_1100_backup_that_works_on_a_real_remote_gets_no_warning():
+    """A tester's 1100 runs a Logitech-built configuration of 35,072 nodes: under the
+    safe limit, so the bar is not over it and no warning is shown."""
+    profile = remotes.get("harmony-1100")
+    safe = next(m for m in profile.space["measures"] if m["id"] == "memory")["safe"]
+    assert 35_072 < safe < 39_000
+
+
+@pytest.mark.parametrize("used, safe, true, unit", [
+    (970_000, 40_000, None, "entries in its configuration file"),   # a huge 1100
+    (792_680, 76_000, 80_000, ""),                                     # the huge 900
+    (82_830, 76_000, 80_000, ""),
+])
+def test_no_text_asks_to_remove_more_than_all_of_it(used, safe, true, unit):
+    """"To get under the safe size, remove at least 2337%" (a big 1100): a removal is
+    said in the count's unit or as a share of this configuration, never over 100%."""
+    import re
+    reading = space.Reading("memory", used, safe, true, unit=unit)
+    report = space.Report((reading,))
+    texts = [space.warning(report, "Harmony 1100")[2]] if reading.zone == space.OVER_SAFE \
+        else [space.refusal(report, "Harmony 900", "flashed")[2],
+              space.refusal_line(report, "Harmony 900")]
+    for text in texts:
+        for asked in re.findall(r"[Rr]emove at least ([^.;]*)", text):
+            shares = [int(n) for n in re.findall(r"(\d+)%", asked)]
+            assert shares and all(n <= 100 for n in shares), asked
+            if unit:
+                assert unit in asked
+
+
+@pytest.mark.parametrize("used, safe, shown", [
+    (2_286, 40_000, "5.7"),        # agrees with the parts listed under it
+    (1, 40_000, "0.1"), (0, 40_000, "0"),
+    (21_400, 40_000, "54"),        # nearest: 53.5 -> 54
+    (39_990, 40_000, "99"),        # under is never 100
+    (40_000, 40_000, "100"),
+    (70_086, 40_000, "176"),       # over: rounded up, never understated
+    (40_001, 40_000, "101"),
+])
+def test_one_rounding_rule_for_a_count_s_percentage(qapp_or_skip, used, safe, shown):
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_detail import heading
+    reading = space.Reading("memory", used, safe, None, unit="entries")
+    assert space.share_shown(reading) == shown
+    if used <= safe:
+        assert space.bar_text(reading) == f"Memory {shown}%"
+    else:
+        assert space.bar_text(reading) == f"Over by {int(shown) - 100}%"
+    assert f"{shown}% of what is known to be safe" in space.bar_tooltip(
+        space.Report((reading,)), "Harmony 1100")
+    assert f": {shown}% of what it is known to handle" in heading(
+        sd.Breakdown("memory", used, safe, None, [], counted=True, unit="entries"),
+        "Harmony 1100")
+
+
+def test_the_warning_gives_the_count_in_its_unit_beside_the_percentage():
+    reading = space.Reading("memory", 70_086, 36_000, None, basis="emulator",
+                            unit="entries in its configuration file", edge=39_000)
+    body = space.warning(space.Report((reading,)), "Harmony 1100")[2]
+    assert "This configuration: 195% (70,086 of 36,000 entries in its configuration " \
+        "file)." in body
+    assert "remove at least 34,086 entries in its configuration file" in body
+
+
+def test_a_removal_says_at_least_without_about():
+    reading = space.Reading("memory", 792_680, 76_000, 80_000)
+    body = space.refusal(space.Report((reading,)), "Harmony 900", "flashed")[2]
+    assert "at least about" not in body and "Remove at least 90% of it to make it fit" in body

@@ -25,9 +25,9 @@ import math
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                             QSplitter, QStyle, QStyledItemDelegate, QTabWidget,
-                             QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem,
-                             QVBoxLayout, QWidget)
+                             QProgressBar, QPushButton, QSplitter, QSplitterHandle,
+                             QStackedWidget, QStyledItemDelegate, QTabWidget, QToolTip,
+                             QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import space, space_detail as sd
 from .space_meter import Stoppable
 
@@ -67,15 +67,26 @@ def heading(b: sd.Breakdown, model: str) -> str:
     label = HEADINGS.get(b.measure, "{model}").format(model=model)
     reading = space.Reading(b.measure, b.used, b.safe, b.true)
     if b.counted:          # rounded as the bar and the Flash dialog round it
-        share = space.needed(reading) if b.used > b.safe else space.percent(reading)
+        share = space.share_shown(reading)
         line = f"{label}: {share}% of what it is known to handle"
     else:
-        line = f"{label}: {amount(b, b.used)} of {amount(b, b.safe)} known to be safe"
+        # written as the bar writes it, so the two say the same number the same way
+        line = f"{label}: {space.of_safe(reading)} known to be safe"
     if b.used > b.safe:
         line += f" - over by {space.amount(reading, b.used - b.safe)}"
-    if b.used > b.true:
-        line += (f". It is past the remote's limit, so it cannot be written: remove at "
-                 f"least {space.amount(reading, b.used - b.true)}")
+    if b.true is not None and b.used > b.true:
+        # one base: a count is said in % of the safe count throughout, so the limit is
+        # given as such, never as a second difference beside "over by"
+        # its own line: one long sentence ran to the window's edge (Windows, macOS)
+        if b.counted:
+            line += (f"\nIt is past the remote's limit, about {space.percent(reading, b.true)}"
+                     "% of the same count, so it cannot be written until it is under that.")
+        else:
+            line += (f"\nIt is past the remote's limit of {amount(b, b.true)}, so it cannot "
+                     f"be written: remove at least {space.amount(reading, b.used - b.true)} "
+                     "to make it fit.")
+    if b.counted and b.unit:            # the count itself, under the percentage
+        line += f"\n{b.used:,} of {b.safe:,} {b.unit}"
     return line
 
 
@@ -147,10 +158,16 @@ def flagged(b: sd.Breakdown) -> set:
 
 # --- colours --------------------------------------------------------------------------
 
+SATURATION = 150          # of 255: a native accent at full saturation turns neon
+
+
 def colours(palette: QPalette | None = None) -> dict:
     """A colour per kind of part, from the application palette's highlight: devices in
     it, activities and shared things a turn round the colour wheel. The application's,
-    not a widget's: an item view's highlight can be another colour in some styles."""
+    not a widget's: an item view's highlight can be another colour in some styles.
+    Saturation is capped: macOS's accent is fully saturated, which made the turned
+    colours neon green and magenta. The names on them are black or white by contrast
+    (text_on), which reads at 4.58:1 or more on any colour."""
     if palette is None:
         from ..qt.QtWidgets import QApplication
         palette = QApplication.palette()
@@ -158,6 +175,7 @@ def colours(palette: QPalette | None = None) -> dict:
     hue, sat, light, _a = base.getHsl()
     if hue < 0 or sat < 60:                # a grey highlight: a blue of the same light
         hue, sat = 210, 160
+    sat = min(sat, SATURATION)
     dark = palette.color(QPalette.ColorRole.Window).lightness() < 128
     light = max(70, min(150 if dark else 140, light))
 
@@ -170,6 +188,21 @@ def colours(palette: QPalette | None = None) -> dict:
             "warn": QColor("#ef5350") if dark else QColor("#c62828")}
 
 
+def _linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def luminance(c: QColor) -> float:
+    return (0.2126 * _linear(c.redF()) + 0.7152 * _linear(c.greenF())
+            + 0.0722 * _linear(c.blueF()))
+
+
+def contrast(a: QColor, b: QColor) -> float:
+    """WCAG's contrast ratio, 1 to 21."""
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def shade(colour: QColor, palette: QPalette, step: int) -> QColor:
     """A part inside an owner: its owner's colour, nearer the window's for each level."""
     window = palette.color(QPalette.ColorRole.Window)
@@ -180,7 +213,9 @@ def shade(colour: QColor, palette: QPalette, step: int) -> QColor:
 
 
 def text_on(colour: QColor) -> QColor:
-    return QColor("black") if colour.lightnessF() > 0.55 else QColor("white")
+    """Black or white, whichever reads better on `colour`."""
+    black, white = QColor("black"), QColor("white")
+    return black if contrast(black, colour) >= contrast(white, colour) else white
 
 
 # --- the treemap ----------------------------------------------------------------------
@@ -504,6 +539,8 @@ class PartList(QTreeWidget):
             return item
         for part in b.parts:
             add(self, part, part)
+        # the last column holds only the "largest - remove first" marks: none, no column
+        self.setColumnHidden(3, not flags)
 
     def compared(self, part) -> float:
         """How full the part's bar is: against the largest beside it, at most 1."""
@@ -523,6 +560,45 @@ class PartList(QTreeWidget):
             self.viewport().update()
 
 
+# --- the splitter ---------------------------------------------------------------------
+
+class _Handle(QSplitterHandle):
+    """The bar between the list and the picture, with the grip the window's rows use:
+    six dots in drag_rows.grip_colour, stronger under the pointer. Some styles (Windows')
+    draw a splitter handle as plain background, so nothing showed it could be dragged."""
+
+    def __init__(self, orientation, parent):
+        super().__init__(orientation, parent)
+        self.setMouseTracking(True)
+        self._over = False
+
+    def enterEvent(self, event):
+        self._over = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._over = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        from .drag_rows import _dots, grip_colour
+        painter = QPainter(self)
+        side = min(self.width(), 12)
+        rect = QRectF((self.width() - side) / 2, (self.height() - 3 * side) / 2,
+                      side, 3 * side)
+        for i in range(3):
+            _dots(painter, QRectF(rect.x(), rect.y() + i * side, side, side),
+                  grip_colour(self.palette(), self._over))
+        painter.end()
+
+
+class Splitter(QSplitter):
+    def createHandle(self):
+        return _Handle(self.orientation(), self)
+
+
 # --- one measure ----------------------------------------------------------------------
 
 class MeasureView(QWidget):
@@ -536,7 +612,7 @@ class MeasureView(QWidget):
         self.flags = flagged(b)
         self.path: list = []            # the parts opened in the picture, outer first
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 8, 0, 0)       # the heading clear of the tabs
         self.heading = QLabel(heading(b, model))
         self.heading.setWordWrap(True)
         bold = QFont(self.heading.font())
@@ -545,12 +621,14 @@ class MeasureView(QWidget):
         layout.addWidget(self.heading)
         self.left_out = QLabel(left_out(b))
         self.left_out.setWordWrap(True)
+        self.left_out.setVisible(bool(self.left_out.text()))   # empty: no blank line
         layout.addWidget(self.left_out)
         crumbs = QHBoxLayout()
-        self.back = QToolButton()
-        self.back.setText("Back")
-        self.back.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
-        self.back.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        # a push button on every platform: a tool button outside a toolbar is an old
+        # square bevelled box on macOS (as the rows' buttons were, ui_helpers.icon_button)
+        from .symbols import icon as symbol
+        self.back = QPushButton(symbol("arrow_back"), "Back")     # the app's own arrow
+        self.back.setAutoDefault(False)          # Return in the dialog does not go back
         self.back.clicked.connect(self.go_back)
         self.crumb = QLabel()
         for label in (self.heading, self.left_out, self.crumb):
@@ -558,7 +636,8 @@ class MeasureView(QWidget):
         crumbs.addWidget(self.back)
         crumbs.addWidget(self.crumb, 1)
         layout.addLayout(crumbs)
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter = Splitter(Qt.Orientation.Horizontal)
+        self.splitter.setHandleWidth(10)
         self.list = PartList()
         self.picture = Treemap()
         self.splitter.addWidget(self.list)
@@ -648,15 +727,18 @@ class MeasureView(QWidget):
         self.picture.set_hover(part)
 
     def _cell_hovered(self, part):
-        self.list.set_hover(part)
-        if part is not None:
-            item = self.list.item_of(part)
-            if item is not None:
-                parent = item.parent()
-                while parent is not None:
-                    parent.setExpanded(True)
-                    parent = parent.parent()
-                self.list.scrollToItem(item)
+        """A cell under the pointer: its row is highlighted, or the closed row it is in.
+        Hovering opens nothing and scrolls nothing - only a click does."""
+        item = self.list.item_of(part) if part is not None else None
+        if item is None:
+            self.list.set_hover(part)
+            return
+        shown, parent = item, item.parent()
+        while parent is not None:
+            if not parent.isExpanded():
+                shown = parent              # the outermost closed row it is inside
+            parent = parent.parent()
+        self.list.set_hover(shown.data(0, PART_ROLE))
 
     def _cell_clicked(self, part):
         """A cell clicked: at the top, its owner opens in both (and the part clicked is
@@ -693,12 +775,19 @@ class _Split(Stoppable):
         super().__init__()
         self.project, self.root = project, root
 
+    def failed(self, reason):
+        self.done.emit(None, reason)
+
     def work(self):
+        from .space_meter import built_for
         try:
-            self.done.emit(sd.breakdown(self.project, self.root), "")
+            self.done.emit(sd.breakdown(self.project, self.root,
+                                        built_for(self.project)), "")
         except space.TooBig as refused:
             self.done.emit(None, f"It is too big to build: {refused}")
         except Exception as exc:          # noqa: BLE001 - said in the window
+            if self._stop.is_set():
+                return                    # superseded: its result was not wanted anyway
             from ..applog import LOG
             LOG.info("what takes the space: not split: %s", exc)
             self.done.emit(None, str(exc) or type(exc).__name__)
@@ -709,7 +798,12 @@ class DetailDialog(QDialog):
 
     open_owner = pyqtSignal(tuple)
 
-    def __init__(self, parent, project: dict, root, model: str):
+    # the last breakdown shown, for the window opened again on the same project: a big
+    # 1100 took 30 s to split again each time (the fingerprint of the project, the
+    # folder it was built in, the bar's numbers it gave, the breakdowns)
+    _last: tuple | None = None
+
+    def __init__(self, parent, project: dict, root, model: str, numbers=None):
         super().__init__(parent)
         self.setWindowTitle(TITLE)
         self.setModal(False)
@@ -721,6 +815,7 @@ class DetailDialog(QDialog):
         self._seen = None               # the project last split, as space_meter sees it
         self._numbers = None            # the bar's numbers for the breakdown shown
         self._next = None
+        self._using_built = False       # the running split takes the bar's build
         from ..qt.QtCore import QTimer
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -729,10 +824,31 @@ class DetailDialog(QDialog):
         layout = QVBoxLayout(self)
         self.status = QLabel("Measuring...")
         self.status.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(self.status)
+        # a moving bar while a breakdown builds, so the page is seen to be working
+        self.busy = QProgressBar()
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setFixedWidth(160)
+        top = QHBoxLayout()
+        top.addWidget(self.status)
+        top.addWidget(self.busy)
+        top.addStretch(1)
+        layout.addLayout(top)
         self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        layout.addWidget(self.tabs, 1)
+        # built as the main window's (app.py): document mode but on macOS, where it
+        # turns the centred segmented tabs into a flat strip of old left-aligned ones
+        import sys
+        self.tabs.setDocumentMode(sys.platform != "darwin")
+        self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # one measure (the 650's) is shown on its own, not in a tab widget with its bar
+        # hidden: on macOS that left the tabs' band empty above it
+        self.single = QWidget()
+        single = QVBoxLayout(self.single)
+        single.setContentsMargins(0, 0, 0, 0)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.tabs)
+        self.pages.addWidget(self.single)
+        layout.addWidget(self.pages, 1)
         foot = QHBoxLayout()
         hint = QLabel("Hover a part to see what it is; click it to open it. Double-click a "
                       "device or activity to edit it. Nothing here removes anything.")
@@ -742,14 +858,18 @@ class DetailDialog(QDialog):
         buttons.rejected.connect(self.close)
         foot.addWidget(buttons)
         layout.addLayout(foot)
-        self.measure(project)
+        self.measure(project, numbers=numbers)
 
     def refresh(self, project: dict, report) -> None:
         """The bar measured the project again: split it again only when it changed, or
         when its number moved with the same project (a logo edited on disk) - not on
         every recheck - and only once the edits pause (RESPLIT_MS)."""
-        from .space_meter import fingerprint
+        from .space_meter import built_for, fingerprint
         seen = fingerprint(project)
+        if (self.worker is not None and not self._using_built and seen == self._seen
+                and built_for(project) is not None):
+            self.measure(project)        # building it itself: take the bar's build now
+            return
         numbers = ({r.kind: r.used for r in report.readings}
                    if report is not None else None)
         if seen == self._seen and (numbers is None or self._numbers is None
@@ -758,24 +878,41 @@ class DetailDialog(QDialog):
         self._next = project
         self._timer.start(RESPLIT_MS)
 
-    def measure(self, project: dict):
+    def measure(self, project: dict, numbers=None):
         """Split the project (again, after an edit), keeping what was open. Never waits:
         a breakdown still running is stopped, and the newest project is split once its
-        thread has ended (`_ended`) - it may be waiting on a Flash's or Export's build."""
+        thread has ended (`_ended`) - it may be waiting on a Flash's or Export's build.
+        `numbers`, the bar's measures ({kind: used}) when the window opens: the last
+        breakdown is shown again at once if the project and those numbers are the same
+        (a picture edited on disk changes the numbers, not the project)."""
         import copy
 
         from .space_meter import fingerprint
-        self._seen, self._numbers = fingerprint(project), None
+        seen = fingerprint(project)
+        last = DetailDialog._last
+        if (numbers is not None and last is not None and last[0] == seen
+                and last[1] == str(self.root) and last[2] == numbers):
+            self._seen = seen
+            # once the window is up, as a split's result arrives: laid out before it had
+            # its width, the wrapped heading was sized for a narrow one and left blank
+            # space above and below it
+            from ..qt.QtCore import QTimer
+            QTimer.singleShot(0, lambda: self._display(last[3], ""))
+            return
+        self._seen, self._numbers = seen, None
         self._pending = copy.deepcopy(project)
         self.status.setText("Measuring...")
         self.status.show()
+        self.busy.show()
         if self.worker is not None:
             self.worker.cancel()
             return
         self._start()
 
     def _start(self):
+        from .space_meter import built_for
         project, self._pending = self._pending, None
+        self._using_built = built_for(project) is not None
         worker = _Split(project, self.root)
         worker.done.connect(self._shown)
         worker.finished.connect(lambda ended=worker: self._ended(ended))
@@ -791,7 +928,7 @@ class DetailDialog(QDialog):
 
     def _state(self):
         """What is open, by name, to reopen after a new breakdown."""
-        view = self.tabs.currentWidget()
+        view = self.current_view()
         if not isinstance(view, MeasureView):
             return None
         current = view.list.currentItem()
@@ -801,27 +938,47 @@ class DetailDialog(QDialog):
     def _shown(self, breakdowns, reason):
         if self.sender() is not self.worker or self._pending is not None:
             return                      # an older project's; the newest is next
+        self._display(breakdowns, reason)
+        if breakdowns:
+            DetailDialog._last = (self._seen, str(self.root), dict(self._numbers),
+                                  breakdowns)
+
+    def _display(self, breakdowns, reason):
         state = self._state()
         self.tabs.clear()
+        for old in self.views:
+            old.setParent(None)
+            old.deleteLater()
         self.views = []
+        self.busy.hide()
         if not breakdowns:
             self.status.setText("This project could not be split: " + reason)
             return
+        self.status.setText("")                # read by nothing once it is hidden
         self.status.hide()
         self._numbers = {b.measure: b.used for b in breakdowns}
         for b in breakdowns:
             view = MeasureView(b, self.model)
             view.open_owner.connect(self.open_owner)
             self.views.append(view)
-            self.tabs.addTab(view, TAB_NAMES.get(b.measure, b.measure))
-        self.tabs.tabBar().setVisible(len(breakdowns) > 1)
+            if len(breakdowns) > 1:
+                self.tabs.addTab(view, TAB_NAMES.get(b.measure, b.measure))
+            else:
+                self.single.layout().addWidget(view)
+        self.pages.setCurrentWidget(self.tabs if len(breakdowns) > 1 else self.single)
         if state is not None:
             self._restore(*state)
+
+    def current_view(self):
+        """The measure shown: the current tab's, or the one measure's."""
+        if self.pages.currentWidget() is self.single:
+            return self.views[0] if self.views else None
+        return self.tabs.currentWidget()
 
     def _restore(self, tab, path, current):
         if 0 <= tab < self.tabs.count():
             self.tabs.setCurrentIndex(tab)
-        view = self.tabs.currentWidget()
+        view = self.current_view()
         parts = view.breakdown.parts
         for name in path:
             match = next((p for p in parts if p.name == name), None)

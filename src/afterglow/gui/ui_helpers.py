@@ -13,14 +13,24 @@ class _WholeWrappedLabels(QObject):
     out narrower than it was measured, and its last lines are cut off - the help text
     under a property, half a line of a hint. Pinning the minimum height to the height
     for the actual width whenever a label is resized makes the layout make room.
+
+    The height is measured with that pin taken off: a label's heightForWidth counts its
+    own minimum height, so a pin set while the label was narrow (two lines) was read
+    back as the need at its full width too, and it never came down - a blank line under
+    a one-line heading in "What takes the space".
     """
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Resize and isinstance(watched, QLabel) \
                 and watched.wordWrap():
+            pinned = watched.minimumHeight()
+            if pinned:
+                watched.setMinimumHeight(0)
             needed = watched.heightForWidth(watched.width())
-            if needed > 0 and watched.minimumHeight() != needed:
+            if needed > 0:
                 watched.setMinimumHeight(needed)
+            elif pinned:
+                watched.setMinimumHeight(pinned)
         return False
 
 

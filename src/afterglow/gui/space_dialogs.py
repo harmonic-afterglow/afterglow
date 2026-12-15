@@ -16,7 +16,7 @@ from pathlib import Path
 from ..qt.QtCore import Qt
 from ..qt.QtGui import QColor, QPalette
 from ..qt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox,
-                             QHBoxLayout, QLabel, QMessageBox, QStyle, QVBoxLayout)
+                             QHBoxLayout, QLabel, QMessageBox, QVBoxLayout)
 
 
 def _rich(text: str) -> str:
@@ -36,8 +36,9 @@ class OverSafeDialog(QDialog):
         self.setWindowTitle(title)
         outer = QHBoxLayout(self)
         icon = QLabel()
-        icon.setPixmap(self.style().standardIcon(
-            QStyle.StandardPixmap.SP_MessageBoxWarning).pixmap(40, 40))
+        from .space_bar import AMBER
+        from .symbols import pixmap as symbol
+        icon.setPixmap(symbol("warning", AMBER, 40))    # the app's own, not the style's
         icon.setAlignment(Qt.AlignmentFlag.AlignTop)
         outer.addWidget(icon)
         column = QVBoxLayout()
