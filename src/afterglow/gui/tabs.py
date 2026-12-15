@@ -1249,14 +1249,19 @@ class UpdateTab(QWidget):
             busy.give(self)                    # an Export ends here; a flash goes on
         # Whether it fits the remote (space.py): silent below the safe size, asked
         # between it and the true limit, refused past it - for Flash and Export alike
-        from .space_dialogs import fits
+        from . import space_dialogs
         skin = (self.project.get("settings") or {}).get("skin")
-        if self._judge and not fits(self, self._profile(), self._built_path,
-                                    "flash" if flashing else "save", skin):
+        verdict = space_dialogs.outcome(self, self._profile(), self._built_path,
+                                        "flash" if flashing else "save",
+                                        skin) if self._judge else space_dialogs.GO
+        if verdict != space_dialogs.GO:
             self._built_path.unlink(missing_ok=True)
-            self.log_box.append("\nThe configuration was not "
-                                + ("written." if flashing else "saved.")
-                                + " It is over the remote's safe size.")
+            done = "written" if flashing else "saved"
+            self.log_box.append(
+                f"\nThe configuration was not {done}: it does not fit on the remote."
+                if verdict == space_dialogs.REFUSED else
+                f"\nThe configuration was not {done}: it is over the remote's safe size, "
+                f"and you chose not to go on.")
             if flashing:
                 busy.give(self)
             return

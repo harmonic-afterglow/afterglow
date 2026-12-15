@@ -133,11 +133,14 @@ class _Signal:
         self.slots[self.name] = slot
 
 
-def _answer(monkeypatch, fits_answer):
+def _answer(monkeypatch, fits_answer, why=None):
+    """The space check's answer after a build: go on, or `why` not (DECLINED unless
+    given)."""
     from afterglow.gui import space_dialogs
     asked = []
-    monkeypatch.setattr(space_dialogs, "fits",
-                        lambda *args, **kw: asked.append(args) or fits_answer)
+    verdict = space_dialogs.GO if fits_answer else (why or space_dialogs.DECLINED)
+    monkeypatch.setattr(space_dialogs, "outcome",
+                        lambda *args, **kw: asked.append(args) or verdict)
     return asked
 
 
@@ -149,9 +152,22 @@ def test_cancel_after_the_build_deletes_it_and_writes_nothing(tab, monkeypatch):
     assert len(asked) == 1 and asked[0][3] == "flash"
     assert written == []
     assert not any(build.out.exists() for build in tab.outcome["builds"])
-    assert "The configuration was not written. It is over the remote's safe size." in tab.log_box.toPlainText()
+    assert ("The configuration was not written: it is over the remote's safe size, and "
+            "you chose not to go on.") in tab.log_box.toPlainText()
     from afterglow.gui import busy
     assert busy.holder() is None
+
+
+def test_a_built_file_past_the_true_limit_is_logged_as_not_fitting(tab, monkeypatch):
+    """Refused after the build (space_dialogs.outcome) is not the person's choice: the log
+    says which happened."""
+    from afterglow.gui import space_dialogs
+    _answer(monkeypatch, False, space_dialogs.REFUSED)
+    monkeypatch.setattr(tab, "_run", lambda op, **kw: None)
+    tab.flash()
+    log = tab.log_box.toPlainText()
+    assert "The configuration was not written: it does not fit on the remote." in log
+    assert "you chose" not in log
 
 
 def test_a_build_the_remote_cannot_hold_is_refused_in_its_own_dialog(tab, monkeypatch):
