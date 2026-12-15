@@ -54,11 +54,15 @@ def build_lock():
 
 class ConfigBuildService:
     def __init__(self, root: Path, log: Callable[[str], None] | None = None,
-                 record: bool = True):
+                 record: bool = True, refuse: bool = True):
         self.root = root
         self.log = log or (lambda _message: None)
         # False for a build only measured (the space bar): no line in the log file
         self.record = record
+        # False only for a build that is measured and thrown away (what takes the
+        # space, space_detail.py): past the true limit it is still split. Every write
+        # and every saved file is refused there (fits, prewrite.fits)
+        self.refuse = refuse
 
     def build(self, project: dict) -> Path:
         """Compatibility entry point returning only the completed artifact path."""
@@ -104,7 +108,8 @@ class ConfigBuildService:
         cancel.checkpoint()
         result = backend.build_project(project, profile, context)
         cancel.checkpoint()
-        fits(result.artifact, profile, project)
+        if self.refuse:
+            fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
         self.log(f"Built {Path(result.artifact).name}. It is ready to write.")

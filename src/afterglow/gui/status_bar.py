@@ -75,6 +75,7 @@ class ProjectStatusBar(QStatusBar):
     file_clicked = pyqtSignal()
     saved_clicked = pyqtSignal()
     space_clicked = pyqtSignal()
+    limits_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -111,8 +112,11 @@ class ProjectStatusBar(QStatusBar):
                                (self.remote, self.remote_clicked)):
             button.clicked.connect(signal)
             self.addWidget(button)
+        # the bar opens what takes the space where the remote's builds can be split;
+        # the Limits marker, the counts nearest a limit
+        self.limits.clicked.connect(self.limits_clicked)
+        self.space.clicked.connect(self.space_clicked)
         for widget in (self.limits, self.space):
-            widget.clicked.connect(self.space_clicked)
             widget.hide()
             self.addPermanentWidget(widget)
         self.saved.clicked.connect(self.saved_clicked)

@@ -104,6 +104,129 @@ def pages_without_box() -> PagesWithoutBox:
 _installed = None
 
 
+def _live_sheets_class():
+    from ..qt.QtWidgets import QWidget
+
+    class LiveSheets(QWidget):
+        """Applies the style sheets of the widgets given to `keep_sheet_live` again
+        whenever the application's palette changes. A hidden widget without a sheet of
+        its own follows the application's palette, so Qt tells it (PaletteChange; or
+        ApplicationPaletteChange) with the new palette in. An event filter on the
+        application would see every event in the app, and slowed it enough to change
+        which of two queued events ran first in a progress dialog test. Holds the widgets
+        weakly: a favourites table gives one per row."""
+
+        def __init__(self):
+            super().__init__()
+            import weakref
+            self.widgets = weakref.WeakSet()
+            self._pending = False
+
+        def changeEvent(self, event):
+            super().changeEvent(event)
+            if event.type() in (QEvent.Type.ApplicationPaletteChange,
+                                QEvent.Type.PaletteChange) and not self._pending:
+                from ..qt.QtCore import QTimer
+                self._pending = True
+                QTimer.singleShot(0, self._apply)    # once the new palette is in
+
+        def _apply(self):
+            self._pending = False
+            for widget in list(self.widgets):
+                try:
+                    sheet = widget.styleSheet()
+                    widget.setStyleSheet("")
+                    widget.setStyleSheet(sheet)
+                except RuntimeError:                 # its C++ side is gone already
+                    self.widgets.discard(widget)
+
+    return LiveSheets
+
+
+_live_sheets = None
+
+
+def keep_sheet_live(widget) -> None:
+    """A widget with a style sheet keeps the palette it had when the sheet was set: when
+    the system turns dark or light it, and every widget inside it, keeps the old colours,
+    and a `palette(...)` in the sheet stays the old colour (a light card list kept black
+    lines and a dark hover after macOS turned light, seen on the test Mac; the widget is
+    sent no palette event of its own). The sheet is applied again whenever the
+    application's palette changes."""
+    global _live_sheets
+    from ..qt.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    if _live_sheets is None:
+        _live_sheets = _live_sheets_class()()
+        app.aboutToQuit.connect(_live_sheets.deleteLater)
+    _live_sheets.widgets.add(widget)
+
+
+def icon_button(icon, tip: str, name: str = "", menu=None, size=None, push=False,
+                small=False):
+    """A small button with an icon and no text: a row's Edit, its menu, an editor's
+    remove. On Windows and Linux a QToolButton, as before. On macOS a
+    native push button: there a tool button outside a toolbar is drawn as an old square
+    bevelled box beside the rounded push buttons (seen on the test Mac), and an
+    auto-raised one is boxed all the same. A push button keeps the rounded native bezel,
+    the hit area and the focus ring; its icon follows the palette as before. With
+    `menu`, a click opens it under the button (a push button's own menu draws a
+    pull-down arrow). `size` is (width, height); on macOS the height is the push
+    button's own, so the bezel stays the rounded one. `push`: elsewhere a push button
+    of that width, as an editor's remove button already was. `small`: on macOS the
+    small native control size, for a button that is part of another (an activity
+    row's Sound and Picture pencils, under the row's own)."""
+    import sys
+    from ..qt.QtCore import QSize
+    from ..qt.QtWidgets import QPushButton, QToolButton
+    if sys.platform == "darwin":
+        button = QPushButton(icon, "")
+        button.setIconSize(QSize(14, 14) if small else QSize(16, 16))
+        if small:
+            button.setAttribute(Qt.WidgetAttribute.WA_MacSmallSize)
+        if menu is not None:
+            button.clicked.connect(lambda _=False: menu.popup(_menu_point(button, menu)))
+        if size is not None:
+            button.setFixedSize(max(size[0], button.sizeHint().height()),
+                                button.sizeHint().height())
+    elif push:
+        button = QPushButton(icon, "")
+        if size is not None:
+            button.setFixedWidth(size[0])
+    else:
+        button = QToolButton()
+        button.setIcon(icon)
+        if menu is not None:
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            button.setStyleSheet("QToolButton::menu-indicator { image: none; }")
+        if size is not None:
+            button.setFixedSize(*size)
+    button.setToolTip(tip)
+    if name:
+        button.setAccessibleName(name)
+    return button
+
+
+def _menu_point(button, menu):
+    """Where a button's menu opens: under it, or above it where the screen has no room
+    below - as a tool button's own menu does. Left to Qt, a menu near the bottom of
+    the screen was pushed up over the button that opened it (seen on the test Mac)."""
+    from ..qt.QtCore import QPoint
+    below = button.mapToGlobal(QPoint(0, button.height()))
+    screen = button.screen()
+    if screen is None:
+        return below
+    height = menu.sizeHint().height()
+    if below.y() + height > screen.availableGeometry().bottom() + 1:
+        above = button.mapToGlobal(QPoint(0, 0)).y() - height
+        if above >= screen.availableGeometry().top():
+            return QPoint(below.x(), above)
+    return below
+
+
 def separator() -> QFrame:
     line = QFrame()
     line.setFrameShape(QFrame.Shape.HLine)

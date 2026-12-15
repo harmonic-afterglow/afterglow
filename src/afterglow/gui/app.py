@@ -125,7 +125,9 @@ class MainWindow(QMainWindow):
             lambda: self.tabs.setCurrentWidget(self.devices_tab))
         self.status.file_clicked.connect(self._open_project_folder)
         self.status.saved_clicked.connect(self.save_project)
-        self.status.space_clicked.connect(self._show_space)
+        self.status.space_clicked.connect(self._show_detail)
+        self.status.limits_clicked.connect(self._show_space)
+        self._detail = None
         self.setStatusBar(self.status)
         # How much of the remote the project takes: built in the background after each
         # change, measured against the remote's limits (space.py, space_meter.py)
@@ -281,6 +283,13 @@ class MainWindow(QMainWindow):
         # project's, or from before a change that broke the build
         self._space.update(report=report, problem=problem, stale=False, limits=rows)
         self._show_space_state()
+        if self._detail is not None and self._detail.isVisible():
+            from .. import space_detail
+            profile = self._profile()
+            if profile is None or not space_detail.available(profile):
+                self._detail.close()                # another remote: nothing to split
+            else:
+                self._detail.refresh(self.project, report)   # again if it changed
 
     def _show_space(self):
         """The bar or the marker clicked: each measure, and the counts nearest a limit."""
@@ -296,6 +305,43 @@ class MainWindow(QMainWindow):
         anchor = self.status.space if self.status.space.isVisible() else self.status.limits
         popup.show_above(anchor)
         self._space_popup = popup
+
+    def _show_detail(self):
+        """The bar clicked: what takes the space, where the remote's builds can be split;
+        else the popup."""
+        from .. import remotes, space_detail
+        profile = self._profile()
+        if profile is None or not space_detail.available(profile) \
+                or self._space["report"] is None:
+            self._show_space()
+            return
+        if self._detail is not None and self._detail.isVisible():
+            self._detail.raise_()
+            self._detail.activateWindow()
+            return
+        from .space_detail import DetailDialog
+        skin = (self.project.get("settings") or {}).get("skin")
+        self._detail = DetailDialog(self, self.project, user_folder("generated"),
+                                    remotes.model_name(profile, skin))
+        self._detail.open_owner.connect(self._open_owner)
+        self._detail.show()
+
+    def _open_owner(self, key):
+        """A device or activity double-clicked in what takes the space: its editor."""
+        kind, ident = key
+        items = self.project.get("devices" if kind == "device" else "activities") or []
+        index = next((i for i, item in enumerate(items) if str(item.get("id")) == ident),
+                     None)
+        if index is None:
+            return
+        self.raise_()
+        self.activateWindow()
+        if kind == "device":
+            self.tabs.setCurrentWidget(self.devices_tab)
+            self.devices_tab.edit_device(index)
+        else:
+            self.tabs.setCurrentWidget(self.activities_tab)
+            self.activities_tab.edit_activity(index)
 
     def _open_project_folder(self):
         if self._project_path:
@@ -877,7 +923,7 @@ class MainWindow(QMainWindow):
 
         box = QMessageBox(self)
         box.setWindowTitle("About")
-        box.setIconPixmap(_application_icon().pixmap(QSize(72, 72)))
+        box.setIconPixmap(_about_icon().pixmap(QSize(72, 72)))
         from .. import __version__
 
         box.setText(
@@ -895,12 +941,28 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
-        if not self.space_meter.stop():
-            # a build that did not stop at once (it was inside a library call): the
-            # window goes now, the application ends when the build does
-            self.hide()
-            self.space_meter.wait()
+        self._stop_builds()
+        if self._detail is not None:
+            self._detail.close()
         event.accept()
+
+    def _stop_builds(self, msecs: int = 5000) -> None:
+        """For the window closing: the bar's measure and the breakdown are both stopped
+        first, then waited for together - one may be waiting on the other's lock. One
+        that does not end in time (it was inside a library call): the window goes now,
+        the application ends when the build does."""
+        import time
+        threads = [thread for thread in (
+            self.space_meter.cancel(),
+            self._detail.cancel_build() if self._detail is not None else None)
+            if thread is not None]
+        deadline = time.monotonic() + msecs / 1000
+        late = [thread for thread in threads
+                if not thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))]
+        if late:
+            self.hide()
+            for thread in late:
+                thread.wait()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.
 
@@ -1215,6 +1277,32 @@ class _MarkIconEngine(QIconEngine):
         return _MarkIconEngine()
 
 
+def _set_application_icon(app) -> None:
+    """The icon windows and the taskbar show. Not in the macOS app: there Qt's window
+    icon becomes the Dock's, over the icon the bundle carries for macOS (Assets.car, the
+    Icon Composer one) - the test Mac's Dock showed the bare mark, not the Mac icon - and
+    a Mac title bar shows no icon. Run from source on a Mac there is no bundle icon, so
+    the mark is still set: better than Python's."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        return
+    app.setWindowIcon(_application_icon())
+
+
+def _about_icon():
+    """The icon About shows. In the macOS app the one the bundle carries for macOS (its
+    .icns, compiled from the same Icon Composer icon as the Dock's): the bare mark there
+    read as another app's icon beside the Dock's (seen on the test Mac). Everywhere else,
+    and if the bundle's cannot be read, the window icon."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        from ..qt.QtGui import QIcon
+        icns = Path(sys.executable).resolve().parents[1] / "Resources" / "afterglow.icns"
+        if icns.is_file():
+            icon = QIcon(str(icns))
+            if not icon.isNull():
+                return icon
+    return _application_icon()
+
+
 def _application_icon():
     """The window icon. Vector, so it is sharp at any scale factor."""
     from .. import paths
@@ -1385,7 +1473,7 @@ def main():
     # window has gone; see `usb_link.hold_instance_lock`.
     from .. import usb_link
     usb_link.hold_instance_lock()
-    app.setWindowIcon(_application_icon())
+    _set_application_icon(app)
 
     win = MainWindow()
     applog.LISTENERS.append(_error_notice(win))

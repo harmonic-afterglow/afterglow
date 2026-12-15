@@ -12,7 +12,7 @@ from ..qt.QtCore import Qt, QSize, pyqtSignal
 from .macro import MacroEditorWidget, StartupEditor
 from .project import (drop_retired_fields)
 from .activity_buttons import FavouritesPage, ScreenButtonsPage
-from .ui_helpers import (FilterCombo)
+from .ui_helpers import (FilterCombo, icon_button)
 
 from .. import activity_layouts, project_devices, vocabulary
 from .symbols import icon as symbol
@@ -426,9 +426,8 @@ class ActivityRolesPage(QWizardPage):
             if r_dev:
                 dev_combo.select_data(r_dev)
 
-            del_btn = QPushButton(symbol("delete"), "")
-            del_btn.setToolTip("Take this device out of the activity")
-            del_btn.setFixedWidth(30)
+            del_btn = icon_button(symbol("delete"), "Take this device out of the activity",
+                                  "Remove", size=(30, 0), push=True)
 
             row.addWidget(name_label)
             row.addWidget(dev_combo, 1)          # the picker gets the spare width

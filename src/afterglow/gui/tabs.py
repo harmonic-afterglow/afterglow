@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QLineEdit, QComboBox,
-    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu, QToolButton,
+    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu,
     QListWidgetItem, QAbstractItemView, QCheckBox,
     QProgressBar
 )
@@ -23,6 +23,7 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
 from ..project_devices import ROLE_NAMES
@@ -139,10 +140,8 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     behind a button and on a right-click: one button a row, not four."""
     # a pencil, beside the menu button and the same size as it: the word made the
     # row's one action look like a form's button
-    edit = QToolButton()
-    edit.setIcon(symbol("edit"))
-    edit.setToolTip("Edit")
-    edit.setAccessibleName("Edit")
+    side = max(QPushButton().sizeHint().height(), 26)
+    edit = icon_button(symbol("edit"), "Edit", "Edit", size=(side, side))
     edit.clicked.connect(on_edit)
     menu = QMenu(card)
     for text, call, tip in actions:
@@ -153,15 +152,9 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
             action.setToolTip(tip)
         action.triggered.connect(call)
     menu.setToolTipsVisible(True)
-    more = QToolButton()
-    more.setIcon(symbol("menu"))
-    more.setToolTip("More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions))
-    more.setMenu(menu)
-    more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-    more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-    side = max(QPushButton().sizeHint().height(), 26)
-    for button in (edit, more):
-        button.setFixedSize(side, side)
+    more = icon_button(symbol("menu"),
+                       "More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions),
+                       "More", menu=menu, size=(side, side))
     card.edit = edit
     card.more = more
     layout.addWidget(edit)
@@ -189,6 +182,7 @@ class CardList(QListWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setStyleSheet("QListWidget::item { border-bottom: 1px solid palette(midlight); }")
+        keep_sheet_live(self)
         self._empty = QLabel(self.viewport())
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet("color: gray; padding: 20px;")
@@ -485,14 +479,12 @@ class ActivityCard(_RowCard):
             # a pencil, or a plus where there is none yet, under the activity's own
             # pencil and smaller: a part of it, not one beside it
             word = "Edit" if has else "Add"
-            button = QToolButton()
-            button.setIcon(symbol("edit" if has else "add"))
-            button.setAccessibleName(word)
-            button.setFixedSize(self.edit.maximumWidth(),
-                                max(20, button.fontMetrics().height() + 6))
-            button.setToolTip(
+            button = icon_button(
+                symbol("edit" if has else "add"),
                 f"{word} what {activity_layouts.TITLES[kind]} does in this activity: the "
-                f"device, the keys it takes over and its screen buttons")
+                f"device, the keys it takes over and its screen buttons", word,
+                size=(self.edit.maximumWidth(), max(20, self.fontMetrics().height() + 6)),
+                small=True)
             if on_layout is not None:
                 button.clicked.connect(lambda _=False, k=kind: on_layout(k))
             self.layout_buttons[kind] = button
@@ -1025,6 +1017,23 @@ def bar_draws_text() -> bool:
     return sys.platform != "darwin"
 
 
+def text_keeps_bar_whole(bar) -> bool:
+    """Whether `bar`'s style draws its text inside the bar, leaving the bar the whole
+    width. Centred text is drawn inside in most styles, but a style may put it beside the
+    bar whatever the alignment asks - Windows 11's does - and keep that strip even while
+    idle; there the bar's own text is turned off and the label above says the step."""
+    from ..qt.QtCore import QRect
+    from ..qt.QtWidgets import QStyle, QStyleOptionProgressBar
+    option = QStyleOptionProgressBar()
+    bar.initStyleOption(option)
+    option.rect = QRect(0, 0, 600, max(bar.sizeHint().height(), 1))
+    option.textVisible = True
+    option.minimum, option.maximum, option.progress = 0, 100, 100
+    option.text = "Writing configuration - 100%"
+    groove = bar.style().subElementRect(QStyle.SubElement.SE_ProgressBarGroove, option, bar)
+    return groove.width() >= option.rect.width()
+
+
 def _select_keeping(combo, stored, default) -> None:
     """Show ``stored`` in ``combo``; one the combo does not offer - a language or a
     setting another Afterglow or an import wrote - is listed as it is, so saving keeps
@@ -1114,13 +1123,20 @@ class UpdateTab(QWidget):
             layout.addWidget(warning)
 
         # The step and how far it is ("Writing configuration - 42%") are written inside
-        # the bar. The macOS style never draws a bar's text, so there the bar's text is
-        # off and a label above the bar says it instead (#40).
+        # the bar, which spans the whole width. Where the style cannot do both - the
+        # macOS style never draws a bar's text (#40), Windows 11's draws it beside the
+        # bar - the bar's text is off and a label above the bar says it instead.
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
+        # Centred, the text is inside the bar in most styles. Left-aligned (Qt's
+        # default) the Windows styles keep a strip beside the bar for it, empty while
+        # idle, and the bar looked short with nothing next to it.
+        self.progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.progress_text = QLabel()
-        self._text_in_bar = bar_draws_text()
-        self.progress.setTextVisible(self._text_in_bar)
+        # its line is kept from the moment it shows, before the first step has a name,
+        # so the bar below does not jump when one arrives; idle, both are hidden
+        self.progress_text.setMinimumHeight(self.progress_text.fontMetrics().height())
+        self._place_progress_text()
         self.progress_text.setVisible(False)
         self.progress.setVisible(False)
         layout.addWidget(self.progress_text)
@@ -1277,9 +1293,16 @@ class UpdateTab(QWidget):
             self.log_box.append(f"\nSUCCESS: Saved {path}.")
         self._build(staged, keep)
 
+    def _place_progress_text(self):
+        """Inside the bar or in the label above it, for the bar's style as it is now."""
+        self._text_in_bar = bar_draws_text() and text_keeps_bar_whole(self.progress)
+        self.progress.setTextVisible(self._text_in_bar)
+
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
             button.setEnabled(not busy and self._reachable)
+        if busy:
+            self._place_progress_text()             # the style may have changed since
         self.progress.setVisible(busy)
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
