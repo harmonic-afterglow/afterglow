@@ -24,14 +24,14 @@
   "backend": "harmony-pk",
   "status": "experimental",
   "space": {
-    "_comment": "memory: V11 = DOM + 5 x objects + 250 x devices + 125 x activities (harmony_pk/ui_memory.py); the limit is predicted from the 900's calibration and not tested on an 1100 (900-ui-memory/report-3-1100.md, sections 2-3). zip and unpacked as the 900 until measured (section 8).",
+    "_comment": "memory: the nodes (elements and text) of UserConfiguration.xml (harmony_pk/ui_memory.py). In an emulator running the 1100's own firmware it splits every build, whatever its shape: loads up to 43.7k nodes (r1100-16), blank from 47.1k (r1100-17) (afterglow-research/ethanol-emu/STATUS.md). Not yet confirmed on a real 1100, and memory after the welcome assistant is not measured, so the safe limit sits below the last build that loads and there is no true limit: past it Flash and Export only warn. zip and unpacked as the 900 until measured (900-ui-memory/report-3-1100.md, section 8).",
     "measures": [
       {
         "id": "memory",
-        "count": "1100",
-        "safe": 42000,
-        "true": 50000,
-        "estimated": true
+        "count": "nodes",
+        "safe": 40000,
+        "basis": "emulator",
+        "unit": "entries in its configuration file"
       },
       {
         "id": "zip",

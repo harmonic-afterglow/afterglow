@@ -67,6 +67,17 @@ def test_flash_remotes_have_their_true_limit_and_safe_at_97(remote, kind, true):
     assert (m["id"], m["true"], m["safe"]) == (kind, true, int(true * 0.97))
 
 
+@pytest.mark.parametrize("name, nodes", [
+    # the emulator's 1100 points (ethanol-emu/STATUS.md): r1100-15 loads, as everything
+    # up to 43.7k nodes did; the one-activity build is far smaller in nodes than in V11
+    ("1100-r1100-10", 26_777),
+    ("1100-r1100-15", 42_330),
+    ("1100-t1100-c1-n100", 12_892),
+])
+def test_1100_counts_its_xml_s_nodes(name, nodes):
+    assert ui_memory.count(_xml(name), "nodes") == nodes == ui_memory.counts(_xml(name))["dom"]
+
+
 def test_900_and_1100_limits():
     ninehundred = {m["id"]: m for m in remotes.get("harmony-900").space["measures"]}
     assert (ninehundred["memory"]["safe"], ninehundred["memory"]["true"]) == (76_000, 80_000)
@@ -74,9 +85,11 @@ def test_900_and_1100_limits():
     assert (ninehundred["unpacked"]["safe"], ninehundred["unpacked"]["true"]) == (
         32_500 * 1024, 33_523 * 1024)
     eleven = {m["id"]: m for m in remotes.get("harmony-1100").space["measures"]}
-    assert (eleven["memory"]["safe"], eleven["memory"]["true"]) == (42_000, 50_000)
-    assert eleven["memory"]["estimated"] is True and eleven["memory"]["count"] == "1100"
+    # the 1100: its XML's nodes, a safe limit found in an emulator, and no true limit
+    assert eleven["memory"]["safe"] == 40_000 and "true" not in eleven["memory"]
+    assert eleven["memory"]["count"] == "nodes" and eleven["memory"]["basis"] == "emulator"
     assert eleven["zip"] == ninehundred["zip"]
+    assert ninehundred["memory"]["count"] == "900" and "basis" not in ninehundred["memory"]
 
 
 def test_a_bad_space_block_fails_when_the_library_loads():
@@ -163,6 +176,42 @@ def test_an_estimated_limit_says_so():
     assert "estimated" in body
 
 
+def test_a_measure_with_no_true_limit_only_warns():
+    """The 1100: past its safe limit it is asked about, however far past, never refused;
+    the words say the limit was found in an emulator."""
+    reading = space.Reading("memory", 400_000, 40_000, None, basis="emulator",
+                            unit="entries in its configuration file")
+    report = space.Report((reading,))
+    assert report.zone == space.OVER_SAFE and not report.over(space.OVER_TRUE)
+    assert space.refusal_line(report, "Harmony 1100") == ""
+    _title, heading, body = space.warning(report, "Harmony 1100")
+    assert "emulator" in body and "not yet on a real Harmony 1100" in body
+    assert "does not stop you" in body and body.isascii() and heading.isascii()
+    assert "(400,000 of 40,000 entries in its configuration file)" in space.bar_tooltip(
+        report, "Harmony 1100")
+
+
+def test_the_1100_is_never_refused_however_big():
+    from afterglow.backends.harmony_pk import backend
+    xml = _xml("1100-r1100-15")
+    payload = _pk_payload(xml, pictures=0)
+    profile = remotes.get("harmony-1100")
+    report = space.judge(profile, payload)
+    memory = next(r for r in report.readings if r.kind == "memory")
+    assert memory.used == 42_330 and memory.zone == space.OVER_SAFE
+    assert memory.true is None and memory.basis == "emulator"
+    prewrite.fits(prewrite.Plan(path=Path("big.ezhex"), payload=payload, profile=profile))
+    assert backend.space_used(payload, profile)["memory"] == 42_330
+
+
+def test_a_space_block_without_a_true_limit_needs_a_safe_one():
+    assert remotes._space("x", {"measures": [{"id": "memory", "safe": 5}]})
+    with pytest.raises(ValueError, match="needs a true limit"):
+        remotes._space("x", {"measures": [{"id": "memory"}]})
+    with pytest.raises(ValueError, match="unknown basis"):
+        remotes._space("x", {"measures": [{"id": "memory", "safe": 5, "basis": "guess"}]})
+
+
 # --- what the 900/1100 backend measures ------------------------------------------------
 
 def _pk_payload(xml: bytes, pictures: int = 0) -> bytes:
@@ -185,7 +234,7 @@ def test_pk_measures_memory_zip_and_unpacked():
     # each file rounded up to a KiB, plus a KiB per file; the folder entry is not a file
     assert used["unpacked"] == (-(-len(xml) // 1024) * 1024 + 1024) + 2 * (2048 + 1024)
     assert backend.space_used(payload, remotes.get("harmony-1100"))["memory"] == \
-        ui_memory.count(xml, "1100")
+        ui_memory.counts(xml)["dom"]
 
 
 # --- every write refuses past the true limit (prewrite) ---------------------------------

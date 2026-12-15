@@ -174,11 +174,18 @@ class SpacePopup(QFrame):
             grid.addWidget(_MiniBar(r.share, colour(r.share)), row, 2)
         lay.addLayout(grid)
         first = report.fullest
-        end = (f"about {space.percent(first, first.true)}%" if first.counted
-               else space.size(first.true))
-        note = QLabel(f"Past the safe size, Flash and Export ask before going on; past "
-                      f"{end}{' (estimated)' if first.estimated else ''} the remote cannot "
-                      "take it, and they stop.")
+        if first.true is None:
+            found = (" The safe size was found in an emulator, not yet on a real remote."
+                     if first.basis == "emulator" else "")
+            text = ("Past the safe size, Flash and Export ask before going on; no limit "
+                    f"past it is known, so they never stop.{found}")
+        else:
+            end = (f"about {space.percent(first, first.true)}%" if first.counted
+                   else space.size(first.true))
+            text = (f"Past the safe size, Flash and Export ask before going on; past "
+                    f"{end}{' (estimated)' if first.estimated else ''} the remote cannot "
+                    "take it, and they stop.")
+        note = QLabel(text)
         note.setWordWrap(True)
         note.setFixedWidth(420)
         lay.addWidget(note)

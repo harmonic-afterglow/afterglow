@@ -73,7 +73,9 @@ def heading(b: sd.Breakdown, model: str) -> str:
         line = f"{label}: {amount(b, b.used)} of {amount(b, b.safe)} known to be safe"
     if b.used > b.safe:
         line += f" - over by {space.amount(reading, b.used - b.safe)}"
-    if b.used > b.true:
+    if b.counted and b.unit:
+        line += f" ({b.used:,} of {b.safe:,} {b.unit})"
+    if b.true is not None and b.used > b.true:
         line += (f". It is past the remote's limit, so it cannot be written: remove at "
                  f"least {space.amount(reading, b.used - b.true)}")
     return line

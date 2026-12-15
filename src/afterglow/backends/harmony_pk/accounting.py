@@ -87,6 +87,8 @@ def _owners(root, project) -> dict:
 # --- memory ---------------------------------------------------------------------------
 
 def _value(model, dom, kept, objects, device=0, activity=0) -> int:
+    if model == "nodes":
+        return dom
     if model == "1100":
         return dom + 5 * objects + 250 * device + 125 * activity
     return dom + 2 * kept + 2 * objects

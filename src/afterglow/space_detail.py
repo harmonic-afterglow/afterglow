@@ -60,9 +60,10 @@ class Breakdown:
     measure: str                     # space.KINDS
     used: int                        # the bar's number for this build
     safe: int
-    true: int
+    true: int | None                 # None: no limit past the safe one is known
     parts: list                      # top level, largest first; Free last
     counted: bool = False            # memory: a count, said in % of the safe count
+    unit: str = ""                   # what that count counts, if the profile says
 
     @property
     def left_out(self) -> int:
@@ -128,7 +129,7 @@ def breakdown(project: dict, root: Path) -> list[Breakdown]:
             parts.append(Part("Free, up to the safe size", reading.safe - reading.used,
                               FREE, note="What can still be added before the bar is full."))
         out.append(Breakdown(reading.kind, reading.used, reading.safe, reading.true, parts,
-                             counted=reading.counted))
+                             counted=reading.counted, unit=reading.unit))
     return out
 
 

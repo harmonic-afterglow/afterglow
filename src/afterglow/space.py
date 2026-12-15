@@ -9,6 +9,9 @@ that can fill it, each with two limits:
   otherwise - up to it nothing is said; between it and the true limit a Flash or an Export
   asks first.
 
+A measure may have a safe limit and no true one (the 1100's memory, found in an emulator
+and not yet on a real remote): past it Flash and Export only ask, never refuse.
+
 A remote whose profile has no "space" gets no bar and no warning. The size the remote
 reports of itself is never used: it is wrong for several of them (space-bar facts, 2026-12-12).
 
@@ -34,6 +37,7 @@ KINDS = ("image", "memory", "zip", "unpacked")
 NEAR = 0.9                      # the bar turns amber from here, as a cue only
 
 UNDER, OVER_SAFE, OVER_TRUE = "under", "over safe", "over true"
+BASES = ("", "emulator")       # where a safe limit was found, if not on a real remote
 
 LABELS = {
     "image": "Space on the remote",
@@ -70,8 +74,10 @@ class Reading:
     kind: str
     used: int
     safe: int
-    true: int
+    true: int | None             # None: no known limit past the safe one, warn only
     estimated: bool = False      # the true limit is predicted, not tested on a remote
+    basis: str = ""              # "emulator": the safe limit was found in one
+    unit: str = ""               # what a count counts, said beside its numbers
 
     @property
     def share(self) -> float:
@@ -80,7 +86,7 @@ class Reading:
 
     @property
     def zone(self) -> str:
-        if self.used > self.true:
+        if self.true is not None and self.used > self.true:
             return OVER_TRUE
         if self.used > self.safe:
             return OVER_SAFE
@@ -138,8 +144,8 @@ def judge(profile, payload: bytes) -> Report | None:
                           "measure a configuration")
     used = counter(payload, profile)
     return Report(tuple(
-        Reading(m["id"], int(used[m["id"]]), m["safe"], m["true"],
-                bool(m.get("estimated")))
+        Reading(m["id"], int(used[m["id"]]), m["safe"], m.get("true"),
+                bool(m.get("estimated")), m.get("basis", ""), m.get("unit", ""))
         for m in wanted))
 
 
@@ -210,7 +216,8 @@ def bar_tooltip(report: Report, model: str) -> str:
     lines = []
     for r in sorted(report.readings, key=lambda r: -r.share):
         if r.counted:
-            lines.append(f"{LABELS[r.kind]}: {percent(r)}% of what is known to be safe")
+            lines.append(f"{LABELS[r.kind]}: {percent(r)}% of what is known to be safe"
+                         + (f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""))
         else:
             lines.append(f"{LABELS[r.kind]}: {size(r.used)} of {size(r.safe)} known to "
                          "be safe")
@@ -227,6 +234,12 @@ def _numbers(r: Reading, model: str) -> str:
 
 
 def _still_fits(r: Reading, model: str) -> str:
+    if r.true is None:
+        found = ("was found in an emulator running the remote's own software, not yet on "
+                 f"a real {model}" if r.basis == "emulator"
+                 else "is the most known to work")
+        return (f"It may still load: the safe size {found}, and no hard limit is known, "
+                "so Afterglow warns but does not stop you.")
     if r.kind == "memory":
         if r.estimated:
             return (f"It may still load, but the {model}'s limit is estimated: nobody has "

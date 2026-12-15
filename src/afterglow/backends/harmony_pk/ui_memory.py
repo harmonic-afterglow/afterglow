@@ -13,7 +13,10 @@ devices.md` for the 900, `report-3-1100.md` for the 1100), keeping its counting 
 - the 900's count: **V = dom + 2 x kept + 2 x objects**;
 - the 1100's (`XMLLoader.as` reads no device Properties and no activity Power, and keeps
   nothing in the DOM; a list clip per device and activity): **V11 = dom + 5 x objects +
-  250 x devices + 125 x activities**.
+  250 x devices + 125 x activities**;
+- **nodes**: dom alone. On the 1100 it splits every emulator point, whatever the
+  configuration's shape, where V11 does not (afterglow-research/ethanol-emu/STATUS.md);
+  a profile picks it with "count": "nodes".
 """
 from __future__ import annotations
 
@@ -129,8 +132,11 @@ def counts(xml: bytes, model: str = "900") -> dict:
 
 
 def count(xml: bytes, model: str = "900") -> int:
-    """The memory count the remote's limit is set in: V on the 900, V11 on the 1100."""
+    """The memory count the remote's limit is set in, by the profile's "count": V
+    ("900"), V11 ("1100") or the XML's nodes ("nodes")."""
     c = counts(xml, model)
+    if model == "nodes":
+        return c["dom"]
     if model == "1100":
         return c["dom"] + 5 * c["objects"] + 250 * c["devices"] + 125 * c["activities"]
     return c["dom"] + 2 * c["kept"] + 2 * c["objects"]
