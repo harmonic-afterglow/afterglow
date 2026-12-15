@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-from ... import ir_protocol, ir_signal, press_minimum, project_devices
+from ... import cancel, ir_protocol, ir_signal, press_minimum, project_devices
 from . import BACKEND_NAMES, NAME
 from . import ir_compile, protocol_json, ssir
 from .mappings import protocol as protocol_mapping
@@ -774,6 +774,7 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
     _press_minimum(devices, library if isinstance(library, Mapping)
                    else ir_protocol.catalog(library))
     for source in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         device = project_devices.clean(source)
         device.pop("schema", None)
         sequences = {}
@@ -818,6 +819,7 @@ def _recognise_recordings(devices: list[dict], library):
 
     catalog = dict(library) if isinstance(library, dict) else ir_protocol.catalog(library)
     for device in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         for name, signal in list((device.get("signals") or {}).items()):
             sections = signal.get("sections") or {}
             if (signal.get("kind") != "waveform" or not sections.get("intro_pulses")
@@ -853,6 +855,7 @@ def lower_devices(devices: list[dict], profile, *, library=None) -> list[dict]:
     library = _recognise_recordings(devices, library)
     _press_minimum(devices, library)
     for source in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         device = project_devices.clean(source)
         device.pop("schema", None)
         requirements = {

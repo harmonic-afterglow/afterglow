@@ -122,3 +122,32 @@ def test_a_build_s_lock_wait_keeps_an_outer_level_it_already_holds():
         assert build_service.BUILD_LOCK._is_owned()
     assert build_service.BUILD_LOCK.acquire(blocking=False)
     build_service.BUILD_LOCK.release()
+
+
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
+def test_a_900_or_1100_build_reaches_a_checkpoint_in_every_step_per_device(remote, tmp_path,
+                                                                          monkeypatch):
+    """An oversized 900 project went 40 s between checkpoints (lowering its devices'
+    commands, then assembling the files), so a measure no one wanted ran on that long.
+    Each of those steps now checks between devices."""
+    import inspect
+    import threading
+
+    from afterglow import cancel
+    from afterglow.build_service import ConfigBuildService
+    from projects import project_for
+    seen = set()
+    real = cancel.checkpoint
+
+    def noted():
+        seen.add(inspect.stack()[1].function)
+        real()
+    monkeypatch.setattr(cancel, "checkpoint", noted)
+    project = project_for(remote)
+    project["settings"]["out_file"] = "x.ezhex"
+    with cancel.watching(threading.Event()):
+        ConfigBuildService(tmp_path, record=False, refuse=False).build(project)
+    wanted = {"build_project", "build"} | (
+        {"lower_devices", "_recognise_recordings", "prepare_devices"}
+        if remote == "harmony-900" else {"_lower_for_playback"})
+    assert wanted <= seen, wanted - seen

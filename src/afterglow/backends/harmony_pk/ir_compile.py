@@ -9,7 +9,7 @@ one frozen SsIr entry would appear to work while transmitting the wrong thing.
 """
 from __future__ import annotations
 
-from ... import ir_protocol, ir_signal
+from ... import cancel, ir_protocol, ir_signal
 from . import BACKEND_NAMES
 from . import ssir
 
@@ -140,6 +140,7 @@ def prepare_devices(specs: list[dict], profile, *, library=None) -> None:
     backend_name = getattr(profile, "backend", "") or profile.infrared.get("backend")
     frozen: list[tuple[str, str, str]] = []
     for spec in specs:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         for name, signal in (spec.get("signals") or {}).items():
             ir_signal.validate(signal)
             # Generic native lowering is command-specific because a signal may override
