@@ -942,10 +942,27 @@ def _describe(kind, payload):
     return f"{len(payload)} steps"
 
 
+# {picture name: file} of the project whose activities are being edited: an imported
+# configuration's logos live in Logos/Imported/<file>/, found by the project's assets,
+# not by their bare names. Set by the Activities tab before it opens an editor.
+_PROJECT_PICTURES: dict[str, str] = {}
+
+
+def know_project_pictures(assets) -> None:
+    """Tell the logo finder which pictures the open project carries, and where."""
+    _PROJECT_PICTURES.clear()
+    for asset in assets or []:
+        if isinstance(asset, dict) and asset.get("name") and asset.get("source"):
+            _PROJECT_PICTURES[str(asset["name"])] = str(asset["source"])
+
+
 def _find_image(name):
     """Where a logo might live, so the table can show it rather than its filename."""
     from .. import paths
     from .constants import HERE
+    carried = _PROJECT_PICTURES.get(str(name))
+    if carried and Path(carried).is_file():
+        return Path(carried)
     # The application's own folder, not the package's: the two below it were left over
     # from when this code lived at the top level, and never held any logos.
     for folder in (prepared_dir(), paths.root() / "channel_logos", HERE):

@@ -17,6 +17,7 @@ from . import log_style
 from .project import (mark_device_new, new_device_ids)
 
 from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_button
+from .activity_buttons import know_project_pictures
 from .icons import pixmap as type_pixmap
 from .constants import user_folder
 from .device_wizard import DeviceEditor, DeviceWizard
@@ -562,6 +563,7 @@ class ActivitiesTab(QWidget):
             QMessageBox.information(self, "No Devices",
                                     "Add at least one device before creating an activity.")
             return
+        know_project_pictures(self.project.get("assets"))
         wiz = ActivityWizard(devs, self,
                              taken_ids=[a.get("id") for a in self.project["activities"]],
                              remote=project_remote(self.project),
@@ -624,6 +626,7 @@ class ActivitiesTab(QWidget):
                 spec["image_buttons"][at] = [*entry[:3], unique, *entry[4:]]
 
     def edit_activity(self, idx):
+        know_project_pictures(self.project.get("assets"))
         editor = ActivityEditor(self.project["devices"], self,
                                 existing=self.project["activities"][idx],
                                 remote=project_remote(self.project),
@@ -646,6 +649,7 @@ class ActivitiesTab(QWidget):
         original = activities[idx]
         copy = project_devices.activity_copy(
             activities, original, _new_act_id([a.get("id") for a in activities]))
+        know_project_pictures(self.project.get("assets"))
         editor = ActivityEditor(self.project["devices"], self, existing=copy,
                                 remote=project_remote(self.project), activities=activities)
         editor.setWindowTitle("Duplicate Activity")

@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The Favourites editor shows the logos of an imported Harmony 900/1100
+  configuration.** Their rows showed the logo's file name and the preview showed only
+  labels, because the editor did not look where the import keeps those pictures.
+
 - **Saving a device to the library keeps the key that confirms a channel number.** A
   device whose number keys end with a confirm key (Enter, OK) lost it when saved to the
   library from a project.
