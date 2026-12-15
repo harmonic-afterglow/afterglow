@@ -414,7 +414,7 @@ class SearchPage(QWizardPage):
                     self._external_repo_indexes[mode] = build_repo_index(templates)
                 except Exception as exc:          # anything at all is said, not swallowed
                     self._external_repo_indexes[mode] = {}
-                    self._source_errors[mode] = str(exc)
+                    self._source_errors[mode] = _said(exc)
             self._repo_index = self._external_repo_indexes.get(mode, {})
             self._mfr_box.set_choices(sorted(self._repo_index))
             self._model_section_wanted = False
@@ -457,7 +457,7 @@ class SearchPage(QWizardPage):
                     self._online_catalogs[mode_key] = background.call(
                         self, "Opening the online device catalogues...", open_and_list)
                 except Exception as exc:
-                    self._source_errors[mode_key] = str(exc)
+                    self._source_errors[mode_key] = _said(exc)
 
     def _merged_repo_index(self) -> dict:
         """Every catalogue at once, with local library taking precedence."""
@@ -477,7 +477,7 @@ class SearchPage(QWizardPage):
                 for entry in cat.manufacturers(limit=100_000):
                     merged.setdefault(entry.name, [])
             except Exception as exc:
-                self._source_errors[mode_key] = str(exc)
+                self._source_errors[mode_key] = _said(exc)
         return merged
 
     def _on_mfr_typed(self, text):
@@ -566,7 +566,7 @@ class SearchPage(QWizardPage):
                                     lambda cat=cat, name=m_obj.name:
                                     cat.models(name, limit=1))
                 except Exception as exc:
-                    self._source_errors[mode_key] = str(exc)
+                    self._source_errors[mode_key] = _said(exc)
                     continue
                 self._matched_online_cats.append((m_obj.name, cat))
 

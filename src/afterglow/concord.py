@@ -1306,7 +1306,7 @@ class Remote:
         try:
             plan = prewrite.check(path, identity, policy)
         except prewrite.Refused as exc:
-            raise RemoteError(str(exc)) from exc
+            raise RemoteError(str(exc), details=exc.details) from exc
         except remotes.UnknownRemote as exc:
             raise RemoteError(wording.unsupported(exc, "write", path),
                               details=str(exc)) from exc

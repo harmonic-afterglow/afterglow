@@ -432,8 +432,10 @@ def start_helper() -> tuple[bool, str]:
     except (OSError, subprocess.SubprocessError) as exc:
         import logging
         logging.getLogger(__name__).warning("starting the USB link: %s", exc)
+        from .problems import REPORT
         return False, ("The USB network link could not be started, so nothing was "
-                       f"changed ({getattr(exc, 'strerror', None) or 'see the log'}).")
+                       "changed. Try again; if it happens again, "
+                       + REPORT[0].lower() + REPORT[1:])
     return True, ("Starting the link. It stops when you close Afterglow, and you will "
                   "be asked again next time unless you install the rule.")
 

@@ -76,3 +76,28 @@ def test_the_elevated_helper_s_crash_is_a_fault_with_its_type_in_the_details(
     written = json.loads(result.read_text())
     assert written["message"].startswith("The part of Afterglow that changes the remote's")
     assert "KeyError" not in written["message"] and written["details"] == "KeyError: 'hub'"
+
+
+def test_a_usb_link_that_would_not_start_gives_no_os_text(monkeypatch, tmp_path):
+    from afterglow import paths, usb_link
+    monkeypatch.setattr(usb_link, "rule_state", lambda: None)
+    monkeypatch.setattr(usb_link, "link_handled", lambda: False)
+    monkeypatch.setattr(usb_link, "elevators", lambda: [("pkexec", ["pkexec"], {})])
+    monkeypatch.setattr(paths, "usable_helper", lambda name: tmp_path / name)
+    monkeypatch.setattr(paths, "helper_is_shipped", lambda script: True)
+    monkeypatch.setattr(usb_link, "hold_instance_lock", lambda: None)
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(usb_link.subprocess, "Popen", refuse)
+    ok, said = usb_link.start_helper()
+    assert not ok and said.startswith("The USB network link could not be started, so "
+                                      "nothing was changed. Try again")
+    assert "denied" not in said and "see the log" not in said
+
+
+def test_a_device_source_that_fails_is_said_in_the_wizard_s_words():
+    from afterglow import problems
+    from afterglow.gui import device_wizard
+    said = device_wizard._said(problems.Problem(problems.say("sources.timeout"), "git"))
+    assert said.startswith("The external device database did not answer in time")
