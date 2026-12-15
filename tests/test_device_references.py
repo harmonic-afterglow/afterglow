@@ -89,6 +89,15 @@ def test_the_pk_builder_refuses_what_points_at_nothing(spoil, says):
         references.check(project["devices"], project["activities"])
 
 
+def test_the_device_that_is_gone_is_named_in_the_details():
+    """The sentence names where; which device it was ('bd') is kept for the log."""
+    project = _household()
+    project["devices"].pop(1)
+    with pytest.raises(ValueError) as raised:
+        references.check(project["devices"], project["activities"])
+    assert "names device 'bd'" in raised.value.details
+
+
 @pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
 def test_a_900_or_1100_build_with_a_deleted_device_is_refused(tmp_path, remote):
     from afterglow.build_service import ConfigBuildService
@@ -96,8 +105,10 @@ def test_a_900_or_1100_build_with_a_deleted_device_is_refused(tmp_path, remote):
     project["settings"] = {"remote": remote, "out_file": str(tmp_path / "out.ezhex")}
     project["devices"].pop(1)
     with contextlib.redirect_stdout(io.StringIO()), \
-            pytest.raises(ValueError, match="is no longer in the project is still used here"):
+            pytest.raises(ValueError, match="is no longer in the project is still used here") \
+            as raised:
         ConfigBuildService(ROOT, lambda _m: None).build(project)
+    assert "names device 'bd'" in raised.value.details
 
 
 def test_the_dialogs_take_no_button_or_favourite_that_sends_nothing(qapp_or_skip, monkeypatch):
