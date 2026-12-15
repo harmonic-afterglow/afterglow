@@ -37,9 +37,9 @@ def start_summary(adopted: dict) -> str:
     library = adopted.get("library") or []
     themes = adopted.get("themes") or []
     if library:
-        return "Library brought over from an earlier version - the log has the details"
+        return "Library brought over from an earlier version - Help > Show log file lists it"
     if any(note.startswith("could not") for note in themes):
-        return "An example theme could not be copied - the log says why"
+        return "An example theme could not be copied - Help > Show log file says why"
     if any(note.startswith("updated") for note in themes):
         return "Example themes updated"
     if themes:
@@ -662,8 +662,8 @@ class MainWindow(QMainWindow):
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
             # no guess at why here: File > Open Project says it in full
             self.status.showMessage(
-                f"The last project, {Path(path).name}, could not be opened. Open it with "
-                "File > Open Project to see why.", 15000)
+                f"Could not reopen {Path(path).name} - File > Open Project says why",
+                15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
             self.status.showMessage(f"Reopened {Path(path).name}", 5000)

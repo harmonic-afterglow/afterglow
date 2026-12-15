@@ -117,5 +117,4 @@ def test_a_last_project_that_will_not_reopen_does_not_guess_why(tmp_path, monkey
         def _load_project_file(self, p):
             app.MainWindow._load_project_file(self, p)
     assert app.MainWindow.reopen_last_project(Window()) is False
-    assert shown == ["The last project, living.json, could not be opened. Open it with "
-                     "File > Open Project to see why."]
+    assert shown == ["Could not reopen living.json - File > Open Project says why"]
