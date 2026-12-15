@@ -1,7 +1,8 @@
 """A remote that shows no picture for something leaves no room for one in the editor.
 
 A 5xx has no device or activity types and no icons on its screen buttons; the 650 and
-700 have types but draw no picture of them, and favourites without logos. Hiding the
+700 have types but draw no picture of them (the 688 family's types only choose the activity
+key that starts it), and favourites without logos. Hiding the
 picture control while keeping its room left blank areas: an icon column in the device and
 activity rows, tall rows in the screen-button and favourite lists, and a dialog as tall as
 its macro table under a plain command. What each remote shows is read from its profile,
@@ -46,11 +47,12 @@ def test_an_activity_row_has_an_icon_only_where_the_remote_draws_one(qapp_or_ski
     assert len(_glyphs(card)) == (1 if wanted else 0)
 
 
-def test_only_the_650_and_700_have_types_but_no_pictures_of_them():
+def test_only_the_650_700_and_688_family_have_types_but_no_pictures_of_them():
     drawn = {remote: remotes.get(remote).draws_type_icons for remote in PROFILES}
     typed = {remote for remote in PROFILES if remotes.get(remote).device_types}
     assert {remote for remote in typed if not drawn[remote]} == {"harmony-650",
-                                                                 "harmony-700"}
+                                                                 "harmony-700",
+                                                                 "harmony-688"}
 
 
 def test_a_list_without_pictures_has_rows_as_tall_as_their_text(qapp_or_skip):
