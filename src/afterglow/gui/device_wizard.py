@@ -150,7 +150,7 @@ class DeviceWizard(StepWizard):
             "schema":            "afterglow-project-device/1",
             "id":                ident.id_edit.text().strip() or _new_id(self._taken_ids),
             "label":             ident.label_edit.text().strip() or "Unnamed Device",
-            "type":              ident.type_combo.currentData() or ident.type_combo.currentText(),
+            "type":              ident.chosen_type(),
             "mfr":               ident.mfr_edit.text().strip(),
             "model":             ident.model_edit.text().strip(),
             **cmds.power_fields(),
@@ -948,6 +948,14 @@ class IdentityPage(QWizardPage):
             self.rf_combo.setToolTip(
                 "No blaster is paired. Pair one on the Remote Settings tab, or import "
                 "a configuration that already has one.")
+
+    def chosen_type(self) -> str:
+        """The device's type: as chosen, on a remote that has types. A remote with none
+        (a 5xx) shows no box, and its empty one must not erase the type the device or
+        its catalogue entry has - which the 900 and the others use after Change Remote."""
+        if self._types:
+            return self.type_combo.currentData() or self.type_combo.currentText()
+        return (self._existing or {}).get("type") or self.type_combo.currentText()
 
     def apply_template(self, t, keep_name: bool = False):
         """Called by DeviceWizard when SearchPage fires template_selected. `keep_name`:
@@ -2373,7 +2381,7 @@ class DeviceEditor(SectionDialog):
             "schema":            "afterglow-project-device/1",
             "id":                ident.id_edit.text().strip() or self._existing.get("id", ""),
             "label":             ident.label_edit.text().strip() or "Unnamed Device",
-            "type":              ident.type_combo.currentData() or ident.type_combo.currentText(),
+            "type":              ident.chosen_type(),
             "mfr":               ident.mfr_edit.text().strip(),
             "model":             ident.model_edit.text().strip(),
             **cmds.power_fields(),

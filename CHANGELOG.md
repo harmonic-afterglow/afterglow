@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 5xx: a device added from the catalogue keeps its type.** The 5xx has no
+  device types, and a device added there was saved with none, so after changing the
+  project to another remote it had no type.
+
 - **A Flipper .ir file with two commands of the same name brings in both.** Only the
   last one was kept, without a word, while the count said both. The later ones are now
   numbered, as copied commands are: "Power (2)".
