@@ -1,0 +1,188 @@
+"""The screen sheet: every page of a remote's screen at once, and the device Screen page
+built on it.
+
+The page was a Commands list, six loose buttons, a table whose two columns said the same
+thing and a small preview of one page that did not move the table: the user found it
+overwhelming and wasteful, and the list was cut at its bottom edge.
+"""
+from __future__ import annotations
+
+import pytest
+
+from afterglow.gui.screen_sheet import fit_lines, grow, pieces
+
+
+# the room the tiles take
+def test_one_page_grows_to_the_largest_tile():
+    assert grow(647, 330, (2, 2), 1) == (200, 110, 1)
+
+
+def test_two_pages_sit_side_by_side_and_fill_the_height():
+    """The 900's two pages used to leave half the sheet blank under 96 x 58 tiles."""
+    width, height, per_row = grow(445, 392, (2, 3), 2)
+    assert per_row == 2 and width == 98 and height > 80
+
+
+def test_many_pages_go_compact_and_scroll():
+    """63 pages are scanned, not admired: the smallest tile, as many to a row as fit."""
+    assert grow(445, 392, (2, 2), 63)[0] == 96
+    assert grow(647, 330, (2, 2), 63)[2] == 2
+
+
+def test_favourites_can_ask_for_two_pages_in_view():
+    width, height, per_row = grow(650, 372, (2, 3), 3, aspect=0.8, smallest=(94, 74),
+                                  largest=(170, 130), visible=2)
+    assert per_row == 2 and width > 140 and height > 100
+
+
+# what a tile says
+def test_a_long_name_breaks_at_its_capitals_and_nothing_is_added():
+    assert pieces("InputComponent1") == ["Input", "Component", "1"]
+    assert pieces("DirectTvRecord") == ["Direct", "Tv", "Record"]
+
+
+def test_a_long_name_wraps_onto_two_lines_and_is_cut_only_when_it_must(qapp_or_skip):
+    from afterglow.qt.QtGui import QFontMetrics
+    from afterglow.qt.QtWidgets import QApplication
+    metrics = QFontMetrics(QApplication.font())
+    width = metrics.horizontalAdvance("Component1") + 2
+    assert fit_lines(metrics, "InputComponent1", width, 2) == ["Input", "Component1"]
+    cut = fit_lines(metrics, "PictureModeCinemaProfessional", width, 2)
+    assert len(cut) == 2 and cut[-1].endswith("..")
+    assert fit_lines(metrics, "Mute", width, 2) == ["Mute"]
+
+
+def test_a_tile_shows_the_command_only_where_it_differs():
+    from afterglow.gui.device_screen import describe
+    assert describe(["InputHdmi1", "InputHdmi1"]) == ("InputHdmi1", "", None)
+    assert describe(["Guide", "TV Guide"]) == ("TV Guide", "Guide", None)
+    assert describe(["PowerToggle", "Power Toggle", "powerON"]) == (
+        "Power Toggle", "", "powerON")
+
+
+# the keyboard
+@pytest.fixture
+def sheet(qapp_or_skip):
+    from afterglow.gui.screen_sheet import ScreenSheet
+    sheet = ScreenSheet((2, 3))
+    sheet.resize(450, 400)
+    sheet.set_entries([["C%d" % n, "C%d" % n] for n in range(9)] + [None, ["X", "X"]],
+                      current=0)
+    return sheet
+
+
+def test_arrows_walk_the_places_across_pages(sheet):
+    from afterglow.qt.QtCore import Qt
+    none = Qt.KeyboardModifier.NoModifier
+    sheet.key(Qt.Key.Key_Down, none)
+    assert sheet.current == 2
+    sheet.key(Qt.Key.Key_PageDown, none)
+    assert sheet.current == 8 and sheet.place_of(8) == (2, 3)
+    sheet.key(Qt.Key.Key_End, none)
+    assert sheet.current == 10
+    sheet.key(Qt.Key.Key_Home, none)
+    assert sheet.current == 0
+
+
+def test_ctrl_arrows_ask_to_move_the_picked_button(sheet):
+    from afterglow.qt.QtCore import Qt
+    moves, removes = [], []
+    sheet.moved.connect(lambda a, b: moves.append((a, b)))
+    sheet.remove_requested.connect(removes.append)
+    sheet.key(Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
+    sheet.key(Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier)
+    assert moves == [(0, 1)] and removes == [0]
+
+
+def test_a_screen_reader_hears_the_picked_place(sheet):
+    sheet.set_current(9)
+    assert sheet.canvas.accessibleName() == "Empty place, page 2, place 4"
+    sheet.set_current(10)
+    assert sheet.canvas.accessibleName() == "Button X, page 2, place 5"
+
+
+# the device Screen page
+def _rows(*names):
+    return [[name, name, "", "", None] for name in names]
+
+
+def test_the_add_button_fills_a_picked_empty_place(qapp_or_skip):
+    """Adding used to land at the end, or after the picked row - never in a gap."""
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B", "C", "D")
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"], None, ["B", "B"]]},
+                            lambda: rows)
+    page.sheet.set_current(1)
+    assert page.add_btn.text() == "Put in the empty place"
+    page.commands.setCurrentRow(3)                   # D
+    page._add()
+    assert page.entries() == [["A", "A"], ["D", "D"], ["B", "B"]]
+    assert page.add_btn.text() == "Add to the screen"
+    page.commands.item(2).setSelected(True)          # C, and D still picked
+    page.sheet.set_current(0)
+    page._add()
+    assert [e[0] for e in page.entries()] == ["A", "C", "D", "D", "B"]
+
+
+def test_the_list_marks_where_each_command_is_and_sorts_as_people_do(qapp_or_skip):
+    from afterglow.gui.device_screen import PAGE_ROLE, DeviceScreenPage
+    rows = _rows("Command 10", "Command 2", "Menu")
+    page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]] * 6 + [["Command 2",
+                                                                         "Two"]]},
+                            lambda: rows)
+    names = [page.commands.item(i).text() for i in range(page.commands.count())]
+    assert names == ["Command 2", "Command 10", "Menu"]
+    assert [page.commands.item(i).data(PAGE_ROLE) for i in range(3)] == [
+        "page 2", None, "page 1"]
+
+
+def test_the_list_folds_away_when_every_command_is_on_the_screen(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B")
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"]]}, lambda: rows)
+    page.show()
+    assert page.side.isVisible() and not page.fold_btn.isVisible()
+    page.rest_action.trigger()
+    assert not page.side.isVisible() and page.fold_btn.text() == "Show the 2 commands"
+    page.fold_btn.click()
+    assert page.side.isVisible() and page.fold_btn.text() == "Hide the commands"
+    page.close()
+
+
+def test_the_commands_list_ends_on_a_whole_row(qapp_or_skip):
+    from afterglow.gui.device_screen import WholeRows
+    from afterglow.qt.QtWidgets import QListWidget
+    view = QListWidget()
+    view.addItems([str(n) for n in range(50)])
+    holder = WholeRows(view)
+    holder.show()
+    for height in (200, 233, 301):
+        holder.resize(196, height)
+        inner = view.height() - 2 * view.frameWidth()
+        assert inner % holder.row_height() == 0 and view.height() <= height
+    holder.close()
+
+
+def test_moves_by_buttons_and_the_fields_follow_the_pick(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B", "C")
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"], ["B", "Bee"], ["C", "C"]]},
+                            lambda: rows)
+    page.sheet.set_current(1)
+    assert page.text.text() == "Bee" and page.sends.currentText() == "B"
+    page.later_btn.click()
+    assert [e[0] for e in page.entries()] == ["A", "C", "B"] and page.sheet.current == 2
+    assert not page.later_btn.isEnabled()
+    page.sends.setCurrentIndex(page.sends.findText("A"))
+    page._sends_chosen(0)
+    assert page.entries()[2] == ["A", "Bee"]
+    page._remove()
+    assert [e[0] for e in page.entries()] == ["A", "C"]
+
+
+def test_more_offers_no_every_command():
+    """Every command was a third way to replace the page, easy to confuse with Add the
+    rest and Clear; the user let it go."""
+    import inspect
+    from afterglow.gui import device_screen
+    assert "Every command" not in inspect.getsource(device_screen)

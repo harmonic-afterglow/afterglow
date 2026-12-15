@@ -1,0 +1,441 @@
+"""Every page of a remote's screen at once, as the remote lays them out.
+
+The editors used to show a list of buttons beside a small preview of one page: the list
+did not say where a page ended, turning the preview's page did not move the list, and
+the list's two columns said the same thing on almost every row. This draws the pages
+themselves - one block per page, in the remote's own grid, side by side as the room
+allows - and it is where buttons are picked, read and moved.
+
+A tile shows its button's text, wrapped at its capitals when it is one long name
+(InputComponent1 as Input / Component1) and cut with "..", as the remotes cut one, only
+when it still does not fit. Under it, small, the command it sends when that differs from
+the text. A gap - a place the remote leaves blank - is a dashed outline; the free places
+after the last button a faint dotted one.
+
+Tiles grow to use the room (`grow`): as large as lets every page be seen at once, and
+when nothing lets that, small, as many pages to a row as fit, and the sheet scrolls -
+many pages are scanned, not admired.
+
+The keyboard does everything the mouse does: arrows walk the places across pages, Home
+and End, PageUp and PageDown a page, Ctrl+arrows (Cmd on a Mac) move the picked button a
+place, Delete removes it, Enter or F2 asks to edit it.
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Callable
+
+from ..qt.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
+from ..qt.QtWidgets import QFrame, QScrollArea, QSizePolicy, QWidget
+
+from .icons import pixmap as glyph_pixmap
+
+# the pieces of a page and of the sheet, in pixels
+SPACING, PAD, HEAD, PAGE_GAP_X, PAGE_GAP_Y = 6, 8, 18, 8, 10
+TILE_MIN = (96, 50)
+TILE_MAX = (200, 110)
+ASPECT_MAX = 0.9          # a tile is at most this tall for its width
+ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
+
+
+def grow(width: float, height: float, grid: tuple, pages: int, *, aspect: float = ASPECT_MAX,
+         smallest: tuple = TILE_MIN, largest: tuple = TILE_MAX,
+         visible: int | None = None) -> tuple[int, int, int]:
+    """(tile width, tile height, pages per row) for `pages` of `grid` in a sheet of
+    `width` x `height`.
+
+    1. The largest tile at which the first `visible` pages (all by default) are in view,
+       trying 1, 2, 3... pages to a row: as wide as its share of the row allows, as tall
+       as the height allows up to `aspect` of its width, never past `largest`.
+    2. If nothing of at least `smallest` does that, compact: `smallest` wide, a little
+       taller where `aspect` allows, as many pages to a row as fit; the sheet scrolls.
+    """
+    columns, rows = grid
+    pages = max(1, pages)
+    visible = pages if visible is None else max(1, min(visible, pages))
+
+    def fit(per_row, lines):
+        tile_w = min(((width + PAGE_GAP_X) / per_row - PAGE_GAP_X - 2 * PAD
+                      - (columns - 1) * SPACING) / columns, largest[0])
+        room = ((height + PAGE_GAP_Y) / lines - PAGE_GAP_Y - HEAD - 2 * PAD
+                - (rows - 1) * SPACING) / rows
+        tile_h = min(room, tile_w * aspect, largest[1])
+        if tile_w < smallest[0] or tile_h < smallest[1]:
+            return None
+        return int(tile_w), int(tile_h)
+
+    def size(tile):
+        # a long flat strip of a tile is not a big one: two 198 x 51 rows of pages lost
+        # to two 102 x 92 pages side by side
+        return min(tile[0], tile[1] / ASPECT_LOW), tile[0] * tile[1]
+
+    best = None
+    for per_row in range(1, pages + 1):
+        got = fit(per_row, math.ceil(visible / per_row))
+        if got and (best is None or size(got) > size(best)):
+            best = (*got, per_row)
+    if best is not None:
+        return best
+    tile_h = max(smallest[1], min(int(smallest[0] * aspect), largest[1]))
+    block = columns * smallest[0] + (columns - 1) * SPACING + 2 * PAD
+    per_row = max(1, int((width + PAGE_GAP_X) // (block + PAGE_GAP_X)))
+    return smallest[0], tile_h, min(per_row, pages)
+
+
+def pieces(word: str) -> list[str]:
+    """A long unspaced name in the pieces it may break at - before a capital or a run of
+    digits - with nothing added or changed: InputComponent1 is Input, Component, 1."""
+    return re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+|[^A-Za-z\d]+", word) or [word]
+
+
+def fit_lines(metrics: QFontMetrics, text: str, width: int, lines: int) -> list[str]:
+    """`text` on at most `lines` lines of `width`: wrapped at spaces, a word too wide
+    wrapped at its capitals, and what still does not fit ending in "..", as the remotes
+    cut."""
+    tokens = []
+    for word in text.split():
+        if metrics.horizontalAdvance(word) > width:
+            parts = pieces(word)
+            tokens += [(" ", parts[0])] + [("", part) for part in parts[1:]]
+        else:
+            tokens.append((" ", word))
+    out, line = [], ""
+    for glue, word in tokens:
+        trial = line + glue + word if line else word
+        if metrics.horizontalAdvance(trial) <= width or not line:
+            line = trial
+        else:
+            out.append(line)
+            line = word
+    if line:
+        out.append(line)
+    cut = len(out) > lines
+    out = out[:max(1, lines)]
+    for index, line in enumerate(out):
+        if metrics.horizontalAdvance(line) > width or (cut and index == len(out) - 1):
+            while line and metrics.horizontalAdvance(line + "..") > width:
+                line = line[:-1]
+            out[index] = line.rstrip() + ".."
+    return out
+
+
+def _mix(one: QColor, other: QColor, share: float) -> QColor:
+    return QColor(round(one.red() + (other.red() - one.red()) * share),
+                  round(one.green() + (other.green() - one.green()) * share),
+                  round(one.blue() + (other.blue() - one.blue()) * share))
+
+
+def colours(palette: QPalette) -> dict:
+    """The sheet's colours, from the palette in use: right in a light and a dark theme."""
+    window = palette.color(QPalette.ColorRole.Window)
+    text = palette.color(QPalette.ColorRole.Text)
+    highlight = palette.color(QPalette.ColorRole.Highlight)
+    dark = window.lightness() < 128
+    tile = _mix(window, text, 0.08) if dark else palette.color(QPalette.ColorRole.Base)
+    return {"page": _mix(window, QColor("#000000"), 0.25 if dark else 0.06),
+            "tile": tile, "text": text,
+            "border": _mix(tile, text, 0.30),
+            "caption": _mix(tile, text, 0.55),
+            "free": _mix(window, text, 0.18),
+            "highlight": highlight, "picked": _mix(tile, highlight, 0.18)}
+
+
+class SheetCanvas(QWidget):
+    """The painted pages. `ScreenSheet` holds it in a scroll area and keeps its size."""
+
+    def __init__(self, sheet: "ScreenSheet"):
+        super().__init__()
+        self.sheet = sheet
+        self.tile = TILE_MIN
+        self.per_row = 1
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    # - geometry ----------------------------------------------------------------
+    def block_size(self) -> tuple[float, float]:
+        columns, rows = self.sheet.grid
+        return (columns * self.tile[0] + (columns - 1) * SPACING + 2 * PAD,
+                HEAD + rows * self.tile[1] + (rows - 1) * SPACING + 2 * PAD)
+
+    def page_rect(self, page: int) -> QRectF:
+        width, height = self.block_size()
+        return QRectF((page % self.per_row) * (width + PAGE_GAP_X),
+                      (page // self.per_row) * (height + PAGE_GAP_Y), width, height)
+
+    def place_rect(self, index: int) -> QRectF:
+        columns, _rows = self.sheet.grid
+        page, slot = divmod(index, self.sheet.per_page)
+        block = self.page_rect(page)
+        return QRectF(block.x() + PAD + (slot % columns) * (self.tile[0] + SPACING),
+                      block.y() + HEAD + PAD + (slot // columns) * (self.tile[1] + SPACING),
+                      *self.tile)
+
+    def place_at(self, point) -> int:
+        """The place under `point`, or -1."""
+        for index in range(self.sheet.pages() * self.sheet.per_page):
+            if self.place_rect(index).contains(QPointF(point)):
+                return index
+        return -1
+
+    def lay_out(self, width: int, height: int):
+        """Size the tiles for a viewport of `width` x `height` (`grow`)."""
+        tile_w, tile_h, per_row = grow(width, height, self.sheet.grid, self.sheet.pages())
+        self.tile, self.per_row = (tile_w, tile_h), per_row
+        block_w, block_h = self.block_size()
+        lines = math.ceil(self.sheet.pages() / per_row)
+        self.setFixedSize(QSize(max(width, int(per_row * (block_w + PAGE_GAP_X) - PAGE_GAP_X)),
+                                int(lines * (block_h + PAGE_GAP_Y) - PAGE_GAP_Y)))
+        self.update()
+
+    # - painting ----------------------------------------------------------------
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = self.palette()
+        colour = colours(palette)
+        small = QFont(self.font())
+        small.setPointSizeF(max(6.0, self.font().pointSizeF() * 0.85))
+        for page in range(self.sheet.pages()):
+            block = self.page_rect(page)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colour["page"])
+            painter.drawRoundedRect(block, 9, 9)
+            painter.setFont(small)
+            painter.setPen(colour["caption"])
+            painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
+                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             f"Page {page + 1}")
+            for slot in range(self.sheet.per_page):
+                index = page * self.sheet.per_page + slot
+                self._tile(painter, index, colour, small)
+
+    def _tile(self, painter: QPainter, index: int, colour: dict, small: QFont):
+        rect = self.place_rect(index)
+        entries = self.sheet.entries
+        picked = index == self.sheet.current
+        painter.save()
+        if index >= len(entries):
+            # past the last button: room, not a place
+            painter.setPen(QPen(colour["free"], 1, Qt.PenStyle.DotLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+            painter.restore()
+            return
+        entry = entries[index]
+        if entry is None:
+            painter.setPen(QPen(colour["highlight"] if picked else colour["caption"],
+                                2 if picked else 1.2, Qt.PenStyle.DashLine))
+            painter.setBrush(colour["picked"] if picked else Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+            font = QFont(small)
+            font.setItalic(True)
+            painter.setFont(font)
+            painter.setPen(colour["caption"])
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+        else:
+            painter.setBrush(colour["picked"] if picked else colour["tile"])
+            painter.setPen(QPen(colour["highlight"], 2) if picked
+                           else QPen(colour["border"], 1))
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+            self._face(painter, rect, entry, colour, small)
+        if picked and self.hasFocus():
+            painter.setPen(QPen(colour["highlight"], 1, Qt.PenStyle.DotLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(-3, -3, 3, 3), 8, 8)
+        painter.restore()
+
+    def _face(self, painter: QPainter, rect: QRectF, entry, colour: dict, small: QFont):
+        text, caption, icon = self.sheet.describe(entry)
+        inner = rect.adjusted(6, 4, -6, -4)
+        metrics = QFontMetrics(self.font())
+        small_metrics = QFontMetrics(small)
+        caption_h = small_metrics.height() if caption else 0
+        top = inner.top()
+        if icon:
+            picture = glyph_pixmap(icon, 64)
+            if not picture.isNull():
+                room = inner.height() - caption_h - (metrics.height() if text else 0)
+                side = int(max(12, min(room, inner.width(), 48)))
+                picture = picture.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
+                                         Qt.TransformationMode.SmoothTransformation)
+                block = side + (metrics.height() if text else 0) + caption_h
+                top = inner.top() + (inner.height() - block) / 2
+                painter.drawPixmap(int(inner.center().x() - picture.width() / 2), int(top),
+                                   picture)
+                top += side
+                lines = [metrics.elidedText(text, Qt.TextElideMode.ElideRight,
+                                            int(inner.width()))] if text else []
+            else:
+                icon = None
+        if not icon:
+            room = max(1, int((inner.height() - caption_h) // metrics.height()))
+            lines = fit_lines(metrics, text, int(inner.width()), min(3, room)) if text else []
+            top = inner.top() + (inner.height() - caption_h - len(lines) * metrics.height()) / 2
+        painter.setFont(self.font())
+        painter.setPen(colour["text"])
+        for number, line in enumerate(lines):
+            painter.drawText(QRectF(inner.left(), top + number * metrics.height(),
+                                    inner.width(), metrics.height()),
+                             Qt.AlignmentFlag.AlignCenter, line)
+        if caption:
+            painter.setFont(small)
+            painter.setPen(colour["caption"])
+            painter.drawText(QRectF(inner.left(), inner.bottom() - caption_h, inner.width(),
+                                    caption_h), Qt.AlignmentFlag.AlignCenter,
+                             small_metrics.elidedText(caption, Qt.TextElideMode.ElideRight,
+                                                      int(inner.width())))
+
+    # - input -------------------------------------------------------------------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = self.place_at(event.position())
+            if 0 <= index < len(self.sheet.entries):
+                self.sheet.set_current(index)
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        index = self.place_at(event.position())
+        if 0 <= index < len(self.sheet.entries):
+            self.sheet.set_current(index)
+            self.sheet.edit_requested.emit(index)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        if self.sheet.current < 0 and self.sheet.entries:
+            self.sheet.set_current(0)
+        self.update()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.update()
+
+    def keyPressEvent(self, event):
+        if not self.sheet.key(event.key(), event.modifiers()):
+            super().keyPressEvent(event)
+
+
+class ScreenSheet(QScrollArea):
+    """A remote's screen pages for `entries` - the page's own list, None for a gap - in a
+    `grid` of (columns, rows). `describe(entry)` gives a tile its (text, caption, icon).
+
+    Signals: `current_changed(index)` when the pick moves; `moved(from, to)` once the
+    owner should move an entry (it moves its own list and calls `set_entries`);
+    `remove_requested(index)` and `edit_requested(index)` from the keyboard."""
+
+    current_changed = pyqtSignal(int)
+    moved = pyqtSignal(int, int)
+    remove_requested = pyqtSignal(int)
+    edit_requested = pyqtSignal(int)
+
+    def __init__(self, grid: tuple = (2, 3), describe: Callable | None = None, parent=None):
+        super().__init__(parent)
+        self.grid = tuple(grid)
+        self.entries: list = []
+        self.current = -1
+        self.describe = describe or (lambda entry: (str(entry[1]), "", None))
+        self.canvas = SheetCanvas(self)
+        self.setWidget(self.canvas)
+        self.setWidgetResizable(False)
+        self.setFrameShape(QFrame.Shape.StyledPanel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusProxy(self.canvas)
+        self.setMinimumSize(QSize(2 * (TILE_MIN[0] + PAD) + SPACING + 24, 160))
+        self.setAccessibleName("Screen pages")
+
+    # - what is shown -----------------------------------------------------------
+    @property
+    def per_page(self) -> int:
+        return self.grid[0] * self.grid[1]
+
+    def pages(self) -> int:
+        return max(1, -(-len(self.entries) // self.per_page))
+
+    def place_of(self, index: int) -> tuple[int, int]:
+        """(page, place), both from 1."""
+        page, slot = divmod(index, self.per_page)
+        return page + 1, slot + 1
+
+    def set_entries(self, entries: list, current: int | None = None):
+        self.entries = list(entries)
+        if current is not None:
+            self.current = current
+        if self.current >= len(self.entries):
+            self.current = len(self.entries) - 1
+        self._lay_out()
+        self._announce()
+        self.current_changed.emit(self.current)
+
+    def set_current(self, index: int):
+        index = max(-1, min(index, len(self.entries) - 1))
+        if index == self.current:
+            return
+        self.current = index
+        self.canvas.update()
+        if index >= 0:
+            rect = self.canvas.place_rect(index)
+            self.ensureVisible(int(rect.center().x()), int(rect.center().y()),
+                               int(rect.width() / 2) + 4, int(rect.height() / 2) + HEAD)
+        self._announce()
+        self.current_changed.emit(index)
+
+    def describe_place(self, index: int) -> str:
+        """The picked place in words, for a screen reader and the fields row."""
+        if not 0 <= index < len(self.entries):
+            return ""
+        page, place = self.place_of(index)
+        entry = self.entries[index]
+        if entry is None:
+            return f"Empty place, page {page}, place {place}"
+        text, caption, _icon = self.describe(entry)
+        sends = f", sends {caption}" if caption else ""
+        return f"Button {text or caption}{sends}, page {page}, place {place}"
+
+    def _announce(self):
+        self.canvas.setAccessibleName(self.describe_place(self.current) or "Screen pages")
+        self.canvas.setAccessibleDescription(
+            f"{len(self.entries)} places on {self.pages()} page"
+            f"{'s' if self.pages() != 1 else ''}")
+
+    def _lay_out(self):
+        viewport = self.viewport()
+        self.canvas.lay_out(viewport.width(), viewport.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._lay_out()
+
+    # - the keyboard --------------------------------------------------------------
+    def key(self, key, modifiers) -> bool:
+        """Act on a key; False for one this does not take."""
+        if not self.entries:
+            return False
+        columns, rows = self.grid
+        moving = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+        here = max(self.current, 0)
+        step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1,
+                Qt.Key.Key_Up: -columns, Qt.Key.Key_Down: columns}.get(key)
+        if step is not None:
+            target = max(0, min(len(self.entries) - 1, here + step))
+            if moving:
+                if self.current >= 0 and target != self.current:
+                    self.moved.emit(self.current, target)
+            else:
+                self.set_current(target)
+            return True
+        if key == Qt.Key.Key_Home:
+            self.set_current(0)
+        elif key == Qt.Key.Key_End:
+            self.set_current(len(self.entries) - 1)
+        elif key in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+            step = self.per_page if key == Qt.Key.Key_PageDown else -self.per_page
+            self.set_current(max(0, min(len(self.entries) - 1, here + step)))
+        elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.current >= 0:
+            self.remove_requested.emit(self.current)
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2) and \
+                self.current >= 0:
+            self.edit_requested.emit(self.current)
+        else:
+            return False
+        return True

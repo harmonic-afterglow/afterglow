@@ -170,15 +170,16 @@ def test_the_screen_page_arranges_a_device_s_buttons(qapp_or_skip):
     page.apply(spec)
     assert "screen_buttons" not in spec
 
-    page.table.selectRow(0)
+    page.sheet.set_current(0)
     # Guide, which has no label of its own (the list is by name, to be found)
     assert [page.commands.item(i).text() for i in range(page.commands.count())] == [
         "Guide", "Menu", "PowerOn"]
     page.commands.setCurrentRow(0)
-    page._add()
-    page._add_gap()
+    page._add()                             # after the picked button
+    page._add_gap()                         # after the one just added
     page._moved(3, 0)                       # Menu to the front
-    page.table.item(1, 0).setText("Power")
+    page.sheet.set_current(1)
+    page._text_edited("Power")
     page.apply(spec)
     assert spec["screen_buttons"] == [["Menu", "Menu"], ["PowerOn", "Power"],
                                       ["Guide", "Guide"], None]
@@ -206,10 +207,10 @@ def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(
         return [page.commands.item(i).text() for i in range(page.commands.count())
                 if page.commands.item(i).foreground().color() == Qt.GlobalColor.gray]
     assert grey() == ["Menu"]
-    page.rest_btn.click()
+    page.rest_action.trigger()
     assert page.entries() == [["Menu", "Menu"], ["PowerOn", "On"], ["Guide", "Guide"]]
     assert grey() == ["Guide", "Menu", "PowerOn"]
-    page.rest_btn.click()                   # nothing left to add
+    page.rest_action.trigger()              # nothing left to add
     assert len(page.entries()) == 3
 
 
@@ -220,11 +221,8 @@ def test_the_rest_leaves_out_the_commands_a_key_sends_already(qapp_or_skip):
     rows = [["Menu", "Menu", "", "", None], ["1", "", "", "", "1"],
             ["2", "", "", "", ["2", "Info"]], ["Guide", "", "", "", None]]
     page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
-    page.rest_btn.click()
+    page.rest_action.trigger()
     assert page.entries() == [["Menu", "Menu"], ["Guide", "Guide"]]
-    # Every command still means every one
-    page.every_btn.click()
-    assert [entry[0] for entry in page.entries()] == ["Menu", "1", "2", "Guide"]
 
 
 def test_the_screen_page_keeps_an_imported_page_and_its_icons(qapp_or_skip):
