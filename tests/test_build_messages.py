@@ -112,7 +112,8 @@ def test_a_build_failure_in_the_flash_log_says_nothing_was_sent(qapp_or_skip, mo
     tab = Tab()
     tabs.UpdateTab._on_failure(tab, problems.explain(KeyError("."), "build"))
     text = "\n".join(Tab.log)
-    assert "FAILED: The configuration was not built - nothing was sent to the remote." in text
+    assert "\nThe configuration was not built - nothing was sent to the remote." in text
+    assert "FAILED" not in text
     assert "fault in Afterglow" in text and "Details: KeyError: '.'" in text
     assert len(problem_boxes) == 1 and problem_boxes[0].fault
     Tab.log.clear()

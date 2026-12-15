@@ -1197,7 +1197,8 @@ class UpdateTab(QWidget):
         busy.give(self)
         if isinstance(said, str):
             said = problems.Said(said)
-        self.log_box.append(f"\nFAILED: {problems.say('doing.build')}\n{said.text}")
+        # whole sentences, no "FAILED:" before them: the first says what did not happen
+        self.log_box.append(f"\n{problems.say('doing.build')}\n{said.text}")
         if said.details and said.fault:
             self.log_box.append(f"Details: {said.details}")
         if said.fault:
@@ -1374,7 +1375,8 @@ class UpdateTab(QWidget):
         # Windows a console font may have neither. `append` decides between rich and plain
         # text by sniffing, and this has no markup in it, so embedded newlines survive as
         # line breaks - which the connection advice below depends on.
-        self.log_box.append(("\nSUCCESS: " if ok else "\nFAILED: ") + message)
+        # A failure is whole sentences that say what did not happen; no "FAILED:" first.
+        self.log_box.append(("\nSUCCESS: " if ok else "\n") + message)
         said = getattr(getattr(self, "_worker", None), "said", None)
         if not ok and said is not None and said.fault:
             from . import problem_box
