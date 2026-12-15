@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import shutil
 import tempfile
 import time
 
@@ -162,12 +163,17 @@ def _switch_with_own_inf(action: str) -> bool:
     if action == INSTALL:
         if not any(remote["service"].upper() != WINUSB for remote in found):
             return False
+        # the helper copies the .inf into Windows' driver store and has finished with it
+        # when it returns, so the folder goes then (one was left per install)
         folder = tempfile.mkdtemp(prefix="afterglow-winusb-")
-        inf = os.path.join(folder, "afterglow-harmony.inf")
-        with open(inf, "w", encoding="ascii", newline="\r\n") as stream:
-            stream.write(own_inf_text())
-        for ident in REMOTE_IDS:
-            _run_helper("install", inf, f"USB\\{ident}")
+        try:
+            inf = os.path.join(folder, "afterglow-harmony.inf")
+            with open(inf, "w", encoding="ascii", newline="\r\n") as stream:
+                stream.write(own_inf_text())
+            for ident in REMOTE_IDS:
+                _run_helper("install", inf, f"USB\\{ident}")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
         return True
     if not any(remote["service"].upper() == WINUSB for remote in found):
         return False

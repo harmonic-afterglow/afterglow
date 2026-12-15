@@ -69,6 +69,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Switching a remote to direct access on Windows 7 no longer leaves a folder behind.**
+  Each switch left a small folder holding the driver description in the temporary
+  folder; it is now removed once Windows has taken its copy.
+
 - **A Harmony 900 backup made with an older Afterglow imports into a project that
   builds.** Those versions bound the number keys to commands named "Number0" to
   "Number9" on devices whose own are "0" to "9", and the imported project refused to

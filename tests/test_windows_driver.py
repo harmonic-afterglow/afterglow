@@ -93,16 +93,20 @@ def test_the_helper_matches_the_system_not_the_process(monkeypatch, tmp_path):
     assert windows_driver.helper_path().endswith("afterglow-winusb-x86.exe")
 
 
-def test_windows_7_switches_through_the_helper(monkeypatch):
+def test_windows_7_switches_through_the_helper(monkeypatch, tmp_path):
+    import tempfile
     _windows(monkeypatch, (6, 1, 7601))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))      # not the real temp folder
     state = {"service": "USBLAN"}
-    calls = []
+    calls, written = [], []
     monkeypatch.setattr(windows_driver, "remotes", lambda: [
         {"id": "USB\\VID_046D&PID_C11F\\1", "service": state["service"], "started": True}])
     monkeypatch.setattr(windows_driver, "_settle", lambda want_winusb: windows_driver.remotes())
 
     def helper(*arguments):
         calls.append(arguments)
+        if arguments[0] == "install":         # read as the helper reads it, while it runs
+            written.append(open(arguments[1], newline="").read())
         state["service"] = "WinUSB" if arguments[0] == "install" else "USBLAN"
         return ""
     monkeypatch.setattr(windows_driver, "_run_helper", helper)
@@ -111,8 +115,8 @@ def test_windows_7_switches_through_the_helper(monkeypatch):
         "The remote now uses direct access."
     verb, inf, ident = calls[0]
     assert verb == "install" and ident == "USB\\VID_046D&PID_C11F"
-    assert windows_driver.own_inf_text().replace("\n", "\r\n") == \
-        open(inf, newline="").read()
+    assert windows_driver.own_inf_text().replace("\n", "\r\n") == written[0]
+    assert not Path(inf).parent.exists() and list(tmp_path.iterdir()) == []   # removed
     assert windows_driver.switch(windows_driver.INSTALL) == "Nothing needed changing."
     assert windows_driver.switch(windows_driver.RESTORE) == \
         "The remote now uses Logitech's driver."
