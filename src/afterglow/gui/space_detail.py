@@ -44,17 +44,21 @@ TAB_NAMES = {"image": "Space on the remote", "memory": "Memory", "zip": "File si
 # --- words ----------------------------------------------------------------------------
 
 def amount(b: sd.Breakdown, n: int) -> str:
-    """A part's size in its measure's unit: bytes, or percent of the safe count."""
+    """A part's size in its measure's unit: bytes, or percent of the safe count. Never
+    read as the safe limit when it is not (space.size): the room still free of a nearly
+    empty measure is just under it."""
     if b.counted:
         share = 100 * n / b.safe
         if 0 < share < 0.1:
             return "<0.1%"
+        if n < b.safe and f"{share:.1f}" == "100.0":
+            return "99.9%"
         return f"{share:.1f}%"
     if n < 1000:
         return f"{n:,} bytes"
     if n < 10_000:
         return f"{n / 1000:.1f} KB"
-    return space.size(n)
+    return space.size(n, limit=b.safe)
 
 
 HEADINGS = {"image": "Space on the {model}", "memory": "Memory the {model} needs to load it",

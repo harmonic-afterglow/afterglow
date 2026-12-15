@@ -622,3 +622,13 @@ def test_a_removal_says_at_least_without_about():
     reading = space.Reading("memory", 792_680, 76_000, 80_000)
     body = space.refusal(space.Report((reading,)), "Harmony 900", "flashed")[2]
     assert "at least about" not in body and "Remove at least 90% of it to make it fit" in body
+
+
+def test_a_size_never_reads_as_the_limit_it_is_not():
+    """13 KB used of a 12 MB safe size left "Free, up to the safe size 12.0 MB": the
+    whole limit. A size that is not its limit never reads the same as it."""
+    assert space.size(12_000_000) == "12.0 MB"
+    assert space.size(11_987_000, limit=12_000_000) == "11,987 KB"
+    assert space.size(12_004_200, like=12_000_000) == "12,005 KB"     # "X of Y"
+    assert space.size(6_000_000, limit=12_000_000) == "6.00 MB"       # far off: as ever
+    assert space.size(12_000_000, like=12_000_000) == "12.0 MB"
