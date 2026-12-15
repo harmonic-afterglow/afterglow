@@ -23,6 +23,7 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .sections import _scrolled
 from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
@@ -221,7 +222,7 @@ class DevicesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Devices", 11))
+        _add_heading(top, "Devices")
         top.addStretch()
         # The remote's Off button is one for the whole remote, not an activity's: it
         # switches off every device that is on. Only its order is chosen, so it sits
@@ -505,7 +506,7 @@ class ActivitiesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Activities", 11))
+        _add_heading(top, "Activities")
         top.addStretch()
         add_btn = QPushButton(symbol("add"), "Add Activity")
         add_btn.clicked.connect(self.add_activity)
@@ -703,9 +704,17 @@ class SettingsTab(QWidget):
         super().__init__(parent)
         self.project = project
         self._loading = False
-        layout = QVBoxLayout(self)
-        layout.addWidget(bold("Remote Settings", 11))
-        layout.addWidget(sep())
+        outer = QVBoxLayout(self)
+        if _add_heading(outer, "Remote Settings"):
+            outer.addWidget(sep())
+        # The form scrolls under the heading rather than setting the window's height: a
+        # remote's own settings and a wrapped note under them (made whole when first
+        # shown, ui_helpers.keep_wrapped_labels_whole) made the window grow taller on
+        # its own the first time this tab was opened.
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(_scrolled(body))
 
         form = QFormLayout()
         self.form = form
@@ -993,6 +1002,24 @@ class SettingsTab(QWidget):
                 widget.setValue(int(definitions[key]["default"]))
 
 
+def tab_names_its_page() -> bool:
+    """Whether the selected tab already names the page under it, so a heading with the
+    same word says it twice. On macOS the selected segment is centred straight above
+    the page, as wide as its word, and Mac apps do not repeat it inside the pane. On
+    Windows and Linux the tab is a small one at the left among the others, and the
+    page's heading is what titles the page."""
+    return sys.platform == "darwin"
+
+
+def _add_heading(layout, text) -> bool:
+    """The page's bold heading, unless the tab already names the page (macOS). A row
+    that also holds buttons keeps them either way. Whether a heading was added."""
+    if tab_names_its_page():
+        return False
+    layout.addWidget(bold(text, 11))
+    return True
+
+
 def bar_draws_text() -> bool:
     """Whether the platform's style draws a progress bar's text. The macOS style never
     does (QMacStyle draws nothing for CE_ProgressBarLabel, in every Qt version)."""
@@ -1042,8 +1069,8 @@ class UpdateTab(QWidget):
         self._built_new_device_ids = ()
         layout = QVBoxLayout(self)
 
-        layout.addWidget(bold("Flash", 11))
-        layout.addWidget(sep())
+        if _add_heading(layout, "Flash"):
+            layout.addWidget(sep())
 
         info = QLabel(
             "Flash to Remote builds this project and writes it to the remote. Read from "

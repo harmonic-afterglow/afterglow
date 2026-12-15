@@ -50,7 +50,12 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Afterglow")
-        self.resize(900, 600)
+        # The editors' size: tall enough for the longest Remote Settings page whole (it
+        # scrolls in a smaller window), never more than the screen has room for.
+        size = QSize(900, 640)
+        if self.screen() is not None:
+            size = size.boundedTo(self.screen().availableGeometry().size())
+        self.resize(size)
 
         from .default_remote import default_remote_id, default_remote_skin
         self.project   = empty_project(default_remote_id(), default_remote_skin())
@@ -87,8 +92,13 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         # Pages of the window, not a box inside it: no frame of their own. macOS keeps its
         # centred segmented tabs, which document mode would turn into a flat strip;
-        # there the title bar's own line is what goes (`_join_title_bar`).
+        # there the title bar's own line is what goes (`_join_title_bar`), and the
+        # box under the tabs (`PagesWithoutBox`).
         self.tabs.setDocumentMode(sys.platform != "darwin")
+        if sys.platform == "darwin":
+            from .ui_helpers import pages_without_box
+            self._tabs_style = pages_without_box()
+            self.tabs.setStyle(self._tabs_style)
         # Clicks and Ctrl+Tab switch tabs. Taking keyboard focus as well only had Breeze
         # and Oxygen underline the current tab's name from the moment the window opened.
         self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1312,54 +1322,119 @@ def _application_icon():
     return QIcon(_MarkIconEngine())
 
 
-def _join_title_bar(window):
-    """On macOS, run the title bar straight on into the tabs below it.
+class _ObjC:
+    """The few Objective-C runtime calls the title bar needs, made through ctypes."""
+
+    def __init__(self, lib):
+        import ctypes
+        self._ctypes = ctypes
+        self._lib = lib
+        lib.sel_registerName.restype = ctypes.c_void_p
+        lib.sel_registerName.argtypes = [ctypes.c_char_p]
+        lib.objc_getClass.restype = ctypes.c_void_p
+        lib.objc_getClass.argtypes = [ctypes.c_char_p]
+
+    def send(self, receiver, selector, *args, restype=None, argtypes=()):
+        ctypes = self._ctypes
+        send = self._lib.objc_msgSend
+        send.restype = ctypes.c_void_p if restype is None else restype
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, *argtypes]
+        return send(receiver, self._lib.sel_registerName(selector), *args)
+
+    def cls(self, name):
+        return self._lib.objc_getClass(name)
+
+    def selector(self, name):
+        return self._lib.sel_registerName(name)
+
+    def string(self, text):
+        """An NSString, for the AppKit calls that take one."""
+        return self.send(self.cls(b"NSString"), b"stringWithUTF8String:", text,
+                         argtypes=(self._ctypes.c_char_p,))
+
+
+def _objc_runtime():
+    import ctypes
+    import ctypes.util
+    path = ctypes.util.find_library("objc")
+    if not path:
+        return None
+    try:
+        return _ObjC(ctypes.CDLL(path))
+    except (OSError, AttributeError):
+        return None
+
+
+def _palette_is_dark(palette) -> bool:
+    """Dark when the window's text is lighter than the window behind it: true of a dark
+    system palette and of any dark palette set on the app, whatever its colours."""
+    return palette.window().color().lightness() < palette.windowText().color().lightness()
+
+
+def _join_title_bar(window, runtime=None):
+    """On macOS, run the title bar straight on into the tabs below it, in the window's
+    own light or dark.
 
     The title bar is made transparent over a window background in the colour Qt paints
     the tabs' row with, and its separator line is dropped, so nothing divides the two.
     Qt has no setting for either, so they are set on the NSWindow directly (the
-    separator from macOS 11; older systems keep the line). The colour follows light
-    and dark mode.
+    separator from macOS 11; older systems keep the line).
+
+    The window's appearance is set to dark or light Aqua from the palette as well, so
+    the title, the window buttons and the bar's own material match the window under
+    them: the title bar of a dark window stayed light. Both are set again whenever the
+    palette changes - not only when the system scheme does (Qt 6.5's
+    colorSchemeChanged), as the palette may turn dark only after the window first shows,
+    and the legacy Qt 5 builds have no scheme signal at all.
     """
     if sys.platform != "darwin":
         return
     import ctypes
-    import ctypes.util
-    try:
-        objc = ctypes.CDLL(ctypes.util.find_library("objc"))
-    except OSError:
+    from ..qt.QtCore import QEvent, QObject, QTimer
+    runtime = runtime or _objc_runtime()
+    if runtime is None:
         return
-    objc.sel_registerName.restype = ctypes.c_void_p
-    objc.sel_registerName.argtypes = [ctypes.c_char_p]
-    objc.objc_getClass.restype = ctypes.c_void_p
-    objc.objc_getClass.argtypes = [ctypes.c_char_p]
-
-    def send(receiver, selector, *args, restype=ctypes.c_void_p, argtypes=()):
-        objc.objc_msgSend.restype = restype
-        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p, *argtypes]
-        return objc.objc_msgSend(receiver, objc.sel_registerName(selector), *args)
+    send = runtime.send
 
     nswindow = send(int(window.winId()), b"window")      # winId is the NSView
     if not nswindow:
         return
     send(nswindow, b"setTitlebarAppearsTransparent:", True, argtypes=(ctypes.c_bool,))
-    separator = objc.sel_registerName(b"setTitlebarSeparatorStyle:")
-    if send(nswindow, b"respondsToSelector:", separator,
+    separator = b"setTitlebarSeparatorStyle:"
+    if send(nswindow, b"respondsToSelector:", runtime.selector(separator),
             restype=ctypes.c_bool, argtypes=(ctypes.c_void_p,)):
-        send(nswindow, b"setTitlebarSeparatorStyle:", 1,   # NSTitlebarSeparatorStyleNone
+        send(nswindow, separator, 1,                     # NSTitlebarSeparatorStyleNone
              argtypes=(ctypes.c_long,))
 
     def paint():
-        colour = window.palette().window().color()
-        nscolour = send(objc.objc_getClass(b"NSColor"),
+        palette = window.palette()
+        # DarkAqua is macOS 10.14; on 10.13 (the legacy build) there is no dark
+        # appearance to ask for, `appearanceNamed:` answers nil and the window keeps
+        # the system's.
+        name = (b"NSAppearanceNameDarkAqua" if _palette_is_dark(palette)
+                else b"NSAppearanceNameAqua")
+        appearance = send(runtime.cls(b"NSAppearance"), b"appearanceNamed:",
+                          runtime.string(name), argtypes=(ctypes.c_void_p,))
+        if appearance:
+            send(nswindow, b"setAppearance:", appearance, argtypes=(ctypes.c_void_p,))
+        colour = palette.window().color()
+        nscolour = send(runtime.cls(b"NSColor"),
                         b"colorWithSRGBRed:green:blue:alpha:",
                         colour.redF(), colour.greenF(), colour.blueF(), 1.0,
                         argtypes=(ctypes.c_double,) * 4)
         send(nswindow, b"setBackgroundColor:", nscolour, argtypes=(ctypes.c_void_p,))
 
+    class _Repaint(QObject):
+        def eventFilter(self, _watched, event):
+            if event.type() in (QEvent.Type.PaletteChange,
+                                QEvent.Type.ApplicationPaletteChange):
+                paint()
+            return False
+
+    window._title_bar_repaint = _Repaint(window)
+    window.installEventFilter(window._title_bar_repaint)
     paint()
-    # Qt 6.5 and later say when the system turns dark or light; earlier Qt (the legacy
-    # builds) does not, and the title bar keeps the colour it started with.
+    QTimer.singleShot(0, paint)          # once more, after the first palette settles
     changed = getattr(QApplication.styleHints(), "colorSchemeChanged", None)
     if changed is not None:
         changed.connect(lambda _scheme: paint())
