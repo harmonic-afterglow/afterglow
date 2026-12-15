@@ -44,3 +44,19 @@ def test_first_flash_only_welcomes_a_remote_with_nothing_of_ours():
 def test_first_flash_only_welcomes_a_remote_holding_logitechs_configuration():
     assert welcome.decide(_project("harmony-650"),
                           LOGITECH_650[0].read_bytes()) == "always"
+
+
+def test_first_flash_only_on_a_project_naming_no_remote_asks_the_default_remote(monkeypatch):
+    """Projects from before remotes were named are the 900's (remotes.default). "First
+    flash only" must judge what the remote holds through that profile, not give up on the
+    empty name and welcome every flash."""
+    asked = []
+
+    def built(profile, raw):
+        asked.append(profile.id)
+        return True
+
+    monkeypatch.setattr(welcome, "afterglow_built", built)
+    unnamed = {"devices": [], "activities": [], "settings": {}}
+    assert welcome.decide(unnamed, b"ours") == "never"
+    assert asked == ["harmony-900"]
