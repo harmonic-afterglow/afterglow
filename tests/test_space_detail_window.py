@@ -317,3 +317,13 @@ def test_the_tabs_are_built_as_the_main_window_s(qapp_or_skip, monkeypatch):
         assert dialog.tabs.documentMode() is document
         assert dialog.tabs.tabBar().focusPolicy() == Qt.FocusPolicy.NoFocus
         dialog.deleteLater()
+
+
+def test_the_mark_column_shows_only_when_something_is_marked(qapp_or_skip):
+    """Under the safe size nothing is marked "largest - remove first", and the empty
+    column after Compared is not shown."""
+    from afterglow.gui.space_detail import MeasureView
+    under = MeasureView(_breakdown(), "Harmony 650")
+    assert under.list.isColumnHidden(3)
+    over = MeasureView(_breakdown(used=110_000, safe=100_000), "Harmony 650")
+    assert not over.list.isColumnHidden(3)

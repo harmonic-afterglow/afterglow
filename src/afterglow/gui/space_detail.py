@@ -537,6 +537,8 @@ class PartList(QTreeWidget):
             return item
         for part in b.parts:
             add(self, part, part)
+        # the last column holds only the "largest - remove first" marks: none, no column
+        self.setColumnHidden(3, not flags)
 
     def compared(self, part) -> float:
         """How full the part's bar is: against the largest beside it, at most 1."""
