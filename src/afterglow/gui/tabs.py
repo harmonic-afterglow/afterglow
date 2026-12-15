@@ -23,6 +23,7 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .sections import _scrolled
 from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
@@ -703,9 +704,17 @@ class SettingsTab(QWidget):
         super().__init__(parent)
         self.project = project
         self._loading = False
-        layout = QVBoxLayout(self)
-        if _add_heading(layout, "Remote Settings"):
-            layout.addWidget(sep())
+        outer = QVBoxLayout(self)
+        if _add_heading(outer, "Remote Settings"):
+            outer.addWidget(sep())
+        # The form scrolls under the heading rather than setting the window's height: a
+        # remote's own settings and a wrapped note under them (made whole when first
+        # shown, ui_helpers.keep_wrapped_labels_whole) made the window grow taller on
+        # its own the first time this tab was opened.
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(_scrolled(body))
 
         form = QFormLayout()
         self.form = form

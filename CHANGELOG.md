@@ -69,6 +69,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The window no longer grows taller the first time Remote Settings is opened.** On a
+  remote with settings of its own, such as the Harmony 900, the page needed a little more
+  height than the window had, and the window stretched to make room. The window now opens
+  a little taller, at the editors' size, so the page fits whole, and in a smaller window
+  the page scrolls instead.
+
 - **On a dark theme the drag grips can be seen.** The dots at the left of each row in the
   Devices and Activities lists, and beside rows and side buttons elsewhere, were near-black
   on a dark theme. They are drawn from the theme's own colours now, follow a theme change

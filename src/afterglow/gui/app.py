@@ -50,7 +50,12 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Afterglow")
-        self.resize(900, 600)
+        # The editors' size: tall enough for the longest Remote Settings page whole (it
+        # scrolls in a smaller window), never more than the screen has room for.
+        size = QSize(900, 640)
+        if self.screen() is not None:
+            size = size.boundedTo(self.screen().availableGeometry().size())
+        self.resize(size)
 
         from .default_remote import default_remote_id, default_remote_skin
         self.project   = empty_project(default_remote_id(), default_remote_skin())
