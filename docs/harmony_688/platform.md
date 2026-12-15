@@ -150,8 +150,16 @@ A device brings, in Logitech's configurations and in a generated one:
   command for each value. Entering Off sets each power variable to 1 (those of the
   project's `power_off_all`, where it has one), and an activity starting those of the
   devices it does not use, but one it leaves as it is (`power_leave_devices`): Logitech's
-  in the devices' order, ours in the project's `power_off_order` first. A build runs
-  steps only as an activity starts; its steps on leaving are left out, with a note.
+  in the devices' order, ours in the project's `power_off_order` first.
+- **Leaving an activity** raises its mode's exit event (2), however it is left: another
+  activity's key, Off, or a pick from the Activities list (tried on a 688, 2026-12-15).
+  Logitech's 620 and 659 send one command there - Stop, on leaving DVD, VCR and CD - by a
+  call to its send routine (`7F` r) or a bare IR instruction (`7D`). A build does the
+  same with an activity's steps on leaving: the first IR command goes on the exit event
+  as a call to its send routine, and with a number entry to stop as well (below), both
+  go in a routine of its own (`3F C1` t, then the call). A delay, an input or a second
+  command there was never seen in Logitech's files nor tried, so it is left out with a
+  note.
 - **Help**, from the Off mode's Help key (`BD`): "Is the <device> off?". No sends the
   power-off command, sets the power variable to 1 without its handlers, and asks again
   ("Now is the <device> off?", "Is the <device> off?") until "Did that Fix the Problem?".

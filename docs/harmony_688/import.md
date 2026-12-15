@@ -66,6 +66,9 @@ not taken: Logitech's timings (568 µs for NEC's 562) would change what the remo
   it turns on, the input variables it sets its inputs, and what else it sends or waits its
   steps. A device with power whose variable it sets neither way is one it leaves as it is
   (`power_leave_devices`); the rest are switched off, which a project need not say.
+- **Leaving.** What the mode's exit event sends: its steps on leaving (`leave`), as
+  Logitech's 620 and 659 have one command there. A number entry stopped there is not a
+  step.
 - **Off.** The power variables the Off mode's enter routine sets to 1 are its list
   (`power_off_all`), written only when it is not every device with power.
 - **Keys.** The page the mode's reselect shows, its key table over the mode's own keys

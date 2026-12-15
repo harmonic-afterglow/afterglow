@@ -599,6 +599,9 @@ class Importer:
             activity = {"id": str(a + 1), "label": name,
                         "type": started.get(mode, GENERIC_ACTIVITY)}
             self._start(activity, events.get(generate.ENTER, (0, 0)), devices)
+            leave = self._leave(events.get(generate.EXIT, (0, 0)), devices)
+            if leave:
+                activity["leave"] = leave
             page_number = self.program.shown(events.get(generate.RESELECT, (0, 0)))
             if page_number is not None:
                 # a key the page does not answer is looked up in the mode: Logitech's
@@ -636,6 +639,14 @@ class Importer:
                 and device["id"] not in on and device["id"] not in off]
         if left:
             activity["power_leave_devices"] = left
+
+    def _leave(self, instruction, devices: list[dict]) -> list[list]:
+        """The commands the mode's exit event sends, as the activity's steps on leaving:
+        Logitech's 620 and 659 send one there, by a call or a bare IR instruction, and our
+        build does as they do. A number entry stopped there is the remote's own business,
+        not a step."""
+        return self._project_steps([step for step in self.program.steps(instruction)
+                                    if step[0] == "send"], devices)
 
     def off_list(self, devices: list[dict]) -> list[str] | None:
         """The devices Off switches off, as `power_off_all`; None when it is every device

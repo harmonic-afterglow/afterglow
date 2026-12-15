@@ -3,7 +3,7 @@
 A project describes an activity the way every Harmony remote's software does: the devices
 it switches on and the ones it switches off, the input each device is set to, the devices
 that play its roles - from which the keys are routed - any key that runs something else,
-and steps to run as it starts. This turns that into the 688's terms, every device by its
+steps to run as it starts, and the one command it sends as it is left. This turns that into the 688's terms, every device by its
 place in the project and every command by name, so generate.py only has to lay it out.
 
 A step this remote cannot carry out is recorded in `skipped` with the reason; a step
@@ -56,9 +56,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
           if devices[n]["powered"] and n not in left]
     off = [n for n, device in enumerate(devices)
            if device["powered"] and n not in on and n not in left]
-    if activity.get("leave"):
-        skipped.append(f"{where}: its steps on leaving are left out; a Harmony 688 build "
-                       "runs steps only as an activity starts")
+    leave = _leave(activity, specs, devices, index_of, where, skipped)
 
     inputs, enter = [], []
     for step in activity.get("enter") or []:
@@ -127,10 +125,36 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
                      for entry in layout["soft_buttons"] if entry],
         }
     return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
+            "leave": leave,
             "layouts": layouts,
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page, "favorites": favorites, "channels": channels}
+
+
+def _leave(activity, specs, devices, index_of, where, skipped) -> tuple | None:
+    """The one IR command an activity sends as it is left, `("send", device, command)`,
+    or None. It goes on the mode's exit event, which runs however the activity is left:
+    another activity's key, Off or the Activities list. That is what Logitech's own 620
+    and 659 configurations do there - one command each - and what was tried on a 688
+    (2026-12-15). A delay, an input or a second command was never seen there, so those
+    are left out with a note rather than written on a guess."""
+    steps = _steps(activity.get("leave") or [], specs, devices, index_of,
+                   f"{where} on leaving", skipped)
+    sends = [step for step in steps if step[0] == "send"]
+    if not sends:
+        if steps:
+            skipped.append(f"{where}: its steps on leaving are left out; a Harmony 688 "
+                           "sends one IR command as an activity is left, and these have "
+                           "none")
+        return None
+    rest = len(steps) - 1
+    if rest:
+        skipped.append(f"{where}: on leaving it sends only {devices[sends[0][1]]['name']!r}"
+                       f" {sends[0][2]!r}; the other {rest} step{'s' * (rest > 1)} "
+                       "(a Harmony 688 sends one IR command as an activity is left) "
+                       f"{'are' if rest > 1 else 'is'} left out")
+    return sends[0]
 
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:

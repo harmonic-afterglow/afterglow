@@ -371,9 +371,92 @@ def test_a_toggle_and_what_an_activity_or_off_leaves_alone_come_back():
     assert "power_off_all" not in plain
 
 
-def test_steps_on_leaving_an_activity_are_noted_as_left_out():
+def _exit_of(built: bytes, activity: int = 0):
+    config = reading.read(built)
+    return config, config.modes[generate.FIRST_ACTIVITY_MODE + activity][generate.EXIT]
+
+
+def test_a_command_on_leaving_goes_on_the_exit_event_and_comes_back():
+    """One command sent as an activity is left is the mode's exit event calling that
+    command's send routine - what Logitech's 620 and 659 do there, and what a 688 ran on
+    every way out of an activity (its key, Off, the Activities list). It reads back as
+    the activity's leave step and builds the same again."""
     skipped: list[str] = []
     leaving = dict(watching(), leave=[["command", "1", "Sleep"]])
-    generate.platform(BUILT, [television(), receiver()], activities=[leaving],
-                      skipped=skipped)
+    built = generate.platform(BUILT, [television(), receiver()], activities=[leaving],
+                              skipped=skipped)
+    assert not [line for line in skipped if "leaving" in line]
+    config, exit_ = _exit_of(built)
+    assert exit_[0] == generate.CALL
+    program = importing.Program(config)
+    assert [step[0] for step in program.steps(exit_)] == ["send"]
+    read, _notes = importing.read_project(built)
+    assert read["activities"][0]["leave"] == [["command", read["devices"][0]["id"], "Sleep"]]
+    assert generate.platform(BUILT, read["devices"], activities=read["activities"]) == built
+    # an activity with nothing to send on leaving keeps an empty exit event
+    plain = generate.platform(BUILT, [television(), receiver()], activities=[watching()])
+    assert _exit_of(plain)[1] == (0, 0)
+    assert "leave" not in importing.read_project(plain)[0]["activities"][0]
+
+
+def test_steps_on_leaving_beyond_one_command_are_noted_as_left_out():
+    """Only one IR command on leaving was seen in Logitech's files and tried on a 688: a
+    delay, an input or a second command is left out with a note, not written on a guess."""
+    skipped: list[str] = []
+    leaving = dict(watching(), leave=[["command", "1", "Sleep"], ["delay", "1", 500],
+                                      ["input", "3", "Cd"]])
+    built = generate.platform(BUILT, [television(), receiver()], activities=[leaving],
+                              skipped=skipped)
+    assert any("on leaving it sends only 'Television' 'Sleep'; the other 2 steps" in line
+               for line in skipped)
+    read, _notes = importing.read_project(built)
+    assert [step[2] for step in read["activities"][0]["leave"]] == ["Sleep"]
+    skipped = []
+    only_input = dict(watching(), leave=[["input", "3", "Cd"]])
+    built = generate.platform(BUILT, [television(), receiver()], activities=[only_input],
+                              skipped=skipped)
     assert any("its steps on leaving are left out" in line for line in skipped)
+    assert _exit_of(built)[1] == (0, 0)
+
+
+def test_a_command_on_leaving_an_activity_with_typed_channels_also_stops_the_entry():
+    """An activity whose favourites take a typed channel number stops that entry on its
+    exit event; a command on leaving joins it there in a routine of its own."""
+    tv = television()
+    leaving = dict(watching(), channels=[["One", "1", None], ["Two", "22", None]],
+                   leave=[["command", "1", "Sleep"]])
+    built = generate.platform(BUILT, [tv, receiver()], activities=[leaving])
+    config, exit_ = _exit_of(built)
+    assert exit_[0] == generate.CALL
+    body = config.routines[exit_[1]]
+    assert body[0][0] == generate.SET_SETTING and body[0][1] >> 8 == 0xC1
+    assert [step[0] for step in importing.Program(config).steps(exit_)] == ["other", "send"]
+    read, _notes = importing.read_project(built)
+    assert [step[2] for step in read["activities"][0]["leave"]] == ["Sleep"]
+    assert generate.platform(BUILT, read["devices"], activities=read["activities"]) == built
+
+
+H620 = [name for name in CONFIGS_688 if Path(name).stem.startswith("h620")]
+
+
+@pytest.mark.skipif(not (H620 and H659), reason="no Harmony 620 and 659 configurations")
+def test_logitechs_commands_on_leaving_come_in_and_build_back():
+    """Logitech's 620 sends Stop on leaving its DVD and CD activities, one by a call and
+    one by a bare IR instruction; its 659, on leaving DVD, VCR and CD. Each comes in as
+    the activity's leave step and survives a rebuild."""
+    for name, keypad, wanted in ((H620[0], keys.SKINS[skin(H620[0])],
+                                  {"Watch a DVD", "Listen to CDs"}),
+                                 (H659[0], keys.H659,
+                                  {"Watch a DVD", "Play VCR", "Listen to CDs"})):
+        read, _notes = importing.read_project(payload(name), keypad)
+        leaving = {a["label"]: a["leave"] for a in read["activities"] if a.get("leave")}
+        assert set(leaving) == wanted
+        assert all([step[0] for step in steps] == ["command"] and steps[0][2] == "Stop"
+                   for steps in leaving.values())
+        skipped: list[str] = []
+        built = generate.platform(BUILT, read["devices"], activities=read["activities"],
+                                  keypad=keypad, skipped=skipped)
+        assert not [line for line in skipped if "leaving" in line]
+        again, _notes = importing.read_project(built, keypad)
+        assert {a["label"]: a.get("leave") for a in again["activities"] if a.get("leave")} \
+            == leaving

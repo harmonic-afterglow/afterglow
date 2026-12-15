@@ -512,6 +512,11 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
             routines += [f"digit {a} {d}" for d in range(10)
                          if f"Number{d}" in acts[a]["keys"]]
         routines += [f"back {a} {key}" for key in BACK_KEYS if key in acts[a]["keys"]]
+    # a command sent on leaving is the exit event's own call to its send routine, as
+    # Logitech's 620 and 659 have it; with a number entry to stop as well, both go in one
+    # routine of its own
+    routines += [f"leave {a}" for a, act in enumerate(acts)
+                 if act.get("leave") and a in entry_of]
     routines += [f"quietly off {n}" for n in powered]
     routines += [f"quietly on {n}" for n in powered]
     inputs_set = sorted({(n, value) for act in acts for n, value in act["inputs"]})
@@ -911,8 +916,12 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         if starts is not None:
             global_keys.insert(-1, (code, sub(MODE, FIRST_ACTIVITY_MODE + starts)))
     modes = [events(global_keys), events([]), events([]), events(off_mode)]
-    for a, _act in enumerate(acts):
+    for a, act in enumerate(acts):
         stop = op(SET_SETTING, 0xC100 | entry_of[a]) if a in entry_of else op(0)
+        if f"leave {a}" in routine:
+            stop = op(CALL, routine[f"leave {a}"])
+        elif act.get("leave"):
+            stop = op(CALL, routine["send {} {}".format(*act["leave"][1:])])
         mode = [(ENTER, op(CALL, routine[f"start {a}"])),
                 (RESELECT, op(CALL, routine[f"show activity {a}"])), (EXIT, stop)]
         if checks[a]:
@@ -1039,6 +1048,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
                                                op(CALL, routine[f"show activity {a}"])]
         if a in entry_of:
             code[f"start {a}"].append(op(SET_SETTING, 0xC000 | entry_of[a]))
+        if f"leave {a}" in routine:
+            code[f"leave {a}"] = [op(SET_SETTING, 0xC100 | entry_of[a]),
+                                  op(CALL, routine["send {} {}".format(*act["leave"][1:])])]
         for c, (kind, n, value) in enumerate(checks[a]):
             if kind == "on":
                 fix = [op(CALL, routine[f"power on {n}"]),

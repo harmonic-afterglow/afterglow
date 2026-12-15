@@ -41,8 +41,9 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "starts it: it comes back as the first type that key starts (a CD activity on Listen "
      "to Music as a music server, a DVD on the 659's Movie key as a recorder)"),
     (ARCH_7, ("*/leave",),
-     "a Harmony 688 build runs an activity's steps only as it starts; steps on leaving "
-     "are left out, with a note, until the mode's exit event is tried on a remote"),
+     "a Harmony 688 sends one IR command as an activity is left, on the mode's exit "
+     "event, as Logitech's 620 and 659 do and a 688 was seen to: an input step there "
+     "is left out, with a note"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("*/type",),
      "a device or activity type is only a row icon there; it comes back generic"),
     (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
