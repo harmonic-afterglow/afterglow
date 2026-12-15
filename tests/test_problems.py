@@ -205,3 +205,12 @@ def test_git_missing_is_said_with_what_to_install(monkeypatch):
     said = problems.explain(raised.value, "lookup")
     assert said.full.startswith("Afterglow needs Git to use an external device database")
     assert "The file" not in said.full and not said.fault and "git" in said.details
+
+
+def test_a_problem_s_details_reach_the_log(qapp_or_skip, caplog):
+    from afterglow.gui import problem_box
+    exc = problems.Problem("'x.ezhex' is not a Harmony configuration file.",
+                           "too short for a GSGD header: 12 bytes")
+    with caplog.at_level("ERROR", logger="afterglow"):
+        problem_box.report(None, "Import", exc, "import", "x.ezhex")
+    assert "too short for a GSGD header: 12 bytes" in caplog.text

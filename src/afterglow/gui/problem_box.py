@@ -61,8 +61,10 @@ def report(parent, title: str, exc: BaseException, doing: str = "other",
            file=None) -> problems.Said:
     """Log `exc` with its traceback (so a problem report holds it), then show it as the
     person reads it. Returns what was said."""
-    LOG.error("%s: %s", title, exc, exc_info=exc)
     said = problems.explain(exc, doing, file)
+    # the details too: a Problem's own (a short file, a refused write) are not in the
+    # exception's text, and nothing else would put them in the log
+    LOG.error("%s: %s\n%s", title, exc, said.details, exc_info=exc)
     show(parent, title, said)
     return said
 
