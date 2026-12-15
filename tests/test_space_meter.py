@@ -226,3 +226,28 @@ def test_forget_measures_the_same_project_again(qapp_or_skip, tmp_path):
     meter.consider(project, profile)
     assert meter._generation == generation + 1
     meter.cancel()
+
+
+def test_a_new_project_stops_the_measure_of_the_old_one(qapp_or_skip, tmp_path,
+                                                         monkeypatch):
+    """The 222-device 900's measure ran on for a minute after another project was opened,
+    and the new one's waited for it. Its number would be dropped, so it is stopped."""
+    from afterglow import build_service, cancel, remotes
+    app = qapp_or_skip
+    started = []
+
+    def build_result(self, project):
+        started.append(len(project.get("devices") or []))
+        while True:                       # a long build, checking as builds do
+            cancel.checkpoint()
+            time.sleep(0.01)
+    monkeypatch.setattr(build_service.ConfigBuildService, "build_result", build_result)
+    meter, project = _meter(tmp_path)
+    meter._start()
+    old = meter._worker
+    assert _settle(app, lambda: len(started) == 1)
+    other = dict(project, devices=list(project["devices"])[:1])
+    meter.consider(other, remotes.for_project(other))
+    assert _settle(app, lambda: not old.isRunning(), seconds=2.0)
+    meter.cancel()
+    meter.wait()

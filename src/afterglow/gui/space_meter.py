@@ -139,6 +139,11 @@ class SpaceMeter(QObject):
             return
         self._seen, self._project = seen, project
         self._generation += 1
+        # the measure running now is of what the project was: its number would be
+        # dropped, so it is stopped at its next checkpoint rather than run on (a minute,
+        # for a 222-device 900) while the new one waits for it
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
         self.stale.emit()
         self._timer.start(DELAY_MS)
 
