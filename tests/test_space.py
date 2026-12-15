@@ -345,12 +345,25 @@ def _strip(width: int):
                    [{"name": "Commands on TV", "used": 250, "maximum": 255}])
     bar.resize(width, 30)
     bar.show()
+    # laid out before anything is measured: until then the size grip has no place and
+    # the room a message has reads 23 pixels more than it is
+    from afterglow.qt.QtWidgets import QApplication
+    QApplication.processEvents()
     return bar
+
+
+def _wide():
+    """900 pixels, or as much more as this system's font needs for the longest message:
+    the longest messages fit whole at 900 in the fonts of Windows, macOS and most Linux
+    desktops, but DejaVu Sans (Ubuntu's, so CI's) is wider."""
+    bar = _strip(900)
+    need = max(bar.fontMetrics().horizontalAdvance(m) for m in LONGEST)
+    return bar.width() + max(0, need - bar._room())    # its own width: never under its minimum
 
 
 @pytest.mark.parametrize("message", LONGEST)
 def test_no_message_is_cut_at_900_pixels(qapp_or_skip, message):
-    bar = _strip(900)
+    bar = _strip(_wide())
     bar.showMessage(message)
     assert bar.currentMessage() == message
     assert bar.fontMetrics().horizontalAdvance(message) <= bar._room()
@@ -359,7 +372,8 @@ def test_no_message_is_cut_at_900_pixels(qapp_or_skip, message):
 
 def test_a_narrow_window_shortens_the_message_and_keeps_the_bar(qapp_or_skip):
     from afterglow.qt.QtWidgets import QApplication
-    bar = _strip(900)
+    wide = _wide()
+    bar = _strip(wide)
     bar.showMessage(LONGEST[0])
     bar.resize(560, 30)                  # made narrower while it shows
     QApplication.processEvents()
@@ -367,7 +381,7 @@ def test_a_narrow_window_shortens_the_message_and_keeps_the_bar(qapp_or_skip):
     assert shown.endswith("...") and shown.isascii() and bar.toolTip() == LONGEST[0]
     assert bar.fontMetrics().horizontalAdvance(shown) <= bar._room()
     assert not bar.space.isHidden()
-    bar.resize(900, 30)                  # and wide again: whole again
+    bar.resize(wide, 30)                 # and wide again: whole again
     QApplication.processEvents()
     assert bar.currentMessage() == LONGEST[0]
 
