@@ -174,8 +174,8 @@ class LogitechCatalog:
             return next(entry for entry in self.manufacturers(limit=100_000)
                         if entry.name.casefold() == wanted)
         except StopIteration:
-            from .problems import say
-            raise LookupError(say("lookup.no_maker", maker=name)) from None
+            from .problems import NotFound, say
+            raise NotFound(say("lookup.no_maker", maker=name)) from None
 
     def models(self, manufacturer: str, query: str = "", *, limit: int = 300) -> list[Model]:
         maker = self.manufacturer(manufacturer)

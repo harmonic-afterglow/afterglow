@@ -75,3 +75,21 @@ def test_a_picture_saved_interlaced_says_how_to_fix_it():
     source = inspect.getsource(imaging)
     assert "save it again without interlacing" in source
     assert "Adam7 interlacing\")" not in source
+
+
+@pytest.mark.parametrize("catalog", ["corpus_provider.LogitechCatalog",
+                                     "public_ir_sources._PublicCatalog"])
+def test_a_misspelt_maker_is_not_called_a_fault(catalog):
+    import importlib
+    module, name = catalog.split(".")
+    cls = getattr(importlib.import_module(f"afterglow.{module}"), name)
+
+    class Empty:
+        def manufacturers(self, limit=0):
+            return []
+    with pytest.raises(LookupError) as raised:                  # callers still catch it
+        cls.manufacturer(Empty(), "Sny")
+    said = problems.explain(raised.value, "lookup")
+    assert said.full == ("No maker called 'Sny' in this database. Check the spelling, or "
+                         "pick one from the list.")
+    assert not said.fault and "fault" not in said.full

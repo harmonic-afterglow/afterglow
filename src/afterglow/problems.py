@@ -277,6 +277,11 @@ class Problem(ValueError):
         self.details = details
 
 
+class NotFound(Problem, LookupError):
+    """Something the person named is not there - a maker misspelt in a search. Still a
+    LookupError, so callers that look things up catch it as before."""
+
+
 class Fault(Problem):
     """A failure that is Afterglow's doing - a missing file of its own, a build that
     fails its own check - written for the person, with the problem report offered."""
