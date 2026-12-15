@@ -361,3 +361,36 @@ def test_a_long_heading_wraps_and_never_holds_the_window_wide(qapp_or_skip):
     qapp_or_skip.processEvents()
     assert view.width() < 600 and view.heading.height() > view.fontMetrics().height() * 1.5
     view.close()
+
+
+def test_the_splitter_shows_a_grip_drawn_from_the_palette(view):
+    """Windows' style draws a splitter handle as plain background: the handle paints the
+    rows' grip dots itself, in drag_rows.grip_colour."""
+    from afterglow.gui.drag_rows import grip_colour
+    from afterglow.gui.space_detail import _Handle
+    handle = view.splitter.handle(1)
+    assert isinstance(handle, _Handle) and handle.width() >= 8
+    image = handle.grab().toImage()
+    want = grip_colour(handle.palette())
+    background = handle.palette().color(handle.backgroundRole())
+    # antialiased dots: the darkest pixel is well off the background, toward the grip
+    darkest = min((image.pixelColor(x, y) for x in range(image.width())
+                   for y in range(image.height())), key=lambda c: c.lightness())
+    assert abs(darkest.lightness() - background.lightness()) > 40
+    assert abs(darkest.lightness() - want.lightness()) < \
+        abs(background.lightness() - want.lightness())
+
+
+def test_with_the_mark_column_hidden_the_names_take_its_room(qapp_or_skip):
+    """Long names were cut while the empty mark column beside Compared kept its width:
+    with it hidden (49dafcb) the name column stretches into the room."""
+    from afterglow.gui.space_detail import MeasureView
+    view = MeasureView(_breakdown(), "Harmony 650")
+    view.resize(1000, 600)
+    view.show()
+    qapp_or_skip.processEvents()
+    header = view.list.header()
+    assert view.list.isColumnHidden(3)
+    used = sum(header.sectionSize(c) for c in range(3))
+    assert used >= view.list.viewport().width() - 2       # no empty strip at the end
+    view.close()

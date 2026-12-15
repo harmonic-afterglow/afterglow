@@ -25,9 +25,9 @@ import math
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                             QProgressBar, QPushButton, QSplitter, QStyle, QStyledItemDelegate,
-                             QTabWidget, QToolTip, QTreeWidget, QTreeWidgetItem,
-                             QVBoxLayout, QWidget)
+                             QProgressBar, QPushButton, QSplitter, QSplitterHandle, QStyle,
+                             QStyledItemDelegate, QTabWidget, QToolTip, QTreeWidget,
+                             QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import space, space_detail as sd
 from .space_meter import Stoppable
 
@@ -559,6 +559,45 @@ class PartList(QTreeWidget):
             self.viewport().update()
 
 
+# --- the splitter ---------------------------------------------------------------------
+
+class _Handle(QSplitterHandle):
+    """The bar between the list and the picture, with the grip the window's rows use:
+    six dots in drag_rows.grip_colour, stronger under the pointer. Some styles (Windows')
+    draw a splitter handle as plain background, so nothing showed it could be dragged."""
+
+    def __init__(self, orientation, parent):
+        super().__init__(orientation, parent)
+        self.setMouseTracking(True)
+        self._over = False
+
+    def enterEvent(self, event):
+        self._over = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._over = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        from .drag_rows import _dots, grip_colour
+        painter = QPainter(self)
+        side = min(self.width(), 12)
+        rect = QRectF((self.width() - side) / 2, (self.height() - 3 * side) / 2,
+                      side, 3 * side)
+        for i in range(3):
+            _dots(painter, QRectF(rect.x(), rect.y() + i * side, side, side),
+                  grip_colour(self.palette(), self._over))
+        painter.end()
+
+
+class Splitter(QSplitter):
+    def createHandle(self):
+        return _Handle(self.orientation(), self)
+
+
 # --- one measure ----------------------------------------------------------------------
 
 class MeasureView(QWidget):
@@ -595,7 +634,8 @@ class MeasureView(QWidget):
         crumbs.addWidget(self.back)
         crumbs.addWidget(self.crumb, 1)
         layout.addLayout(crumbs)
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter = Splitter(Qt.Orientation.Horizontal)
+        self.splitter.setHandleWidth(10)
         self.list = PartList()
         self.picture = Treemap()
         self.splitter.addWidget(self.list)
