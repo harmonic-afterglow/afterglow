@@ -460,6 +460,10 @@ class Importer:
                     off_gap = sends[0][3]
             if not (device.get("power_on_cmd") and device.get("power_off_cmd")):
                 device["always_on"] = True
+            elif device["power_on_cmd"] == device["power_off_cmd"]:
+                # one command both ways is a toggle, as a project says it
+                device["power_cmd"] = device.pop("power_on_cmd")
+                del device["power_off_cmd"]
         self.power_variable = getattr(self, "power_variable", {})
         self.input_variable = getattr(self, "input_variable", {})
         if power is not None and not device["always_on"]:
@@ -609,13 +613,15 @@ class Importer:
 
     def _start(self, activity: dict, instruction, devices: list[dict]) -> None:
         steps = self.program.steps(instruction)
-        on, inputs, enter = [], [], []
+        on, off, inputs, enter = [], set(), [], []
         for step in steps:
             if step[0] == "set" and not step[3]:
                 if step[1] in self.power_variable:
                     did = self.power_variable[step[1]]
                     if step[2] == 0 and did not in on:
                         on.append(did)
+                    elif step[2] != 0:
+                        off.add(did)
                     continue
                 if step[1] in self.input_variable:
                     inputs += self._project_steps([step], devices)
@@ -624,6 +630,24 @@ class Importer:
                 enter += self._project_steps([step], devices)
         activity["power_on_devices"] = on
         activity["enter"] = inputs + enter
+        # a device with power its start switches neither way is left as it is
+        powered = set(self.power_variable.values())
+        left = [device["id"] for device in devices if device["id"] in powered
+                and device["id"] not in on and device["id"] not in off]
+        if left:
+            activity["power_leave_devices"] = left
+
+    def off_list(self, devices: list[dict]) -> list[str] | None:
+        """The devices Off switches off, as `power_off_all`; None when it is every device
+        with power, which is what a project without a list gets."""
+        enter = self.config.modes[self.off_mode()].get(generate.ENTER, (0, 0))
+        listed = {self.power_variable[step[1]] for step in self.program.steps(enter)
+                  if step[0] == "set" and not step[3] and step[2] != 0
+                  and step[1] in self.power_variable}
+        powered = set(self.power_variable.values())
+        if not listed or listed == powered:
+            return None
+        return [device["id"] for device in devices if device["id"] in listed]
 
     def _keys(self, screen: reading.Screen, devices) -> dict[str, list]:
         out = {}
@@ -700,8 +724,11 @@ class Importer:
         others = Counter(step[1] for key, step in single.items()
                          if key not in activity_layouts.VOLUME_KEYS)
         control = others.most_common(1)[0][0] if others else None
-        activity["control"] = control
         activity["volume"] = volume.most_common(1)[0][0] if volume else control
+        # a page whose only routed keys are volume's: that device controls it too, which
+        # routes the same keys when built again
+        control = control or activity["volume"]
+        activity["control"] = control
 
         def routed(key):
             did = activity["volume"] if key in activity_layouts.VOLUME_KEYS else control
@@ -946,5 +973,9 @@ def read_project(payload: bytes, keypad: keys.Keypad = keys.H688, library=None
     devices = importer.devices()
     activities = importer.activities(devices)
     settings = importer.settings()
-    return ({"devices": devices, "activities": activities, "assets": [],
-             "settings": settings}, importer.notes)
+    project = {"devices": devices, "activities": activities, "assets": [],
+               "settings": settings}
+    off = importer.off_list(devices)
+    if off is not None:
+        project["power_off_all"] = off
+    return project, importer.notes

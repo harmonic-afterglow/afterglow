@@ -178,6 +178,7 @@ def build_project(project, profile, context) -> BuildResult:
                                 skipped=skipped, keypad=keypad, scaffold=directory,
                                 words=catalogue.for_project(project),
                                 off_order=project.get("power_off_order"),
+                                off_all=project.get("power_off_all"),
                                 **build_options(settings))
     validation = validate_payload(payload, profile)
     output = Path(settings.get("out_file") or "home.ezhex")

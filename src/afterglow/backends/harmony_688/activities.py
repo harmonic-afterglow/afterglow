@@ -44,14 +44,21 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
     volume = activity.get("volume", display)
 
     # every device is switched on or off, as Logitech's configurations partition them,
-    # but one with no power commands, which the remote never switches
+    # but one with no power commands, which the remote never switches, and one the
+    # activity leaves as it is (`power_leave_devices`), which it switches neither way
     if activity.get("power_on_devices") is not None:
         wanted = activity["power_on_devices"]
     else:
         wanted = [did for did in (display, volume, control) if did is not None]
+    left = {index_of[did] for did in activity.get("power_leave_devices") or []
+            if did in index_of}
     on = [n for n in dict.fromkeys(_device(index_of, did, where) for did in wanted)
-          if devices[n]["powered"]]
-    off = [n for n, device in enumerate(devices) if device["powered"] and n not in on]
+          if devices[n]["powered"] and n not in left]
+    off = [n for n, device in enumerate(devices)
+           if device["powered"] and n not in on and n not in left]
+    if activity.get("leave"):
+        skipped.append(f"{where}: its steps on leaving are left out; a Harmony 688 build "
+                       "runs steps only as an activity starts")
 
     inputs, enter = [], []
     for step in activity.get("enter") or []:

@@ -338,3 +338,42 @@ def test_a_long_macro_chained_over_many_routines_reads_back():
                  if button[0] == "Long")
     assert [step[2] for step in macro[2]] == [step[2] for step in steps]
     assert generate.platform(BUILT, read["devices"], activities=read["activities"]) == built
+
+
+def test_a_toggle_and_what_an_activity_or_off_leaves_alone_come_back():
+    """A device switched by one command both ways reads back as its power_cmd; a device
+    an activity leaves as it is, as power_leave_devices; an Off that leaves one on, as
+    power_off_all - and each builds the same again. A page routing only volume keys is
+    controlled by the volume device."""
+    tv, amp = television(), receiver()
+    listening = {"label": "Listen", "type": "VirtualMusicServer", "volume": "3",
+                 "control": "3", "power_on_devices": ["3"], "power_leave_devices": ["1"]}
+    project = {"devices": [tv, amp], "activities": [watching(), listening],
+               "power_off_all": ["3"]}
+    built = generate.platform(BUILT, project["devices"], activities=project["activities"],
+                              off_all=project["power_off_all"])
+    read, _notes = importing.read_project(built)
+    by_label = {device["label"]: device for device in read["devices"]}
+    assert by_label["Receiver"]["power_cmd"] == "PowerToggle"
+    assert "power_on_cmd" not in by_label["Receiver"]
+    ids = {device["label"]: device["id"] for device in read["devices"]}
+    listen = next(a for a in read["activities"] if a["label"] == "Listen")
+    assert listen["power_leave_devices"] == [ids[tv["label"]]]
+    assert listen["control"] == listen["volume"] == ids["Receiver"]
+    assert "power_leave_devices" not in read["activities"][0]
+    assert read["power_off_all"] == [ids["Receiver"]]
+    again = generate.platform(BUILT, read["devices"], activities=read["activities"],
+                              off_all=read["power_off_all"])
+    assert again == built
+    # without a list, Off switches off every device with power, and none is written
+    plain, _notes = importing.read_project(generate.platform(BUILT, [tv, amp],
+                                                             activities=[watching()]))
+    assert "power_off_all" not in plain
+
+
+def test_steps_on_leaving_an_activity_are_noted_as_left_out():
+    skipped: list[str] = []
+    leaving = dict(watching(), leave=[["command", "1", "Sleep"]])
+    generate.platform(BUILT, [television(), receiver()], activities=[leaving],
+                      skipped=skipped)
+    assert any("its steps on leaving are left out" in line for line in skipped)

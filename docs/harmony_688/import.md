@@ -35,7 +35,7 @@ skip their caller's next instruction, are left out together with what they skip.
   A signal nothing reaches is its own command, `Signal n`, numbered in turn among them.
 - **Power.** The variable `Device::Power_2`: what its handler for 1 → 0 sends is the
   power-on command, and the wait after it the power-on delay; for 0 → 1 the power-off
-  command, and the wait after it the gap between keys. Without one, the device is always
+  command (one command both ways is a toggle, `power_cmd`), and the wait after it the gap between keys. Without one, the device is always
   on. With neither a power-off nor inputs, the gap between keys is the wait after its
   other commands (more than a tenth of a second), and a device whose keys send with no
   wait has a gap of at least 1 s: 1 s, the shortest Logitech sent keys so with.
@@ -64,10 +64,14 @@ not taken: Logitech's timings (568 µs for NEC's 562) would change what the remo
   key is `VirtualGeneric`.
 - **Starting.** The mode's enter routine: the power variables it sets to 0 are the devices
   it turns on, the input variables it sets its inputs, and what else it sends or waits its
-  steps.
+  steps. A device with power whose variable it sets neither way is one it leaves as it is
+  (`power_leave_devices`); the rest are switched off, which a project need not say.
+- **Off.** The power variables the Off mode's enter routine sets to 1 are its list
+  (`power_off_all`), written only when it is not every device with power.
 - **Keys.** The page the mode's reselect shows, its key table over the mode's own keys
   (Logitech put Sound and Picture on the mode). The volume device is the one the volume
-  keys send to, the control device the one most other keys send to; a key either sends
+  keys send to, the control device the one most other keys send to (the volume device
+  when no other key is routed); a key either sends
   what that routing would (`bound_keys`) or is a macro of its own (`hard_macros`).
 - **Rows.** The page's rows: a single command as a screen button, and from the first
   sequence on, favourites.
