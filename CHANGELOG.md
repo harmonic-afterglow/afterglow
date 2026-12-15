@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Linux: the USB link helpers are checked again by root before they run.** The copy
+  run with your password sits in a folder your own programs can write to, and it was
+  checked only before the password prompt. Root now copies it to a folder of its own,
+  checks it there, and runs only that copy.
+
 - **Switching a remote to direct access on Windows 7 no longer leaves a folder behind.**
   Each switch left a small folder holding the driver description in the temporary
   folder; it is now removed once Windows has taken its copy.

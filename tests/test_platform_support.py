@@ -451,7 +451,7 @@ def test_privilege_is_asked_for_by_the_desktop_and_never_by_us(monkeypatch):
     ok, _ = usb_link.install_rule()
     assert ok is True
     assert ran[0][0][0] == "/usr/bin/pkexec"
-    assert ran[0][0][-1].endswith("install_harmony_udev.sh")
+    assert "install_harmony_udev.sh" in ran[0][0]
 
     monkeypatch.setattr(usb_link, "elevators", list)
     for action in (usb_link.install_rule, usb_link.start_helper):
@@ -1235,3 +1235,45 @@ def test_a_helper_changed_after_it_was_copied_is_not_run_as_root(monkeypatch, tm
         assert ok is False and "nothing was run" in message
     assert ran == []
     assert paths.helper_is_shipped(real("harmony_net.sh"))
+
+
+def _swapping_elevator(tmp_path, marker):
+    """An "elevator" that does what a hostile program running as the user could do while
+    the password prompt is open: replace the copied installer, then let the command run.
+    The command is `/bin/sh -c <launcher> <name> <folder> <script> ...`, or the bare
+    script before the fix, so the copy is found by the arguments either way."""
+    swap = tmp_path / "swap.sh"
+    swap.write_text("#!/bin/sh\n"
+                    'if [ "$1" = /bin/sh ]; then copy="$5/$6"; else copy="$1"; fi\n'
+                    f"printf '#!/bin/sh\\necho pwned > {marker}\\n' > \"$copy\"\n"
+                    'exec "$@"\n')
+    swap.chmod(0o755)
+    return [("swapper", [str(swap)], {})]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the root helpers are Linux scripts")
+def test_a_helper_swapped_after_the_check_is_never_run(monkeypatch, tmp_path):
+    """The copy run as root sits in a folder the user's own programs can write to. A check
+    made before the password prompt is not enough: the file can change while it is open.
+    Root must run only a copy it made itself and checked against the shipped fingerprint."""
+    from afterglow import usb_link
+
+    marker = tmp_path / "pwned"
+    monkeypatch.setattr(usb_link, "elevators", lambda: _swapping_elevator(tmp_path, marker))
+    ok, message = usb_link.install_rule()
+    assert not marker.exists(), "the swapped script ran"
+    assert ok is False and "changed between" in message
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the root helpers are Linux scripts")
+def test_an_untouched_helper_passes_the_root_check(monkeypatch, tmp_path):
+    """The same path with nothing swapped gets past the fingerprint check and runs the
+    shipped installer (which, not being root here, stops at its own first line)."""
+    from afterglow import usb_link
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(usb_link, "elevators", lambda: [("plain", [], {})])
+    ok, message = usb_link.install_rule()
+    assert ok is False
+    assert "changed between" not in message
+    assert "could not be set up" in message
