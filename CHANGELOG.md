@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A damaged font is named instead of ending the build with an internal error.** A
+  font chosen for a remote's text that was cut short or malformed stopped the build with
+  a bare Python error, and one could keep it busy for hours. It is now refused with the
+  font's name and what is wrong with it.
+
 - **Harmony 900/1100: a configuration with a very short IR protocol block imports.** A
   protocol block shorter than 32 bytes stopped the whole import with an internal error.
   It is now read without its leader, and one too short to read at all is left out with

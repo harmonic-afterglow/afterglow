@@ -199,9 +199,10 @@ def typeface_file(path: Path):
     if key not in _TYPEFACES:
         try:
             bitmap = path.name.endswith((".bdf", ".bdf.gz"))
-            _TYPEFACES[key] = bdf.Bitmap.read(path) if bitmap else TrueType(data)
+            _TYPEFACES[key] = bdf.Bitmap.read(path) if bitmap else TrueType(data, str(path))
         except ValueError as exc:
-            raise ValueError(f"{path}: {exc}") from exc
+            said = str(exc)
+            raise ValueError(said if said.startswith(str(path)) else f"{path}: {said}") from exc
     return _TYPEFACES[key]
 
 
