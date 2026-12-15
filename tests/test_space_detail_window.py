@@ -343,3 +343,21 @@ def test_the_heading_writes_the_number_as_the_bar_does(used, safe):
     shown = space.bar_text(space.Reading("image", used, safe, safe + 1))
     b = sd.Breakdown("image", used, safe, safe + 1, [])
     assert f": {shown} known to be safe" in heading(b, "Harmony 650")
+
+
+def test_a_long_heading_wraps_and_never_holds_the_window_wide(qapp_or_skip):
+    """The oversized 900's heading is a long sentence; it wraps, so the window can still
+    be made as narrow as its list and picture allow."""
+    from afterglow.gui.space_detail import MeasureView
+    b = sd.Breakdown("memory", 792_680, 76_000, 80_000,
+                     [sd.Part('Device "x"', 792_680, sd.DEVICE, key=("device", "1"))],
+                     counted=True)
+    view = MeasureView(b, "Harmony 900")
+    assert view.heading.wordWrap()
+    assert view.fontMetrics().horizontalAdvance(view.heading.text()) > 600
+    assert view.minimumSizeHint().width() < 600
+    view.resize(520, 400)
+    view.show()
+    qapp_or_skip.processEvents()
+    assert view.width() < 600 and view.heading.height() > view.fontMetrics().height() * 1.5
+    view.close()
