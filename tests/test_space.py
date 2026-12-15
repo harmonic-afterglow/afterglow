@@ -134,7 +134,7 @@ def test_a_small_remote_counts_in_kb():
 
 def test_a_count_is_a_percentage():
     reading = space.Reading("memory", 41_000, 76_000, 80_000)
-    assert space.bar_text(reading) == "Memory 53%"
+    assert space.bar_text(reading) == "Memory 54%"          # 53.9: to the nearest
     assert space.bar_text(replace(reading, used=79_000)) == "Over by 4%"
 
 
@@ -493,7 +493,7 @@ def test_a_count_s_percentage_is_one_number_everywhere(qapp_or_skip, used):
     b = sd.Breakdown("memory", used, 40_000, None, [], counted=True, unit="entries")
     assert f": {shown}% of what it is known to handle" in heading(b, "Harmony 1100")
     if used > 40_000:
-        assert space.bar_text(reading) == f"Over by {shown - 100}%"
+        assert space.bar_text(reading) == f"Over by {int(shown) - 100}%"
 
 
 @pytest.mark.parametrize("used, safe", [(11_000, 12_000_000), (715_000, 1_720_000),
@@ -552,3 +552,65 @@ def test_the_logitech_built_1100_backup_that_works_on_a_real_remote_gets_no_warn
     profile = remotes.get("harmony-1100")
     safe = next(m for m in profile.space["measures"] if m["id"] == "memory")["safe"]
     assert 35_072 < safe < 39_000
+
+
+@pytest.mark.parametrize("used, safe, true, unit", [
+    (970_000, 40_000, None, "entries in its configuration file"),   # a huge 1100
+    (792_680, 76_000, 80_000, ""),                                     # the huge 900
+    (82_830, 76_000, 80_000, ""),
+])
+def test_no_text_asks_to_remove_more_than_all_of_it(used, safe, true, unit):
+    """"To get under the safe size, remove at least 2337%" (a big 1100): a removal is
+    said in the count's unit or as a share of this configuration, never over 100%."""
+    import re
+    reading = space.Reading("memory", used, safe, true, unit=unit)
+    report = space.Report((reading,))
+    texts = [space.warning(report, "Harmony 1100")[2]] if reading.zone == space.OVER_SAFE \
+        else [space.refusal(report, "Harmony 900", "flashed")[2],
+              space.refusal_line(report, "Harmony 900")]
+    for text in texts:
+        for asked in re.findall(r"[Rr]emove at least ([^.;]*)", text):
+            shares = [int(n) for n in re.findall(r"(\d+)%", asked)]
+            assert shares and all(n <= 100 for n in shares), asked
+            if unit:
+                assert unit in asked
+
+
+@pytest.mark.parametrize("used, safe, shown", [
+    (2_286, 40_000, "5.7"),        # agrees with the parts listed under it
+    (1, 40_000, "0.1"), (0, 40_000, "0"),
+    (21_400, 40_000, "54"),        # nearest: 53.5 -> 54
+    (39_990, 40_000, "99"),        # under is never 100
+    (40_000, 40_000, "100"),
+    (70_086, 40_000, "176"),       # over: rounded up, never understated
+    (40_001, 40_000, "101"),
+])
+def test_one_rounding_rule_for_a_count_s_percentage(qapp_or_skip, used, safe, shown):
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_detail import heading
+    reading = space.Reading("memory", used, safe, None, unit="entries")
+    assert space.share_shown(reading) == shown
+    if used <= safe:
+        assert space.bar_text(reading) == f"Memory {shown}%"
+    else:
+        assert space.bar_text(reading) == f"Over by {int(shown) - 100}%"
+    assert f"{shown}% of what is known to be safe" in space.bar_tooltip(
+        space.Report((reading,)), "Harmony 1100")
+    assert f": {shown}% of what it is known to handle" in heading(
+        sd.Breakdown("memory", used, safe, None, [], counted=True, unit="entries"),
+        "Harmony 1100")
+
+
+def test_the_warning_gives_the_count_in_its_unit_beside_the_percentage():
+    reading = space.Reading("memory", 70_086, 36_000, None, basis="emulator",
+                            unit="entries in its configuration file", edge=39_000)
+    body = space.warning(space.Report((reading,)), "Harmony 1100")[2]
+    assert "This configuration: 195% (70,086 of 36,000 entries in its configuration " \
+        "file)." in body
+    assert "remove at least 34,086 entries in its configuration file" in body
+
+
+def test_a_removal_says_at_least_without_about():
+    reading = space.Reading("memory", 792_680, 76_000, 80_000)
+    body = space.refusal(space.Report((reading,)), "Harmony 900", "flashed")[2]
+    assert "at least about" not in body and "Remove at least 90% of it to make it fit" in body

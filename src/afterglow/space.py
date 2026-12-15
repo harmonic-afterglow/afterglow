@@ -191,11 +191,23 @@ def percent(reading: Reading, n: int | None = None) -> int:
     return math.floor(100 * (reading.used if n is None else n) / reading.safe)
 
 
-def share_shown(reading: Reading) -> int:
-    """A count's percentage of its safe limit, as every place says it - the bar's
-    tooltip, the popup and the window's heading: up to the limit rounded down, past it
-    rounded up as "Over by N%" is (needed)."""
-    return needed(reading) if reading.used > reading.safe else percent(reading)
+def share_shown(reading: Reading) -> str:
+    """A count's percentage of its safe limit, as every place says it - the bar, its
+    tooltip and popup, the window's heading and the warning. One rule:
+
+    - past the safe limit, rounded up, as "Over by N%" is (needed): an overrun is never
+      said smaller than it is;
+    - under it, to the nearest whole percent, but never 100 while it is under;
+    - under 10%, to one decimal, so the heading agrees with the parts listed under it
+      (2,286 of 40,000 is 5.7%, the parts' 5.7%, not 5%), and never 0.0 when there is
+      something.
+    """
+    if reading.used > reading.safe:
+        return str(needed(reading))
+    exact = 100 * reading.used / reading.safe
+    if exact < 10:
+        return f"{max(0.1, math.floor(exact * 10 + 0.5) / 10):.1f}" if reading.used else "0"
+    return str(min(99 if reading.used < reading.safe else 100, math.floor(exact + 0.5)))
 
 
 def needed(reading: Reading) -> int:
@@ -211,12 +223,24 @@ def amount(reading: Reading, n: int) -> str:
     return size(n)
 
 
+def removal(reading: Reading, n: int) -> str:
+    """How much to take out, never more than all of it: a size as itself; a count in its
+    unit with its share of this configuration ("934,483 entries in its configuration
+    file (96% of it)"), or that share alone where the count has no unit. A share of the
+    safe limit read "remove at least 2337%" on a big 1100."""
+    if not reading.counted:
+        return size(n)
+    # rounded up, so "at least" stays true without an "about" beside it
+    share = f"{min(100, max(1, math.ceil(100 * n / reading.used)))}% of it"
+    return f"{n:,} {reading.unit} ({share})" if reading.unit else share
+
+
 def bar_text(reading: Reading) -> str:
     """The text inside the bar: nothing about the true limit."""
     if reading.used > reading.safe:
         return f"Over by {amount(reading, reading.used - reading.safe)}"
     if reading.counted:
-        return f"Memory {percent(reading)}%"
+        return f"Memory {share_shown(reading)}%"
     return of_safe(reading)
 
 
@@ -249,7 +273,9 @@ def bar_tooltip(report: Report, model: str) -> str:
 
 def _numbers(r: Reading, model: str) -> str:
     if r.counted:
-        return (f"Safe for a {model}: up to 100%. This configuration: {needed(r)}%.")
+        counted = f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""
+        return (f"Safe for a {model}: up to 100%. This configuration: {share_shown(r)}%"
+                f"{counted}.")
     return (f"Safe size for a {model}: {size(r.safe)}. This configuration: "
             f"{size(r.used)}.")
 
@@ -313,7 +339,7 @@ def warning(report: Report, model: str) -> tuple[str, str, str]:
                  "experimental remote).")
     for r in over:
         parts.append(f"To get under the safe size, remove at least "
-                     f"{amount(r, r.used - r.safe)}"
+                     f"{removal(r, r.used - r.safe)}"
                      + (f" ({LABELS[r.kind].lower()})" if len(over) > 1 else "")
                      + f". {HINTS[r.kind]}")
     parts[-1] += " Click the space bar at the bottom of the window to see each measure."
@@ -335,8 +361,8 @@ def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
             parts.append(f"{LABELS[r.kind]}: {size(r.used)}, over the safe size of "
                          f"{size(r.safe)} as the space bar shows, and over the remote's "
                          f"limit of {size(r.true)}{estimate}. {REASONS[r.kind]}")
-        parts.append(f"Remove at least {amount(r, r.used - r.true)} to make it fit, or "
-                     f"{amount(r, r.used - r.safe)} to get back under the safe size. "
+        parts.append(f"Remove at least {removal(r, r.used - r.true)} to make it fit, or "
+                     f"{removal(r, r.used - r.safe)} to get back under the safe size. "
                      f"{HINTS[r.kind]}")
     return "Too big for the remote", heading, "\n\n".join(parts)
 
@@ -357,4 +383,5 @@ def refusal_line(report: Report, model: str) -> str:
     parts = [f"{LABELS[r.kind].lower()} is {amount(r, r.used - r.true)} past the "
              f"{model}'s limit{' (estimated)' if r.estimated else ''}" for r in over]
     return ("This configuration does not fit on the remote: " + "; ".join(parts)
-            + f". Remove at least that much and build it again. {HINTS[over[0].kind]}")
+            + ". Remove at least " + "; ".join(removal(r, r.used - r.true) for r in over)
+            + f" and build it again. {HINTS[over[0].kind]}")
