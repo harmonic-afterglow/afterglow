@@ -71,13 +71,20 @@ def heading(b: sd.Breakdown, model: str) -> str:
         line = f"{label}: {share}% of what it is known to handle"
     else:
         line = f"{label}: {amount(b, b.used)} of {amount(b, b.safe)} known to be safe"
-    if b.used > b.safe:
-        line += f" - over by {space.amount(reading, b.used - b.safe)}"
     if b.counted and b.unit:
         line += f" ({b.used:,} of {b.safe:,} {b.unit})"
+    if b.used > b.safe:
+        line += f" - over by {space.amount(reading, b.used - b.safe)}"
     if b.true is not None and b.used > b.true:
-        line += (f". It is past the remote's limit, so it cannot be written: remove at "
-                 f"least {space.amount(reading, b.used - b.true)}")
+        # one base: a count is said in % of the safe count throughout, so the limit is
+        # given as such, never as a second difference beside "over by"
+        if b.counted:
+            line += (f". It is past the remote's limit, about {space.percent(reading, b.true)}"
+                     "% of the same count, so it cannot be written until it is under that")
+        else:
+            line += (f". It is past the remote's limit of {amount(b, b.true)}, so it cannot "
+                     f"be written: remove at least {space.amount(reading, b.used - b.true)} "
+                     "to make it fit")
     return line
 
 

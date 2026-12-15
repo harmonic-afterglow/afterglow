@@ -200,6 +200,29 @@ def test_a_count_over_its_safe_limit_is_said_as_the_bar_says_it():
                                          "of what it is known to handle - over by 3%")
 
 
+def test_a_count_past_its_true_limit_is_said_in_one_base():
+    """ "over by 943%" beside "remove at least 938%" read as a mismatch: past the true
+    limit a count gives the limit itself, in the same % of the safe count."""
+    from afterglow.gui.space_detail import heading
+    b = sd.Breakdown("memory", 792_680, 76_000, 80_000, [], counted=True)
+    said = heading(b, "Harmony 900")
+    assert "over by 943%" in said and "remove at least" not in said
+    assert "past the remote's limit, about 105% of the same count" in said
+    b = sd.Breakdown("image", 2_000_000, 1_700_000, 1_760_000, [])
+    said = heading(b, "Harmony 650")
+    assert "limit of 1.76 MB" in said and "remove at least 240 KB to make it fit" in said
+
+
+def test_the_1100_s_count_is_said_with_its_unit_and_no_limit_past_the_safe_one():
+    from afterglow.gui.space_detail import heading
+    b = sd.Breakdown("memory", 44_000, 40_000, None, [], counted=True,
+                     unit="entries in its configuration file")
+    said = heading(b, "Harmony 1100")
+    assert said == ("Memory the Harmony 1100 needs to load it: 110% of what it is known to "
+                    "handle (44,000 of 40,000 entries in its configuration file) - over "
+                    "by 10%")
+
+
 NAMES = ['Device "Console d\'eclairage"', 'Device "Tom & <b>Jerry</b>"']
 
 
