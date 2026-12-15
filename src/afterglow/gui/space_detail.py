@@ -775,6 +775,9 @@ class _Split(Stoppable):
         super().__init__()
         self.project, self.root = project, root
 
+    def failed(self, reason):
+        self.done.emit(None, reason)
+
     def work(self):
         from .space_meter import built_for
         try:

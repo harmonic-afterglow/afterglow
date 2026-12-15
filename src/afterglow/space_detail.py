@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import copy
 import shutil
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -103,7 +102,8 @@ def breakdown(project: dict, root: Path, built: Path | None = None) -> list[Brea
     split = getattr(backend, "space_breakdown", None)
     if split is None:
         raise NotSplit(f"the {profile.model}'s builds cannot be split yet")
-    folder = Path(tempfile.mkdtemp(prefix="afterglow-detail-"))
+    from . import work_folder
+    folder = work_folder.mkdtemp("detail-")
     try:
         reuse = built is not None and Path(built).is_file() and getattr(
             backend, "SPACE_BREAKDOWN_READS_FILE", False)

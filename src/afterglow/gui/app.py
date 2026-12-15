@@ -1481,6 +1481,9 @@ def main():
     collect_on_gui_thread()
     from .background import keep_window_answering
     keep_window_answering()
+    # what an Afterglow that was killed or crashed left in its work folder
+    from .. import work_folder
+    work_folder.sweep()
     from .ui_helpers import keep_wrapped_labels_whole, let_form_fields_grow
     let_form_fields_grow(app)
     keep_wrapped_labels_whole(app)

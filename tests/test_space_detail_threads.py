@@ -327,3 +327,16 @@ def test_a_kept_build_replaced_meanwhile_is_built_instead(tmp_path):
     with contextlib.redirect_stdout(io.StringIO()):
         parts = sd.breakdown(project, tmp_path, built=tmp_path / "gone.ezhex")
     assert parts
+
+
+def test_a_split_s_uncaught_error_still_says_it_failed(qapp_or_skip, tmp_path,
+                                                        monkeypatch):
+    from afterglow.gui import space_detail as gsd
+    monkeypatch.setattr(gsd._Split, "work", lambda self: (_ for _ in ()).throw(
+        RuntimeError("outside the try")))
+    split = gsd._Split({"devices": []}, tmp_path)
+    said = []
+    split.done.connect(lambda *args: said.append(args))
+    split.run()
+    qapp_or_skip.processEvents()
+    assert said == [(None, "outside the try")]

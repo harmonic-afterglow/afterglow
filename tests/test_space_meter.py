@@ -266,3 +266,137 @@ def test_the_measure_keeps_its_build_for_the_same_project_only(tmp_path):
     assert not kept.exists()                     # the older build is not kept
     space_meter._forget_built()
     assert space_meter.built_for(project) is None
+
+
+def test_a_project_past_the_true_limit_still_leaves_its_build_for_the_window(
+        qapp_or_skip, tmp_path):
+    """A refused build's file is removed; the bar's measure is not refused (it only
+    measures), so the 222-device 900's breakdown could use it instead of building."""
+    from afterglow import remotes, space
+    from afterglow.gui import space_meter
+    app = qapp_or_skip
+    project = projects.project_for("harmony-900")
+    profile = remotes.for_project(project)
+    measures = [dict(m) for m in profile.space["measures"]]
+    for m in measures:
+        m["safe"], m["true"] = 1, 2                  # everything is past the true limit
+    shown = []
+    meter = space_meter.SpaceMeter(tmp_path)
+    meter.measured.connect(lambda *args: shown.append(args))
+    from dataclasses import replace
+    tight = replace(profile, space={"measures": measures})
+    import afterglow.remotes as r
+    original = r.for_project
+    r.for_project = lambda p: tight
+    try:
+        meter.consider(project, tight)
+        meter._timer.stop()
+        meter._start()
+        assert _settle(app, lambda: bool(shown), seconds=60)
+    finally:
+        r.for_project = original
+    report = shown[0][0]
+    assert report is not None and report.zone == space.OVER_TRUE
+    assert space_meter.built_for(project) is not None
+    meter.cancel()
+    meter.wait()
+    space_meter._forget_built()
+
+
+def test_an_error_a_worker_does_not_catch_still_ends_it_finished(qapp_or_skip,
+                                                                  monkeypatch):
+    """Stoppable.run is the last resort: an error outside work()'s own try is logged and
+    said through failed(), so nothing waits on the thread for ever."""
+    from afterglow.gui import space_meter
+    measure = space_meter._Measure(1, {"devices": []}, None)
+    monkeypatch.setattr(measure, "_measure", lambda: (_ for _ in ()).throw(
+        RuntimeError("unexpected")))
+    said = []
+    measure.done.connect(lambda *args: said.append(args))
+    measure.run()
+    qapp_or_skip.processEvents()
+    assert said == [(1, None, "unexpected", [])]
+
+
+def test_a_stopped_worker_s_error_says_nothing(qapp_or_skip, monkeypatch):
+    from afterglow.gui import space_meter
+    measure = space_meter._Measure(1, {"devices": []}, None)
+    monkeypatch.setattr(measure, "_measure", lambda: (_ for _ in ()).throw(
+        RuntimeError("unexpected")))
+    said = []
+    measure.done.connect(lambda *args: said.append(args))
+    measure.cancel()
+    measure.run()
+    qapp_or_skip.processEvents()
+    assert said == []
+
+
+def _measure_with_no_room(app, tmp_path):
+    """Runs a measure of a 900 project; what it said, and the bar shown with it."""
+    from afterglow.gui import space_meter
+    from afterglow.gui.space_bar import SpaceBar
+    bar = SpaceBar()
+    bar.show_report(None, True, "", "Harmony 900")
+    assert bar.text_shown() == "Measuring..."
+    measure = space_meter._Measure(1, projects.project_for("harmony-900"), tmp_path)
+    said = []
+    measure.done.connect(lambda *args: said.append(args))
+    measure.run()
+    app.processEvents()
+    assert len(said) == 1
+    generation, report, problem, _rows = said[0]
+    assert generation == 1 and report is None
+    assert problem.startswith(space_meter.NO_ROOM)
+    bar.show_report(report, False, problem, "Harmony 900")
+    assert bar.text_shown() == "Not measured"
+    tip = bar.toolTip()
+    assert "disk may be full" in tip and "cannot write" in tip and tip.isascii()
+    return problem
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32"
+                    or getattr(__import__("os"), "geteuid", lambda: 1)() == 0,
+                    reason="permissions do not refuse here")
+def test_no_writable_work_or_temp_folder_says_not_measured(qapp_or_skip, tmp_path,
+                                                          monkeypatch):
+    import os
+    import tempfile
+
+    from afterglow import work_folder
+    work = tmp_path / "cache" / "work"
+    work.mkdir(parents=True)
+    systmp = tmp_path / "systmp"
+    systmp.mkdir()
+    monkeypatch.setattr(work_folder, "root", lambda: work)
+    monkeypatch.setattr(work_folder, "_mine", {"path": None, "handle": None})
+    monkeypatch.setattr(tempfile, "tempdir", str(systmp))
+    os.chmod(work, 0o500)
+    os.chmod(systmp, 0o500)
+    try:
+        _measure_with_no_room(qapp_or_skip, tmp_path)
+    finally:
+        os.chmod(work, 0o700)
+        os.chmod(systmp, 0o700)
+
+
+def test_a_disk_filling_up_mid_session_says_not_measured(qapp_or_skip, tmp_path,
+                                                        monkeypatch):
+    import errno
+    import tempfile
+
+    from afterglow import work_folder
+    monkeypatch.setattr(work_folder, "root", lambda: tmp_path / "cache" / "work")
+    monkeypatch.setattr(work_folder, "_mine", {"path": None, "handle": None})
+    work_folder.folder()                       # made while there was room
+    real = tempfile.mkdtemp
+
+    def full(*args, dir=None, **kwargs):
+        if dir is not None:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(tempfile, "mkdtemp", full)
+    try:
+        assert "No space left" in _measure_with_no_room(qapp_or_skip, tmp_path)
+    finally:
+        monkeypatch.setattr(tempfile, "mkdtemp", real)
+        work_folder.remove_mine()

@@ -12,7 +12,7 @@ from ..qt.QtCore import QPoint, QRectF, Qt
 from ..qt.QtGui import QColor, QPainter, QPalette
 from ..qt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
-from .space_meter import OVER_A_LIMIT     # the meter's wording of a count over
+from .space_meter import NO_ROOM, OVER_A_LIMIT     # the meter's wording of a count over
 
 GREEN, AMBER, RED, GREY = "#3a8a3a", "#c98a00", "#c62828", "#8a8a8a"
 WIDTH = 130
@@ -50,6 +50,11 @@ class SpaceBar(QToolButton):
         elif problem.startswith(OVER_A_LIMIT):
             tip = ("Not built: this project is over a limit of the remote, so its size is "
                    "not known - see Limits.\n" + problem[len(OVER_A_LIMIT):])
+        elif problem.startswith(NO_ROOM):
+            tip = ("Not measured: there is no room to build the configuration in. The disk "
+                   "may be full, or Afterglow cannot write to its cache or temp folder. "
+                   "Free some space; the next change to the project measures it again.\n"
+                   + problem[len(NO_ROOM):])
         elif problem:
             tip = ("The configuration could not be built to measure it, so its size is not "
                    f"known: {problem}")
