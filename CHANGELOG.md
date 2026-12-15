@@ -36,6 +36,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Error messages say what happened, whether anything changed, and what to do next** -
+  opening a project, building, and talking to the remote - with the technical part under
+  Show Details.
 - **The Devices and Activities lists highlight the row under the pointer** (issue #45),
   faintly and in the theme's own colour, and keep it while the pointer moves to its Edit
   button.
