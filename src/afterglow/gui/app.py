@@ -1085,10 +1085,21 @@ def connection_help(parent) -> None:
     """
     from .. import concord
     steps = []
-    if concord.needs_driver():
+    # Logitech's driver is the way only on Windows. On a Mac it is never the answer: its
+    # driver crashes on macOS 13 and later, a 5xx/600/One family remote needs none, and a
+    # 900, 1000 or 1100 is reached through Afterglow's own libconcord, which every macOS
+    # download carries - missing only in a copy run from source.
+    logitech = concord.needs_driver() and sys.platform == "win32"
+    if logitech:
         steps.append(
             "Install Logitech Harmony Remote Software 7.8. Afterglow only needs its USB "
             "driver - you never have to open it, and it cannot sign in any more.")
+    elif concord.needs_driver() and sys.platform == "darwin":
+        steps.append(
+            "This copy of Afterglow has no libconcord of its own, which it needs to reach "
+            "a remote on a Mac: use the macOS download from the Releases page (from "
+            "source, point AFTERGLOW_LIBCONCORD at Afterglow's libconcord). Logitech's "
+            "driver is not needed, and it crashes on macOS 13 and later.")
     steps += [
         "Plug the remote in and wait until its screen says it is connected over USB.",
         "In Afterglow, open the Flash tab and press Check Connection.",
@@ -1109,7 +1120,7 @@ def connection_help(parent) -> None:
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setText("\n\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)))
     download = (box.addButton("Get the driver software", QMessageBox.ButtonRole.ActionRole)
-                if concord.needs_driver() else None)
+                if logitech else None)
     ok = box.addButton(QMessageBox.StandardButton.Ok)
     box.setEscapeButton(ok)              # the title bar's close works too (it was greyed)
     box.exec()
