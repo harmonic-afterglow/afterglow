@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Opening an earlier version leaves the backup file as it was.** When an earlier
+  version held commands that opening updates, the backup itself was rewritten, so that
+  earlier version was lost. It is now opened unsaved, and only Save writes it, over the
+  current project.
+
 - **Harmony 5xx: a device added from the catalogue keeps its type.** The 5xx has no
   device types, and a device added there was saved with none, so after changing the
   project to another remote it had no type.
