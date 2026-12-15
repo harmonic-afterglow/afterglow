@@ -21,32 +21,58 @@ from ..cancel import Cancelled  # noqa: F401 - where the window's code finds it
 from ..qt.QtCore import QObject, QThread, QTimer, pyqtSignal
 
 DELAY_MS = 1200
+# a problem that is a count past its maximum (limits.TooMuch) starts with this; the bar
+# then says why it has no number, and points at the Limits marker
+OVER_A_LIMIT = "over a limit: "
 
 
-class _Measure(QThread):
-    done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
-    #                                              the count limits (space.limit_rows)
+def fingerprint(project: dict) -> str:
+    """What a build of the project depends on, as text to compare: "saved_by", the
+    version a save stamps on it, is not part of what is built."""
+    return json.dumps({k: v for k, v in project.items() if k != "saved_by"},
+                      sort_keys=True, default=str)
 
-    def __init__(self, generation: int, project: dict, root: Path):
+
+class Stoppable(QThread):
+    """A thread whose build can be stopped (`cancel`): the space bar's measure, and the
+    breakdown of what takes the space (gui/space_detail.py). The build stops at its next
+    checkpoint (cancel.py) - between devices, commands and activities, or while it waits
+    for another build - never from an exception sent into the thread, which could land
+    where stopping leaves a lock held. Nothing is emitted for a stopped build."""
+
+    what = "build"
+
+    def __init__(self):
         super().__init__()
-        self.generation, self.project, self.root = generation, project, root
         self._stop = threading.Event()
 
     def cancel(self) -> None:
-        """Stop the build at its next checkpoint (cancel.py): between devices, commands
-        and activities, or while it waits for another build. Nothing is emitted for a
-        stopped build. Never sent into the thread from outside, which could land where
-        stopping leaves a lock held."""
         self._stop.set()
 
     def run(self) -> None:
         from .. import cancel
         try:
             with cancel.watching(self._stop):
-                self._measure()
+                self.work()
         except cancel.Cancelled:
             from ..applog import LOG
-            LOG.info("space bar: the measure was stopped")
+            LOG.info("space bar: the %s was stopped", self.what)
+
+    def work(self) -> None:
+        raise NotImplementedError
+
+
+class _Measure(Stoppable):
+    done = pyqtSignal(int, object, str, object)  # generation, Report or None, problem,
+    #                                              the count limits (space.limit_rows)
+    what = "measure"
+
+    def __init__(self, generation: int, project: dict, root: Path):
+        super().__init__()
+        self.generation, self.project, self.root = generation, project, root
+
+    def work(self) -> None:
+        self._measure()
 
     def _measure(self) -> None:
         from .. import limits, remotes, space
@@ -69,6 +95,9 @@ class _Measure(QThread):
                            space.limit_rows(recorded))
         except space.TooBig as refused:   # past the true limit: the bar says by how much
             self.done.emit(self.generation, refused.report, "", space.limit_rows(recorded))
+        except limits.TooMuch as over:    # not built: a count is past its maximum
+            self.done.emit(self.generation, None, OVER_A_LIMIT + str(over),
+                           space.limit_rows(recorded))
         except Exception as exc:     # noqa: BLE001 - said on the bar, never raised
             from ..applog import LOG
             LOG.info("space bar: the project could not be measured: %s", exc)
@@ -105,9 +134,7 @@ class SpaceMeter(QObject):
             self._generation += 1                # a measure running now is the old one's
             self._timer.stop()
             return
-        # "saved_by" is the version a save stamps on it, not part of what is built
-        seen = json.dumps({k: v for k, v in project.items() if k != "saved_by"},
-                          sort_keys=True, default=str)
+        seen = fingerprint(project)
         if seen == self._seen:
             return
         self._seen, self._project = seen, project
@@ -148,6 +175,17 @@ class SpaceMeter(QObject):
         if generation != self._generation:
             return                               # the project changed since; next build
         self.measured.emit(report, problem, rows)
+
+    def cancel(self):
+        """For the window closing: no more measures, and the running one stopped where
+        it is; the thread to wait for, or None. Waits for nothing."""
+        self._timer.stop()
+        self._project = None
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return None
+        worker.cancel()
+        return worker
 
     def stop(self, msecs: int = 5000) -> bool:
         """For the window closing: stop a running build (a big project's takes most of a

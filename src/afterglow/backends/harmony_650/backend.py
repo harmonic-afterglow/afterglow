@@ -52,6 +52,12 @@ def afterglow_built(payload: bytes) -> bool | None:
     return not text.logitech
 
 
+def space_breakdown(project: dict, profile, build):
+    """The image split by device and activity (space_detail.py, accounting.py)."""
+    from . import accounting
+    return accounting.space_breakdown(project, profile, build)
+
+
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
 

@@ -1,0 +1,308 @@
+"""What takes the space on a 900 or 1100, owner by owner (space_detail.py).
+
+Each of the three measures (backend.space_used) is split exactly:
+
+- **memory**: every term of the count (ui_memory.py) is a sum over the top-level elements
+  of UserConfiguration.xml, so each Device and Activity element is its owner's, and inside
+  it each child (screen buttons, favourites, commands...) is a sub-part. The element's
+  own part ("itself") is what is left, so the sub-parts always add up.
+- **zip** and **unpacked**: a picture is the owner's whose XML names it, or Shared when
+  several do; the XML file is split by each owner's share of its bytes (deflate cannot be
+  split exactly, but the shares add up to the file); the other files are named rows.
+
+An activity's pictures (its favourites' logos, its own icon) are in the activity's number
+in all three measures: in memory as the few count units their names take, in the file
+measures as the pictures themselves.
+"""
+from __future__ import annotations
+
+import io
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path, PurePosixPath
+
+from ... import ezhex
+from ...space_detail import (ACTIVITY, DEVICE, FIXED, OTHER, PART, Part, owner_name,
+                             shared_rows, tell_users)
+from . import ui_memory as U
+
+XML = "userconfig/UserConfiguration.xml"
+SUB_NAMES = {"ControlGroup": "Screen buttons", "ChannelList": "Favourites",
+             "Icon": "Its icon", "Label": "Its name", "Background": "Background",
+             "SlideShow": "Slide show", "ActionList": "Sequences", "Properties": "Settings",
+             "Power": "Power", "States": "Inputs and states", "Numeric": "Number keys",
+             "EnterActions": "Start sequence", "LeaveActions": "End sequence",
+             "Property": "Settings", "Commands": "Commands",
+             "Role": "Roles (which device does what)"}
+ITSELF = "Itself (name, type, ids, its place in the lists)"
+FILES = {"userconfig/ActionLists.xml": "All sequences (one file, ActionLists.xml)",
+         "userconfig/IrProto.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)",
+         "userconfig/SsIr.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)"}
+
+
+def space_breakdown(project: dict, profile, build):
+    artifact = build(project)
+    payload = ezhex.read(Path(artifact).read_bytes()).payload
+    model = next((m.get("count", "900") for m in (profile.space or {}).get("measures", ())
+                  if m.get("id") == "memory"), "900")
+    return artifact, split(payload, project, model)
+
+
+def split(payload: bytes, project: dict, model: str = "900") -> dict:
+    archive = zipfile.ZipFile(io.BytesIO(payload))
+    xml = archive.read(XML)
+    root = ET.fromstring(xml)
+    owners = _owners(root, project)
+    return {"memory": _memory(root, owners, model),
+            "zip": _files(archive, root, owners, "zip", len(payload)),
+            "unpacked": _files(archive, root, owners, "unpacked", None)}
+
+
+# --- who owns each top-level element ------------------------------------------------
+
+def _owners(root, project) -> dict:
+    """{element: (key, name)} for every top-level Device and Activity the project made;
+    anything else (the Off activity, the remote's own) is the configuration's.
+
+    The builder writes them in the project's order, renumbering ids the remote cannot
+    use (assemble._numbers), so they are matched by place, or by id if the counts differ.
+    """
+    out = {}
+    for kind, tag, specs in ((DEVICE, "Device", project.get("devices") or ()),
+                             (ACTIVITY, "Activity", project.get("activities") or ())):
+        elements = [c for c in root if c.tag == tag
+                    and (c.findtext("Id") or "").strip() != "-1"]
+        if len(elements) == len(specs):
+            pairs = zip(elements, specs)
+        else:
+            by_id = {str(spec.get("id")): spec for spec in specs}
+            pairs = [(e, by_id[(e.findtext("Id") or "").strip()]) for e in elements
+                     if (e.findtext("Id") or "").strip() in by_id]
+        for element, spec in pairs:
+            key = (kind, str(spec.get("id")))
+            out[element] = (key, owner_name(kind, spec.get("label") or str(spec.get("id"))))
+    return out
+
+
+# --- memory ---------------------------------------------------------------------------
+
+def _value(model, dom, kept, objects, device=0, activity=0) -> int:
+    if model == "1100":
+        return dom + 5 * objects + 250 * device + 125 * activity
+    return dom + 2 * kept + 2 * objects
+
+
+def _element_objects(c, rules) -> int:
+    """ui_memory._objects for one top-level element."""
+    if c.tag not in rules:
+        return 0
+    n = 1 if c.tag != "Properties" else U.HASHMAP
+    for s in c:
+        if s.tag not in rules[c.tag] and c.tag != "Properties":
+            continue
+        if s.tag == "Presentation":
+            n += U._pres_objects(s)
+        elif s.tag == "Properties":
+            n += U.HASHMAP
+        elif s.tag == "Power" and c.tag == "Activity":
+            n += 1
+    roles = c.findall("Role") if c.tag == "Activity" else []
+    if roles:
+        n += U.HASHMAP + len(roles)
+        for r in roles:
+            for s in r.findall("Presentation"):
+                n += U._pres_objects(s)
+    return n
+
+
+def _element_value(c, rules, model) -> int:
+    kept = U._kept(c, rules[c.tag]) if c.tag in rules else 0
+    return _value(model, U._dom(c), kept, _element_objects(c, rules),
+                  c.tag == "Device", c.tag == "Activity")
+
+
+def _rule(rule, tag):
+    if not isinstance(rule, dict):
+        return "skip"
+    return rule.get(tag, rule.get("*", "skip"))
+
+
+def _sub_parts(c, rules, model) -> dict:
+    """{sub-part name: count} inside one Device or Activity element."""
+    out: dict = {}
+    rule = rules.get(c.tag, {})
+
+    def add(name, n):
+        if n:
+            out[name] = out.get(name, 0) + n
+    for s in c:
+        sub_rule = _rule(rule, s.tag)
+        if s.tag == "Presentation":
+            for p in s:
+                prule = _rule(sub_rule, p.tag)
+                kept = U._kept(p, prule) if prule != "skip" else 0
+                if p.tag == "ControlGroup":
+                    buttons = p.findall("Button")
+                    objects = 1 + U.HASHMAP + 1 + len(buttons) + (
+                        1 if any(b.find("Position") is not None for b in buttons) else 0)
+                elif p.tag == "ChannelList":
+                    channels = p.findall("Channel")
+                    slots = [int(x.findtext("Slot") or 0) for x in channels]
+                    objects = 1 + max(len(channels), max(slots or [0]))
+                elif p.tag == "SlideShow":
+                    objects = 2 + U.HASHMAP
+                else:
+                    objects = 0
+                add(SUB_NAMES.get(p.tag, p.tag), _value(model, U._dom(p), kept, objects))
+        elif s.tag == "Role":
+            objects = 1 + sum(U._pres_objects(x) for x in s.findall("Presentation"))
+            kept = U._kept(s, sub_rule) if sub_rule != "skip" else 0
+            add(SUB_NAMES["Role"], _value(model, U._dom(s), kept, objects))
+        elif s.tag in SUB_NAMES:
+            kept = U._kept(s, sub_rule) if sub_rule != "skip" else 0
+            objects = (U.HASHMAP if s.tag == "Properties" and sub_rule != "skip"
+                       else 1 if s.tag == "Power" and sub_rule != "skip" else 0)
+            add(SUB_NAMES[s.tag], _value(model, U._dom(s), kept, objects))
+    return out
+
+
+def _picture_names_cost(c, model) -> int:
+    """What the pictures' names in an element add to the count: each <Image> is kept as
+    text by the 900's reader."""
+    total = 0
+    for image in c.iter("Image"):
+        total += _value(model, U._dom(image), U._kept(image, None), 0)
+    return total
+
+
+def _memory(root, owners, model) -> list:
+    rules = U.RULES_1100 if model == "1100" else U.RULES
+    own = 1 + sum(1 for t in (root.text, *[c.tail for c in root]) if U._has_text(t))
+    fixed = [Part("The configuration's own lists", _value(model, own, 1, 1 + 2 * U.HASHMAP))]
+    parts = []
+    for c in root:
+        value = _element_value(c, rules, model)
+        if c in owners:
+            key, name = owners[c]
+            subs = _sub_parts(c, rules, model)
+            children = [Part(n, v) for n, v in subs.items()]
+            children.append(Part(ITSELF, value - sum(subs.values())))
+            pictures = _picture_names_cost(c, model)
+            parts.append(Part(name, value, key[0], key=key, children=children,
+                              pictures=pictures))
+        elif c.tag in ("User", "Controller", "Properties"):
+            fixed.append(Part("The remote's and its owner's settings", value))
+        elif c.tag == "Activity":
+            fixed.append(Part("The Off activity every configuration has", value))
+        else:
+            fixed.append(Part(f"{c.tag} list", value))
+    return parts + [_fixed(fixed)]
+
+
+def _fixed(children) -> Part:
+    merged: dict = {}
+    for c in children:
+        merged[c.name] = merged.get(c.name, 0) + c.size
+    return Part("Fixed: every configuration carries it", sum(merged.values()), FIXED,
+                children=[Part(n, v) for n, v in merged.items() if v],
+                note="What any configuration for this remote takes, whatever it holds.")
+
+
+# --- zip and unpacked -------------------------------------------------------------------
+
+def _zip_cost(info) -> int:
+    """A file's bytes in the archive: its data, local header and directory entry."""
+    name = len(info.filename.encode())
+    return info.compress_size + 30 + name + len(info.extra) + 46 + name \
+        + len(info.comment)
+
+
+def _unpacked_cost(info) -> int:
+    return -(-info.file_size // 1024) * 1024 + 1024
+
+
+def _files(archive, root, owners, measure, whole) -> list:
+    cost = _zip_cost if measure == "zip" else _unpacked_cost
+    infos = [i for i in archive.infolist() if not i.is_dir()]
+    names = {key: name for key, name in owners.values()}
+    texts = {element: ET.tostring(element, encoding="unicode") for element in owners}
+    # pictures: by the owners whose XML names them
+    owned: dict = {}            # key -> [Part]
+    shared: dict = {}
+    fixed: list = []
+    other: dict = {}
+    for info in infos:
+        name = info.filename
+        if "/image/" in name:
+            base = PurePosixPath(name).name
+            users = [element for element, text in texts.items() if base in text]
+            label = _describe(users, base)
+            n = cost(info)
+            keys = frozenset(owners[e][0] for e in users)
+            if not keys:
+                fixed.append(Part("Pictures no device or activity names", n, pictures=n))
+            elif len(keys) == 1:
+                (key,) = keys
+                owned.setdefault(key, []).append(Part(label, n, pictures=n,
+                                                      note=f"The picture file {base}."))
+            else:
+                shared[(label, keys)] = shared.get((label, keys), 0) + n
+        elif name == XML:
+            continue
+        elif name in FILES:
+            other[FILES[name]] = other.get(FILES[name], 0) + cost(info)
+        else:
+            fixed.append(Part("Files every configuration carries", cost(info)))
+    # the settings file: each owner's share of its bytes
+    xml_info = archive.getinfo(XML)
+    shares = _shares(cost(xml_info), {e: len(t.encode()) for e, t in texts.items()},
+                     len(archive.read(XML)))
+    parts = []
+    for element, (key, title) in owners.items():
+        pictures = owned.get(key, [])
+        xml_part = Part("Its part of the settings file (UserConfiguration.xml)",
+                        shares[element])
+        children = [xml_part] + pictures
+        picture_bytes = sum(p.size for p in pictures)
+        parts.append(Part(title, sum(c.size for c in children), key[0], key=key,
+                          children=children, pictures=picture_bytes))
+    fixed.append(Part("The settings file's own part (the remote, its owner, the Off "
+                      "activity)", shares[None]))
+    rows = parts + [_fixed(fixed)]
+    rows += [Part(n, v, OTHER, note="Belongs to no one device or activity.")
+             for n, v in other.items()]
+    common = shared_rows(shared, names)
+    if common is not None:
+        rows.append(common)
+        tell_users(parts, shared, names)
+    if whole is not None:           # the archive's own directory end and header extras
+        rows.append(Part("The file's directory and headers", whole - sum(r.size
+                                                                         for r in rows),
+                         OTHER, note="The zip file's own bookkeeping."))
+    return rows
+
+
+def _describe(users, base) -> str:
+    """A picture as the owner knows it: the favourite's station, else its file name."""
+    for element in users:
+        for channel in element.iter("Channel"):
+            if (channel.findtext("Image") or "").strip() == base:
+                station = (channel.findtext("Station") or "").strip()
+                if station:
+                    return f"{station} logo"
+    return f"Picture {base}"
+
+
+def _shares(total: int, weights: dict, whole: int) -> dict:
+    """`total` split by each element's bytes of the file (`whole`), the rest to None;
+    rounded so the shares add up to `total` exactly (largest remainders)."""
+    exact = {e: total * w / whole for e, w in weights.items()}
+    exact[None] = total - sum(exact.values())
+    floors = {e: int(v) for e, v in exact.items()}
+    left = total - sum(floors.values())
+    for e in sorted(exact, key=lambda e: exact[e] - floors[e], reverse=True)[:left]:
+        floors[e] += 1
+    return floors
+
+
+__all__ = ["space_breakdown", "split", "PART"]

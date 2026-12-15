@@ -1,0 +1,198 @@
+"""The window of what takes the space and its build thread: stopped on close and on a new
+project, never waited for on the window's thread, and a stale result never shown."""
+from __future__ import annotations
+
+import threading
+import time
+
+import pytest
+
+import projects
+
+
+def _settle(app, until, seconds=5.0):
+    end = time.monotonic() + seconds
+    while not until() and time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    return until()
+
+
+def test_a_split_waiting_for_another_build_stops_when_cancelled(qapp_or_skip, tmp_path):
+    """Waiting on BUILD_LOCK (the bar's measure, a Flash) takes the cancel at once
+    rather than after the other build ends."""
+    from afterglow import build_service
+    from afterglow.gui.space_detail import _Split
+    held, release = threading.Event(), threading.Event()
+
+    def other_build():
+        with build_service.BUILD_LOCK:
+            held.set()
+            release.wait(20)
+    other = threading.Thread(target=other_build)
+    other.start()
+    try:
+        assert held.wait(5)
+        worker = _Split(projects.project_for("harmony-650"), tmp_path)
+        shown = []
+        worker.done.connect(lambda *a: shown.append(a))
+        worker.start()
+        time.sleep(0.3)                          # it is waiting for the lock now
+        assert worker.isRunning()
+        worker.cancel()
+        assert worker.wait(2000), "the cancel waited for the other build to end"
+        assert shown == []
+    finally:
+        release.set()
+        other.join()
+
+
+class _Thread:
+    def __init__(self, log, name, ends_after_cancel=True):
+        self.log, self.name, self.ends = log, name, ends_after_cancel
+        self.running = True
+
+    def isRunning(self):
+        return self.running
+
+    def cancel(self):
+        self.log.append(("cancel", self.name))
+        if self.ends:
+            self.running = False
+
+    def wait(self, msecs=None):
+        self.log.append(("wait", self.name, msecs is None))
+        if msecs is None:
+            self.running = False
+        return not self.running
+
+
+def test_closing_cancels_both_builds_before_waiting_for_either():
+    from types import SimpleNamespace
+
+    from afterglow.gui.app import MainWindow
+    log = []
+    meter, split = _Thread(log, "meter"), _Thread(log, "split", ends_after_cancel=False)
+    window = SimpleNamespace(
+        space_meter=SimpleNamespace(cancel=lambda: (meter.cancel(), meter)[1]),
+        _detail=SimpleNamespace(cancel_build=lambda: (split.cancel(), split)[1]),
+        hide=lambda: log.append(("hide",)))
+    MainWindow._stop_builds(window, msecs=50)
+    assert log[:2] == [("cancel", "meter"), ("cancel", "split")]
+    # the split did not end in time: the window hides, then waits without a limit
+    assert ("hide",) in log
+    assert log.index(("hide",)) < log.index(("wait", "split", True))
+
+
+def _fake_breakdown(project):
+    from afterglow import space_detail as sd
+    used = 1_000 + len(project.get("devices") or [])
+    return [sd.Breakdown("image", used, 10_000, 11_000, [
+        sd.Part('Device "TV"', used, sd.DEVICE, key=("device", "tv")),
+        sd.Part("Free, up to the safe size", 10_000 - used, sd.FREE)])]
+
+
+@pytest.fixture
+def stuck(monkeypatch):
+    """Breakdowns that wait in a library call (where a stop cannot reach them) until
+    the test lets them go; each returns a breakdown sized by the project's devices."""
+    from afterglow import space_detail as sd
+    gates, started = [], []
+
+    def breakdown(project, root):
+        gate = threading.Event()
+        gates.append(gate)
+        started.append(len(project.get("devices") or []))
+        gate.wait(10)
+        return _fake_breakdown(project)
+    monkeypatch.setattr(sd, "breakdown", breakdown)
+    return gates, started
+
+
+def _dialog(tmp_path, devices=1):
+    from afterglow.gui.space_detail import DetailDialog
+    project = {"devices": [{"id": str(i)} for i in range(devices)], "settings": {}}
+    return DetailDialog(None, project, tmp_path, "Harmony 650")
+
+
+def test_an_edit_while_it_measures_never_waits_on_the_window_s_thread(
+        qapp_or_skip, tmp_path, stuck):
+    app = qapp_or_skip
+    gates, started = stuck
+    dialog = _dialog(tmp_path, devices=1)
+    assert _settle(app, lambda: len(started) == 1)
+    begun = time.monotonic()
+    dialog.measure({"devices": [{"id": "a"}, {"id": "b"}], "settings": {}})
+    assert time.monotonic() - begun < 0.5, "the window waited for the old build"
+    gates[0].set()                       # the old one ends; the new one starts then
+    assert _settle(app, lambda: len(started) == 2)
+    assert started == [1, 2]
+    gates[1].set()
+    assert _settle(app, lambda: bool(dialog.views))
+    # only the newest project's result is shown
+    assert dialog.views[0].breakdown.used == 1_002
+    dialog.close()
+
+
+def test_it_splits_again_only_when_the_project_or_its_number_changed(
+        qapp_or_skip, tmp_path, monkeypatch):
+    """Every bar measure - the recheck on each focus change included - reaches the
+    window; a second full build for each was the cost. A save's stamp is no change."""
+    from afterglow import space, space_detail as sd
+    from afterglow.gui import space_detail as window
+    app = qapp_or_skip
+    started = []
+
+    def breakdown(project, root):
+        started.append(project)
+        return _fake_breakdown(project)
+    monkeypatch.setattr(sd, "breakdown", breakdown)
+    monkeypatch.setattr(window, "RESPLIT_MS", 50)
+    project = {"devices": [{"id": "a"}], "settings": {}}
+    dialog = window.DetailDialog(None, project, tmp_path, "Harmony 650")
+    assert _settle(app, lambda: bool(dialog.views))
+
+    def report(used):
+        return space.Report((space.Reading("image", used, 10_000, 11_000),))
+
+    def settle_quiet():
+        end = time.monotonic() + 0.3
+        while time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.01)
+    dialog.refresh(project, report(1_001))                       # a recheck, same number
+    dialog.refresh(dict(project, saved_by="9.9"), report(1_001))  # a save
+    settle_quiet()
+    assert len(started) == 1
+    changed = {"devices": [{"id": "a"}, {"id": "b"}], "settings": {}}
+    dialog.refresh(changed, report(1_002))
+    dialog.refresh(changed, report(1_002))                       # twice: one build
+    settle_quiet()
+    assert len(started) == 2
+    dialog.refresh(changed, report(1_500))      # a logo edited on disk: the number moved
+    settle_quiet()
+    assert len(started) == 3
+    dialog.close()
+
+
+def test_closing_the_window_during_a_breakdown_stops_it_and_shows_nothing(
+        qapp_or_skip, tmp_path, monkeypatch):
+    from afterglow import space_detail as sd
+    app = qapp_or_skip
+    started = threading.Event()
+
+    def breakdown(project, root):
+        started.set()
+        from afterglow import cancel
+        while True:                      # work with a checkpoint per step, as a build's
+            cancel.checkpoint()          # limits.count is
+            time.sleep(0.001)
+    monkeypatch.setattr(sd, "breakdown", breakdown)
+    dialog = _dialog(tmp_path)
+    assert started.wait(5)
+    worker = dialog.worker
+    dialog.close()
+    assert worker.wait(2000), "the breakdown went on after the window closed"
+    for _ in range(10):
+        app.processEvents()
+    assert dialog.views == [] and dialog.worker is None

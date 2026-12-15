@@ -12,6 +12,8 @@ from ..qt.QtCore import QPoint, QRectF, Qt
 from ..qt.QtGui import QColor, QPainter, QPalette
 from ..qt.QtWidgets import QFrame, QGridLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
+from .space_meter import OVER_A_LIMIT     # the meter's wording of a count over
+
 GREEN, AMBER, RED, GREY = "#3a8a3a", "#c98a00", "#c62828", "#8a8a8a"
 WIDTH = 130
 NEAR_LIMIT = 0.9               # a count this close to its maximum shows the marker
@@ -41,6 +43,9 @@ class SpaceBar(QToolButton):
             tip = space.bar_tooltip(report, model)
             if stale:
                 tip = "Measuring the latest changes - this is the last number.\n" + tip
+        elif problem.startswith(OVER_A_LIMIT):
+            tip = ("Not built: this project is over a limit of the remote, so its size is "
+                   "not known - see Limits.\n" + problem[len(OVER_A_LIMIT):])
         elif problem:
             tip = ("The configuration could not be built to measure it, so its size is not "
                    f"known: {problem}")
@@ -51,6 +56,8 @@ class SpaceBar(QToolButton):
 
     def text_shown(self) -> str:
         from .. import space
+        if self.problem.startswith(OVER_A_LIMIT):
+            return "Over a limit"
         if self.problem:
             return "Not measured"
         if self.report is None:
@@ -175,6 +182,11 @@ class SpacePopup(QFrame):
         note.setWordWrap(True)
         note.setFixedWidth(420)
         lay.addWidget(note)
+        # the Flash dialogs' hint, until a view of what takes what replaces it
+        hint = QLabel(space.HINTS[first.kind])
+        hint.setWordWrap(True)
+        hint.setFixedWidth(420)
+        lay.addWidget(hint)
 
     def show_above(self, anchor: QWidget) -> None:
         self.adjustSize()

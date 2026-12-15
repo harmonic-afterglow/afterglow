@@ -345,6 +345,25 @@ def test_a_long_file_name_is_shortened_in_its_middle(qapp_or_skip):
     assert name in bar.file.toolTip()
 
 
+def test_a_project_over_a_count_limit_says_why_it_has_no_size(qapp_or_skip):
+    from afterglow.gui.space_bar import SpaceBar
+    from afterglow.gui.space_meter import OVER_A_LIMIT
+    bar = SpaceBar()
+    bar.show_report(None, False, OVER_A_LIMIT + 'Device "TV" has 256 commands', "Harmony 650")
+    assert bar.text_shown() == "Over a limit"
+    assert "Not built" in bar.toolTip() and "see Limits" in bar.toolTip()
+    bar.show_report(None, False, "the scaffold is missing", "Harmony 650")
+    assert bar.text_shown() == "Not measured"
+
+
+def test_the_popup_carries_the_flash_dialogs_hint(qapp_or_skip):
+    from afterglow.gui.space_bar import SpacePopup
+    from afterglow.qt.QtWidgets import QLabel
+    popup = SpacePopup(None, _650(690_000), [], "Harmony 650")
+    texts = [label.text() for label in popup.findChildren(QLabel)]
+    assert space.HINTS["image"] in texts
+
+
 def test_the_limits_marker_shows_only_near_a_maximum(qapp_or_skip):
     from afterglow.gui.space_bar import LimitsMarker
     marker = LimitsMarker()
