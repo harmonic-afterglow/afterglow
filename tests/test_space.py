@@ -188,6 +188,9 @@ def test_a_measure_with_no_true_limit_only_warns():
     _title, heading, body = space.warning(report, "Harmony 1100")
     assert "emulator" in body and "not yet on a real Harmony 1100" in body
     assert "does not stop you" in body and body.isascii() and heading.isascii()
+    assert ("It may still load. The safe size was found in an emulator running the "
+            "remote's own software, not yet on a real Harmony 1100, and no hard limit is "
+            "known, so Afterglow warns but does not stop you.") in body, body
     assert "(400,000 of 40,000 entries in its configuration file)" in space.bar_tooltip(
         report, "Harmony 1100")
 
@@ -534,8 +537,13 @@ def test_past_the_measured_edge_the_warning_says_what_happens_there():
     _title, heading, body = said(41_096)          # the emulator's test B
     assert heading == ("This configuration is past where the Harmony 1100 stopped "
                        "working in an emulator.")
-    assert "its buttons stop working: activities cannot be started" in body
-    assert "not yet on a real Harmony 1100" in body and "does not stop you" in body
+    assert body.startswith(
+        "Safe for a Harmony 1100: up to 100%. This configuration: 115% (41,096 of 36,000 "
+        "entries in its configuration file). In an emulator running the remote's own "
+        "software, a Harmony 1100 this full starts, but its buttons stop working and no "
+        "activity can be started. That happens from about 108% of the safe size, and this "
+        "configuration is past it. It has not been tried on a real Harmony 1100 yet, so "
+        "Afterglow warns but does not stop you."), body
     assert (heading + body).isascii()
     edge_paragraph = body.split("\n\n")[0]
     assert edge_paragraph.count("emulator") == 1, edge_paragraph
@@ -614,3 +622,13 @@ def test_a_removal_says_at_least_without_about():
     reading = space.Reading("memory", 792_680, 76_000, 80_000)
     body = space.refusal(space.Report((reading,)), "Harmony 900", "flashed")[2]
     assert "at least about" not in body and "Remove at least 90% of it to make it fit" in body
+
+
+def test_a_size_never_reads_as_the_limit_it_is_not():
+    """13 KB used of a 12 MB safe size left "Free, up to the safe size 12.0 MB": the
+    whole limit. A size that is not its limit never reads the same as it."""
+    assert space.size(12_000_000) == "12.0 MB"
+    assert space.size(11_987_000, limit=12_000_000) == "11,987 KB"
+    assert space.size(12_004_200, like=12_000_000) == "12,005 KB"     # "X of Y"
+    assert space.size(6_000_000, limit=12_000_000) == "6.00 MB"       # far off: as ever
+    assert space.size(12_000_000, like=12_000_000) == "12.0 MB"

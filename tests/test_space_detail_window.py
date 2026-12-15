@@ -435,3 +435,12 @@ def test_an_owner_s_header_on_windows_10_reads_black_on_its_green(qapp_or_skip, 
         assert "#000000" in seen and "#ffffff" not in seen
     finally:
         QApplication.setPalette(QApplication.style().standardPalette())
+
+
+def test_the_free_row_of_a_nearly_empty_measure_is_not_the_whole_limit():
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_detail import amount
+    files = sd.Breakdown("zip", 13_000, 12_000_000, None, [])
+    assert amount(files, 12_000_000 - 13_000) == "11,987 KB"
+    count = sd.Breakdown("memory", 10, 36_000, None, [], counted=True)
+    assert amount(count, 36_000 - 10) == "99.9%"
