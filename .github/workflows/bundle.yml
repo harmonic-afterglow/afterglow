@@ -235,7 +235,12 @@ jobs:
           echo "commit=$(git -C /tmp/concordance rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           cd /tmp/concordance/libconcord
           autoreconf --install --force
-          ./configure --prefix=/tmp/libconcord-install
+          # The direct USB link (libusb) is required, not left to configure's detection:
+          # without it the 900/1000/1100 need Logitech's network driver. Checked as the
+          # macOS and Windows 7 builds check theirs.
+          ./configure --prefix=/tmp/libconcord-install --with-usbnet-link=yes \
+            | tee /tmp/libconcord-configure.log
+          grep -q "over USB (libusb-1.0): yes" /tmp/libconcord-configure.log
           make -j"$(nproc)"
           make install
           # libtool's -version-info 6:0:0 produces libconcord-6.dll under MinGW, which is

@@ -30,9 +30,14 @@ apt-get install -y --no-install-recommends \
 rm -rf /tmp/concordance /tmp/libconcord-install
 git clone --depth 1 --branch "$CONCORDANCE_REF" "$CONCORDANCE_REPO" /tmp/concordance
 git -C /tmp/concordance rev-parse HEAD > /tmp/libconcord-commit
+# --with-usbnet-link=yes: the build must have the direct USB link (libusb), or the
+# 900/1000/1100 need the old network helper; configure then fails rather than leaving it
+# out, and its summary is checked as the macOS and Windows 7 builds check theirs.
 (cd /tmp/concordance/libconcord \
   && autoreconf --install --force \
-  && ./configure --prefix=/tmp/libconcord-install \
+  && ./configure --prefix=/tmp/libconcord-install --with-usbnet-link=yes \
+     | tee /tmp/libconcord-configure.log \
+  && grep -q "over USB (libusb-1.0): yes" /tmp/libconcord-configure.log \
   && make -j"$(nproc)" && make install)
 
 # Python 3.13 and the application
