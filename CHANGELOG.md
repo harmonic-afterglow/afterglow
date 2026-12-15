@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Saving a device to the library keeps the key that confirms a channel number.** A
+  device whose number keys end with a confirm key (Enter, OK) lost it when saved to the
+  library from a project.
+
 - **Harmony 900/1100: a favourite that holds its one command keeps the hold on import.**
   A favourite sending one command held, or pressed for a time, came back from Read from
   Remote or Import as a plain press.

@@ -206,9 +206,11 @@ def learn(project: dict, extracted_dir: str | Path, library: Path | str = LIBRAR
             if isinstance(numeric, dict):
                 if numeric.get("fixed"):
                     portable["fixed"] = numeric["fixed"]
-                finish = (numeric.get("finish") or {}).get("params")
-                if finish:
-                    command = dict(finish).get("Command")
+                finish = numeric.get("finish")
+                if isinstance(finish, str) and finish:      # as a project keeps it
+                    portable["finish"] = finish
+                elif isinstance(finish, dict):              # as read from a 900 or 1100
+                    command = dict(finish.get("params") or {}).get("Command")
                     if command:
                         portable["finish"] = command
             spec["numeric"] = portable or True
