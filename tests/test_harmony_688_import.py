@@ -478,3 +478,60 @@ def test_an_imported_688_project_names_its_own_remote(tmp_path):
         project = importer.import_file(str(path)).project
     assert project["settings"]["skin"] == 10
     assert remotes.model_name(profile, project["settings"]["skin"]) == "Harmony 688"
+
+
+def _buttons_of(built: bytes) -> list:
+    read, _notes = importing.read_project(built)
+    return read["activities"][0].get("soft_buttons") or []
+
+
+def test_a_screen_button_running_a_macro_builds_with_its_waits_and_comes_back():
+    """A screen button that runs a macro - two commands with a wait between - builds, and
+    reads back as the same steps."""
+    skipped: list[str] = []
+    act = dict(watching(), soft_buttons=[{"label": "Both", "macro": [
+        ["command", "1", "Sleep"], ["delay", "1", 500], ["command", "3", "Mute"]]}])
+    built = generate.platform(BUILT, [television(), receiver()], activities=[act],
+                              skipped=skipped)
+    assert not [line for line in skipped if "Both" in line]
+    [button] = _buttons_of(built)
+    assert button["label"] == "Both"
+    assert [step[0] for step in button["macro"]] == ["command", "delay", "command"]
+
+
+def test_a_screen_button_with_a_channel_step_dials_the_channel():
+    """A macro's Channel step stopped the build with "index out of range": the 688 had no
+    way to send it, left the button with no steps, and then asked for its first. It is
+    dialled the way a channel favourite is."""
+    skipped: list[str] = []
+    act = dict(watching(), soft_buttons=[{"label": "News", "macro": [["number", "1", "42"]]}])
+    built = generate.platform(BUILT, [television(), receiver()], activities=[act],
+                              skipped=skipped)
+    assert not [line for line in skipped if "News" in line]
+    [button] = _buttons_of(built)
+    assert [step[2] for step in button["macro"]] == ["4", "2"]
+
+
+def test_a_screen_button_with_nothing_the_remote_can_send_is_left_off_with_a_note():
+    """A button whose every step is one the 688 cannot do, or that has none, is left off
+    its page with a note; the build goes on."""
+    for macro in ([["state", "1", "power", "on"]], [], [["number", "1", "4.1"]]):
+        skipped: list[str] = []
+        act = dict(watching(), soft_buttons=[
+            {"label": "Odd", "macro": macro},
+            {"label": "Fine", "macro": [["command", "1", "Sleep"], ["command", "3", "Mute"]]}])
+        built = generate.platform(BUILT, [television(), receiver()], activities=[act],
+                                  skipped=skipped)
+        assert [button["label"] for button in _buttons_of(built)] == ["Fine"]
+        assert any("'Odd': it is left off the screen" in line for line in skipped), macro
+
+
+def test_a_key_running_a_macro_with_a_channel_and_a_wait_builds():
+    skipped: list[str] = []
+    act = dict(watching(), hard_macros={"NumberEnter": [
+        ["number", "1", "7"], ["delay", "1", 300], ["command", "3", "Mute"]]})
+    built = generate.platform(BUILT, [television(), receiver()], activities=[act],
+                              skipped=skipped)
+    read, _notes = importing.read_project(built)
+    steps = read["activities"][0]["hard_macros"]["NumberEnter"]
+    assert [step[0] for step in steps] == ["command", "delay", "command"]

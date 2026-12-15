@@ -380,5 +380,8 @@ is refused as the project's limit (`problems`, `build.sequence_too_long`,
 `build.too_much_state`).
 
 A longer wait - a power-on delay or a macro's delay - is several waits in a row, and reads
-back as one. A macro has no length limit (200 steps run). A favorite channel of more than
+back as one. A macro has no length limit (200 steps run). A macro's channel step is
+dialled the way a channel favorite is, and reads back as the commands it sent; a step
+setting a state is left out with a note. A screen button left with nothing to send is
+left off its page, with a note. A favorite channel of more than
 six digits is listed but cannot be typed; a carrier below 1,526 Hz cannot be sent.

@@ -83,19 +83,27 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         if name not in on_keypad:
             skipped.append(f"{where}: the {keypad.name} has no key {name!r} to bind")
             continue
-        bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}", skipped)
+        bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}", skipped,
+                             activity)
     page = []
     for entry in activity.get("soft_buttons") or []:
         if not entry:
             continue
         if isinstance(entry, dict):          # a button that runs a macro, as the One's
             name = entry.get("label") or ""
-            macro = entry.get("macro") or [["command", entry.get("device"),
-                                            entry.get("command")]]
+            macro = entry["macro"] if "macro" in entry else [["command", entry.get("device"),
+                                                              entry.get("command")]]
         else:
             name, macro = entry[0], [["command", entry[1], entry[2]]]
-        page.append((name, _steps(macro, specs, devices, index_of,
-                                  f"{where} button {name!r}", skipped)))
+        here = f"{where} button {name!r}"
+        steps = _steps(macro or [], specs, devices, index_of, here, skipped, activity)
+        # a button with nothing left to send does nothing, so it is not on the page: the
+        # remote's page runs a button's steps, and there are none
+        if not steps:
+            skipped.append(f"{here}: it is left off the screen, as it has nothing a "
+                           "Harmony 688 can send")
+            continue
+        page.append((name, steps))
     favorites = len(page)                # where they start on it; Media lists them
     listed = _favourites(activity, specs, devices, index_of, where, skipped)
     page += [(label, steps) for label, steps, _number in listed]
@@ -118,7 +126,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             if name not in on_keypad:
                 continue
             layout_keys[name] = _steps(macro, specs, devices, index_of, f"{there} key {name}",
-                                       skipped)
+                                       skipped, activity)
         layouts[kind] = {
             "device": _device(index_of, layout["device"], there),
             "keys": {name: steps for name, steps in layout_keys.items() if steps},
@@ -192,7 +200,7 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
         elif kind == "macro":
-            steps = _steps(payload, specs, devices, index_of, here, skipped)
+            steps = _steps(payload, specs, devices, index_of, here, skipped, activity)
         else:
             skipped.append(f"{here}: a {kind!r} favourite is not one the 688 can send")
             continue
@@ -270,8 +278,8 @@ def _input_value(device: dict, name) -> int | None:
     return folded.index(str(name).casefold()) if str(name).casefold() in folded else None
 
 
-def _command(specs, devices, target: int, name: str, where: str) -> str:
-    """A command by its name, or by the key it is bound to, as a macro may name it."""
+def _found(specs, devices, target: int, name: str) -> str | None:
+    """A command by its name, or by the key it is bound to, or None."""
     if name in devices[target]["commands"]:
         return name
     for entry in specs[target].get("commands") or []:
@@ -279,18 +287,41 @@ def _command(specs, devices, target: int, name: str, where: str) -> str:
         if name in ([slots] if isinstance(slots, str) else slots or []) \
                 and entry[0] in devices[target]["commands"]:
             return entry[0]
+    return None
+
+
+def _command(specs, devices, target: int, name: str, where: str) -> str:
+    """A command by its name, or by the key it is bound to, as a macro may name it."""
+    found = _found(specs, devices, target, name)
+    if found is not None:
+        return found
     from ...problems import Problem, say
     raise Problem(say("build.command_gone", where=where, device=devices[target]["name"],
                       command=name))
 
 
-def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:
+def _steps(steps, specs, devices, index_of, where, skipped, activity=None) -> list[tuple]:
     """A macro's steps as `("send", device, command)`, `("wait", device, ms)` and
-    `("input", device, value)`."""
+    `("input", device, value)`. A channel step is dialled as a channel favourite is, with
+    the activity's own key to finish it."""
     out = []
     for step in steps:
         kind = step[0] if step else None
-        if kind == "command":
+        if kind == "number" and len(step) > 2:
+            target = _device(index_of, step[1], where)
+            number = str(step[2])
+            needed = [c for c in dict.fromkeys(number) if c in SEPARATORS
+                      or (c.isdigit() and not (specs[target].get("numeric") or {}).get("digits"))]
+            missing = [c for c in needed if _found(specs, devices, target,
+                                                   c if c in SEPARATORS else f"Number{c}") is None]
+            if missing:
+                name = missing[0] if missing[0] in SEPARATORS else f"Number{missing[0]}"
+                skipped.append(f"{where}: {devices[target]['name']!r} has no {name!r} "
+                               f"command to dial {number}")
+                continue
+            out += _dial(activity or {}, specs, devices, index_of, target, number, where,
+                         skipped)
+        elif kind == "command":
             target = _device(index_of, step[1], where)
             out.append(("send", target, _command(specs, devices, target, step[2], where)))
         elif kind == "delay":
