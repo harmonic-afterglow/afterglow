@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+import zlib
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -114,12 +115,21 @@ def open_bundle(source, folder) -> dict:
         if "manifest.json" not in names or "project.json" not in names:
             raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
                               "damaged, so it was not opened.")
-        manifest = json.loads(archive.read("manifest.json"))
+        try:
+            manifest = json.loads(archive.read("manifest.json"))
+            project = json.loads(archive.read("project.json"))
+        except (ValueError, zipfile.BadZipFile, zlib.error) as exc:
+            # damaged inside: said as the bundle, never as a .json project
+            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                              "damaged, so it was not opened.",
+                              details=f"{type(exc).__name__}: {exc}") from exc
+        if not isinstance(manifest, dict) or not isinstance(project, dict):
+            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                              "damaged, so it was not opened.")
         if manifest.get("schema") != SCHEMA:
             raise BundleError(
                 f"'{Path(source).name}' was made by a newer Afterglow. Update Afterglow to "
                 "open it.", details=f"{manifest.get('schema')!r}; this one reads {SCHEMA!r}")
-        project = json.loads(archive.read("project.json"))
         folder.mkdir(parents=True, exist_ok=True)
         for asset in project.get("assets") or []:
             name = PurePosixPath(asset.get("name") or "").name

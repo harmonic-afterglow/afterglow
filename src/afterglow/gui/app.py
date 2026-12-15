@@ -530,9 +530,10 @@ class MainWindow(QMainWindow):
         except Exception as exc:                 # noqa: BLE001 - start-up must go on
             from ..applog import LOG
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
+            # no guess at why here: File > Open Project says it in full
             self.status.showMessage(
-                f"Could not reopen {Path(path).name} - it may have been damaged. Use "
-                "File > Open Project to choose a project.", 15000)
+                f"The last project, {Path(path).name}, could not be opened. Open it with "
+                "File > Open Project to see why.", 15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
             self.status.showMessage(f"Reopened {Path(path).name}", 5000)

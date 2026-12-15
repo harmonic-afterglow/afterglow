@@ -75,3 +75,47 @@ def test_a_file_that_is_not_json_at_all_is_not_a_project(tmp_path):
         MainWindow._load_project_file(None, path)
     said = problems.explain(raised.value, "open", path)
     assert "is not an Afterglow project" in said.full and "damaged" not in said.full
+
+
+def test_a_shareable_project_with_a_damaged_project_inside_is_said_as_the_bundle(tmp_path):
+    import zipfile
+    path = tmp_path / "living.afterglow"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", json.dumps({"schema": project_bundle.SCHEMA}))
+        archive.writestr("project.json", '{"devices": [')
+    with pytest.raises(project_bundle.BundleError) as raised:
+        project_bundle.open_bundle(path, tmp_path / "out")
+    said = problems.explain(raised.value, "open", path)
+    assert said.full.startswith("'living.afterglow' is not a shareable project, or it is "
+                                "damaged")
+    assert ".json" not in said.full and "JSONDecodeError" in said.details
+
+
+def test_a_project_for_an_unknown_remote_does_not_show_its_id():
+    from afterglow import remotes
+    said = problems.explain(remotes.UnknownRemote("no profile 'harmony-9000'",
+                                                  remote="harmony-9000"), "open", "x.json")
+    assert "harmony-9000" not in said.full and "harmony-9000" in said.details
+    assert "update Afterglow" in said.full
+    bare = problems.explain(remotes.UnknownRemote("no profile for {...}"), "import")
+    assert "no profile" not in bare.full and "does not support yet" in bare.full
+
+
+def test_a_last_project_that_will_not_reopen_does_not_guess_why(tmp_path, monkeypatch):
+    from afterglow.gui import app
+    path = tmp_path / "living.json"
+    path.write_text("{")
+    monkeypatch.setattr(app, "QSettings", lambda *_a: type(
+        "Settings", (), {"value": lambda self, _key, _default: str(path)})())
+    shown = []
+
+    class Window:
+        status = type("Status", (), {
+            "showMessage": lambda self, text, _ms: shown.append(text),
+            "currentMessage": lambda self: ""})()
+
+        def _load_project_file(self, p):
+            app.MainWindow._load_project_file(self, p)
+    assert app.MainWindow.reopen_last_project(Window()) is False
+    assert shown == ["The last project, living.json, could not be opened. Open it with "
+                     "File > Open Project to see why."]

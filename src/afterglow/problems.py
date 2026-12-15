@@ -78,8 +78,11 @@ TEXT = {
         "{file} does not say which remote it came from, so Afterglow cannot open it. "
         "Read the remote with Read from Remote (Flash tab) and import that file instead."),
     "unsupported.project": (
-        "This project is for a remote this copy of Afterglow does not know ('{remote}'). "
-        "It may have been made by a newer Afterglow - update Afterglow to open it."),
+        "This project is for a remote this copy of Afterglow does not know. It may have "
+        "been made by a newer Afterglow - update Afterglow to open it."),
+    "unsupported.unknown": (
+        "This is for a remote Afterglow does not support yet, so nothing was changed. If "
+        "you share the file with us (Discord or GitHub), it helps us add that remote."),
     # building: what a project names must be there
     "build.device_gone": (
         "A device that is no longer in the project is still used here: {where}. Open it, "
@@ -449,8 +452,8 @@ def unsupported(exc, doing: str, file=None) -> str:
     if identity is None:
         remote = getattr(exc, "remote", None)
         if remote:
-            return say("unsupported.project", remote=remote)
-        return _sentence(exc)
+            return say("unsupported.project")        # the id is in the details
+        return say("unsupported.unknown")
     if "skin" not in identity:
         return say("unsupported.no_model", file=_name(file))
     if doing in ("write", "flash_file"):
