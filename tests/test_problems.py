@@ -183,3 +183,25 @@ def test_the_unsupported_remote_box_shows_the_backup_hint_under_show_details(
     assert box.text().startswith("Afterglow cannot open configurations from the Harmony 880")
     assert "Settings > Flash a Configuration File" in box.detailedText()
     assert problem_box.REPORT_BUTTON not in [button.text() for button in box.buttons()]
+
+
+def test_an_os_error_without_a_number_reads_as_its_own_sentence():
+    said = problems.explain(OSError("The cache could not be checked."), "device")
+    assert said.text.startswith("The cache could not be checked.\n\n")
+    assert "would not let Afterglow use" not in said.full
+    # one with a number but no file names the file in lower case mid-sentence
+    said = problems.explain(OSError(5, "Input/output error"), "open")
+    assert "would not let Afterglow use the file (input/output error)" in said.full
+
+
+def test_git_missing_is_said_with_what_to_install(monkeypatch):
+    from afterglow import afterglow_sources
+
+    def no_git(*_args, **_kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "git")
+    monkeypatch.setattr(afterglow_sources.subprocess, "run", no_git)
+    with pytest.raises(problems.Problem) as raised:
+        afterglow_sources._git("status")
+    said = problems.explain(raised.value, "lookup")
+    assert said.full.startswith("Afterglow needs Git to use an external device database")
+    assert "The file" not in said.full and not said.fault and "git" in said.details

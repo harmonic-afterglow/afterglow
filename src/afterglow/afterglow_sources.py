@@ -20,6 +20,7 @@ import subprocess
 from urllib.parse import urlsplit, urlunsplit
 
 from . import paths
+from .problems import Problem, say
 
 
 @dataclass(frozen=True)
@@ -64,15 +65,13 @@ def _git(*args: str, cwd: Path | None = None) -> str:
             ["git", *args], cwd=cwd, env=environment, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, check=False)
     except FileNotFoundError as exc:
-        raise OSError("Git is required for external Afterglow databases.") from exc
+        raise Problem(say("sources.no_git"), f"git not found: {exc}") from exc
     except subprocess.TimeoutExpired as exc:
-        raise OSError("Git did not get an answer from the repository in time. Check the "
-                      "internet connection and try again.") from exc
+        raise Problem(say("sources.timeout"), f"git {args[0]}: {exc}") from exc
     if result.returncode:
         detail = (result.stderr or result.stdout).strip().splitlines()
         message = detail[-1] if detail else f"git exited with status {result.returncode}"
-        raise OSError(f"Git could not fetch the repository ({message}). Check the address "
-                      "and the internet connection.")
+        raise Problem(say("sources.not_fetched"), f"git {args[0]}: {message}")
     return result.stdout.strip()
 
 
@@ -83,12 +82,11 @@ def sync_repository(repository: ExternalRepository,
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         if not (target / ".git").is_dir():
-            raise OSError("The downloaded copy of this database is damaged. Remove the "
-                          f"repository and add it again. (Folder: {target})")
+            raise Problem(say("sources.damaged_copy"), f"no .git in {target}")
         origin = _git("remote", "get-url", "origin", cwd=target)
         if ExternalRepository(origin).normalized_url != repository.normalized_url:
-            raise OSError("The downloaded copy of this database is from another address. "
-                          f"Remove the repository and add it again. (Folder: {target})")
+            raise Problem(say("sources.other_address"),
+                          f"{target} is a copy of {origin}")
         _git("fetch", "--depth", "1", "origin", cwd=target)
         remote_head = _git("symbolic-ref", "refs/remotes/origin/HEAD", cwd=target)
         _git("checkout", "--detach", "--force", remote_head, cwd=target)
@@ -96,5 +94,5 @@ def sync_repository(repository: ExternalRepository,
         _git("clone", "--depth", "1", "--single-branch",
              repository.normalized_url, str(target))
     if not (target / "devices").is_dir():
-        raise ValueError("External Afterglow database needs a devices/ directory.")
+        raise Problem(say("sources.no_devices"), f"no devices/ in {target}")
     return target

@@ -210,6 +210,24 @@ TEXT = {
         "{file} is damaged - it may have been saved only part-way - so it was not "
         "opened. Nothing was changed.\n\nAfterglow has no earlier version of it. If you "
         "have a copy somewhere else, open that one."),
+    # an external Afterglow device database (a Git repository)
+    "sources.no_git": (
+        "Afterglow needs Git to use an external device database, and Git is not "
+        "installed on this computer. Install Git (git-scm.com), then try again."),
+    "sources.timeout": ("The external device database did not answer in time. Check the "
+                        "internet connection and try again."),
+    "sources.not_fetched": (
+        "The external device database could not be downloaded. Check its address in "
+        "Settings and the internet connection, then try again."),
+    "sources.damaged_copy": (
+        "The downloaded copy of this device database is damaged. Remove the database in "
+        "Settings and add it again."),
+    "sources.other_address": (
+        "The downloaded copy of this device database is from another address. Remove the "
+        "database in Settings and add it again."),
+    "sources.no_devices": (
+        "This repository is not an Afterglow device database - it has no devices folder. "
+        "Check its address in Settings."),
     # the remote, by libconcord's codes (concord.py says which applies)
     "remote.not_found": "Afterglow could not find the remote. Nothing was changed.",
     "remote.not_found_advice": (
@@ -395,6 +413,8 @@ def _os_error(exc: OSError, file) -> str:
         return say("file.no_permission", file=named)
     if exc.errno == errno.ENOSPC:
         return say("file.disk_full", file=named)
+    if not (exc.filename or file):
+        named = "the file"
     return say("file.os", file=named, reason=(exc.strerror or str(exc)).lower())
 
 
@@ -429,6 +449,10 @@ def explain(exc: BaseException, doing: str = "other", file=None) -> Said:
         return Said(say("file.damaged", file=_name(file)), technical)
     if isinstance(exc, json.JSONDecodeError | UnicodeDecodeError) and doing == "open":
         return Said(say("file.not_project", file=_name(file)), technical)
+    if isinstance(exc, OSError) and exc.errno is None and not exc.filename:
+        reason = _sentence(exc)         # raised with a sentence of its own, not by the OS
+        if reason:
+            return Said(f"{reason}\n\n{say('maybe_fault')}", technical, headline=headline)
     if isinstance(exc, OSError):
         return Said(_os_error(exc, file), technical)
     if type(exc) is ValueError or (isinstance(exc, ValueError)
