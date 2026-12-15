@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **"Press after the digits" offers the commands of the activity's control device.**
+  Favourites dial on the control device, but the list offered every device's commands,
+  and picking one only another device has made the flash fail. A key already chosen
+  that the control device lacks is kept and marked.
+
 - **The Favourites editor shows the logos of an imported Harmony 900/1100
   configuration.** Their rows showed the logo's file name and the preview showed only
   labels, because the editor did not look where the import keeps those pictures.

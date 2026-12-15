@@ -520,6 +520,8 @@ class ActivityTabsPage(QWizardPage):
     def set_main_device(self, device_id):
         """The activity's main device, as its Devices page now says: the defaults and
         the game pad follow it."""
+        if self.favourites is not None:
+            self.favourites.set_main_device(device_id)
         if device_id == self._control:
             return
         self._control = device_id

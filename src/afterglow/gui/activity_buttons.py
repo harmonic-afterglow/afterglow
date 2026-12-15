@@ -593,7 +593,8 @@ class FavouritesPage(QWizardPage):
             "Select or OK. Leave blank if it tunes as soon as the digits are entered.")
         confirm_row.addWidget(self.confirm, 1)
         layout.addLayout(confirm_row)
-        self._load_confirm_choices(existing.get("channel_confirm"))
+        self._control = existing.get("control")
+        self._load_confirm_choices(existing.get("channel_confirm"), self._control)
 
         for entry in existing.get("image_buttons", []):
             self._add_row(*entry)
@@ -609,14 +610,30 @@ class FavouritesPage(QWizardPage):
             (label, None, _find_image(image) if image and self.logos else None)
             for label, _kind, _payload, image in self.get_buttons()])
 
-    def _load_confirm_choices(self, current):
-        names = {c[0] for d in self.devices for c in d.get("commands", [])}
+    def _load_confirm_choices(self, current, control=None):
+        """The confirm key's choices: the commands of the activity's control device,
+        which is where every build sends it once its digits are dialled - before one is
+        chosen, every device's. A key already chosen that the control device lacks stays
+        listed, marked, rather than quietly changing to another."""
+        devices = [d for d in self.devices if d.get("id") == control] or (
+            [] if control else self.devices)
+        names = {c[0] for d in devices for c in d.get("commands", [])}
         likely = [n for n in ("Select", "OK", "Enter", "NumberEnter") if n in names]
         rest = sorted(names - set(likely))
-        self.confirm.set_items([("(none)", None)]
-                               + [(n, n) for n in likely + rest])
+        missing = [(f"{current} (not on the control device)", current)] if (
+            current and control and current not in names) else []
+        self.confirm.set_items([("(none)", None)] + [(n, n) for n in likely + rest]
+                               + missing)
         if current:
             self.confirm.select_data(current)
+
+    def set_main_device(self, device_id):
+        """The activity's control device, as its Devices page now says: the confirm key
+        is offered from its commands."""
+        if device_id == getattr(self, "_control", None):
+            return
+        self._control = device_id
+        self._load_confirm_choices(self.confirm.currentData(), device_id)
 
     def _add_row(self, label, kind, payload, image):
         row = self.table.rowCount()

@@ -940,9 +940,10 @@ class ActivityEditor(SectionDialog):
             setter = getattr(tab, "set_participating", None)
             if setter:
                 setter(taking_part)
-        main = getattr(self.p3b, "set_main_device", None)
-        if main:
-            main(self.p1.ctrl_combo.currentData())
+        for tab in (self.p3, self.p3b):
+            main = getattr(tab, "set_main_device", None)
+            if main:
+                main(self.p1.ctrl_combo.currentData())
         self.p4.set_roles(self.p1.disp_combo.currentData(), self.p1.vol_combo.currentData(),
                           self.p1.ctrl_combo.currentData())
 
