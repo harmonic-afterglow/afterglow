@@ -853,7 +853,7 @@ class Image:
 
     def waits(self, device: int, milliseconds: int) -> list[tuple[int, int]]:
         """A wait before the device's next send, in tenths, at most 100 an instruction."""
-        tenths, out = round(milliseconds / 100), []
+        tenths, out = devices_module.tenths_of(milliseconds), []
         while tenths > 0:
             chunk = min(WAIT_TENTHS, tenths)
             out.append(((device << 8) | chunk, DEVICE))

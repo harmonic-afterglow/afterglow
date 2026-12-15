@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 5xx: waits are rounded to the nearest tenth of a second, and a short one is
+  kept.** A 250 ms wait was built as 200 ms and 350 ms as 400 ms, and a wait under 50 ms
+  was left out. Waits now round half up, and any wait is at least a tenth of a second.
+
 - **Harmony 600/650/665/700: a wait before the next device longer than 2 seconds is
   reported.** These remotes wait at most 2 seconds there, and a longer wait was built
   as 2 seconds without a word. The Flash log now says so.

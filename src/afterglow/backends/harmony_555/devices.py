@@ -24,9 +24,19 @@ TRANSITION_FROM_ANY = 0xFFFE
 WAIT = 0x7C                    # (device << 8 | tenths): wait before that device's next send
 
 
+def tenths_of(milliseconds) -> int:
+    """A wait in the tenths of a second the 5xx counts, rounded half up (250 ms is 3, not
+    Python's half-to-even 2), and never nothing for a wait that is something: under 50 ms
+    is one tenth, as a wait that was asked for should not vanish from the build."""
+    milliseconds = int(milliseconds or 0)
+    if milliseconds <= 0:
+        return 0
+    return max(1, (milliseconds + 50) // 100)
+
+
 def waits(device_index: int, milliseconds: int) -> list[tuple[int, int]]:
     """A wait in tenths of a second, a hundred at a time, as Logitech writes long ones."""
-    tenths = round(milliseconds / 100)
+    tenths = tenths_of(milliseconds)
     out = []
     while tenths > 0:
         chunk = min(100, tenths)

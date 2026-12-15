@@ -1278,3 +1278,14 @@ def test_a_russian_device_and_its_buttons_build_and_read_back_in_cyrillic(tmp_pa
     back = _imported(image, tmp_path)
     assert back["devices"][0]["label"] == "ТВ"
     assert set(names[1:]) <= {row[0] for row in back["devices"][0]["commands"]}
+
+
+@pytest.mark.parametrize("ms, tenths", [(0, 0), (40, 1), (49, 1), (50, 1), (149, 1),
+                                        (150, 2), (250, 3), (350, 4), (1000, 10)])
+def test_a_5xx_wait_rounds_half_up_and_never_vanishes(ms, tenths):
+    """The 5xx counts waits in tenths. Python's round sends 250 ms as 200 and 350 as 400,
+    and a 40 ms delay step as nothing; a wait rounds half up, and one asked for is at
+    least a tenth."""
+    from afterglow.backends.harmony_555 import devices
+    assert devices.tenths_of(ms) == tenths
+    assert sum(word & 0xFF for word, _kind in devices.waits(0, ms)) == tenths
