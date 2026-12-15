@@ -68,11 +68,17 @@ def test_selecting_a_row_outlines_its_cell(view):
     assert view.picture.cell_of(view.picture.selected) is not None
 
 
-def test_hovering_a_cell_marks_its_row_and_shows_it(view):
+def test_hovering_a_cell_marks_its_row_and_opens_nothing(view):
+    """Hover only highlights: the pointer crossing the picture left rows open that the
+    user never touched. A part inside a closed row marks that row; an open one, itself."""
+    tv = _part(view, 'Device "TV"')
     pages = _part(view, "Pages")
     view.picture.hovered.emit(pages)
+    assert view.list.delegate.hover is tv
+    assert not view.list.item_of(pages).parent().isExpanded()
+    view.list.item_of(tv).setExpanded(True)
+    view.picture.hovered.emit(pages)
     assert view.list.delegate.hover is pages
-    assert view.list.item_of(pages).parent().isExpanded()
 
 
 def test_clicking_a_cell_opens_its_owner_in_both_and_back_closes_it(view):

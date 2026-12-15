@@ -685,15 +685,18 @@ class MeasureView(QWidget):
         self.picture.set_hover(part)
 
     def _cell_hovered(self, part):
-        self.list.set_hover(part)
-        if part is not None:
-            item = self.list.item_of(part)
-            if item is not None:
-                parent = item.parent()
-                while parent is not None:
-                    parent.setExpanded(True)
-                    parent = parent.parent()
-                self.list.scrollToItem(item)
+        """A cell under the pointer: its row is highlighted, or the closed row it is in.
+        Hovering opens nothing and scrolls nothing - only a click does."""
+        item = self.list.item_of(part) if part is not None else None
+        if item is None:
+            self.list.set_hover(part)
+            return
+        shown, parent = item, item.parent()
+        while parent is not None:
+            if not parent.isExpanded():
+                shown = parent              # the outermost closed row it is inside
+            parent = parent.parent()
+        self.list.set_hover(shown.data(0, PART_ROLE))
 
     def _cell_clicked(self, part):
         """A cell clicked: at the top, its owner opens in both (and the part clicked is
