@@ -68,6 +68,12 @@ def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
+
+
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write changes, section by section, for review before Test write writes it
     (first_write.py)."""
@@ -192,8 +198,8 @@ def build_project(project, profile, context) -> BuildResult:
     directory = context.find_scaffold(profile.id, context.root)
     if directory is None or not any((Path(directory) / name).is_file()
                                     for name in (generate.WIRING_FILE, generate.DERIVED_FILE)):
-        raise ValueError(f"Afterglow cannot build for the {profile.model} yet: its platform "
-                         "has not been read from an empty configuration of its own")
+        from ...problems import Problem, say
+        raise Problem(say("build.no_platform", model=profile.model))
     settings = dict(project.get("settings") or {}, remote=profile.id)
     folder = themes.build_folder(settings, profile.id, context)
     theme = settings.get("theme_folder") if folder else None

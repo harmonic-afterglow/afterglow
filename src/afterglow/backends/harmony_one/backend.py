@@ -66,6 +66,12 @@ def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
+
+
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write changes, section by section, for review before Test write writes it
     (first_write.py). Test write asked every backend for this and the One had none, so
@@ -215,15 +221,16 @@ def build_project(project, profile, context) -> BuildResult:
         if not directory.is_absolute():
             directory = Path(context.root) / directory
         if not (directory / "assets.json").is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
+            from ...problems import Problem, say
+            raise Problem(say("build.theme_gone", theme=theme))
     from ... import remotes            # the model the project names: a 600, not "600 / 650 / 665"
     context.log(f"Building for {remotes.model_name(profile, (project.get('settings') or {}).get('skin'))}"
                 + (f" with the theme {theme!r}" if theme else ""))
     # the One sold in Europe (skin 59) builds as one: its header and image say 59
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     built = generate.build(project, directory=directory)
     payload = built["image"]
     validation = validate_payload(payload, profile)

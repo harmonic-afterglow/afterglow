@@ -701,7 +701,7 @@ def test_a_label_the_font_cannot_draw_is_refused_by_name():
     font = generate.font_from_scaffold(
         next(f for f in loaded["fonts"].values() if f["height"] == 14))
 
-    with pytest.raises(ValueError, match="cannot draw"):
+    with pytest.raises(ValueError, match="cannot show"):
         pages.button_page(["café"], [0x100], font)
 
 

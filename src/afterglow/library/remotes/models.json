@@ -2,6 +2,7 @@
   "schema": "afterglow-remote-models/1",
   "source": "Concordance libconcord/remote_info.h (GPL-3.0) - the table is indexed by SKIN id",
   "_names": "Each skin is its own remote and has its own name here, as MyHarmony's catalogue (GetAllProducts, 2026-11-16) lists it - a European skin with \"(EMEA)\" - so the remote pickers list each one; `on_remote` is what the remote itself calls its model where that differs. The 510 had no name and was listed as a 515.",
+  "_windows_keep_awake": "The USB id of a HID remote Windows must not suspend (windows_awake.py), for a remote that has no profile yet; one with a profile says it there (usb.windows_keep_awake). Listed only where it was seen: a 688 measured on Windows 10 (answers until Windows suspends it about 5 s after its last use, never after; with EnhancedPowerManagementEnabled 0 it keeps answering), and an 895 and an AV-100 that took no command until they were plugged in again. Other remotes use the same USB ids, so they are offered it too.",
   "models": {
     "0": {
       "model": "0",
@@ -45,6 +46,7 @@
     },
     "10": {
       "model": "Harmony 688",
+      "windows_keep_awake": ["0400:C359"],
       "manufacturer": "HAR"
     },
     "11": {
@@ -105,6 +107,7 @@
     },
     "23": {
       "model": "Harmony 895",
+      "windows_keep_awake": ["046D:C112"],
       "manufacturer": "HAR",
       "codename": "Cappuccino"
     },
@@ -185,6 +188,7 @@
     },
     "37": {
       "model": "AV-100",
+      "windows_keep_awake": ["046D:C110"],
       "manufacturer": "MON"
     },
     "38": {

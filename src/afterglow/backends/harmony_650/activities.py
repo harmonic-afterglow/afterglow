@@ -53,13 +53,15 @@ def plan(project: dict, devices: list[dict]) -> dict:
 
 def _device(index_of: dict, did, where: str) -> int:
     if did not in index_of:
-        raise ValueError(f"{where} names device {did!r}, which the project does not have")
+        from ...problems import Problem, say
+        raise Problem(say("build.device_gone", where=where),
+                      details=f"{where} names device {did!r}")
     return index_of[did]
 
 
 def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
     label = activity.get("label") or "Activity"
-    where = f"activity {label!r}"
+    where = f"activity '{label}'"
 
     def device(did):
         return _device(index_of, did, where)
@@ -184,8 +186,9 @@ def _command(devices, target: int, name: str, where: str) -> int:
     for command in devices[target]["commands"]:
         if command["name"] == name:
             return command["command_id"]
-    raise ValueError(f"{where} sends {name!r} to {devices[target]['label']!r}, "
-                     "which has no such command")
+    from ...problems import Problem, say
+    raise Problem(say("build.command_gone", where=where, device=devices[target]["label"],
+                      command=name))
 
 
 def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:

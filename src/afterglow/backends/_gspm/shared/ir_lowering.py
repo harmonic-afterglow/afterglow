@@ -39,9 +39,9 @@ class LoweredSignal:
 def split_space(duration_us: int) -> list[int]:
     """Split a space using the distribution measured in Harmony One images."""
     if isinstance(duration_us, bool) or not isinstance(duration_us, int):
-        raise ValueError("Harmony One IR durations must be integers")
+        raise ValueError("IR durations must be integers")
     if duration_us <= 0:
-        raise ValueError("Harmony One IR durations must be positive")
+        raise ValueError("IR durations must be positive")
     if duration_us <= MAX_DURATION_US:
         return [duration_us]
 
@@ -61,7 +61,7 @@ def _normalise_pulses(pulses_us) -> list[int]:
     out: list[int] = []
     for pulse in pulses_us:
         if isinstance(pulse, bool) or not isinstance(pulse, int) or pulse == 0:
-            raise ValueError("Harmony One waveform pulses must be non-zero integers")
+            raise ValueError("waveform pulses must be non-zero integers")
         if out and (out[-1] > 0) == (pulse > 0):
             out[-1] += pulse
         else:
@@ -76,7 +76,7 @@ def encode_pulses(pulses_us) -> list[int]:
         if pulse > 0:
             if pulse > MAX_DURATION_US:
                 raise ValueError(
-                    f"Harmony One mark {pulse} us exceeds the measured 15-bit field")
+                    f"mark {pulse} us exceeds the measured 15-bit field")
             words.append(MARK | pulse)
         else:
             words.extend(split_space(-pulse))
@@ -91,17 +91,17 @@ def encode_waveform(pulses_us, *, entry_us: int | None) -> bytes:
     """Encode one complete native waveform, including its short close and zero sentinel."""
     pulses = _normalise_pulses(pulses_us)
     if not pulses or pulses[0] < 0:
-        raise ValueError("Harmony One command waveforms must begin with a mark")
+        raise ValueError("command waveforms must begin with a mark")
     if pulses[-1] > 0:
         raise ValueError(
-            "Harmony One command waveforms need a final protocol gap before termination")
+            "command waveforms need a final protocol gap before termination")
 
     words = []
     if entry_us is not None:
         entry = split_space(entry_us)
         if entry[0] != MAX_DURATION_US:
             raise ValueError(
-                "Harmony One press lead-in must begin with the measured 0x7fff word")
+                "press lead-in must begin with the measured 0x7fff word")
         words.extend(entry)
     words.extend(encode_pulses(pulses))
     # A second consecutive space, then the zero sentinel every donor waveform ends with.
@@ -114,7 +114,7 @@ def encode_release_waveform(pulses_us) -> bytes:
     """Encode a release waveform and its zero sentinel."""
     pulses = _normalise_pulses(pulses_us)
     if not pulses or pulses[0] < 0:
-        raise ValueError("Harmony One release waveforms must begin with a mark")
+        raise ValueError("release waveforms must begin with a mark")
     # it may end in a space, as Logitech's 650 writes an Apple TV's (command_index)
     return _bytes(encode_pulses(pulses) + [0])
 
@@ -144,10 +144,10 @@ def held(press, repeat, release, held_ms: int) -> list[int]:
 def carrier_fields(carrier_hz: int) -> tuple[int, int]:
     """Convert a carrier to the truncated nanosecond fields used by the One."""
     if isinstance(carrier_hz, bool) or not isinstance(carrier_hz, int) or carrier_hz <= 0:
-        raise ValueError("Harmony One commands need a positive integer carrier")
+        raise ValueError("commands need a positive integer carrier")
     period = 1_000_000_000 // carrier_hz
     if not 0 < period <= 0xFFFFFF:
-        raise ValueError("Harmony One carrier period does not fit its native u24 field")
+        raise ValueError("carrier period does not fit its native u24 field")
     return period, period // 2
 
 
@@ -183,7 +183,7 @@ def lower(signal: dict, *, library=None, entry_us: int = DEFAULT_ENTRY_US,
     if signal["kind"] == "waveform":
         carrier = signal.get("carrier_hz")
         if carrier is None:
-            raise ValueError("Harmony One cannot lower a waveform without a carrier")
+            raise ValueError("a waveform without a carrier cannot be lowered")
         # Itself, and for a toggling command read from a One its other recording.
         phases = [_waveform_phases(recording) for recording in ir_signal.recordings(signal)]
     else:
@@ -193,11 +193,11 @@ def lower(signal: dict, *, library=None, entry_us: int = DEFAULT_ENTRY_US,
                for entry in state.values()):
             raise ValueError(
                 f"protocol {signal['protocol']!r} keeps sender state other than a toggle "
-                "that changes with each press; a Harmony One record cannot follow it")
+                "that changes with each press; this remote's records cannot follow it")
         modulation = definition["modulation"]
         if modulation["kind"] != "carrier":
             raise ValueError(
-                f"protocol {signal['protocol']!r} is unmodulated; Harmony One command "
+                f"protocol {signal['protocol']!r} is unmodulated; this remote's command "
                 "records require a measured carrier")
         carrier = modulation["carrier_hz"]
         first, after = _protocol_phases(signal, definition, None, library)

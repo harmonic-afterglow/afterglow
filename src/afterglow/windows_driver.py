@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import shutil
 import tempfile
 import time
 
@@ -152,7 +153,9 @@ def _run_helper(*arguments: str) -> str:
                           "access on, choose \"Install this driver software anyway\" "
                           "when Windows asks.")
     if done.returncode:
-        raise DriverError(said or f"the driver installer stopped with {done.returncode}")
+        from .problems import say
+        raise DriverError(say("driver.installer_failed"),
+                          details=f"installer exit {done.returncode}: {said}")
     return said
 
 
@@ -162,12 +165,17 @@ def _switch_with_own_inf(action: str) -> bool:
     if action == INSTALL:
         if not any(remote["service"].upper() != WINUSB for remote in found):
             return False
+        # the helper copies the .inf into Windows' driver store and has finished with it
+        # when it returns, so the folder goes then (one was left per install)
         folder = tempfile.mkdtemp(prefix="afterglow-winusb-")
-        inf = os.path.join(folder, "afterglow-harmony.inf")
-        with open(inf, "w", encoding="ascii", newline="\r\n") as stream:
-            stream.write(own_inf_text())
-        for ident in REMOTE_IDS:
-            _run_helper("install", inf, f"USB\\{ident}")
+        try:
+            inf = os.path.join(folder, "afterglow-harmony.inf")
+            with open(inf, "w", encoding="ascii", newline="\r\n") as stream:
+                stream.write(own_inf_text())
+            for ident in REMOTE_IDS:
+                _run_helper("install", inf, f"USB\\{ident}")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
         return True
     if not any(remote["service"].upper() == WINUSB for remote in found):
         return False
@@ -288,11 +296,24 @@ INVALID_HANDLE = 2 ** (8 * __import__("struct").calcsize("P")) - 1
 
 
 class DriverError(RuntimeError):
-    pass
+    """A change of the remote's driver that did not happen, said for the person;
+    `details` is Windows' own code or text, for the log."""
+
+    def __init__(self, message: str = "", details: str = ""):
+        super().__init__(message)
+        self.details = details
 
 
 def _failed(step: str, ctypes) -> DriverError:
-    return DriverError(f"Windows could not {step} (error {ctypes.get_last_error()}).")
+    """What went wrong, for the person: permission refused is theirs to give; any other
+    code is most likely Afterglow's doing, and the code goes with the report."""
+    code = ctypes.get_last_error()
+    if code == 5:                                              # ERROR_ACCESS_DENIED
+        return DriverError("Windows refused permission. Try again and accept the "
+                           "administrator prompt.")
+    from .problems import say
+    return DriverError(say("driver.windows_failed", step=step),
+                       details=f"Windows error {code} trying to {step}")
 
 
 def _each_remote(api):
@@ -440,8 +461,12 @@ def _generic_winusb(api, handle, dev):
         seen.append(f"{driver.Description} ({', '.join(ids) or 'no IDs'})")
     # Said in full, so a report from a Windows nobody here has can be acted on.
     listed = "; ".join(seen) if seen else f"nothing (error {ctypes.get_last_error()})"
-    raise DriverError("Windows' own USB driver was not found on this PC. "
-                      f"winusb.inf offered: {listed}")
+    import logging
+    logging.getLogger(__name__).warning("winusb.inf offered: %s", listed)
+    from .problems import REPORT
+    raise DriverError("Windows' own USB driver (WinUSB) could not be found on this PC, so "
+                      "direct access cannot be turned on. Use Logitech's driver instead "
+                      f"(Help > Connecting a Remote). {REPORT}")
 
 
 def generic_driver_check() -> int:
@@ -541,6 +566,12 @@ def _relaunch_command() -> tuple[str, str]:
     return sys.executable, f'-c "{code}"'
 
 
+def _log_details(details: str) -> None:
+    """Windows' own words for a driver change that failed: the log, not the message."""
+    import logging
+    logging.getLogger("afterglow").warning("remote driver: %s", details)
+
+
 def run_elevated(action: str) -> tuple[bool, str]:
     """Do `action` elevated. `(ok, message)`; `(False, CANCELLED)` if declined."""
     import ctypes
@@ -580,7 +611,9 @@ def run_elevated(action: str) -> tuple[bool, str]:
             error = ctypes.get_last_error()
             if error == 1223:                    # ERROR_CANCELLED: the prompt said no
                 return False, CANCELLED
-            return False, f"Windows could not start the driver setup (error {error})."
+            _log_details(f"ShellExecuteEx error {error}")
+            from .problems import say
+            return False, say("driver.not_started")
         kernel32.WaitForSingleObject(info.hProcess, 0xFFFFFFFF)
         code = wintypes.DWORD()
         kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
@@ -589,8 +622,11 @@ def run_elevated(action: str) -> tuple[bool, str]:
             with open(result_path, encoding="utf-8") as stream:
                 result = json.load(stream)
         except (OSError, ValueError):
-            result = {"ok": False,
-                      "message": f"The driver setup ended without a result (exit {code.value})."}
+            from .problems import say
+            result = {"ok": False, "message": say("driver.no_result"),
+                      "details": f"the elevated helper left no result (exit {code.value})"}
+        if result.get("details"):
+            _log_details(str(result["details"]))
         return bool(result.get("ok")), str(result.get("message", ""))
     finally:
         try:
@@ -600,19 +636,31 @@ def run_elevated(action: str) -> tuple[bool, str]:
 
 
 def main(argv=None) -> int:
-    """The elevated half: `--usb-driver install|restore [--result FILE]`."""
+    """The elevated half: `--usb-driver install|restore|keep-awake|allow-sleep
+    [--result FILE]`."""
     argv = sys.argv[1:] if argv is None else argv
     action = argv[argv.index("--usb-driver") + 1] if "--usb-driver" in argv else ""
     result_path = argv[argv.index("--result") + 1] if "--result" in argv else None
-    if action not in (INSTALL, RESTORE):
+    from . import windows_awake
+    if action in windows_awake.ACTIONS:
+        # The other change that needs an administrator, through the same door.
+        try:
+            result = {"ok": True, "message": windows_awake.apply(action)}
+        except windows_awake.AwakeError as exc:
+            result = {"ok": False, "message": str(exc)}
+        except Exception as exc:                                   # noqa: BLE001
+            result = {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+    elif action not in (INSTALL, RESTORE):
         result = {"ok": False, "message": f"unknown action {action!r}"}
     else:
         try:
             result = {"ok": True, "message": switch(action)}
         except DriverError as exc:
-            result = {"ok": False, "message": str(exc)}
+            result = {"ok": False, "message": str(exc), "details": exc.details}
         except Exception as exc:                                   # noqa: BLE001
-            result = {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+            from .problems import say
+            result = {"ok": False, "message": say("driver.helper_fault"),
+                      "details": f"{type(exc).__name__}: {exc}"}
     if result_path:
         with open(result_path, "w", encoding="utf-8") as stream:
             json.dump(result, stream)

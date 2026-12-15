@@ -245,8 +245,8 @@ def test_recordings_past_the_table_s_offsets_are_named_not_a_struct_error():
     entries, _ = ssir.collect(_recorded_devices(1, 63, 1024))
     assert ssir.parse(ssir.build(entries)) == entries
     # the wording is limits.py's since the count limits became data (2026-12-14)
-    with pytest.raises(ValueError, match=r'from "Key64" on device "Device 0"\) has \d+ '
-                       r"bytes of recorded codes; this remote holds at most 65540"):
+    with pytest.raises(ValueError, match=r'from "Key64" on device "Device 0"\) has [\d,]+ '
+                       r"bytes of recorded codes; this remote holds at most 65,540"):
         ssir.collect(_recorded_devices(1, 100, 1024))
     with pytest.raises(ValueError, match="at most"):
         ssir.build([bytes(1024)] * 100)

@@ -16,6 +16,7 @@ from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
                          QPainter, QPixmap)
 from ..qt.QtSvg import QSvgRenderer
 
+from . import problem_box
 from .project import new_project as empty_project
 
 from .constants import (EZHEX_OPEN_FILTER, USB_LINK_ASK_KEY, USB_LINK_CHOICE_KEY,
@@ -36,9 +37,9 @@ def start_summary(adopted: dict) -> str:
     library = adopted.get("library") or []
     themes = adopted.get("themes") or []
     if library:
-        return "Library brought over from an earlier version - the log has the details"
+        return "Library brought over from an earlier version - Help > Show log file lists it"
     if any(note.startswith("could not") for note in themes):
-        return "An example theme could not be copied - the log says why"
+        return "An example theme could not be copied - Help > Show log file says why"
     if any(note.startswith("updated") for note in themes):
         return "Example themes updated"
     if themes:
@@ -50,7 +51,12 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Afterglow")
-        self.resize(900, 600)
+        # The editors' size: tall enough for the longest Remote Settings page whole (it
+        # scrolls in a smaller window), never more than the screen has room for.
+        size = QSize(900, 640)
+        if self.screen() is not None:
+            size = size.boundedTo(self.screen().availableGeometry().size())
+        self.resize(size)
 
         from .default_remote import default_remote_id, default_remote_skin
         self.project   = empty_project(default_remote_id(), default_remote_skin())
@@ -87,8 +93,13 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         # Pages of the window, not a box inside it: no frame of their own. macOS keeps its
         # centred segmented tabs, which document mode would turn into a flat strip;
-        # there the title bar's own line is what goes (`_join_title_bar`).
+        # there the title bar's own line is what goes (`_join_title_bar`), and the
+        # box under the tabs (`PagesWithoutBox`).
         self.tabs.setDocumentMode(sys.platform != "darwin")
+        if sys.platform == "darwin":
+            from .ui_helpers import pages_without_box
+            self._tabs_style = pages_without_box()
+            self.tabs.setStyle(self._tabs_style)
         # Clicks and Ctrl+Tab switch tabs. Taking keyboard focus as well only had Breeze
         # and Oxygen underline the current tab's name from the moment the window opened.
         self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -120,7 +131,21 @@ class MainWindow(QMainWindow):
             lambda: self.tabs.setCurrentWidget(self.devices_tab))
         self.status.file_clicked.connect(self._open_project_folder)
         self.status.saved_clicked.connect(self.save_project)
+        self.status.space_clicked.connect(self._show_detail)
+        self.status.limits_clicked.connect(self._show_space)
+        self._detail = None
         self.setStatusBar(self.status)
+        # How much of the remote the project takes: built in the background after each
+        # change, measured against the remote's limits (space.py, space_meter.py)
+        from .space_meter import SpaceMeter
+        self._space = {"report": None, "problem": "", "stale": False, "remote": None,
+                       "limits": []}
+        self.space_meter = SpaceMeter(user_folder("generated"), self)
+        self.space_meter.stale.connect(self._space_stale)
+        self.space_meter.measured.connect(self._space_measured)
+        # files the project uses (logos, themes) edited elsewhere: measured again when
+        # the window is used again
+        QApplication.instance().applicationStateChanged.connect(self._space_recheck)
         self._setup_menu()
         self._show_state()
         self._show_tabs()
@@ -131,6 +156,7 @@ class MainWindow(QMainWindow):
             for note in (note for notes in self._adopted.values() for note in notes):
                 LOG.info("start-up: %s", note)
             self.status.showMessage(said, 15000)
+
 
     # Menu bar
     def _setup_menu(self):
@@ -149,14 +175,14 @@ class MainWindow(QMainWindow):
         # on some platforms (Quit, on several Linux desktops). Qt shows Ctrl as Cmd on
         # macOS, so these are the usual keys there too.
         file_menu.addAction(_act("New Project",       self.new_project,     "Ctrl+N"))
-        file_menu.addAction(_act("Open Project…",     self.open_project,    "Ctrl+O"))
-        file_menu.addAction(_act("Import .ezhex…",    self.import_ezhex,    "Ctrl+I"))
+        file_menu.addAction(_act("Open Project...",     self.open_project,    "Ctrl+O"))
+        file_menu.addAction(_act("Import .ezhex...",    self.import_ezhex,    "Ctrl+I"))
         file_menu.addAction(_act("Save Project",      self.save_project,    "Ctrl+S"))
-        file_menu.addAction(_act("Save Project As…",  self.save_project_as, "Ctrl+Shift+S"))
-        file_menu.addAction(_act("Export Shareable Project…", self.export_bundle,
+        file_menu.addAction(_act("Save Project As...",  self.save_project_as, "Ctrl+Shift+S"))
+        file_menu.addAction(_act("Export Shareable Project...", self.export_bundle,
                                  "Ctrl+Shift+E"))
-        file_menu.addAction(_act("Export .ezhex…", self.export_ezhex, "Ctrl+E"))
-        file_menu.addAction(_act("Show Earlier Versions…", self.show_backups))
+        file_menu.addAction(_act("Export .ezhex...", self.export_ezhex, "Ctrl+E"))
+        file_menu.addAction(_act("Show Earlier Versions...", self.show_backups))
         file_menu.addSeparator()
         # It was reached only by clicking the remote's name in the status bar.
         file_menu.addAction(_act("Change Remote...", lambda: self.change_remote()))
@@ -164,23 +190,23 @@ class MainWindow(QMainWindow):
         file_menu.addAction(_act("Exit", self.close, "Ctrl+Q"))
 
         settings_menu = mb.addMenu("Settings")
-        settings_menu.addAction(_act("Device Sources…", self.configure_sources))
+        settings_menu.addAction(_act("Device Sources...", self.configure_sources))
         # Only where there is a link to set up. The startup offer stops asking after a
         # failure or a "don't ask again", and without a way back that would be a
         # one-way door - somebody who dismissed the password prompt once could never
         # reach it again.
         from .. import usb_link
         if usb_link.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.setup_usb_link))
+            settings_menu.addAction(_act("Remote connection...", self.setup_usb_link))
         from .. import windows_driver
         if windows_driver.applicable():
-            settings_menu.addAction(_act("Remote connection…", self.usb_driver))
-        settings_menu.addAction(_act("Flash a Configuration File…", self.flash_file))
+            settings_menu.addAction(_act("Remote connection...", self.usb_driver))
+        settings_menu.addAction(_act("Flash a Configuration File...", self.flash_file))
         if len(remote_profiles()) > 1:
-            settings_menu.addAction(_act("Default Remote…", self.choose_default_remote))
+            settings_menu.addAction(_act("Default Remote...", self.choose_default_remote))
 
         help_menu = mb.addMenu("Help")
-        help_menu.addAction(_act("Connecting a Remote…", lambda: connection_help(self)))
+        help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
         help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
         help_menu.addAction(_act("About", self._about))
@@ -221,10 +247,111 @@ class MainWindow(QMainWindow):
         name = Path(self._project_path).name if self._project_path else "Untitled"
         if name == "project.json":
             name = Path(self._project_path).parent.name
-        self.setWindowTitle(f"{name}[*] — Afterglow")
+        self.setWindowTitle(f"{name}[*] - Afterglow")
         self.setWindowModified(self._dirty)
         self.status.show_project(self.project, self._project_path, self._profile(),
                                  self._dirty)
+        self._measure_space()
+
+    def _measure_space(self):
+        """Hand the project to the space meter; its build brings the count limits too."""
+        profile = self._profile()
+        if profile is None:
+            self.status.show_space(None, False, "", "", [])
+            return
+        if self._space["remote"] != profile.id:
+            self._space.update(report=None, problem="", remote=profile.id, limits=[])
+        self.space_meter.consider(self.project, profile)
+        self._show_space_state()
+
+    def _show_space_state(self):
+        from .. import remotes, space
+        profile = self._profile()
+        model = ""
+        if profile is not None and space.measures(profile):
+            skin = (self.project.get("settings") or {}).get("skin")
+            model = remotes.model_name(profile, skin)
+        state = self._space
+        self.status.show_space(state["report"], state["stale"], state["problem"], model,
+                               state["limits"])
+
+    def _space_recheck(self, state):
+        from ..qt.QtCore import Qt
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.space_meter.recheck()
+
+    def _space_stale(self):
+        self._space["stale"] = True
+        self._show_space_state()
+
+    def _space_measured(self, report, problem, rows):
+        # a build that could not be measured keeps no earlier number: it may be another
+        # project's, or from before a change that broke the build
+        self._space.update(report=report, problem=problem, stale=False, limits=rows)
+        self._show_space_state()
+        if self._detail is not None and self._detail.isVisible():
+            from .. import space_detail
+            profile = self._profile()
+            if profile is None or not space_detail.available(profile):
+                self._detail.close()                # another remote: nothing to split
+            else:
+                self._detail.refresh(self.project, report)   # again if it changed
+
+    def _show_space(self):
+        """The bar or the marker clicked: each measure, and the counts nearest a limit."""
+        from .. import remotes
+        from .space_bar import SpacePopup
+        state, profile = self._space, self._profile()
+        report = state["report"]
+        if profile is None or (report is None and not state["limits"]):
+            return
+        skin = (self.project.get("settings") or {}).get("skin")
+        popup = SpacePopup(self, report, self.status.limits.limits,
+                           remotes.model_name(profile, skin))
+        anchor = self.status.space if self.status.space.isVisible() else self.status.limits
+        popup.show_above(anchor)
+        self._space_popup = popup
+
+    def _show_detail(self):
+        """The bar clicked: what takes the space, where the remote's builds can be split;
+        else the popup."""
+        from .. import remotes, space_detail
+        profile = self._profile()
+        # open at once even while the bar still measures: the window says Measuring...
+        # and takes the bar's build when it arrives (it did nothing, then or later)
+        if profile is None or not space_detail.available(profile):
+            self._show_space()
+            return
+        if self._detail is not None and self._detail.isVisible():
+            self._detail.raise_()
+            self._detail.activateWindow()
+            return
+        from .space_detail import DetailDialog
+        skin = (self.project.get("settings") or {}).get("skin")
+        report = self._space["report"]
+        self._detail = DetailDialog(
+            self, self.project, user_folder("generated"), remotes.model_name(profile, skin),
+            numbers=({r.kind: r.used for r in report.readings}
+                     if report is not None and not self._space["stale"] else None))
+        self._detail.open_owner.connect(self._open_owner)
+        self._detail.show()
+
+    def _open_owner(self, key):
+        """A device or activity double-clicked in what takes the space: its editor."""
+        kind, ident = key
+        items = self.project.get("devices" if kind == "device" else "activities") or []
+        index = next((i for i, item in enumerate(items) if str(item.get("id")) == ident),
+                     None)
+        if index is None:
+            return
+        self.raise_()
+        self.activateWindow()
+        if kind == "device":
+            self.tabs.setCurrentWidget(self.devices_tab)
+            self.devices_tab.edit_device(index)
+        else:
+            self.tabs.setCurrentWidget(self.activities_tab)
+            self.activities_tab.edit_activity(index)
 
     def _open_project_folder(self):
         if self._project_path:
@@ -295,6 +422,10 @@ class MainWindow(QMainWindow):
 
     def _reload_tabs(self):
         """Everything shown depends on the project and on its remote; redraw it all."""
+        # another project: the bar's last number was the other one's (it showed greyed
+        # while this one was measured), and this one is measured even if it is the same
+        self._space.update(report=None, problem="", limits=[])
+        self.space_meter.forget()
         self._show_state()
         self._show_tabs()
         self.devices_tab.refresh()
@@ -352,7 +483,7 @@ class MainWindow(QMainWindow):
         try:
             migrated, report = migrate.migrate(self.project, target, target_skin)
         except Exception as exc:
-            QMessageBox.critical(self, "Change remote", str(exc))
+            problem_box.report(self, "Change Remote", exc, "change_remote")
             return
         if target_skin in target.skins:
             migrated.setdefault("settings", {})["skin"] = target_skin
@@ -428,13 +559,26 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open Project", e, "open", path)
 
     def _load_project_file(self, path):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
         window is left on an empty project rather than half of a broken one."""
         from .. import project_devices, recording_repair
-        raw = drop_retired_fields(json.loads(Path(path).read_text(encoding="utf-8")))
+        from .. import problems
+        data = Path(path).read_bytes()
+        try:
+            raw = json.loads(data.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            if problems.looks_like_a_project(data):
+                raise problems.Problem(problems.damaged_project(path),
+                                       problems._technical(exc)) from exc
+            raise
+        if not isinstance(raw, dict) or not {"devices", "activities", "settings"} & set(raw):
+            # JSON, but not a project: a list, or another program's file
+            raise problems.Problem(problems.say("file.not_project",
+                                                file=f"'{Path(path).name}'"))
+        raw = drop_retired_fields(raw)
         native = project_devices.native_only(raw)
         typed = project_devices.typed_values_as_numbers(raw)
         data = project_devices.normalise_project(raw)
@@ -516,8 +660,10 @@ class MainWindow(QMainWindow):
         except Exception as exc:                 # noqa: BLE001 - start-up must go on
             from ..applog import LOG
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
+            # no guess at why here: File > Open Project says it in full
             self.status.showMessage(
-                f"Could not reopen {Path(path).name} - the log says why", 15000)
+                f"Could not reopen {Path(path).name} - File > Open Project says why",
+                15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
             self.status.showMessage(f"Reopened {Path(path).name}", 5000)
@@ -547,7 +693,7 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open an Earlier Version", e, "open", path)
             return
         # The earlier version is this project's, unsaved: Save puts it back in place of
         # the current one (which is kept as a backup in turn), not into Backups.
@@ -569,7 +715,7 @@ class MainWindow(QMainWindow):
             from .. import recording_repair
             repaired = recording_repair.repair(data)
         except Exception as exc:
-            QMessageBox.critical(self, "Open Failed", str(exc))
+            problem_box.report(self, "Open Project", exc, "open", path)
             return
         self.project.clear()
         self.project.update(drop_retired_fields(data))
@@ -604,7 +750,7 @@ class MainWindow(QMainWindow):
         try:
             notes = project_bundle.export(self.project, path, base_dir=base)
         except Exception as exc:
-            QMessageBox.warning(self, "Export Shareable Project", str(exc))
+            problem_box.report(self, "Export Shareable Project", exc, "export_bundle")
             return
         QMessageBox.information(
             self, "Export Shareable Project",
@@ -669,8 +815,10 @@ class MainWindow(QMainWindow):
                 learned = "\n\nLearned into the library:\n" + summarise(report)
                 from .. import paths
                 self.templates[:] = load_repo_templates(paths.user_library())
-            except Exception as exc:                       # never block an import
-                learned = f"\n\nCould not update the library: {exc}"
+            except Exception:                              # never block an import
+                logging.getLogger(__name__).exception("adding %s to the library", path)
+                from .. import problems
+                learned = "\n\n" + problems.say("import.library_not_updated")
             n_rec = len(rf_receivers(self.project))
             parts = [f"Imported {len(self.project['devices'])} device(s) and "
                      f"{len(self.project['activities'])} activity/ies from {Path(path).name}."]
@@ -693,8 +841,7 @@ class MainWindow(QMainWindow):
             _log_import(path, parts, report, imported.warnings)
             QMessageBox.information(self, "Import Complete", "\n\n".join(parts))
         except Exception as e:
-            logging.getLogger(__name__).exception("import of %s failed", path)
-            QMessageBox.critical(self, "Import Failed", str(e))
+            problem_box.report(self, "Import .ezhex", e, "import", path)
             return
         # a remote that keeps no maker or model: what its devices are, if wanted
         try:
@@ -768,8 +915,12 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             with contextlib.suppress(OSError):
                 temporary.unlink()
-            QMessageBox.critical(self, "Save Failed",
-                                 f"The project could not be saved to {target}:\n\n{exc}")
+            from .. import problems
+            logging.getLogger(__name__).warning("saving %s: %s", target, exc, exc_info=True)
+            why = problems.why_not_written(exc)
+            QMessageBox.warning(
+                self, "Save Project",
+                problems.say("save.failed", folder=str(target.parent), why=why))
             return False
         self._mark_clean()
         _remember_project(str(path))
@@ -806,7 +957,7 @@ class MainWindow(QMainWindow):
 
         box = QMessageBox(self)
         box.setWindowTitle("About")
-        box.setIconPixmap(_application_icon().pixmap(QSize(72, 72)))
+        box.setIconPixmap(_about_icon().pixmap(QSize(72, 72)))
         from .. import __version__
 
         box.setText(
@@ -824,7 +975,28 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
+        self._stop_builds()
+        if self._detail is not None:
+            self._detail.close()
         event.accept()
+
+    def _stop_builds(self, msecs: int = 5000) -> None:
+        """For the window closing: the bar's measure and the breakdown are both stopped
+        first, then waited for together - one may be waiting on the other's lock. One
+        that does not end in time (it was inside a library call): the window goes now,
+        the application ends when the build does."""
+        import time
+        threads = [thread for thread in (
+            self.space_meter.cancel(),
+            self._detail.cancel_build() if self._detail is not None else None)
+            if thread is not None]
+        deadline = time.monotonic() + msecs / 1000
+        late = [thread for thread in threads
+                if not thread.wait(max(0, int((deadline - time.monotonic()) * 1000)))]
+        if late:
+            self.hide()
+            for thread in late:
+                thread.wait()
 def _folder_access_check(parent) -> None:
     """Say why nothing can be saved, when Windows Security is the reason.
 
@@ -899,7 +1071,8 @@ def _driver_reminder(parent) -> None:
     settings.sync()
 
 
-# Logitech's servers are gone; this is the archived installer the README points at.
+# Logitech's servers are gone; this is the archived installer, opened by the "Get the
+# driver software" button below.
 DRIVER_DOWNLOAD = "https://archive.org/details/logitech-harmony-software-7-8"
 
 
@@ -912,10 +1085,21 @@ def connection_help(parent) -> None:
     """
     from .. import concord
     steps = []
-    if concord.needs_driver():
+    # Logitech's driver is the way only on Windows. On a Mac it is never the answer: its
+    # driver crashes on macOS 13 and later, a 5xx/600/One family remote needs none, and a
+    # 900, 1000 or 1100 is reached through Afterglow's own libconcord, which every macOS
+    # download carries - missing only in a copy run from source.
+    logitech = concord.needs_driver() and sys.platform == "win32"
+    if logitech:
         steps.append(
             "Install Logitech Harmony Remote Software 7.8. Afterglow only needs its USB "
             "driver - you never have to open it, and it cannot sign in any more.")
+    elif concord.needs_driver() and sys.platform == "darwin":
+        steps.append(
+            "This copy of Afterglow has no libconcord of its own, which it needs to reach "
+            "a remote on a Mac: use the macOS download from the Releases page (from "
+            "source, point AFTERGLOW_LIBCONCORD at Afterglow's libconcord). Logitech's "
+            "driver is not needed, and it crashes on macOS 13 and later.")
     steps += [
         "Plug the remote in and wait until its screen says it is connected over USB.",
         "In Afterglow, open the Flash tab and press Check Connection.",
@@ -931,10 +1115,14 @@ def connection_help(parent) -> None:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Information)
     box.setWindowTitle("Connecting a remote")
-    box.setText("<ol>" + "".join(f"<li>{step}</li>" for step in steps) + "</ol>")
+    # Numbered plain lines: an HTML list took Qt's list margins and indent, so the steps
+    # sat low and far right of the icon with empty bands above and below them.
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setText("\n\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)))
     download = (box.addButton("Get the driver software", QMessageBox.ButtonRole.ActionRole)
-                if concord.needs_driver() else None)
-    box.addButton(QMessageBox.StandardButton.Ok)
+                if logitech else None)
+    ok = box.addButton(QMessageBox.StandardButton.Ok)
+    box.setEscapeButton(ok)              # the title bar's close works too (it was greyed)
     box.exec()
     if download is not None and box.clickedButton() is download:
         QDesktopServices.openUrl(QUrl(DRIVER_DOWNLOAD))
@@ -1053,7 +1241,7 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
         QMessageBox.warning(
             parent, "The connection was not set up",
             f"{message}\n\nAfterglow will not ask again at startup. You can try again "
-            f"from Settings \u2192 Remote connection.")
+            f"from Settings > Remote connection.")
         return
     QMessageBox.information(parent, "Remote connection", message)
 
@@ -1135,6 +1323,32 @@ class _MarkIconEngine(QIconEngine):
         return _MarkIconEngine()
 
 
+def _set_application_icon(app) -> None:
+    """The icon windows and the taskbar show. Not in the macOS app: there Qt's window
+    icon becomes the Dock's, over the icon the bundle carries for macOS (Assets.car, the
+    Icon Composer one) - the test Mac's Dock showed the bare mark, not the Mac icon - and
+    a Mac title bar shows no icon. Run from source on a Mac there is no bundle icon, so
+    the mark is still set: better than Python's."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        return
+    app.setWindowIcon(_application_icon())
+
+
+def _about_icon():
+    """The icon About shows. In the macOS app the one the bundle carries for macOS (its
+    .icns, compiled from the same Icon Composer icon as the Dock's): the bare mark there
+    read as another app's icon beside the Dock's (seen on the test Mac). Everywhere else,
+    and if the bundle's cannot be read, the window icon."""
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        from ..qt.QtGui import QIcon
+        icns = Path(sys.executable).resolve().parents[1] / "Resources" / "afterglow.icns"
+        if icns.is_file():
+            icon = QIcon(str(icns))
+            if not icon.isNull():
+                return icon
+    return _application_icon()
+
+
 def _application_icon():
     """The window icon. Vector, so it is sharp at any scale factor."""
     from .. import paths
@@ -1149,54 +1363,119 @@ def _application_icon():
     return QIcon(_MarkIconEngine())
 
 
-def _join_title_bar(window):
-    """On macOS, run the title bar straight on into the tabs below it.
+class _ObjC:
+    """The few Objective-C runtime calls the title bar needs, made through ctypes."""
+
+    def __init__(self, lib):
+        import ctypes
+        self._ctypes = ctypes
+        self._lib = lib
+        lib.sel_registerName.restype = ctypes.c_void_p
+        lib.sel_registerName.argtypes = [ctypes.c_char_p]
+        lib.objc_getClass.restype = ctypes.c_void_p
+        lib.objc_getClass.argtypes = [ctypes.c_char_p]
+
+    def send(self, receiver, selector, *args, restype=None, argtypes=()):
+        ctypes = self._ctypes
+        send = self._lib.objc_msgSend
+        send.restype = ctypes.c_void_p if restype is None else restype
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, *argtypes]
+        return send(receiver, self._lib.sel_registerName(selector), *args)
+
+    def cls(self, name):
+        return self._lib.objc_getClass(name)
+
+    def selector(self, name):
+        return self._lib.sel_registerName(name)
+
+    def string(self, text):
+        """An NSString, for the AppKit calls that take one."""
+        return self.send(self.cls(b"NSString"), b"stringWithUTF8String:", text,
+                         argtypes=(self._ctypes.c_char_p,))
+
+
+def _objc_runtime():
+    import ctypes
+    import ctypes.util
+    path = ctypes.util.find_library("objc")
+    if not path:
+        return None
+    try:
+        return _ObjC(ctypes.CDLL(path))
+    except (OSError, AttributeError):
+        return None
+
+
+def _palette_is_dark(palette) -> bool:
+    """Dark when the window's text is lighter than the window behind it: true of a dark
+    system palette and of any dark palette set on the app, whatever its colours."""
+    return palette.window().color().lightness() < palette.windowText().color().lightness()
+
+
+def _join_title_bar(window, runtime=None):
+    """On macOS, run the title bar straight on into the tabs below it, in the window's
+    own light or dark.
 
     The title bar is made transparent over a window background in the colour Qt paints
     the tabs' row with, and its separator line is dropped, so nothing divides the two.
     Qt has no setting for either, so they are set on the NSWindow directly (the
-    separator from macOS 11; older systems keep the line). The colour follows light
-    and dark mode.
+    separator from macOS 11; older systems keep the line).
+
+    The window's appearance is set to dark or light Aqua from the palette as well, so
+    the title, the window buttons and the bar's own material match the window under
+    them: the title bar of a dark window stayed light. Both are set again whenever the
+    palette changes - not only when the system scheme does (Qt 6.5's
+    colorSchemeChanged), as the palette may turn dark only after the window first shows,
+    and the legacy Qt 5 builds have no scheme signal at all.
     """
     if sys.platform != "darwin":
         return
     import ctypes
-    import ctypes.util
-    try:
-        objc = ctypes.CDLL(ctypes.util.find_library("objc"))
-    except OSError:
+    from ..qt.QtCore import QEvent, QObject, QTimer
+    runtime = runtime or _objc_runtime()
+    if runtime is None:
         return
-    objc.sel_registerName.restype = ctypes.c_void_p
-    objc.sel_registerName.argtypes = [ctypes.c_char_p]
-    objc.objc_getClass.restype = ctypes.c_void_p
-    objc.objc_getClass.argtypes = [ctypes.c_char_p]
-
-    def send(receiver, selector, *args, restype=ctypes.c_void_p, argtypes=()):
-        objc.objc_msgSend.restype = restype
-        objc.objc_msgSend.argtypes = [ctypes.c_void_p, ctypes.c_void_p, *argtypes]
-        return objc.objc_msgSend(receiver, objc.sel_registerName(selector), *args)
+    send = runtime.send
 
     nswindow = send(int(window.winId()), b"window")      # winId is the NSView
     if not nswindow:
         return
     send(nswindow, b"setTitlebarAppearsTransparent:", True, argtypes=(ctypes.c_bool,))
-    separator = objc.sel_registerName(b"setTitlebarSeparatorStyle:")
-    if send(nswindow, b"respondsToSelector:", separator,
+    separator = b"setTitlebarSeparatorStyle:"
+    if send(nswindow, b"respondsToSelector:", runtime.selector(separator),
             restype=ctypes.c_bool, argtypes=(ctypes.c_void_p,)):
-        send(nswindow, b"setTitlebarSeparatorStyle:", 1,   # NSTitlebarSeparatorStyleNone
+        send(nswindow, separator, 1,                     # NSTitlebarSeparatorStyleNone
              argtypes=(ctypes.c_long,))
 
     def paint():
-        colour = window.palette().window().color()
-        nscolour = send(objc.objc_getClass(b"NSColor"),
+        palette = window.palette()
+        # DarkAqua is macOS 10.14; on 10.13 (the legacy build) there is no dark
+        # appearance to ask for, `appearanceNamed:` answers nil and the window keeps
+        # the system's.
+        name = (b"NSAppearanceNameDarkAqua" if _palette_is_dark(palette)
+                else b"NSAppearanceNameAqua")
+        appearance = send(runtime.cls(b"NSAppearance"), b"appearanceNamed:",
+                          runtime.string(name), argtypes=(ctypes.c_void_p,))
+        if appearance:
+            send(nswindow, b"setAppearance:", appearance, argtypes=(ctypes.c_void_p,))
+        colour = palette.window().color()
+        nscolour = send(runtime.cls(b"NSColor"),
                         b"colorWithSRGBRed:green:blue:alpha:",
                         colour.redF(), colour.greenF(), colour.blueF(), 1.0,
                         argtypes=(ctypes.c_double,) * 4)
         send(nswindow, b"setBackgroundColor:", nscolour, argtypes=(ctypes.c_void_p,))
 
+    class _Repaint(QObject):
+        def eventFilter(self, _watched, event):
+            if event.type() in (QEvent.Type.PaletteChange,
+                                QEvent.Type.ApplicationPaletteChange):
+                paint()
+            return False
+
+    window._title_bar_repaint = _Repaint(window)
+    window.installEventFilter(window._title_bar_repaint)
     paint()
-    # Qt 6.5 and later say when the system turns dark or light; earlier Qt (the legacy
-    # builds) does not, and the title bar keeps the colour it started with.
+    QTimer.singleShot(0, paint)          # once more, after the first palette settles
     changed = getattr(QApplication.styleHints(), "colorSchemeChanged", None)
     if changed is not None:
         changed.connect(lambda _scheme: paint())
@@ -1207,16 +1486,14 @@ def _error_notice(window):
     are. One notice at a time: a fault that repeats on every repaint opens one box."""
     shown = []
 
-    def notice(summary):
+    def notice(error):
         if shown and shown[0].isVisible():
             return
-        box = QMessageBox(QMessageBox.Icon.Warning, "Something went wrong",
-                          f"{summary}\n\nWhat was being done may not have finished. "
-                          "Help > Show log file has the details, for a bug report.",
-                          QMessageBox.StandardButton.Ok, window)
-        box.setModal(False)
-        box.show()
-        shown[:] = [box]
+        from .. import problems
+        from .problem_box import show
+        said = problems.Said(problems.say("fault"), str(error), fault=True,
+                             headline=problems.say("doing.other"))
+        shown[:] = [show(window, "Something went wrong", said, modal=False)]
     return notice
 
 
@@ -1233,6 +1510,11 @@ def main():
     # before any worker thread starts: a cycle collected on one deletes widgets there
     from .garbage import collect_on_gui_thread
     collect_on_gui_thread()
+    from .background import keep_window_answering
+    keep_window_answering()
+    # what an Afterglow that was killed or crashed left in its work folder
+    from .. import work_folder
+    work_folder.sweep()
     from .ui_helpers import keep_wrapped_labels_whole, let_form_fields_grow
     let_form_fields_grow(app)
     keep_wrapped_labels_whole(app)
@@ -1240,7 +1522,7 @@ def main():
     # window has gone; see `usb_link.hold_instance_lock`.
     from .. import usb_link
     usb_link.hold_instance_lock()
-    app.setWindowIcon(_application_icon())
+    _set_application_icon(app)
 
     win = MainWindow()
     applog.LISTENERS.append(_error_notice(win))

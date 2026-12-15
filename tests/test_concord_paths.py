@@ -63,5 +63,5 @@ def test_a_folder_windows_refuses_says_what_to_do(tmp_path, monkeypatch):
     def refuse(_source, _target):
         raise PermissionError(13, "Access is denied")
     monkeypatch.setattr(concord.shutil, "move", refuse)
-    with pytest.raises(concord.RemoteError, match="choose another folder"):
+    with pytest.raises(concord.RemoteError, match="Choose another folder"):
         _remote().save_config(tmp_path / "x.ezhex")

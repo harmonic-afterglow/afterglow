@@ -1161,12 +1161,15 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
             [names[command], names[command] if command in page["names"] else "", "", "",
              sorted(slots[command]) or None]
             for command in order if command not in same])
-        # A page showing a command its own key sends - which a build leaves off, as
-        # Logitech's pages do 314 times in 317 - is kept as the device's own page, so a
-        # rebuild shows it there too (a 700's TV: Guide on the Guide key and the page)
-        if any(keys.is_own_command(key, names[command]) for command in drawn
-               if command not in same for key in slots[command]):
-            project["screen_buttons"] = [[names[command], names[command]]
+        # A page showing a command a key sends - which a new page leaves off, as
+        # Logitech's pages nearly always do (keys.off_device_page) - is kept as the
+        # device's own page, so a rebuild shows it there too (a 700's TV: Guide on the
+        # Guide key and the page)
+        if any(keys.off_device_page(names[command], slots[command]) for command in drawn
+               if command not in same):
+            # each under the text its page drew: a command's name may carry the " (2)"
+            # that tells two cut names apart, which the page did not draw
+            project["screen_buttons"] = [[names[command], page["names"][command]]
                                          for command in drawn if command not in same]
         # kept on only where what Help sends is a power toggle: a television's copies
         # that only Help's Off asks after send PowerOff, which is no way to turn one on
@@ -1624,7 +1627,7 @@ class Activities:
             if listed and set(listed) != powered:
                 extra["power_off_all"] = listed
         if self.left_out:
-            self.notes.append("left out, as a project cannot say them: " + ", ".join(
+            self.notes.append("left out, because Afterglow cannot edit them yet: " + ", ".join(
                 f"{what} ({count})" for what, count in sorted(self.left_out.items())))
         return activities, extra
 

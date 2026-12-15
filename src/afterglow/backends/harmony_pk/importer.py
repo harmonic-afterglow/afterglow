@@ -10,6 +10,7 @@ import json
 import os
 import glob
 import html
+import re
 
 from ... import ir_signal
 from ...preferences import read as read_preferences
@@ -387,6 +388,7 @@ class _HarmonyPkImport:
         self._read_assets()
         self._read_devices()
         self._read_activities()
+        self._mend_commands_devices_lack()
         if self.sequence_rejects:
             print(f"Warning: {len(self.sequence_rejects)} command(s) could not be read "
                   "from their recorded sequences and were left out:")
@@ -398,9 +400,59 @@ class _HarmonyPkImport:
                 print(f"  {why}")
         return self._project
 
+    def _mend_commands_devices_lack(self) -> None:
+        """Keys, buttons and steps that send a device a command it does not have.
+
+        Logitech's configurations have none; older Afterglow builds bound the number keys
+        to "Number0".."Number9" on devices whose own are "0".."9", and the build now
+        refuses such a project. A number key is pointed at the device's own digit
+        (builder/actions.digit_command). Anything else that names a missing command is
+        left out by the rule of its place - a key then does what the activity's keys
+        usually do - and said: steps first, as leaving one out changes what an activity
+        or a device does more than a key does."""
+        from ... import project_references as refs
+        from ...applog import LOG
+        from .builder.actions import digit_command
+
+        project = self._project
+        devices = {refs.canonical(d.get("id")): d for d in project["devices"]}
+
+        def lacking():
+            return [ref for ref in refs.dangling(project)
+                    if ref.kind == refs.COMMAND and ref.device in devices]
+
+        for ref in lacking():
+            found = re.fullmatch(r"Number(\d)", str(ref.name or ""))
+            own = found and digit_command(devices[ref.device], found.group(1))
+            if own:
+                ref.set(own)
+                LOG.info("import: %s sent %r, which its device calls %r", ref.where,
+                         ref.name, own)
+        left = lacking()
+        if not left:
+            return
+        said = []
+        for ref in left:
+            device = devices[ref.device].get("label") or ref.device
+            line = (f"{ref.where} sent '{ref.name}' to '{device}', which has no such "
+                    "command - left out")
+            if ref.container == "hard_macros":
+                kind, line = 2, line + "; the key does what the activity's keys usually do"
+            elif ref.container in ("soft_buttons", "screen_groups", "image_buttons"):
+                kind = 1
+            else:
+                kind, line = 0, "A step was left out: " + line
+            said.append((kind, line))
+            LOG.warning("import: %s", line)
+        for ref in reversed(left):          # last first: a drop does not move the rest
+            ref.drop()
+        refs.tidy(project)
+        self.mended = [line for _kind, line in sorted(said, key=lambda s: s[0])]
+
     def notes(self) -> list[str]:
         """What this import left out, and why, for the person importing."""
-        notes = list(getattr(self, "heard", [])) + list(self.skipped)
+        notes = list(getattr(self, "mended", []))        # first: they change what it does
+        notes += list(getattr(self, "heard", [])) + list(self.skipped)
         notes += [f"{name}: left out, its recorded sequence could not be read ({why})"
                   for name, why in sorted(self.sequence_rejects.items())]
         return notes

@@ -488,11 +488,11 @@ def test_a_configuration_afterglow_did_not_build_is_refused():
     trailer = len(image) - 6 - mark.TRAILER.size     # before the checksum and OGSA
     unmarked = bytearray(image)
     unmarked[trailer:trailer + 16] = bytes(16)
-    with pytest.raises(mark.NotAfterglow, match="not made by Afterglow"):
+    with pytest.raises(mark.NotAfterglow, match="was not made by Afterglow but by Logitech"):
         mark.read(bytes(unmarked))
     damaged = bytearray(image)
     damaged[trailer - 1] ^= 0xFF                      # the project's last byte
-    with pytest.raises(mark.NotAfterglow, match="damaged"):
+    with pytest.raises(mark.NotAfterglow, match="is damaged, so it could not be opened"):
         mark.read(bytes(damaged))
 
 

@@ -239,7 +239,7 @@ def test_a_character_no_font_draws_is_still_refused_by_name():
     role = next(r for r, f in loaded["fonts"].items() if f["height"] == TEXT_HEIGHT)
     font = generate.font_from_scaffold(loaded["fonts"][role])
 
-    with pytest.raises(ValueError, match="cannot draw"):
+    with pytest.raises(ValueError, match="cannot show"):
         pages.fit_label("caf\u00e9", font, 10_000, lines=1)
 
 
@@ -301,7 +301,7 @@ def test_a_truetype_font_in_the_scaffold_draws_what_it_has_and_galmuri_the_rest(
                                                  entry["look"].get("shadow"))["rows"], role
     generate.configuration({"devices": []}, directory=scaffold)
     # a character neither face has (a rune) is still refused by name
-    with pytest.raises(ValueError, match="cannot draw"):
+    with pytest.raises(ValueError, match="cannot show"):
         generate.configuration({"devices": [], "activities": [{"id": "1",
                                                                "label": "\u16a0"}]},
                                directory=scaffold)

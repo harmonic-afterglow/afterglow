@@ -44,8 +44,8 @@ def message(rows) -> str:
     """Each row over its maximum, said plainly: what, where, how many, and what to do."""
     lines = []
     for row in over(rows):
-        line = (f"{row.where} has {row.used} {row.label}; this remote holds at most "
-                f"{row.maximum}.")
+        line = (f"{_sentence_start(row.where)} has {row.used:,} {row.label}; this remote "
+                f"holds at most {row.maximum:,}.")
         lines.append(f"{line} {row.advice}".rstrip())
     if not lines:
         return ""
@@ -53,6 +53,11 @@ def message(rows) -> str:
         return lines[0]
     return "This project is more than the remote can hold:\n" + "\n".join(
         f"  - {line}" for line in lines)
+
+
+def _sentence_start(where: str) -> str:
+    """The place as the start of a sentence: 'device "AVR"' -> 'Device "AVR"'."""
+    return where[:1].upper() + where[1:]
 
 
 def check(rows) -> None:
@@ -92,7 +97,11 @@ def recording():
 def count(key: str, label: str, used: int, maximum: int, where: str,
           advice: str = "") -> None:
     """One count where a generator writes it: recorded for limits(), and refused
-    (TooMuch) when over, so the build stops in plain words, not at the byte."""
+    (TooMuch) when over, so the build stops in plain words, not at the byte. Also where
+    a build no one wants any more stops (cancel.py): every builder calls this as it goes,
+    and stopping here is as safe as a count past its maximum."""
+    from . import cancel
+    cancel.checkpoint()
     row = Limit(key, label, int(used), int(maximum), where, advice)
     rows = _recorded.get()
     if rows is not None:

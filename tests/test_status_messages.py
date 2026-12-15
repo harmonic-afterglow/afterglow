@@ -56,10 +56,10 @@ def test_a_status_message_names_no_path_and_joins_no_list(where, text):
      "Example themes copied"),
     ({"themes": ["updated the example theme in /a/Example"]}, "Example themes updated"),
     ({"themes": ["copied the example theme in /a", "could not copy the example theme to "
-                 "/b: denied"]}, "An example theme could not be copied - the log says why"),
+                 "/b: denied"]}, "An example theme could not be copied - Help > Show log file says why"),
     ({"library": ["moved 3 library files from /old to /new"],
       "themes": ["copied the example theme in /a"]},
-     "Library brought over from an earlier version - the log has the details"),
+     "Library brought over from an earlier version - Help > Show log file lists it"),
 ])
 def test_the_start_is_said_in_one_sentence(adopted, said):
     from afterglow.gui.app import start_summary

@@ -16,15 +16,16 @@ both show what was picked instead of a filename.
 """
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
-from ..qt.QtCore import Qt
+from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                              QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
-                             QLabel, QLineEdit, QMessageBox, QPushButton, QSlider,
-                             QStackedWidget, QTableWidget, QTableWidgetItem,
+                             QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy,
+                             QSlider, QStackedWidget, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget, QWizardPage)
 
 from .. import activity_layouts, backends, paths
@@ -33,7 +34,7 @@ from .icon_picker import choose as choose_icon
 from .icons import pixmap as glyph_pixmap
 from .macro import MacroEditorWidget
 from .screen_preview import ScreenPreview
-from .ui_helpers import FilterCombo, order_by_participation
+from .ui_helpers import FilterCombo, keep_sheet_live, order_by_participation
 
 PREVIEW = 48          # the remote draws these small; showing them huge flatters them
 
@@ -47,6 +48,7 @@ class _Preview(QLabel):
         self.setFixedSize(side, side)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setStyleSheet("border: 1px solid palette(mid); color: gray;")
+        keep_sheet_live(self)            # palette(mid) follows dark and light
         self.clear_preview()
 
     def clear_preview(self):
@@ -124,7 +126,13 @@ class _Missing:
 
 
 class _ActionEditor(QWidget):
-    """Pick what a button does: a command, or a macro. Shared by both dialogs."""
+    """Pick what a button does: a command, or a macro. Shared by both dialogs.
+
+    Only the page shown takes room: a stack sized to its largest page kept the macro's
+    table as an empty area under a command, where a remote without pictures has nothing
+    else to fill it. `fitted` says the size changed, for the dialog to fit it."""
+
+    fitted = pyqtSignal()
 
     def __init__(self, devices, with_channel: bool, parent=None, participating=None,
                  existing=None):
@@ -169,9 +177,23 @@ class _ActionEditor(QWidget):
 
         self.kind.currentIndexChanged.connect(
             lambda: self.stack.setCurrentIndex(self.kind.currentIndex()))
+        self.stack.currentChanged.connect(self._fit)
         self.device.currentIndexChanged.connect(self._device_changed)
         self._device_changed()
         self._load(self._existing)
+        self._fit()
+
+    def _fit(self, *_args) -> None:
+        """The stack as tall as the page shown, not as its tallest page."""
+        shown = self.stack.currentWidget()
+        for i in range(self.stack.count()):
+            page = self.stack.widget(i)
+            ignored = QSizePolicy.Policy.Ignored
+            page.setSizePolicy(*((QSizePolicy.Policy.Preferred,) * 2 if page is shown
+                                 else (ignored, ignored)))
+        self.stack.adjustSize()
+        self.updateGeometry()
+        self.fitted.emit()
 
     def _load(self, existing):
         """Fill in an action that already exists, so it can be edited rather than
@@ -238,7 +260,7 @@ class FavouriteDialog(QDialog):
         self.setWindowTitle("Favourite")
         self.logos = logos
         self.logo_size = logo_size
-        self.resize(520, 460 if logos else 220)
+        self.setMinimumWidth(520)
         self.result_data = None
         self.image_path = None
         self._source = None            # the picture the logo is fitted from
@@ -305,6 +327,8 @@ class FavouriteDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
+        _fit_height(self)
+        self.action.fitted.connect(lambda: _fit_height(self))
 
         keep = (existing or {}).get("image")
         if keep:
@@ -331,10 +355,14 @@ class FavouriteDialog(QDialog):
             room = default_room(path, self.logo_size)
             fitted = fitted_logo(path, self.logo_size, room)
         except Exception as exc:
+            from .. import problems
+            logging.getLogger(__name__).warning("picture %s: %s", path, exc, exc_info=True)
             if picked:
+                why = (f"\n\n{exc}" if isinstance(exc, problems.Problem) else
+                       "\n\nChoose a PNG, JPEG or GIF picture.")
                 QMessageBox.warning(self, "Not an image",
-                                    f"{Path(path).name} could not be read as a picture."
-                                    f"\n\n{exc}")
+                                    f"'{Path(path).name}' could not be read as a picture, "
+                                    f"so it was not used.{why}")
             return False
         self._source, self._picked = path, picked
         self._room_default = room
@@ -397,7 +425,7 @@ class ScreenButtonDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Command")
         self.icons = icons              # the icons this place can draw, if not all
-        self.resize(520, 460 if "icon" in shows else 360)
+        self.setMinimumWidth(520)
         self.result_data = None
         self.shows = tuple(shows)
         existing = existing or {}
@@ -448,6 +476,8 @@ class ScreenButtonDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addRow(buttons)
+        _fit_height(self)
+        self.action.fitted.connect(lambda: _fit_height(self))
 
     def _choose_icon(self):
         ok, name = choose_icon(self.icon_name, self, only=self.icons)
@@ -479,15 +509,26 @@ class ScreenButtonDialog(QDialog):
         super().accept()
 
 
-class _ButtonTable(QTableWidget):
-    """Shared table plumbing: a preview column and one row per button."""
+def _fit_height(dialog: QDialog) -> None:
+    """The dialog as tall as what it shows now: no room kept for a picture the remote
+    cannot show, nor for the macro table while a command is picked."""
+    dialog.layout().activate()
+    dialog.resize(max(dialog.width(), dialog.minimumWidth()), dialog.sizeHint().height())
 
-    def __init__(self, headers):
+
+class _ButtonTable(QTableWidget):
+    """Shared table plumbing: a preview column and one row per button. Without
+    `pictures` (a remote whose buttons carry none) the column is hidden and a row is as
+    tall as its text, not as a picture."""
+
+    def __init__(self, headers, pictures: bool = True):
         super().__init__(0, len(headers))
         self.setHorizontalHeaderLabels(headers)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.verticalHeader().setDefaultSectionSize(PREVIEW + 8)
+        self.setColumnHidden(0, not pictures)
+        if pictures:
+            self.verticalHeader().setDefaultSectionSize(PREVIEW + 8)
         header = self.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         for column in range(1, len(headers)):
@@ -515,8 +556,7 @@ class FavouritesPage(QWizardPage):
             "or runs a macro.")
         layout = QVBoxLayout(self)
 
-        self.table = _ButtonTable(["Logo", "Label", "Does"])
-        self.table.setColumnHidden(0, not self.logos)
+        self.table = _ButtonTable(["Logo", "Label", "Does"], pictures=self.logos)
         body = QHBoxLayout()
         body.addWidget(self.table, 1)
         grid = remote.screen_grid("activity") if remote is not None else None
@@ -688,8 +728,7 @@ class ScreenButtonsPage(QWizardPage):
             + (", and can carry one of the remote's own icons." if self.icons else "."))
         layout = QVBoxLayout(self)
 
-        self.table = _ButtonTable(["Icon", "Label", "Does"])
-        self.table.setColumnHidden(0, not self.icons)
+        self.table = _ButtonTable(["Icon", "Label", "Does"], pictures=self.icons)
         body = QHBoxLayout()
         body.addWidget(self.table, 1)
         grid = remote.screen_grid("activity") if remote is not None else None

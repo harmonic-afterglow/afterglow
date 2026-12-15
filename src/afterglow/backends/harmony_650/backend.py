@@ -52,8 +52,20 @@ def afterglow_built(payload: bytes) -> bool | None:
     return not text.logitech
 
 
+def space_breakdown(project: dict, profile, build):
+    """The image split by device and activity (space_detail.py, accounting.py)."""
+    from . import accounting
+    return accounting.space_breakdown(project, profile, build)
+
+
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
+
+
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
 
 
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
@@ -161,8 +173,8 @@ def _directory(project, profile, find_scaffold, find_theme, root) -> Path:
         if not directory.is_absolute():
             directory = Path(root) / directory
         if not (directory / "assets.json").is_file():
-            raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                             "folder, and no scaffold folder of that name")
+            from ...problems import Problem, say
+            raise Problem(say("build.theme_gone", theme=theme))
     return directory
 
 
@@ -208,7 +220,8 @@ def build_project(project, profile, context) -> BuildResult:
     # One remote sold under several skins builds for the one the project names
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     from ... import remotes
     built = compose.build(project, directory=directory,
                           look=profile.looks.get(skin) if skin is not None else None,

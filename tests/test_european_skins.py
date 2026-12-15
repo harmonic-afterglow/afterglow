@@ -75,5 +75,5 @@ def test_a_build_for_a_european_800_says_its_skin_and_imports_as_one(tmp_path):
 
 
 def test_a_project_cannot_name_a_skin_its_remote_is_not_sold_as(tmp_path):
-    with pytest.raises(ValueError, match="skin 54"):
+    with pytest.raises(ValueError, match="Logitech model number 54"):
         _build("harmony-800", 54, tmp_path)

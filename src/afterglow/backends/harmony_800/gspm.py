@@ -22,7 +22,6 @@ BUTTON_MAP_MAGIC = gsgd.MARKER
 SECTION_COUNT = gsgd.SECTION_COUNT
 ABSENT_SECTION = None            # the One leaves section 8 out; the 800 has all twenty
 CHECKSUM_SEED = gsgd.CHECKSUM_SEED
-MAX_SAFE_SIZE = gsgd.PARTITION_SIZE
 CLOSE = gsgd.CLOSE
 
 checksum = gsgd.checksum

@@ -66,3 +66,15 @@ def icon(name: str, role=QPalette.ColorRole.ButtonText) -> QIcon:
     """The named icon (a file in `symbols/`), drawn in ``role``'s colour."""
     _source(name)                         # a missing one is said now, not when drawn
     return QIcon(_SymbolEngine(name, role))
+
+
+def pixmap(name: str, colour: str, side: int) -> QPixmap:
+    """The icon at `side` pixels in a fixed colour: a warning's amber, which no palette
+    role carries."""
+    out = QPixmap(side, side)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(QByteArray(svg(name, colour))).render(painter, QRectF(0, 0, side, side))
+    painter.end()
+    return out

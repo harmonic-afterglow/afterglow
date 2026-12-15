@@ -58,7 +58,15 @@ STATUSES = frozenset({READ_ONLY, EXPERIMENTAL, VERIFIED})
 
 
 class UnknownRemote(LookupError):
-    """No profile matches this configuration's identity."""
+    """No profile matches this configuration's identity. `identity` is the file's (None
+    when what is unknown is a profile id a project names - `remote`), `model` what
+    Logitech's catalogue calls the remote, when it names it: problems.unsupported says it
+    for what was being done. The message is the technical line, for the log."""
+
+    def __init__(self, message: str = "", *, identity: dict | None = None,
+                 model: str | None = None, remote: str | None = None):
+        super().__init__(message)
+        self.identity, self.model, self.remote = identity, model, remote
 
 
 class NotWritable(PermissionError):
@@ -236,6 +244,10 @@ class RemoteProfile:
     # Matched like `board`.
     other_boards: tuple = ()
     notes: str = ""
+    # How the remote appears on USB, where a platform needs to know: `windows_keep_awake`
+    # lists the USB ids (`0400:C359`) of a HID remote Windows must not suspend
+    # (windows_awake.py).
+    usb: dict = field(default_factory=dict)
     # {skin: scaffold}: a model sold under this firmware with a look of its own - the
     # Harmony 600's grey pictures, scaffolds/harmony-600 - for its backend to build with
     looks: dict = field(default_factory=dict)
@@ -250,6 +262,9 @@ class RemoteProfile:
     # from the user guide (tools/remote_art.py). Kept out of the profile, which says what
     # the remote is rather than how it looks.
     art: dict | None = None
+    # How much of the remote a configuration may take (space.py): the profile's
+    # `space.measures`, each a safe and a true limit. Empty: no bar and no warning.
+    space: dict = field(default_factory=dict)
 
     @property
     def skins(self) -> tuple:
@@ -483,6 +498,12 @@ class RemoteProfile:
         return folder, given.get("fallback") or None
 
     @property
+    def draws_type_icons(self) -> bool:
+        """Whether a device or an activity has a picture here (its type's icon): an
+        editor leaves no room for one on a remote that draws none."""
+        return self.type_icons[0] is not None
+
+    @property
     def languages(self) -> tuple:
         """(label, LocaleId) pairs this model's firmware has, in menu order."""
         return tuple(tuple(pair) for pair in self.interface["languages"])
@@ -627,18 +648,13 @@ class RemoteProfile:
         first (UpdateTab.flash): a separate test-write flow with typed phrases and
         byte-exact read-back checks only failed good writes, and stopped no one."""
         if not self.buildable:
-            raise NotWritable(
-                f"{self.model} (skin {self.skin}) is {self.status}: its configurations "
-                "can be read and inspected, but Afterglow does not build or write them."
-            )
+            from .problems import say
+            raise NotWritable(say("build.read_only_write", model=self.model))
 
     def require_buildable(self) -> None:
         if not self.buildable:
-            raise NotBuildable(
-                f"{self.model} (skin {self.skin}) is {self.status}: its identity may be "
-                "read and inspected, but configs cannot be built until the profile is "
-                "explicitly promoted to \"experimental\" for controlled testing."
-            )
+            from .problems import say
+            raise NotBuildable(say("build.read_only", model=self.model))
 
     def identity_mismatches(self, identity: dict, *, require_all: bool = False,
                             stated=None) -> list[str]:
@@ -726,6 +742,7 @@ class RemoteProfile:
             "vocabulary": self.vocabulary,
             "properties": self.vocabulary_properties, "interface": self.interface,
             "preferences": self.preference_definitions, "notes": self.notes,
+            **({"space": self.space} if self.space else {}),
         }
 
 
@@ -811,9 +828,46 @@ def _from_json(data: dict) -> RemoteProfile:
         other_skins=tuple(ident.get("other_skins") or ()),
         other_boards=tuple(ident.get("other_boards") or ()),
         notes=data.get("notes", ""),
+        usb=dict(data.get("usb") or {}),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
+        space=_space(data.get("id"), data.get("space")),
     )
+
+
+def _space(profile_id, space) -> dict:
+    """The profile's `space` block, checked here so a typo fails when the library loads
+    rather than as a missing bar. Each measure has an id, a true limit and a safe limit;
+    the safe one is 97% of the true one unless the profile gives it. A measure with a
+    safe limit and no true one only warns: nothing past it is ever refused. "basis" says
+    where the safe limit was found when not on a real remote ("emulator")."""
+    if not space:
+        return {}
+    from . import space as space_rules
+    measures = []
+    for entry in space.get("measures") or ():
+        kind = entry.get("id")
+        if kind not in space_rules.KINDS:
+            raise ValueError(f"{profile_id}: unknown space measure {kind!r}")
+        true = entry.get("true")
+        if true is None and isinstance(entry.get("safe"), int) and entry["safe"] > 0:
+            pass                              # warn-only: no limit past the safe one
+        elif not isinstance(true, int) or true <= 0:
+            raise ValueError(f"{profile_id}: space measure {kind} needs a true limit")
+        safe = entry.get("safe", int((true or 0) * space_rules.SAFE_SHARE))
+        if not isinstance(safe, int) or not 0 < safe <= (true or safe):
+            raise ValueError(f"{profile_id}: space measure {kind} has a safe limit "
+                             "above its true one")
+        edge = entry.get("edge")
+        if edge is not None and (not isinstance(edge, int) or edge <= safe
+                                 or (true is not None and edge > true)):
+            raise ValueError(f"{profile_id}: space measure {kind} has an edge outside "
+                             "its safe and true limits")
+        if entry.get("basis", "") not in space_rules.BASES:
+            raise ValueError(f"{profile_id}: space measure {kind} has an unknown basis "
+                             f"{entry.get('basis')!r}")
+        measures.append(dict(entry, safe=safe))
+    return {"measures": measures}
 
 
 PROFILE = "profile.json"
@@ -929,7 +983,7 @@ def get(profile_id: str, library: Path | str = LIBRARY) -> RemoteProfile:
     for profile in load_all(library):
         if profile.id == profile_id:
             return profile
-    raise UnknownRemote(f"no remote profile with id {profile_id!r}")
+    raise UnknownRemote(f"no remote profile with id {profile_id!r}", remote=profile_id)
 
 
 def default(library: Path | str = LIBRARY) -> RemoteProfile:
@@ -1065,7 +1119,8 @@ def identify(header: bytes, library: Path | str = LIBRARY) -> RemoteProfile:
     identity = identity_of(header)
     if "skin" not in identity:
         raise UnknownRemote(
-            f"the file does not say which remote it is for (no skin in {identity or 'its header'})")
+            f"the file does not say which remote it is for (no skin in {identity or 'its header'})",
+            identity=identity)
     for profile in load_all(library):
         if profile.matches(identity):
             return profile
@@ -1075,8 +1130,8 @@ def identify(header: bytes, library: Path | str = LIBRARY) -> RemoteProfile:
         f"no profile for identity {identity}"
         + (f" (skin {identity.get('skin')} is a {known})" if known else "")
         + f". Afterglow has profiles for: {have} - see "
-          "docs/harmony_pk/remote-identities.md for what is known about the others."
-    )
+          "docs/harmony_pk/remote-identities.md for what is known about the others.",
+        identity=identity, model=known if known and not known.isdigit() else None)
 
 
 def describe(profile: RemoteProfile) -> str:

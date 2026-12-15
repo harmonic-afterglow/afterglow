@@ -1,6 +1,6 @@
-"""A Harmony 650/700 device page leaves out a command its own key sends, as Logitech's
-pages do (314 of 317 measured). A real 700 backup shows one of the three exceptions: its
-TV's Guide is on the Guide key and also on the device's page. Rebuilt, the key still
+"""A Harmony 650/700 device page leaves out a command a key sends, as Logitech's pages
+nearly always do (keys.off_device_page). A real 700 backup shows one of the few
+exceptions: its TV's Guide is on the Guide key and also on the device's page. Rebuilt, the key still
 sends Guide; the page button was gone, so an import of the rebuild read Guide with no
 page label. The import now keeps such a page as the device's own (screen_buttons) -
 found in wave 3 on a tester's 700 backup."""

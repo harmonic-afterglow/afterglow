@@ -14,6 +14,7 @@ from ..qt.QtWidgets import (
 )
 
 from .ui_helpers import FilterCombo
+from . import log_style
 
 
 def _number(text: str) -> int | None:
@@ -56,7 +57,7 @@ class CodeEntryDialog(QDialog):
         outer.addWidget(self.fields_box)
         self.problem = QLabel("")
         self.problem.setWordWrap(True)
-        self.problem.setStyleSheet("color: #b00020;")
+        self.problem.setStyleSheet(log_style.text_colour("error", self.problem))
         outer.addWidget(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
@@ -105,8 +106,8 @@ class CodeEntryDialog(QDialog):
         try:
             signal = public_ir_sources.typed_signal(
                 protocol, {key: value for key, value in values.items() if value is not None})
-        except ValueError as error:
-            self.problem.setText(f"This code cannot be sent: {error}")
+        except ValueError as error:                 # a whole sentence (problems.Problem)
+            self.problem.setText(str(error))
             return
         self.result = (name, signal)
         super().accept()

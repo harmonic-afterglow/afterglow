@@ -13,14 +13,18 @@ from ..qt.QtCore import QThread, pyqtSignal
 
 from ..applog import LOG
 
-from .. import concord, hao
+from .. import concord, hao, problems
+
+# what each operation is, for problems.explain's first sentence
+DOING = {"identify": "identify", "read": "read", "write": "write", "learn": "learn",
+         "flash": "flash_file"}
 
 # A Harmony 900 in Safe Mode (and an 1100, the same firmware family) still answers on
 # USB: it can be read, and a configuration written to it is how it gets out.
 DAMAGED_CONFIG_NOTE = (
     "The configuration on the remote is damaged or missing - most often a write that did "
     "not finish - so there is nothing on it to read or back up. Writing a configuration "
-    "repairs it: your backup (Settings > Flash a configuration file), or a build with "
+    "repairs it: your backup (Settings > Flash a Configuration File), or a build with "
     "Flash to Remote.")
 # libconcord learns this in identify: the remote refused its config region (a Harmony
 # 1000, whose firmware reads out only its Z-Wave regions, in Safe Mode too).
@@ -39,7 +43,8 @@ def _check_backup(path: Path) -> None:
     _header, payload, checksum, outside = ezhex.read(path.read_bytes())
     if not payload or outside < 0 or (
             checksum is not None and ezhex.checksum(payload) != checksum):
-        raise ValueError(f"{path.name} came back incomplete")
+        raise problems.Problem(problems.say("write.backup_incomplete"),
+                               details=f"{path.name} came back incomplete")
 
 
 class RemoteWorker(QThread):
@@ -62,6 +67,7 @@ class RemoteWorker(QThread):
         self.kwargs = kwargs
         self._session = None
         self._cancel_asked = False
+        self.said = None                      # how it failed (problems.Said), if it did
         # Everything an operation says, and how it ended, also goes to the log file.
         self.log.connect(lambda line: LOG.info("%s: %s", operation, line))
         self.done.connect(lambda ok, message: (LOG.info if ok else LOG.warning)(
@@ -106,13 +112,21 @@ class RemoteWorker(QThread):
         except concord.Cancelled:
             self.done.emit(False, "Cancelled.")
         except concord.NotAvailable as exc:
-            self.done.emit(False, str(exc))
+            self._failed(exc)
         except (concord.RemoteError, hao.NotReachable) as exc:
-            LOG.warning("%s: %r", self.operation, exc, exc_info=True)
-            self.done.emit(False, str(exc))
+            LOG.warning("%s: %r - %s", self.operation, exc,
+                        getattr(exc, "details", ""), exc_info=True)
+            self._failed(exc)
         except Exception as exc:              # a bug here must not kill the interface
             LOG.exception("%s stopped", self.operation)
-            self.done.emit(False, f"{type(exc).__name__}: {exc}")
+            self._failed(exc)
+
+    def _failed(self, exc):
+        """End with `exc` as the person reads it (problems.explain); `said` keeps the
+        whole of it - a fault's details and report button - for whoever shows it."""
+        self.said = problems.explain(exc, DOING.get(self.operation, "other"),
+                                     self.kwargs.get("path"))
+        self.done.emit(False, self.said.full)
 
     # the operations
     def _identify(self):
@@ -186,14 +200,33 @@ class RemoteWorker(QThread):
                 try:
                     remote.save_config(Path(backup), self._on_progress)
                     _check_backup(Path(backup))
-                except (concord.RemoteError, OSError, ValueError) as exc:
+                except problems.Problem:
+                    raise                           # said whole already
+                except OSError as exc:               # the backup could not be saved
                     raise concord.RemoteError(
-                        f"The remote could not be backed up, so nothing was written: "
-                        f"{exc}") from exc
+                        problems.say("write.no_backup_saved", folder=Path(backup).parent,
+                                     why=problems.why_not_written(exc)),
+                        details=problems._technical(exc)) from exc
+                except (concord.RemoteError, ValueError) as exc:     # nor read
+                    why = problems.explain(exc, "read", backup)
+                    raise concord.RemoteError(
+                        problems.say("write.no_backup_read"),
+                        details=f"{why.text}\n{why.details}") from exc
                 self.log.emit(f"Backed up to {backup}")
             self._welcome(remote, identity, backup)
             self.log.emit(f"Writing {path.name} to {identity['model']}...")
-            remote.write_config(path, self._on_progress, **accept)
+            try:
+                remote.write_config(path, self._on_progress, **accept)
+            except concord.RemoteError as exc:
+                if exc.operation != "write" or not backup:
+                    raise
+                # stopped part-way: say where the backup to put back is
+                raise concord.RemoteError(
+                    problems.say("remote.write_stopped_backup",
+                                 backup=f"'{Path(backup).name}'",
+                                 folder=Path(backup).parent),
+                    code=exc.code, operation=exc.operation,
+                    details=f"{exc}\n{exc.details}".strip()) from exc
             # The write succeeded or write_config would have raised. Only the restart
             # is in question, and on Linux the USB link is routinely torn down and
             # re-enumerated faster than libconcord can follow. Say so plainly rather
@@ -246,7 +279,15 @@ class RemoteWorker(QThread):
                 self.log.emit(DAMAGED_CONFIG_NOTE)
             self.log.emit(f"Writing {path.name} to {identity['model']}"
                           f"{' (forced)' if force else ''}...")
-            remote.flash_file(path, self._on_progress, force=force)
+            try:
+                remote.flash_file(path, self._on_progress, force=force)
+            except concord.RemoteError as exc:
+                if exc.operation != "write":
+                    raise
+                # no backup was taken here: the file itself is what to write again
+                raise concord.RemoteError(
+                    problems.say("remote.write_stopped_file", file=f"'{path.name}'"),
+                    code=exc.code, operation=exc.operation, details=exc.details) from exc
             missed_restart = remote.last_restart_error
             if getattr(remote, "last_clock_error", None):
                 self.log.emit("(the configuration was written; setting the remote's clock "
@@ -282,8 +323,7 @@ class RemoteWorker(QThread):
                 self.log.emit("Ready - press the key on the other remote.")
             carrier, durations = remote.learn(self._on_progress)
         if not durations:
-            self.done.emit(False, "Nothing was received. Try again, holding the other "
-                                  "remote closer to the front of the Harmony.")
+            self.done.emit(False, concord.NOTHING_LEARNED)
             return
         try:
             capture = concord.learned_capture(carrier, durations,
@@ -292,9 +332,7 @@ class RemoteWorker(QThread):
             # A capture that carries no usable durations is a bad reading, not a fault:
             # report it the same way as receiving nothing, rather than showing whatever
             # the validator said.
-            self.done.emit(False, "The signal that came through was not usable. Try "
-                                  "again, holding the other remote closer to the front "
-                                  "of the Harmony.")
+            self.done.emit(False, problems.say("learn.unusable"))
             return
         self.log.emit(f"Learned {len(durations) // 2} mark/space pairs, "
                       f"carrier {carrier} Hz")
@@ -381,9 +419,26 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     dialog.show()
     loop.exec()
     worker.wait()
+    # closing a progress dialog emits canceled: without this the dialog came straight
+    # back as "Cancelling..." on top of the outcome's box, and stayed
+    dialog.canceled.disconnect(cancelled)
     dialog.close()
-    if not outcome["ok"] and not outcome["message"]:
-        # The worker ended without a word: an empty error box reads as a crash.
-        outcome["message"] = ("It stopped without saying why. Help > Show log file has "
-                              "what it did; please attach it to a bug report.")
-    return outcome["ok"], outcome["message"], outcome["result"]
+    dialog.deleteLater()
+    message = outcome["message"]
+    if not outcome["ok"]:
+        said = worker.said or problems.Said(
+            # the worker ended without a word: an empty error box reads as a crash
+            message or problems.say("fault"), fault=not message,
+            headline="" if message else problems.say(
+                f"doing.{DOING.get(operation, 'other')}", file="The file"))
+        message = Told(said.full)
+        message.said = said
+    return outcome["ok"], message, outcome["result"]
+
+
+class Told(str):
+    """A failure's text that also carries how it was said (`said`, a problems.Said), so
+    the box showing it can offer the problem report for a fault
+    (problem_box.show_text)."""
+
+    said = None

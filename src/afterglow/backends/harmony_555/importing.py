@@ -1720,7 +1720,7 @@ class Activities:
             if listed and set(listed) != powered:
                 extra["power_off_all"] = listed
         if self.left_out:
-            self.notes.append("left out, as a project cannot say them: " + ", ".join(
+            self.notes.append("left out, because Afterglow cannot edit them yet: " + ", ".join(
                 f"{what} ({count})" for what, count in sorted(self.left_out.items())))
         return activities, extra
 

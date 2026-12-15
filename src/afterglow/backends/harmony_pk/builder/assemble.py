@@ -10,7 +10,7 @@ import os
 import shutil
 import xml.etree.ElementTree as ET
 
-from .... import project_devices
+from .... import cancel, project_devices
 from ....preferences import apply as apply_preferences
 from ..rf import apply_rf_setting
 from .. import irproto, ssir
@@ -315,6 +315,7 @@ def build(specs, work, request: BuildRequest | None = None):
     device_sequences = []
     if playback:
         for spec in specs:
+            cancel.checkpoint()          # a stopped build stops here (cancel.py)
             names = [command[0] for command in spec["commands"]]
             ordered = ([spec["_sequences"][name][0] for name in names]
                        + [spec["_sequences"][name][1] for name in names])
@@ -341,6 +342,7 @@ def build(specs, work, request: BuildRequest | None = None):
         # the same rule the protocol assembler follows.
         raw_entries, raw_remap = ssir.collect(specs)
         for spec in specs:
+            cancel.checkpoint()          # a stopped build stops here (cancel.py)
             for name, code in list((spec.get("raw_codes") or {}).items()):
                 new = raw_remap.get((spec["id"], name))
                 if new:
@@ -368,6 +370,7 @@ def build(specs, work, request: BuildRequest | None = None):
     keys_off = remotes.for_project({"settings": settings}).keys_off_device_page
     devices=[]; actionlists=[]; poff_enter=[]; poff_off=[]; poff_rank=[]
     for position, spec in enumerate(specs):
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         dev, al = _gen_device(spec, keys_off)
         devices.append(dev); actionlists.append(al)
         # Anything that can be turned off belongs here, including a device with a

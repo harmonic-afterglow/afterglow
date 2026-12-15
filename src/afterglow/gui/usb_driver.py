@@ -1,4 +1,5 @@
-"""Offering direct access to the remote on Windows, and Settings > Remote connection."""
+"""Offering direct access to the remote on Windows, offering to keep a HID remote awake
+there, and Settings > Remote connection."""
 from __future__ import annotations
 
 import threading
@@ -7,8 +8,8 @@ from ..qt.QtCore import QEventLoop, QSettings, Qt, QTimer
 from ..qt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox,
                              QProgressDialog, QPushButton, QVBoxLayout)
 
-from .. import concord, windows_driver
-from .constants import USB_DRIVER_ASK_KEY
+from .. import concord, windows_awake, windows_driver
+from .constants import KEEP_AWAKE_ASK_KEY, USB_DRIVER_ASK_KEY
 
 WHY_DIRECT = (
     "With direct access Afterglow talks to the remote over USB itself, using a driver "
@@ -24,6 +25,13 @@ WINDOWS_7_NOTE = (
     "not signed.")
 
 
+WHY_AWAKE = ("Keeping it awake changes one power setting of this remote on this USB "
+             "port. Either change asks for administrator permission.")
+# "Not now" holds until Afterglow is closed: asking before every Check, Read and Flash
+# would be nagging, and never asking again is what the checkbox is for.
+_not_now = []
+
+
 def _windows_7_note() -> str:
     return f"\n\n{WINDOWS_7_NOTE}" if windows_driver.needs_own_inf() else ""
 
@@ -35,6 +43,14 @@ def _relevant() -> bool:
 def _remotes() -> list[dict]:
     try:
         return windows_driver.remotes()
+    except Exception:                                              # noqa: BLE001
+        return []
+
+
+def _sleepers() -> list[dict]:
+    """The plugged-in remotes Windows puts to sleep; none off Windows."""
+    try:
+        return windows_awake.remotes()
     except Exception:                                              # noqa: BLE001
         return []
 
@@ -70,7 +86,10 @@ def _switch_held(parent, action: str) -> tuple[bool, str]:
         try:
             outcome["result"] = windows_driver.run_elevated(action)
         except Exception as exc:                                   # noqa: BLE001
-            outcome["result"] = (False, f"{type(exc).__name__}: {exc}")
+            from ..applog import LOG
+            LOG.error("switching the remote's driver", exc_info=exc)
+            from .. import problems
+            outcome["result"] = (False, problems.explain(exc, "driver").text)
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
@@ -99,8 +118,10 @@ def _switch_held(parent, action: str) -> tuple[bool, str]:
 
 
 def offer_before_operation(parent, owner=None) -> None:
-    """Offer direct access if a remote is not using it. The operation goes ahead either
-    way: Logitech's driver still works where it loads."""
+    """Offer direct access if a remote is not using it, and to keep a HID remote awake
+    if Windows may put it to sleep. The operation goes ahead either way: Logitech's
+    driver still works where it loads, and a sleeping remote is asked to be replugged."""
+    offer_to_keep_awake(parent, owner=owner)
     if not _relevant():
         return
     found = _remotes()
@@ -121,7 +142,7 @@ def offer_before_operation(parent, owner=None) -> None:
                     "reach it until direct access is turned on.")
     box.setInformativeText(
         f"{WHY_DIRECT}\n\nTurning it on asks for administrator permission once. "
-        "Settings \u2192 Remote connection switches back at any time. If the remote is "
+        "Settings > Remote connection switches back at any time. If the remote is "
         "later plugged into a different USB port, Windows sees a new device and "
         f"Afterglow asks again.{_windows_7_note()}")
     switch = box.addButton("Turn on direct access", QMessageBox.ButtonRole.AcceptRole)
@@ -134,6 +155,55 @@ def offer_before_operation(parent, owner=None) -> None:
         settings.sync()
     if box.clickedButton() is switch:
         _switch(parent, windows_driver.INSTALL, owner=owner)
+
+
+def offer_to_keep_awake(parent, owner=None) -> None:
+    """Offer to stop Windows putting a HID remote to sleep. The operation goes ahead
+    either way: without it Afterglow asks for the remote to be plugged in again when it
+    has stopped answering."""
+    if not windows_awake.applicable():
+        return
+    found = _sleepers()
+    if not windows_awake.needs_step(found):
+        return
+    settings = QSettings("Afterglow", "Afterglow")
+    if _not_now or settings.value(KEEP_AWAKE_ASK_KEY, False, type=bool):
+        return
+
+    several = sum(1 for remote in found if not remote["awake"]) > 1
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle("Keep the remotes awake?" if several else "Keep the remote awake?")
+    if several:
+        box.setText("Windows puts these remotes to sleep a few seconds after each use, "
+                    "and they answer again only after they are unplugged and plugged "
+                    "back in.")
+        box.setInformativeText(
+            "Keep them awake changes one power setting of each of these remotes on its "
+            "USB port, after asking for administrator permission. Nothing else on the PC "
+            "changes.\n\nSettings > Remote connection puts it back. Without it, Afterglow "
+            "asks you to replug a remote whenever it stops answering.")
+    else:
+        box.setText("Windows puts this remote to sleep a few seconds after each use, and "
+                    "it answers again only after it is unplugged and plugged back in.")
+        box.setInformativeText(
+            "Keep it awake changes one power setting of this remote on this USB port, "
+            "after asking for administrator permission. Nothing else on the PC changes."
+            "\n\nSettings > Remote connection puts it back. Without it, Afterglow asks "
+            "you to replug the remote whenever it stops answering.")
+    keep = box.addButton("Keep them awake" if several else "Keep it awake",
+                         QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+    never = QCheckBox("Don't ask again")
+    box.setCheckBox(never)
+    box.exec()
+    if never.isChecked():
+        settings.setValue(KEEP_AWAKE_ASK_KEY, True)
+        settings.sync()
+    if box.clickedButton() is keep:
+        _switch(parent, windows_awake.KEEP_AWAKE, owner=owner)
+    else:
+        _not_now.append(True)
 
 
 def driver_dialog(parent) -> None:
@@ -153,6 +223,18 @@ def driver_dialog(parent) -> None:
     restore = QPushButton("Go back to Logitech's driver")
     layout.addWidget(install)
     layout.addWidget(restore)
+    # The other thing Windows does to a remote: putting a HID one to sleep.
+    asleep = QLabel()
+    asleep.setWordWrap(True)
+    layout.addWidget(asleep)
+    explain_awake = QLabel(WHY_AWAKE)
+    explain_awake.setWordWrap(True)
+    explain_awake.setStyleSheet("color: gray;")
+    layout.addWidget(explain_awake)
+    keep = QPushButton("Keep the remote awake")
+    sleep = QPushButton("Let Windows put it to sleep again")
+    layout.addWidget(keep)
+    layout.addWidget(sleep)
     close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
     close.rejected.connect(dialog.reject)
     layout.addWidget(close)
@@ -168,8 +250,22 @@ def driver_dialog(parent) -> None:
         on_winusb = [r for r in found if r["service"].upper() == windows_driver.WINUSB]
         install.setEnabled(bool(found) and len(on_winusb) < len(found))
         restore.setEnabled(bool(on_winusb))
+        sleepers = _sleepers()
+        for widget in (asleep, explain_awake, keep, sleep):
+            widget.setVisible(windows_awake.applicable())
+        if not sleepers:
+            asleep.setText("No remote that Windows puts to sleep is plugged in.")
+        elif windows_awake.needs_step(sleepers):
+            asleep.setText("Windows puts the remote to sleep when it is not being used. "
+                           "Afterglow asks you to plug it in again when that happens.")
+        else:
+            asleep.setText("Windows leaves the remote awake while it is plugged in.")
+        keep.setEnabled(windows_awake.needs_step(sleepers))
+        sleep.setEnabled(any(remote["awake"] for remote in sleepers))
 
     install.clicked.connect(lambda: (_switch(dialog, windows_driver.INSTALL), refresh()))
     restore.clicked.connect(lambda: (_switch(dialog, windows_driver.RESTORE), refresh()))
+    keep.clicked.connect(lambda: (_switch(dialog, windows_awake.KEEP_AWAKE), refresh()))
+    sleep.clicked.connect(lambda: (_switch(dialog, windows_awake.ALLOW_SLEEP), refresh()))
     refresh()
     dialog.exec()

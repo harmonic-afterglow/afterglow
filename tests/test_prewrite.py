@@ -59,13 +59,13 @@ def _no_validator(monkeypatch):
 ], ids=["write_config", "check_write", "flash_file", "flash_file-forced", "apply"])
 def test_a_damaged_file_is_written_by_no_path_forced_or_not(tmp_path, write):
     remote = _Remote(H900)
-    with pytest.raises(concord.RemoteError, match="fails its checksum"):
+    with pytest.raises(concord.RemoteError, match="fails its own checksum"):
         write(remote, _file(tmp_path, checksum="bad"))
     assert remote.applied == []
 
 
 def test_the_experimental_approval_refuses_a_damaged_file(tmp_path):
-    with pytest.raises(concord.RemoteError, match="fails its checksum"):
+    with pytest.raises(concord.RemoteError, match="fails its own checksum"):
         _Remote(H900)._authorize_experimental_config(_file(tmp_path, checksum="bad"), H900)
 
 
@@ -93,7 +93,7 @@ def test_flash_a_file_still_writes_a_file_for_no_profile(tmp_path):
     remote = _Remote(thousand)
     remote.flash_file(_file(tmp_path, arch=11, skin=49))
     assert remote.applied == ["b.ezhex"]
-    with pytest.raises(concord.RemoteError, match="no supported remote profile"):
+    with pytest.raises(concord.RemoteError, match="which Afterglow cannot write yet. Nothing was written"):
         remote.write_config(_file(tmp_path, arch=11, skin=49))
 
 

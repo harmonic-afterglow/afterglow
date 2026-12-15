@@ -59,6 +59,14 @@ def decide(project: dict, raw: bytes | None) -> str:
     return "never" if afterglow_built(profile, raw) is True else "always"
 
 
+def most(project: dict) -> dict:
+    """The project as the largest build a write of it can be, for judging its size before
+    the write: on "first" the welcome is in, as the write builds it for a remote new to
+    Afterglow (resolved(project, "always") - the 900 builds its first-time setup for
+    nothing else). Any other choice is built as it is."""
+    return resolved(project, "always") if setting(project) == "first" else project
+
+
 def resolved(project: dict, choice: str) -> dict:
     """A copy of ``project`` whose build is handed ``choice``."""
     out = dict(project)

@@ -12,7 +12,7 @@ from ..qt.QtCore import Qt, QSize, pyqtSignal
 from .macro import MacroEditorWidget, StartupEditor
 from .project import (drop_retired_fields)
 from .activity_buttons import FavouritesPage, ScreenButtonsPage
-from .ui_helpers import (FilterCombo)
+from .ui_helpers import (FilterCombo, icon_button)
 
 from .. import activity_layouts, project_devices, vocabulary
 from .symbols import icon as symbol
@@ -220,9 +220,11 @@ class ActivityIdentityPage(QWizardPage):
         self.holders = dict(holders or {})
         self.setTitle("Activity")
         typed = bool(list(vocabulary.activity_types(remote)))
-        # A remote with no activity types (a 5xx) draws no icon and has no type to choose.
+        # A remote with no activity types (a 5xx) draws no icon and has no type to choose;
+        # one with types but no pictures of them (the 650, the 700) has a type, no icon.
+        pictured = typed and vocabulary.for_remote(remote).draws_type_icons
         self.setSubTitle("The name the remote shows for this activity"
-                         + (", and its icon." if typed else "."))
+                         + (", and its icon." if pictured else "."))
         layout = QFormLayout(self)
 
         self.label_edit = QLineEdit(existing.get("label",""))
@@ -424,9 +426,8 @@ class ActivityRolesPage(QWizardPage):
             if r_dev:
                 dev_combo.select_data(r_dev)
 
-            del_btn = QPushButton(symbol("delete"), "")
-            del_btn.setToolTip("Take this device out of the activity")
-            del_btn.setFixedWidth(30)
+            del_btn = icon_button(symbol("delete"), "Take this device out of the activity",
+                                  "Remove", size=(30, 0), push=True)
 
             row.addWidget(name_label)
             row.addWidget(dev_combo, 1)          # the picker gets the spare width

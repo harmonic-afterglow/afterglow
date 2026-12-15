@@ -7,24 +7,19 @@ import flow through it. The rules a change must keep, and why each one exists, a
 
 ## Getting started
 
+Set up a virtual environment with the GUI and the test tools as
+[Running from source](#running-from-source) says, then, from the repository:
+
 ```bash
-python3 -m pip install -e '.[dev,gui]'
+.venv/bin/python -m pytest -q
 ```
 
 ```bash
-python3 afterglow.py
+.venv/bin/python -m pytest -q -m "not slow"
 ```
 
 ```bash
-python3 -m pytest -q
-```
-
-```bash
-python3 -m pytest -q -m "not slow"
-```
-
-```bash
-ruff check src tests tools
+.venv/bin/ruff check src tests tools
 ```
 
 The last `pytest` command is the quick run, about a minute: it leaves out the files that
@@ -34,6 +29,38 @@ network. Tests that need real configurations look for them under `configs/`, and
 skip when they are not there. Real configurations, dumps and firmware images are never
 committed. `tests/test_synthetic_roundtrip.py` keeps the byte-identity gate running without
 them, so it runs in CI too.
+
+## Running from source
+
+Afterglow needs Python 3.11 or newer. Check `python3 -V` first: on an older Python
+(Ubuntu 22.04 ships 3.10) an old pip does not say so, it backtracks through every
+version of every dependency until it fails with `ResolutionTooDeep`.
+
+With [uv](https://docs.astral.sh/uv/), which fetches a suitable Python itself:
+
+```bash
+uv sync --extra gui --extra dev        # creates .venv with Python 3.11+ and the GUI
+.venv/bin/afterglow                    # or: uv run --extra gui --extra dev afterglow
+.venv/bin/python -m pytest
+```
+
+`uv run` and `uv sync` make `.venv` match exactly what you ask for, so a bare
+`uv run afterglow` removes the optional extras again, PyQt6 included, and the app stops
+with "Afterglow's interface needs PyQt6". Either keep passing the `--extra` flags or run
+`.venv/bin/afterglow` directly. To choose the Python version, run `uv python pin 3.12`
+before `uv sync`.
+
+With pip, if `python3` is already 3.11 or newer:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e '.[dev,gui]'
+.venv/bin/python afterglow.py          # or: .venv/bin/afterglow
+.venv/bin/python -m pytest
+```
+
+From source it uses the libconcord installed on the system. To use Afterglow's own build
+instead (needed for direct access), point `AFTERGLOW_LIBCONCORD` at the library file, for
+example `AFTERGLOW_LIBCONCORD=~/concordance/libconcord/.libs/libconcord.so.6`.
 
 ## The layers
 

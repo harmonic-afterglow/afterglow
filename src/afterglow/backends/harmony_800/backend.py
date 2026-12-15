@@ -52,6 +52,12 @@ def validate_payload(payload: bytes, _profile=None) -> dict:
     return gsgd.validate(payload)
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes in /cfg/usercfg (space.py): the image without
+    the erased flash a whole-partition read carries after it."""
+    return {"image": len(gsgd.trimmed(payload))}
+
+
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write changes, section by section, for review before it is written
     (first_write.py), as the Harmony One's backend reports it."""
@@ -143,7 +149,8 @@ def build_project(project, profile, context) -> BuildResult:
     # the 800 sold in Europe (skin 87) builds as one: its description and image say 87
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin))
     built = generate.build(project, directory=directory)
     payload = built["image"]
     validation = validate_payload(payload, profile)

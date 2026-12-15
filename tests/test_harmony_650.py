@@ -568,9 +568,9 @@ def _by_label(project: dict) -> dict:
         if not any(device.get(field) for field in (
                 "power_cmd", "power_on_cmd", "inputs", "input_cycle")):
             device.pop("press_interkey", None)
-        # A key's own command is on no page of a build, as on 314 of the 317 key commands
-        # of the configurations measured; a Samsung's Info, Guide and Menu on the 650 are
-        # the three Logitech drew.
+        # A key's own command is on no page of a build, as on nearly all of Logitech's
+        # (keys.off_device_page); a Samsung's Info, Guide and Menu on the 650 are among
+        # the few they drew there too.
         for entry in device["commands"]:
             own = [key for key in entry[4] or () if keys.is_own_command(key, entry[0])]
             if own:
@@ -1453,7 +1453,7 @@ def test_the_665_is_the_650_under_another_skin(tmp_path):
     header, start, size, _checksum = ezhex._split(raw)
     assert remotes.identity_of(header)["skin"] == 75
     assert raw[start:start + size][gspm.section_ranges(raw[start:start + size])[1][0] + 2] == 75
-    with pytest.raises(ValueError, match="skin 66"):
+    with pytest.raises(ValueError, match="Logitech model number 66"):
         backends.for_profile(promoted).build_project(
             {**project, "settings": {"skin": 66}}, promoted, context)
 

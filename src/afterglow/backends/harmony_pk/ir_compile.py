@@ -9,7 +9,7 @@ one frozen SsIr entry would appear to work while transmitting the wrong thing.
 """
 from __future__ import annotations
 
-from ... import ir_protocol, ir_signal
+from ... import cancel, ir_protocol, ir_signal
 from . import BACKEND_NAMES
 from . import ssir
 
@@ -94,6 +94,24 @@ def _report_frozen(frozen: list[tuple[str, str, str]], model: str) -> None:
     """
     if not frozen:
         return
+    from ... import irp_portable
+    # A code typed by its IRP name in a protocol the 900 has no program for is recorded
+    # as it renders: expected, and said as such. A library or Logitech protocol that
+    # could not be built natively is a fault, and says so.
+    expected = [entry for entry in frozen if irp_portable.is_compiled(entry[2])]
+    frozen = [entry for entry in frozen if entry not in expected]
+    if expected:
+        print()
+        print(f"{len(expected)} command(s) typed by their IRP name are sent as fixed "
+              f"recordings on the {model}:")
+        for device, command, protocol in sorted(expected):
+            print(f"  {device} / {command}   (protocol {protocol})")
+        print("  A single press works. A recording cannot send a different code while the")
+        print("  key is held, a code that changes on every press, or a code when the key")
+        print(f"  is let go. This is how the {model} sends these protocols - nothing needs")
+        print("  to be done.")
+    if not frozen:
+        return
     print()
     print("=" * 72)
     print(f"ERROR: {len(frozen)} command(s) could not be built as a native protocol for")
@@ -122,6 +140,7 @@ def prepare_devices(specs: list[dict], profile, *, library=None) -> None:
     backend_name = getattr(profile, "backend", "") or profile.infrared.get("backend")
     frozen: list[tuple[str, str, str]] = []
     for spec in specs:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         for name, signal in (spec.get("signals") or {}).items():
             ir_signal.validate(signal)
             # Generic native lowering is command-specific because a signal may override

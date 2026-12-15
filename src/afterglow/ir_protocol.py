@@ -552,7 +552,7 @@ def _segment_value(segment: dict, parameters: dict, definitions: dict,
         source_bits = definitions[name]["bits"]
         if value < 0 or value >= 1 << source_bits:
             raise ValueError(
-                f"parameter {name!r} value {value} does not fit in {source_bits} bits")
+                f"{name} is {value}, but it must be 0 to {(1 << source_bits) - 1}")
         offset = segment.get("offset", 0)
         bits = segment.get("bits", source_bits - offset)
         value = (value >> offset) & ((1 << bits) - 1)

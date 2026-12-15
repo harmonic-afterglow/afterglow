@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -67,12 +66,16 @@ class Backend:
 
         settings = project["settings"]
         context.log(f"Building for {profile.model} (payload: {profile.payload})")
-        output = settings.get("out_file", "home.ezhex")
+        # a relative file name is the build folder's (context.root); the working folder
+        # is left alone - a build runs in the space bar's thread while the window runs
+        output = str(Path(context.root) / settings.get("out_file", "home.ezhex"))
         if not project.get("devices"):
             raise ValueError("No devices configured.")
 
+        from .. import cancel
         portable_devices = []
         for device in project["devices"]:
+            cancel.checkpoint()          # a stopped build stops here (cancel.py)
             source = copy.deepcopy(device)
             if project_devices.is_portable(source):
                 portable_devices.append(project_devices.clean(source))
@@ -83,15 +86,12 @@ class Backend:
             f"Building {len(portable_devices)} device(s), "
             f"{len(project.get('activities', []))} activity/ies...")
         work = tempfile.mkdtemp(prefix="harmony_build_")
-        original_cwd = Path.cwd()
         try:
-            os.chdir(context.root)
             scaffold = context.find_scaffold(profile.id, context.root)
             if scaffold is None:
-                raise FileNotFoundError(
-                    f"No scaffold for {profile.model} ({profile.id}).\n"
-                    "A scaffold is that model's own platform state - its calibration and "
-                    "persisted settings - and cannot be borrowed from another remote.")
+                from ..problems import Fault, say
+                raise Fault(say("build.missing_part", model=profile.model),
+                            details=f"no scaffold for {profile.id}")
             portable_protocols = ir_protocol.catalog()
             for spec in portable_devices:
                 for protocol_id, definition in (
@@ -132,19 +132,19 @@ class Backend:
             context.log(f"Packing -> {output}...")
             ezhex.pack_standalone(work, output, profile=self._as_sold(profile, settings))
         finally:
-            os.chdir(original_cwd)
             shutil.rmtree(work, ignore_errors=True)
         # the file as the remote's own checks see it, before anyone can write it: the
         # write runs them too, but an exported file was never checked
-        artifact = context.root / output
+        artifact = Path(output)
         validate = getattr(self.module, "validate_payload", None)
         if validate is not None and artifact.is_file():
             try:
                 validate(ezhex.read(artifact.read_bytes()).payload, profile)
             except ValueError as exc:
                 artifact.unlink()
-                raise ValueError(f"the built configuration failed its own check, so it "
-                                 f"was not kept: {exc}") from exc
+                from ..problems import Fault, say
+                raise Fault(say("build.failed_check"),
+                            details=f"failed its own check: {exc}") from exc
         return BuildResult(
             artifact=artifact,
             metadata={"contract": "v1-adapter", "backend": profile.backend},

@@ -5,14 +5,15 @@ from pathlib import Path
 
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QLineEdit, QComboBox,
-    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu, QToolButton,
+    QSpinBox, QFileDialog, QMessageBox, QTextEdit, QListWidget, QMenu,
     QListWidgetItem, QAbstractItemView, QCheckBox,
     QProgressBar
 )
 from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtGui import QFont, QPalette
+from ..qt.QtGui import QColor, QFontDatabase, QPainter, QPalette
 
 from .build_service import BuildWorker as ConfigBuildWorker
+from . import log_style
 from .project import (mark_device_new, new_device_ids)
 
 from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_button
@@ -22,6 +23,8 @@ from .device_wizard import DeviceEditor, DeviceWizard
 from .rf_routing import rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
+from .sections import _scrolled
+from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
 from ..project_devices import ROLE_NAMES
@@ -33,7 +36,49 @@ def project_remote(project):
     return remotes.for_project(project or {})
 
 
-class DeviceCard(QWidget):
+HOVER_SHARE = 0.14     # how much of the selection colour a hovered row takes
+
+
+def hover_colour(palette: QPalette) -> QColor:
+    """A faint highlight for the row under the pointer: the theme's selection colour
+    (Highlight) blended a little into the list's own background (Base). Read from the
+    palette, so it follows light and dark and the platform's accent, and stays far from
+    the selection colour itself."""
+    base = palette.color(QPalette.ColorRole.Base)
+    over = palette.color(QPalette.ColorRole.Highlight)
+    mix = lambda a, b: round(a + (b - a) * HOVER_SHARE)
+    return QColor(mix(base.red(), over.red()), mix(base.green(), over.green()),
+                  mix(base.blue(), over.blue()))
+
+
+class _RowCard(QWidget):
+    """A row of a card list, highlighted while the pointer is anywhere over it - its
+    Edit and menu buttons included, since they are part of it. Painted here rather than
+    by a style sheet on the list, which the macOS native style does not draw."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.hovered = False
+
+    def enterEvent(self, event):
+        self.hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        if self.hovered:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), hover_colour(self.palette()))
+            painter.end()
+        super().paintEvent(event)
+
+
+class DeviceCard(_RowCard):
     """Single device row displayed in the list."""
     def __init__(self, spec, on_edit, on_delete, parent=None, project=None, on_find=None,
                  on_duplicate=None):
@@ -48,9 +93,9 @@ class DeviceCard(QWidget):
         labels = profile.device_types
         # A remote with no device types (a 5xx: its menus draw no icons) shows no type
         # and no icon - not the raw id a device brought from another remote, nor the
-        # stand-in an import gave it.
-        # and leaves no empty column where an icon would be
-        if labels:
+        # stand-in an import gave it. One whose menus draw no icon for a type (the 650,
+        # the 700) shows its type in words. Neither leaves an empty column for an icon.
+        if labels and profile.draws_type_icons:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(spec.get("type", ""), 34, profile))
             glyph.setFixedWidth(42)
@@ -96,10 +141,8 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     behind a button and on a right-click: one button a row, not four."""
     # a pencil, beside the menu button and the same size as it: the word made the
     # row's one action look like a form's button
-    edit = QToolButton()
-    edit.setIcon(symbol("edit"))
-    edit.setToolTip("Edit")
-    edit.setAccessibleName("Edit")
+    side = max(QPushButton().sizeHint().height(), 26)
+    edit = icon_button(symbol("edit"), "Edit", "Edit", size=(side, side))
     edit.clicked.connect(on_edit)
     menu = QMenu(card)
     for text, call, tip in actions:
@@ -110,15 +153,9 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
             action.setToolTip(tip)
         action.triggered.connect(call)
     menu.setToolTipsVisible(True)
-    more = QToolButton()
-    more.setIcon(symbol("menu"))
-    more.setToolTip("More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions))
-    more.setMenu(menu)
-    more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-    more.setStyleSheet("QToolButton::menu-indicator { image: none; }")
-    side = max(QPushButton().sizeHint().height(), 26)
-    for button in (edit, more):
-        button.setFixedSize(side, side)
+    more = icon_button(symbol("menu"),
+                       "More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions),
+                       "More", menu=menu, size=(side, side))
     card.edit = edit
     card.more = more
     layout.addWidget(edit)
@@ -128,12 +165,11 @@ def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     return menu
 
 
-def _grip() -> QLabel:
+def _grip():
     """Where a card is picked up to move it."""
-    grip = QLabel()
-    grip.setPixmap(symbol("drag_indicator", QPalette.ColorRole.Mid).pixmap(18, 18))
+    from .drag_rows import Grip
+    grip = Grip(18)                 # drawn from the palette: it follows a dark theme
     grip.setFixedWidth(20)
-    grip.setCursor(Qt.CursorShape.OpenHandCursor)
     grip.setToolTip("Drag to move it: the remote lists them in this order.")
     return grip
 
@@ -147,6 +183,7 @@ class CardList(QListWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setStyleSheet("QListWidget::item { border-bottom: 1px solid palette(midlight); }")
+        keep_sheet_live(self)
         self._empty = QLabel(self.viewport())
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet("color: gray; padding: 20px;")
@@ -185,7 +222,7 @@ class DevicesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Devices", 11))
+        _add_heading(top, "Devices")
         top.addStretch()
         # The remote's Off button is one for the whole remote, not an activity's: it
         # switches off every device that is on. Only its order is chosen, so it sits
@@ -351,25 +388,30 @@ class _Branch(QWidget):
         self.setFixedWidth(self.STEM + 12)
 
     def paintEvent(self, _event):
-        from ..qt.QtGui import QPainter, QPalette
+        from ..qt.QtGui import QPainter
         painter = QPainter(self)
-        painter.setPen(self.palette().color(QPalette.ColorRole.Mid))
+        from .drag_rows import grip_colour
+        painter.setPen(grip_colour(self.palette()))      # Mid was near-black on dark
         x, middle = self.STEM, self.height() // 2
         painter.drawLine(x, 0, x, self.height() if not self.last else middle)
         painter.drawLine(x, middle, self.width(), middle)
         painter.end()
 
 
-class ActivityCard(QWidget):
+class ActivityCard(_RowCard):
     def __init__(self, spec, devices_by_id, on_edit, on_delete, parent=None, type_names=None,
                  remote=None, layouts=(), on_layout=None, on_duplicate=None):
         super().__init__(parent)
         self.spec = spec
         outer = QVBoxLayout(self)
         outer.setContentsMargins(8, 12, 8, 12 if not layouts else 6)
+        natural = outer.spacing()        # the style's, as a Devices row has
         outer.setSpacing(0)
         layout = QHBoxLayout()
         outer.addLayout(layout)
+        # nested layouts take their parent's spacing: 0 would have Edit and the menu
+        # button touching, and the name and its line tighter than on a Devices row
+        layout.setSpacing(natural)
 
         layout.addWidget(_grip())
         disp_lbl = devices_by_id.get(spec.get("display",""), {}).get("label")
@@ -380,15 +422,18 @@ class ActivityCard(QWidget):
                    if spec.get("volume") not in (None, spec.get("display")) else None)
         atype    = spec.get("type","VirtualTelevisionN")
 
-        # no activity types on this remote (a 5xx): no type and no icon, as for devices
+        # no activity types on this remote (a 5xx): no type and no icon, as for devices;
+        # types but no pictures of them (the 650, the 700): the type in words, no icon
         typed = bool(type_names)
-        if typed:
+        pictured = typed and (remote is None or remote.draws_type_icons)
+        if pictured:
             glyph = QLabel()
             glyph.setPixmap(type_pixmap(atype, 34, remote))
             glyph.setFixedWidth(42)
             layout.addWidget(glyph)
 
         info = QVBoxLayout()
+        info.setSpacing(natural)
         info.addWidget(bold(spec.get("label","?")))
         shown = type_names.get(atype, atype) if typed else ""
         # A role the activity does not fill is left out, not shown as "?".
@@ -417,7 +462,7 @@ class ActivityCard(QWidget):
         self.layout_buttons = {}
         # under the activity's name, where its text starts: past the grip, and the icon
         # where the remote draws one
-        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if typed else 0)
+        indent = 20 + layout.spacing() + ((42 + layout.spacing()) if pictured else 0)
         for n, kind in enumerate(layouts):
             from .. import activity_layouts
             text, has = summary(spec, devices, kind)
@@ -435,14 +480,12 @@ class ActivityCard(QWidget):
             # a pencil, or a plus where there is none yet, under the activity's own
             # pencil and smaller: a part of it, not one beside it
             word = "Edit" if has else "Add"
-            button = QToolButton()
-            button.setIcon(symbol("edit" if has else "add"))
-            button.setAccessibleName(word)
-            button.setFixedSize(self.edit.maximumWidth(),
-                                max(20, button.fontMetrics().height() + 6))
-            button.setToolTip(
+            button = icon_button(
+                symbol("edit" if has else "add"),
                 f"{word} what {activity_layouts.TITLES[kind]} does in this activity: the "
-                f"device, the keys it takes over and its screen buttons")
+                f"device, the keys it takes over and its screen buttons", word,
+                size=(self.edit.maximumWidth(), max(20, self.fontMetrics().height() + 6)),
+                small=True)
             if on_layout is not None:
                 button.clicked.connect(lambda _=False, k=kind: on_layout(k))
             self.layout_buttons[kind] = button
@@ -463,7 +506,7 @@ class ActivitiesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(bold("Activities", 11))
+        _add_heading(top, "Activities")
         top.addStretch()
         add_btn = QPushButton(symbol("add"), "Add Activity")
         add_btn.clicked.connect(self.add_activity)
@@ -661,9 +704,17 @@ class SettingsTab(QWidget):
         super().__init__(parent)
         self.project = project
         self._loading = False
-        layout = QVBoxLayout(self)
-        layout.addWidget(bold("Remote Settings", 11))
-        layout.addWidget(sep())
+        outer = QVBoxLayout(self)
+        if _add_heading(outer, "Remote Settings"):
+            outer.addWidget(sep())
+        # The form scrolls under the heading rather than setting the window's height: a
+        # remote's own settings and a wrapped note under them (made whole when first
+        # shown, ui_helpers.keep_wrapped_labels_whole) made the window grow taller on
+        # its own the first time this tab was opened.
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(_scrolled(body))
 
         form = QFormLayout()
         self.form = form
@@ -951,10 +1002,45 @@ class SettingsTab(QWidget):
                 widget.setValue(int(definitions[key]["default"]))
 
 
+def tab_names_its_page() -> bool:
+    """Whether the selected tab already names the page under it, so a heading with the
+    same word says it twice. On macOS the selected segment is centred straight above
+    the page, as wide as its word, and Mac apps do not repeat it inside the pane. On
+    Windows and Linux the tab is a small one at the left among the others, and the
+    page's heading is what titles the page."""
+    return sys.platform == "darwin"
+
+
+def _add_heading(layout, text) -> bool:
+    """The page's bold heading, unless the tab already names the page (macOS). A row
+    that also holds buttons keeps them either way. Whether a heading was added."""
+    if tab_names_its_page():
+        return False
+    layout.addWidget(bold(text, 11))
+    return True
+
+
 def bar_draws_text() -> bool:
     """Whether the platform's style draws a progress bar's text. The macOS style never
     does (QMacStyle draws nothing for CE_ProgressBarLabel, in every Qt version)."""
     return sys.platform != "darwin"
+
+
+def text_keeps_bar_whole(bar) -> bool:
+    """Whether `bar`'s style draws its text inside the bar, leaving the bar the whole
+    width. Centred text is drawn inside in most styles, but a style may put it beside the
+    bar whatever the alignment asks - Windows 11's does - and keep that strip even while
+    idle; there the bar's own text is turned off and the label above says the step."""
+    from ..qt.QtCore import QRect
+    from ..qt.QtWidgets import QStyle, QStyleOptionProgressBar
+    option = QStyleOptionProgressBar()
+    bar.initStyleOption(option)
+    option.rect = QRect(0, 0, 600, max(bar.sizeHint().height(), 1))
+    option.textVisible = True
+    option.minimum, option.maximum, option.progress = 0, 100, 100
+    option.text = "Writing configuration - 100%"
+    groove = bar.style().subElementRect(QStyle.SubElement.SE_ProgressBarGroove, option, bar)
+    return groove.width() >= option.rect.width()
 
 
 def _select_keeping(combo, stored, default) -> None:
@@ -983,8 +1069,8 @@ class UpdateTab(QWidget):
         self._built_new_device_ids = ()
         layout = QVBoxLayout(self)
 
-        layout.addWidget(bold("Flash", 11))
-        layout.addWidget(sep())
+        if _add_heading(layout, "Flash"):
+            layout.addWidget(sep())
 
         info = QLabel(
             "Flash to Remote builds this project and writes it to the remote. Read from "
@@ -1017,12 +1103,17 @@ class UpdateTab(QWidget):
         # Everything that touches the remote needs libconcord. Say so once, here,
         # rather than failing at the moment the user presses a button.
         from .. import concord
-        if not concord.available():
+        # kept: a build's end (_busy) switches the buttons back on only if they can work
+        self._reachable = concord.available()
+        if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
-                button.setToolTip("libconcord is not installed - see the README")
+                button.setToolTip("The remote cannot be reached: libconcord was not "
+                                  "found.")
             note = QLabel("libconcord was not found, so the remote cannot be reached. "
-                          "Building configurations still works.")
+                          "Building configurations still works. Download Afterglow again "
+                          "to get it back; running from source, install libconcord or "
+                          "point AFTERGLOW_LIBCONCORD at Afterglow's own build.")
             note.setWordWrap(True)
             note.setStyleSheet("color: #b26a00;")
             layout.addWidget(note)
@@ -1044,13 +1135,20 @@ class UpdateTab(QWidget):
             layout.addWidget(warning)
 
         # The step and how far it is ("Writing configuration - 42%") are written inside
-        # the bar. The macOS style never draws a bar's text, so there the bar's text is
-        # off and a label above the bar says it instead (#40).
+        # the bar, which spans the whole width. Where the style cannot do both - the
+        # macOS style never draws a bar's text (#40), Windows 11's draws it beside the
+        # bar - the bar's text is off and a label above the bar says it instead.
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
+        # Centred, the text is inside the bar in most styles. Left-aligned (Qt's
+        # default) the Windows styles keep a strip beside the bar for it, empty while
+        # idle, and the bar looked short with nothing next to it.
+        self.progress.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.progress_text = QLabel()
-        self._text_in_bar = bar_draws_text()
-        self.progress.setTextVisible(self._text_in_bar)
+        # its line is kept from the moment it shows, before the first step has a name,
+        # so the bar below does not jump when one arrives; idle, both are hidden
+        self.progress_text.setMinimumHeight(self.progress_text.fontMetrics().height())
+        self._place_progress_text()
         self.progress_text.setVisible(False)
         self.progress.setVisible(False)
         layout.addWidget(self.progress_text)
@@ -1058,7 +1156,9 @@ class UpdateTab(QWidget):
 
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
-        self.log_box.setFont(QFont("Courier", 9))
+        # the system's own fixed font (Consolas on Windows, the desktop's monospace
+        # elsewhere): "Courier" was wide, thin Courier New on Windows
+        self.log_box.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(self.log_box)
         self._name_the_write()
 
@@ -1109,7 +1209,7 @@ class UpdateTab(QWidget):
         return True
 
     def _build(self, out_path: Path, then, project: dict | None = None,
-               operation: str = "export") -> None:
+               operation: str = "export", judge: bool = True) -> None:
         """Build the project as it is now to `out_path`, then call `then()`.
 
         Flash and Export both come through here, so a write is always of the project
@@ -1130,35 +1230,111 @@ class UpdateTab(QWidget):
         self._building_new_device_ids = new_device_ids(self.project)
         project = copy.deepcopy(self.project if project is None else project)
         project.setdefault("settings", {})["out_file"] = str(out_path)
+        self._built_path = Path(out_path)
+        self._judge = judge
         self.worker = ConfigBuildWorker(user_folder("generated"), project)
         self.worker.log.connect(self.log_box.append)
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
+        self.worker.too_big.connect(self._on_too_big)
+        self.worker.too_many.connect(self._on_too_many)
         self.worker.start()
 
     def _on_built(self, then):
         from . import busy
         self._built_new_device_ids = self._building_new_device_ids
         self._busy(False)
-        if busy.current() != "build":
+        flashing = busy.current() == "build"
+        if not flashing:
             busy.give(self)                    # an Export ends here; a flash goes on
+        # Whether it fits the remote (space.py): silent below the safe size, asked
+        # between it and the true limit, refused past it - for Flash and Export alike
+        from . import space_dialogs
+        skin = (self.project.get("settings") or {}).get("skin")
+        verdict = space_dialogs.outcome(self, self._profile(), self._built_path,
+                                        "flash" if flashing else "save",
+                                        skin) if self._judge else space_dialogs.GO
+        if verdict != space_dialogs.GO:
+            self._built_path.unlink(missing_ok=True)
+            done = "written" if flashing else "saved"
+            self.log_box.append(
+                f"\nThe configuration was not {done}: it does not fit on the remote."
+                if verdict == space_dialogs.REFUSED else
+                f"\nThe configuration was not {done}: it is over the remote's safe size, "
+                f"and you chose not to go on.")
+            if flashing:
+                busy.give(self)
+            return
         then()
 
-    def _on_failure(self, msg):
+    def _on_too_big(self, refused):
+        """The build refused a configuration past the remote's limit (space.TooBig): said
+        in its own dialog, with how far over and what to remove; nothing is written."""
+        from .. import problems
         from . import busy
+        from .space_dialogs import refuse
+        flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
+        self.log_box.append(
+            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{refused}")
+        refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
+
+    def _on_too_many(self, said):
+        """The build refused a project over a count limit (limits.TooMuch): said in a
+        dialog as a size is, naming what and where; nothing is written."""
+        from .. import problems
+        from . import busy
+        from .space_dialogs import refuse_counts
+        flashing = busy.current() == "build"
+        self._busy(False)
+        busy.give(self)
+        self.log_box.append(
+            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{said}")
+        refuse_counts(self, said, self._remote_name(),
+                      "flashed" if flashing else "saved")
+
+    def _on_failure(self, said):
+        """A build that stopped: what was not done and why, in the Flash log; a fault in
+        Afterglow also gets a box, which carries the problem-report button."""
+        from .. import problems
+        from . import busy, problem_box
+        self._busy(False)
+        busy.give(self)
+        if isinstance(said, str):
+            said = problems.Said(said)
+        # whole sentences, no "FAILED:" before them: the first says what did not happen
+        self.log_box.append(f"\n{problems.say('doing.build')}\n{said.text}")
+        if said.details and said.fault:
+            self.log_box.append(f"Details: {said.details}")
+        if said.fault:
+            problem_box.show(self, "Build", said)
 
     def export_to(self, path: Path) -> None:
-        """Build the project to a file of the user's choosing, writing nothing."""
-        if self._ready_to_build():
-            self._build(Path(path), lambda: self.log_box.append(
-                f"\nSUCCESS: Saved {path}."))
+        """Build the project to a file of the user's choosing, writing nothing. Built
+        beside the others first and moved into place once it is known to fit, so a
+        configuration refused for its size never lands in the user's folder."""
+        if not self._ready_to_build():
+            return
+        import shutil
+        import uuid
+        staged = user_folder("generated") / f"export-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def keep():
+            shutil.move(str(staged), str(path))
+            self.log_box.append(f"\nSUCCESS: Saved {path}.")
+        self._build(staged, keep)
+
+    def _place_progress_text(self):
+        """Inside the bar or in the label above it, for the bar's style as it is now."""
+        self._text_in_bar = bar_draws_text() and text_keeps_bar_whole(self.progress)
+        self.progress.setTextVisible(self._text_in_bar)
 
     def _busy(self, busy: bool):
         for button in (self.flash_btn, self.read_btn, self.check_btn):
-            button.setEnabled(not busy)
+            button.setEnabled(not busy and self._reachable)
+        if busy:
+            self._place_progress_text()             # the style may have changed since
         self.progress.setVisible(busy)
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
@@ -1204,7 +1380,8 @@ class UpdateTab(QWidget):
         # Busy until the worker has really stopped, not when it says how it went.
         self._worker.finished.connect(
             lambda worker=self._worker: self._remote_finished(worker))
-        self._worker.log.connect(self.log_box.append)
+        # the replug ask stands out (log_style); every other line as before
+        self._worker.log.connect(lambda line: log_style.append(self.log_box, line))
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
         # Once the remote has answered there is no stopping a read or a write.
@@ -1321,7 +1498,14 @@ class UpdateTab(QWidget):
         # Windows a console font may have neither. `append` decides between rich and plain
         # text by sniffing, and this has no markup in it, so embedded newlines survive as
         # line breaks - which the connection advice below depends on.
-        self.log_box.append(("\nSUCCESS: " if ok else "\nFAILED: ") + message)
+        # A failure is whole sentences that say what did not happen; no "FAILED:" first.
+        self.log_box.append(("\nSUCCESS: " if ok else "\n") + message)
+        said = getattr(getattr(self, "_worker", None), "said", None)
+        if not ok and said is not None and said.fault:
+            from . import problem_box
+            if said.details:
+                self.log_box.append(f"Details: {said.details}")
+            problem_box.show(self, "Flash", said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
 
@@ -1417,7 +1601,21 @@ class UpdateTab(QWidget):
             else:
                 from . import busy
                 busy.give(self)
-        self._build(out_path, write, project=build, operation="build")
+        if build is None:
+            self._build(out_path, write, operation="build")
+            return
+        # "First flash only": the write may build the welcome in (with "always", after
+        # its backup), so the size is judged here, before anything is read or written,
+        # on that build - the most it can write, as the space bar measures it - then the
+        # build written first is made without it
+        import uuid
+        measured = user_folder("generated") / f"measure-{uuid.uuid4().hex[:8]}.ezhex"
+
+        def judged():
+            measured.unlink(missing_ok=True)
+            self._build(out_path, write, project=build, operation="build", judge=False)
+        self._build(measured, judged, project=welcome.most(self.project),
+                    operation="build")
 
     def _confirm_experimental(self, profile):
         """Warn, and name the backup a write will take first; None if cancelled.
@@ -1438,7 +1636,8 @@ class UpdateTab(QWidget):
             "Before writing, Afterglow saves what is on the remote now to\n"
             f"{backup}\n\n"
             "If the remote does not work afterwards, put that file back with Settings > "
-            "Flash a Configuration File, and please tell us what happened.")
+            "Flash a Configuration File, and please send us a problem report "
+            "(Help > Save a Problem Report).")
         write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()

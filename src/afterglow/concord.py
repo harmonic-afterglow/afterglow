@@ -53,6 +53,8 @@ import time
 from concurrent.futures import Future
 from pathlib import Path
 
+from . import problems as wording
+
 # Every name libconcord is installed under, across the platforms it builds for. The
 # Windows entries matter: libconcord is autotools/libtool with `-version-info 6:0:0`, so
 # a MinGW build produces `libconcord-6.dll`, and none of the Unix names would ever match
@@ -104,6 +106,10 @@ TRACE_LOG = logging.getLogger("afterglow.libconcord")
 LOG = logging.getLogger("afterglow.concord")
 # libconcord's LC_CB_STAGE_SET_TIME: the last step of a configuration update
 STAGE_SET_TIME = 19
+# libconcord's callback stages before a HID remote's flash is touched: the list of stages
+# (NUM_STAGES, sent first) and INITIALIZE_UPDATE. Its first change to the remote is
+# INVALIDATE_FLASH, whose callback comes before the change is sent.
+STAGE_NUM_STAGES, STAGE_INITIALIZE_UPDATE, STAGE_INVALIDATE_FLASH = 0xFF, 8, 9
 TRACE_LIMIT = 16_000
 # And Afterglow's own: each call it made into libconcord in a session, what it passed
 # and what came back - never a file's or a configuration's contents, never a folder:
@@ -212,8 +218,11 @@ def staged_file(name: str):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
         return
-    raise RemoteError("no temporary folder libconcord can open; set TMP to a plain "
-                      "folder such as C:\\Temp")
+    raise RemoteError(
+        "Afterglow could not find a folder for temporary files whose name it can use - "
+        "the TEMP folder's path has characters it cannot handle. Nothing was changed. Set "
+        "the TMP environment variable to a plain folder such as C:\\Temp, then restart "
+        "Afterglow.")
 
 
 def _place(source: Path, target: Path) -> None:
@@ -222,10 +231,10 @@ def _place(source: Path, target: Path) -> None:
         shutil.move(str(source), str(target))
     except OSError as exc:
         raise RemoteError(
-            f"the configuration was read, but it could not be saved to {target.parent}: "
-            f"{exc.strerror or exc}. Windows may be protecting that folder (Controlled "
-            "folder access, or OneDrive); choose another folder, such as the Desktop."
-        ) from exc
+            f"The configuration was read, but it could not be saved in {target.parent} - "
+            f"{wording.why_not_written(exc)} Windows may be protecting that folder "
+            "(Controlled folder access, or OneDrive). Choose another folder, such as the "
+            "Desktop.", details=str(exc)) from exc
 
 
 def _model_name(identity: dict) -> str:
@@ -256,7 +265,16 @@ def _model_name(identity: dict) -> str:
 
 
 class RemoteError(RuntimeError):
-    """The library refused an operation. Carries libconcord's own message."""
+    """The remote, or libconcord, could not do what was asked. The message is written
+    for the person (problems.py's house style); libconcord's own words, its error code
+    and the operation are kept apart in `details`, `code` and `operation`. `fault`
+    marks one that is Afterglow's doing, so the interface offers a problem report."""
+
+    def __init__(self, message: str = "", *, code: int | None = None,
+                 operation: str | None = None, details: str = "", fault: bool = False):
+        super().__init__(message)
+        self.code, self.operation = code, operation
+        self.details, self.fault = details, fault
 
 
 class Cancelled(RemoteError):
@@ -307,14 +325,13 @@ LC_ERROR_INVALID_CONFIG = 16
 # A learn that heard nothing in the remote's own ten seconds. Builds before the fork's
 # cddd810 reported a 900/1100's timeout as invalid data instead.
 LC_ERROR_IR_TIMEOUT = 18
-NOTHING_LEARNED = (
-    "Nothing was received from the other remote. Point it at the Harmony, a hand's "
-    "width away, and press the key as soon as Afterglow asks for it. Some newer "
-    "remotes (Samsung's SolarCell, many streaming sticks) send their keys over "
-    "Bluetooth, which the Harmony cannot hear: look the device up in the database "
-    "instead.")
+NOTHING_LEARNED = wording.say("remote.nothing_learned")
 # lc_cancel() stopped get_identity while it waited for the remote (newer builds only).
 LC_ERROR_CANCELLED = 19
+# update_configuration found the configuration larger than the remote's configuration
+# area and refused it before sending anything (fork builds from config-size-stop on).
+LC_ERROR_CONFIG_TOO_LARGE = 20
+CONFIG_TOO_LARGE = wording.TEXT["write.too_large"]
 # Some remotes - a Monster AV-100 (an 880, skin 37) so far - take requests only in the
 # moment after they are plugged in, and ignore everything after. Logitech's client never
 # sees that: it asks the moment Windows reports the remote. So when a remote does not
@@ -357,9 +374,41 @@ def file_mismatches(path, identity: dict) -> list[str]:
     plan = prewrite.read(path)
     if plan.not_a_configuration is not None:
         return ["it is not a Harmony configuration file"]
-    return [f"it does not say which {d.field} it is for" if d.file is None else
-            f"{d.field}: the file says {d.file}, the remote is {d.remote}"
+    return [f"it does not say which {FIELD_WORDS.get(d.field, d.field)} it is for"
+            if d.file is None else
+            f"{FIELD_WORDS.get(d.field, d.field)}: the file is for {_field_value(d.field, d.file)}"
+            f", the remote is {_field_value(d.field, d.remote)}"
             for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE)]
+
+
+def file_made_for(path, identity: dict) -> str | None:
+    """The other model the file at `path` is for ("a Harmony 900"), when its model
+    number is not this remote's; None when only the version differs."""
+    from . import prewrite
+    plan = prewrite.read(path)
+    if plan.not_a_configuration is not None:
+        return None
+    for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE):
+        if d.field == "skin" and d.file is not None:
+            named = _field_value("skin", d.file)
+            return named if named.startswith("a ") else \
+                f"a remote with Logitech model number {d.file}"
+    return None
+
+
+# an identity field as the person knows it
+FIELD_WORDS = {"skin": "model", "arch": "remote family", "board": "circuit board version",
+               "flash": "memory chip", "software_type": "software type"}
+
+
+def _field_value(field, value) -> str:
+    """A model number as the model's name, where Logitech's catalogue names it."""
+    if field == "skin" and value is not None:
+        from . import remotes
+        name = (remotes.models().get(str(value)) or {}).get("model")
+        if name and not str(name).isdigit():
+            return f"a {name}"
+    return str(value)
 
 
 # Every way of reaching the remote fails the same way and has the same answer, so they
@@ -367,11 +416,7 @@ def file_mismatches(path, identity: dict) -> list[str]:
 # the network channel in `hao` and the shell in `remote_shell` only exist while the remote
 # is plugged in - and because this module depends on neither of those, so they can import
 # it without a cycle.
-NOT_CONNECTED_ADVICE = (
-    "If the remote is plugged in, it has most likely not finished connecting yet. Wait a "
-    "few seconds and try again; if it still will not connect after 20 seconds, unplug it "
-    "and plug it back in."
-)
+NOT_CONNECTED_ADVICE = wording.say("remote.not_found_advice")
 
 # Where a driver is needed, a remote that never connects is nearly always a missing one -
 # three people stuck on the same first step said so. Kept apart from the general advice,
@@ -393,6 +438,53 @@ def connection_advice() -> str:
     if sys.platform == "win32" and _usbnet_remote_off_winusb():
         return f"{NOT_CONNECTED_ADVICE}\n\n{WINUSB_ADVICE}"
     return NOT_CONNECTED_ADVICE
+
+
+# libconcord's codes that say what went wrong, beyond the operation it happened in
+LC_ERROR_INVALID_DATA_FROM_REMOTE = 2
+LC_ERROR_OS = 12
+LC_ERROR_OS_NET = 13
+LC_ERROR_IR_OVERFLOW = 17
+
+
+def said_for(code: int, operation: str, file=None) -> tuple[str, bool]:
+    """What libconcord's `code` during `operation` means for the person, and whether it
+    is Afterglow's fault: the cable, a replug, another program holding the remote, a
+    remote in the wrong mode. `operation` is one of connect, identify, read, write,
+    write_unstarted (a write that stopped before the remote's flash was touched),
+    learn_mode, learn, parse (libconcord reading a file Afterglow staged for a write)
+    and save (libconcord writing what it read to a staged file).
+
+    libconcord's own sentences ("Error connecting or finding the remote", with a NOTE of
+    hard-wrapped advice; "Unknown error") say which call failed, not what to do; they go
+    to the log, in RemoteError.details."""
+    name = f"'{Path(file).name}'" if file else "The file"
+    if operation == "write":
+        return wording.say("remote.write_stopped"), False
+    if operation == "write_unstarted":       # before the flash was touched (concord stages)
+        return wording.say("remote.write_unstarted"), False
+    if operation in ("parse", "save"):
+        return wording.say("remote.file_not_taken", file=name), True
+    if code == LC_ERROR_CONNECT:
+        return (f"{wording.say('remote.not_found')}\n\n{connection_advice()}", False)
+    if code in (LC_ERROR_OS, LC_ERROR_OS_NET) and operation in ("connect", "identify"):
+        return wording.say("remote.held"), False
+    if code == LC_ERROR_UNSUPP:
+        return wording.say("remote.refused"), False
+    if operation == "learn":
+        if code == LC_ERROR_INVALID_DATA_FROM_REMOTE:
+            return wording.say("remote.learn_garbled"), False
+        if code == LC_ERROR_IR_OVERFLOW:
+            return wording.say("remote.learn_too_long"), False
+        if code == LC_ERROR_IR_TIMEOUT:
+            return wording.say("remote.nothing_learned"), False
+    if operation in ("learn", "learn_mode"):
+        return wording.say("remote.learn_stopped"), False
+    if operation == "read":
+        return wording.say("remote.read_stopped"), False
+    if operation == "connect":
+        return (f"{wording.say('remote.not_found')}\n\n{connection_advice()}", False)
+    return wording.say("remote.no_answer"), False
 
 
 def _usbnet_remote_off_winusb() -> bool:
@@ -487,10 +579,10 @@ def _load():
                             reason)
         needs = (f"it needs {missing.group(1)}, which this system does not have"
                  if missing else reason)
-        raise NotAvailable(
-            f"Afterglow's own libconcord is here but could not be loaded: {needs}. "
-            f"Afterglow can still author configurations without it - only reading from "
-            f"and writing to the remote need it.")
+        error = NotAvailable(wording.say("remote.connection_missing"))
+        error.details = f"Afterglow's own libconcord could not be loaded: {needs}"
+        error.fault = True
+        raise error
     install = {
         "linux": "build and install that, then run ldconfig",
         "darwin": "on macOS it has to be Afterglow's own build, from "
@@ -499,11 +591,16 @@ def _load():
         "win32": "build it with MinGW (see its INSTALL.windows) and put libconcord-6.dll "
                  "somewhere on PATH",
     }.get(sys.platform, "build and install it for this platform")
+    if getattr(sys, "frozen", False):
+        # a packaged Afterglow carries its own: not finding it is a broken install
+        error = NotAvailable(wording.say("remote.connection_missing"))
+        error.details, error.fault = "libconcord was not found in the package", True
+        raise error
     raise NotAvailable(
-        f"libconcord was not found. It comes with Concordance "
-        f"(github.com/jaymzh/concordance); {install}. Afterglow can still author "
-        f"configurations without it - only reading from and writing to the remote "
-        f"need it.")
+        f"Afterglow cannot reach the remote: libconcord, which it talks to the remote "
+        f"through, is not installed. It comes with Concordance "
+        f"(github.com/jaymzh/concordance); {install}. Building and exporting still work "
+        f"without it.")
 
 
 # Whether anyone has actually reached a remote from this platform.
@@ -552,12 +649,14 @@ LINK_SUPPORT = {
     "darwin": ("untested",
                "Reaching the remote from macOS needs Afterglow's own libconcord, which "
                "the macOS download includes; Logitech's driver crashes on macOS 13 and "
-               "later. See the README. Authoring and building configurations work "
-               "normally."),
+               "later. Use the macOS download from Afterglow's releases page; running "
+               "from source, point AFTERGLOW_LIBCONCORD at Afterglow's own build of "
+               "libconcord. Authoring and building configurations work normally."),
     "win32": ("tested",
-              "Install Logitech's old Harmony Remote Software first. Afterglow needs "
-              "its driver to reach the remote and cannot replace it; see the README for "
-              "where to get it. Confirmed working on Windows 10 and Windows 11."),
+              "Install Logitech's old Harmony Remote Software 7.8 first: this libconcord "
+              "needs its driver to reach the remote. Help > Connecting a Remote has the "
+              "steps and a button to get it. Afterglow's own Windows download needs no "
+              "Logitech software. Confirmed working on Windows 10 and Windows 11."),
 }
 
 
@@ -773,19 +872,27 @@ class Remote:
         if self.can_cancel:
             self._direct.lc_cancel(1)
 
-    def _check(self, err, what):
+    def _check(self, err, operation, file=None):
+        """Raise a RemoteError for libconcord's `err` during `operation` (a key of
+        `said_for`), said for the person; libconcord's own words go to `details`."""
         if err:
             message = self.lib.lc_strerror(err)
-            raise RemoteError(f"{what}: "
-                              f"{message.decode() if message else f'error {err}'}")
+            words = message.decode(errors="replace") if message else ""
+            text, fault = said_for(err, operation, file)
+            raise RemoteError(text, code=err, operation=operation, fault=fault,
+                              details=f"libconcord, {operation}: {words or 'no message'} "
+                                      f"(error {err})")
 
     def _callback(self, on_progress):
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
         self._last_stage = None
+        self._planned_stages = ()
 
-        def relay(stage, _count, current, total, _kind, _arg, _stages):
+        def relay(stage, count, current, total, _kind, _arg, stages):
             # the stage reached, so an error after the write can be told from one in it
             self._last_stage = stage
+            if stage == STAGE_NUM_STAGES and stages:
+                self._planned_stages = tuple(stages[i] for i in range(count))
             if on_progress is None:
                 return
             try:
@@ -830,8 +937,8 @@ class Remote:
             if self.cancelled:                # asked for before the session began
                 self._direct.lc_cancel(1)
         try:
-            self._check(self.lib.init_concord(), "connecting to the remote")
-        except RemoteError as exc:
+            self._check(self.lib.init_concord(), "connect")
+        except RemoteError:
             self._log_trace("could not connect")
             # libconcord says "Error connecting or finding the remote", which reads as
             # "this remote is not supported" when the usual cause is that it is supported
@@ -843,7 +950,7 @@ class Remote:
             # interface after enumeration, adding a delay on top of the remote's own.
             # Nothing here can wait for it - libconcord has already given up - so the
             # honest thing is to say what the state probably is and what ends it.
-            raise RemoteError(f"{exc}\n\n{connection_advice()}") from exc
+            raise
         self._open = True
         return self
 
@@ -859,7 +966,8 @@ class Remote:
         now = time.monotonic()
         if now > deadline:
             raise RemoteError(f"The remote was not plugged back in within "
-                              f"{REPLUG_WAIT_S // 60} minutes.")
+                              f"{REPLUG_WAIT_S // 60} minutes. Nothing was changed. Try "
+                              "again when it is plugged in.")
         if now >= self._next_reminder:
             self._next_reminder = now + REPLUG_REMIND_EVERY_S
             left = round(deadline - now)
@@ -894,7 +1002,7 @@ class Remote:
             self._replug_pause(deadline, REPLUG_REMIND_PLUG)
         err = self._identify_now(callback)
         if err and not self._open:
-            self._check(err, "connecting to the remote")
+            self._check(err, "connect")
         return err
 
     # reading
@@ -923,7 +1031,7 @@ class Remote:
         if err == LC_ERROR_CANCELLED or (err and self.cancelled):
             raise Cancelled("Cancelled.")
         if err != LC_ERROR_INVALID_CONFIG:
-            self._check(err, "identifying the remote")
+            self._check(err, "identify")
         if self.on_identified is not None:
             self.on_identified()
 
@@ -989,7 +1097,7 @@ class Remote:
                 "Harmony 1000's firmware only hands over its Z-Wave regions, and "
                 "Logitech's own software never read a 1000's configuration either. "
                 "Nothing on it was changed.")
-        self._check(err, "reading the configuration")
+        self._check(err, "read")
         return blob, size
 
     def save_config(self, path, on_progress=None) -> int:
@@ -1005,7 +1113,7 @@ class Remote:
         try:
             with staged_file("remote.ezhex") as staged:
                 self._check(self.lib.write_config_to_file(
-                    blob, size.value, native_path(staged), 0), f"saving to {path}")
+                    blob, size.value, native_path(staged), 0), "save", path)
                 _place(staged, Path(path))
         finally:
             self.lib.delete_blob(blob)
@@ -1034,12 +1142,12 @@ class Remote:
         """
         path = Path(path)
         if not path.is_file():
-            raise RemoteError(f"no such configuration: {path}")
+            raise RemoteError(wording.say("write.built_file_gone", file=f"'{path.name}'"),
+                              details=f"no such configuration: {path}", fault=True)
 
         identity = self.identity()
         if not identity["can_write"]:
-            raise RemoteError(f"{identity['model']} does not support configuration "
-                              "updates through libconcord")
+            raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
         self._verify_intended_for(path, identity, accept_unconfirmed=accept_unconfirmed,
                                   accept_unknown_skin=accept_unknown_skin,
                                   accept_mismatched=accept_mismatched)
@@ -1064,20 +1172,30 @@ class Remote:
         from . import prewrite
         path = Path(path)
         if not path.is_file():
-            raise RemoteError(f"no such file: {path}")
+            raise RemoteError(wording.say("file.gone", file=f"'{path.name}'")
+                              + " Choose the file again.")
         identity = self.identity()
         if not identity["can_write"]:
-            raise RemoteError(f"{identity['model']} does not support configuration "
-                              "updates through libconcord")
+            raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
         if not force:
             try:
                 problems = file_mismatches(path, identity)
+                other = file_made_for(path, identity) if problems else None
             except prewrite.Refused as exc:
-                raise RemoteError(str(exc)) from exc
+                raise RemoteError(str(exc), details=exc.details) from exc
             if problems:
-                raise RemoteError(
-                    f"{path.name} was not made for this {identity.get('model') or 'remote'}"
-                    f" ({'; '.join(problems)}). Nothing was written.")
+                # the model by name in the text; the fields and their raw values in the
+                # details, for whoever reads the log
+                model = identity.get("model") or "remote"
+                if "it is not a Harmony configuration file" in problems:
+                    text = wording.say("write.not_configuration", file=f"'{path.name}'")
+                elif other:
+                    text = wording.say("write.other_model", file=f"'{path.name}'",
+                                       other=other, model=model)
+                else:
+                    text = wording.say("write.other_version", file=f"'{path.name}'",
+                                       model=model)
+                raise RemoteError(text, details="; ".join(problems))
         self._apply_config(path, on_progress=on_progress)
 
     def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
@@ -1122,11 +1240,11 @@ class Remote:
             shutil.copyfile(path, staged)
             self._check(self.lib.read_and_parse_file(native_path(staged),
                                                      ctypes.byref(kind)),
-                        f"reading {path.name}")
+                        "parse", path)
         if kind.value != LC_FILE_TYPE_CONFIGURATION:
             self.lib.delete_opfile_obj()
-            raise RemoteError(f"{path.name} is not a configuration file. Nothing was "
-                              "written.")
+            raise RemoteError(wording.say("write.not_configuration", file=f"'{path.name}'"),
+                              details=f"libconcord file type {kind.value}")
         try:
             # Always 1 (== do not reset), because we do the restart ourselves below.
             #
@@ -1143,6 +1261,10 @@ class Remote:
             # means a write error stays fatal and a restart error stays a warning.
             error = self.lib.update_configuration(self._callback(on_progress), None, 1)
             self.last_clock_error = None
+            if error == LC_ERROR_CONFIG_TOO_LARGE:
+                raise RemoteError(CONFIG_TOO_LARGE.format(name=f"'{path.name}'"),
+                                  code=error, operation="write_size",
+                                  details=f"libconcord: configuration too large (error {error})")
             if error and getattr(self, "_last_stage", None) == STAGE_SET_TIME:
                 # The fork's update ends by setting the remote's clock and returns that
                 # step's error as its own. By then the configuration is written and
@@ -1153,11 +1275,22 @@ class Remote:
                 LOG.warning("the configuration was written; setting the remote's clock "
                             "failed: %s", self.last_clock_error)
             else:
-                self._check(error, "writing the configuration")
+                self._check(error, "write" if self._flash_may_have_changed() else
+                            "write_unstarted")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
             self.restart(on_progress)
+
+    def _flash_may_have_changed(self) -> bool:
+        """After a failed update: False only when libconcord's stages say the remote's
+        flash was not reached yet - a HID remote's update (one that lists
+        INVALIDATE_FLASH) stopped before that stage began. A 900/1000/1100 sends its
+        whole update in one call whose stages say nothing of that, so it may always have
+        changed."""
+        return not (STAGE_INVALIDATE_FLASH in getattr(self, "_planned_stages", ())
+                    and getattr(self, "_last_stage", None) in (STAGE_NUM_STAGES,
+                                                               STAGE_INITIALIZE_UPDATE))
 
     def restart(self, on_progress=None) -> bool:
         """Reboot the remote. True if it was seen coming back, False if it was not.
@@ -1196,14 +1329,15 @@ class Remote:
         try:
             plan = prewrite.check(path, identity, policy)
         except prewrite.Refused as exc:
-            raise RemoteError(str(exc)) from exc
+            raise RemoteError(str(exc), details=exc.details) from exc
         except remotes.UnknownRemote as exc:
-            raise RemoteError(f"{path.name} has no supported remote profile: {exc}") from exc
+            raise RemoteError(wording.unsupported(exc, "write", path),
+                              details=str(exc)) from exc
         except (remotes.NotBuildable, remotes.NotWritable) as exc:
             raise RemoteError(str(exc)) from exc
         if plan.not_a_configuration is not None:
-            raise RemoteError(
-                f"{path.name} is not a configuration file: {plan.not_a_configuration}")
+            raise RemoteError(wording.say("write.not_configuration", file=f"'{path.name}'"),
+                              details=str(plan.not_a_configuration))
         profile, wanted, stated = plan.profile, plan.wanted, plan.stated
 
         artifact_problems = profile.identity_mismatches(wanted, require_all=True,
@@ -1262,7 +1396,7 @@ class Remote:
         err = self.lib.set_learning_mode(mode, timeout_ms)
         if err == LC_ERROR:
             return False
-        self._check(err, "setting the learning mode")
+        self._check(err, "learn_mode")
         return True
 
     def learn(self, on_progress=None) -> tuple[int, list[int]]:
@@ -1274,8 +1408,9 @@ class Remote:
         """
         if not self.can_learn:
             raise RemoteError(
-                "This libconcord has no IR learning. It arrived in Concordance's "
-                "6ec3fae 'Add H900 learning'; a build from before that cannot learn.")
+                "This copy of Afterglow's connection to the remote is too old to learn "
+                "codes. Update Afterglow.",
+                details="libconcord has no learn_from_remote (Concordance 6ec3fae)")
         carrier = ctypes.c_uint32()
         signal = ctypes.POINTER(ctypes.c_uint32)()
         length = ctypes.c_uint32()
@@ -1284,7 +1419,7 @@ class Remote:
             self._callback(on_progress), None)
         if err == LC_ERROR_IR_TIMEOUT:
             raise RemoteError(NOTHING_LEARNED)
-        self._check(err, "learning an IR code")
+        self._check(err, "learn")
         try:
             return carrier.value, [signal[i] for i in range(length.value)]
         finally:
@@ -1358,14 +1493,15 @@ def _validate_payload(path: Path) -> None:
     """Refuse a damaged file, or a configuration its remote's backend does not accept,
     before any write (prewrite.file_checks).
 
-    The backend's validator is the one check that knows a format's limits - the 5xx
-    configuration region's size above all, since libconcord erases as much flash as the
-    file is long. A file no profile names (no header, an unknown skin) has no validator;
-    libconcord's own parse is then all there is, as with `concordance -C`. A file whose
-    declared checksum does not hold is damaged and is never written.
+    The backend's validator checks a format's structure, and prewrite.fits its size
+    against the remote's profile ("space", space.py) - the 5xx configuration region's
+    above all, since libconcord erases as much flash as the file is long. A file no
+    profile names (no header, an unknown skin) has neither; libconcord's own parse is
+    then all there is, as with `concordance -C`. A file whose declared checksum does not
+    hold is damaged and is never written.
     """
     from . import prewrite
     try:
         prewrite.file_checks(path)
     except prewrite.Refused as exc:
-        raise RemoteError(str(exc)) from exc
+        raise RemoteError(str(exc), details=exc.details) from exc
