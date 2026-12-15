@@ -36,10 +36,11 @@ import re
 import sys
 from typing import Callable
 
-from ..qt.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from ..qt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
                         QPalette, QPen, QPixmap, QRegion)
-from ..qt.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QWidget
+from ..qt.QtWidgets import (QApplication, QFrame, QLabel, QScrollArea, QSizePolicy, QStyle,
+                             QStyleOptionFocusRect, QWidget)
 
 from .icons import pixmap as glyph_pixmap
 
@@ -154,13 +155,7 @@ def fit_lines(metrics: QFontMetrics, text: str, width: int, lines: int) -> list[
     return out
 
 
-def _mix(one: QColor, other: QColor, share: float) -> QColor:
-    return QColor(round(one.red() + (other.red() - one.red()) * share),
-                  round(one.green() + (other.green() - one.green()) * share),
-                  round(one.blue() + (other.blue() - one.blue()) * share))
-
-
-MARK_CONTRAST = 3.0       # WCAG 1.4.11: the picked tile's frame against what is behind it
+TEXT_CONTRAST, LINE_CONTRAST = 4.5, 3.0      # WCAG 1.4.3 text, 1.4.11 outlines
 
 
 def _luminance(colour: QColor) -> float:
@@ -171,35 +166,122 @@ def _luminance(colour: QColor) -> float:
             + 0.0722 * channel(colour.blue()))
 
 
+def seen(colour: QColor, over: QColor) -> QColor:
+    """A colour as it shows over an opaque one: a theme's PlaceholderText is often its
+    Text at half strength. For measuring only - nothing is painted with the result."""
+    share = colour.alphaF()
+    return QColor.fromRgbF(*(over.getRgbF()[k] + (colour.getRgbF()[k] - over.getRgbF()[k])
+                             * share for k in range(3)))
+
+
 def contrast(one: QColor, other: QColor) -> float:
+    one = seen(one, other)
     light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
 
 
-def colours(palette: QPalette) -> dict:
-    """The sheet's colours, from the palette in use: right in a light and a dark theme.
-    The picked tile is framed in the system's accent (Accent, else Highlight), taken toward the text
-    colour until it stands 3:1 against both the tile and the page behind it - the Mac's
-    pale accent over a white tile had all but vanished."""
-    window = palette.color(QPalette.ColorRole.Window)
-    text = palette.color(QPalette.ColorRole.Text)
-    # the system accent (Qt 6.6 on): on a Mac Highlight is the pale selection colour
-    accent = getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight)
-    highlight = palette.color(accent)
-    dark = window.lightness() < 128
-    tile = _mix(window, text, 0.08) if dark else palette.color(QPalette.ColorRole.Base)
-    page = _mix(window, QColor("#000000"), 0.25 if dark else 0.06)
-    picked = _mix(tile, highlight, 0.22)
-    mark, share = QColor(highlight), 0.0
-    while share < 1 and min(contrast(mark, tile), contrast(mark, page),
-                            contrast(mark, picked)) < MARK_CONTRAST:
-        share += 0.05
-        mark = _mix(highlight, text, share)
-    return {"page": page, "tile": tile, "text": text,
-            "border": _mix(tile, text, 0.30),
-            "caption": _mix(tile, text, 0.55),
-            "free": _mix(window, text, 0.18),
-            "highlight": mark, "picked": picked}
+def pick(palette: QPalette, group, choices, backs, needed: float) -> QColor:
+    """The first of ``choices`` - palette roles, or (group, role) - that stands
+    ``needed`` : 1 against every one of ``backs``; else the last. Only ever a role of the
+    theme as it is: a computed tint looked wrong on an unusual theme."""
+    colour = None
+    for choice in choices:
+        chosen_group, role = choice if isinstance(choice, tuple) else (group, choice)
+        colour = palette.color(chosen_group, role)
+        if all(contrast(colour, back) >= needed for back in backs):
+            return colour
+    return colour
+
+
+def colours(palette: QPalette, enabled: bool = True) -> dict:
+    """What the sheet paints, each a role of the widget's own palette, in its Disabled
+    group while the sheet is disabled:
+    - behind the pages Base, a page Window, a tile Base with Text on it - a tile reads as
+      a card in the theme's own list colours, and Button is the same as Window in most
+      themes, so a tile would vanish on its page;
+    - outlines Mid, else Dark, Shadow or the text colour, the first that stands 3:1;
+    - quiet text (captions, "Page 1", "empty place") PlaceholderText, else the Disabled
+      group's text, else the text itself, the first that stands 4.5:1;
+    - the picked tile Highlight with HighlightedText, as a selected row (else Text,
+      WindowText or Base, the first that stands 4.5:1 on Highlight, else Base with
+      Text); its frame
+      Highlight, or the page's text where Highlight is too close to Window;
+    - the landing bar and swap outline Accent (Qt 6.6 on), else Highlight, else the text.
+    """
+    role = QPalette.ColorRole
+    group = QPalette.ColorGroup.Active if enabled else QPalette.ColorGroup.Disabled
+    off = QPalette.ColorGroup.Disabled
+    window, base = palette.color(group, role.Window), palette.color(group, role.Base)
+    accent = getattr(role, "Accent", role.Highlight)
+    outline = (role.Mid, role.Dark, role.Shadow)
+    highlight = palette.color(group, role.Highlight)
+    # Fusion's own white on its blue is 3.7:1: the next role that reads on Highlight;
+    # where none does (Fusion dark's #2a82da), the picked tile is Base with Text, and
+    # the frame in Highlight alone marks it
+    picked, picked_text = highlight, pick(
+        palette, group, (role.HighlightedText, role.Text, role.WindowText, role.Base),
+        [highlight], TEXT_CONTRAST)
+    if contrast(picked_text, picked) < TEXT_CONTRAST:
+        picked, picked_text = base, palette.color(group, role.Text)
+    return {
+        "back": base, "page": window, "tile": base,
+        "text": palette.color(group, role.Text),
+        "page_text": pick(palette, group, (role.PlaceholderText, (off, role.WindowText),
+                                           role.WindowText), [window], TEXT_CONTRAST),
+        "caption": pick(palette, group, (role.PlaceholderText, (off, role.Text), role.Text),
+                        [base], TEXT_CONTRAST),
+        "border": pick(palette, group, (*outline, role.Text), [base, window], LINE_CONTRAST),
+        "free": pick(palette, group, (*outline, role.WindowText), [window], LINE_CONTRAST),
+        "picked": picked, "picked_text": picked_text,
+        "picked_fill": picked is highlight,
+        "frame": pick(palette, group, (role.Highlight, role.WindowText), [window],
+                      LINE_CONTRAST),
+        "mark": pick(palette, group, (accent, role.Highlight, role.WindowText, role.Text),
+                     [window, base], LINE_CONTRAST),
+    }
+
+
+def pairs(colour: dict) -> list:
+    """Every (what, foreground, background, needed) the sheet draws with ``colour``: what
+    the four-theme test measures."""
+    c = colour
+    return [("tile text", c["text"], c["tile"], TEXT_CONTRAST),
+            ("tile caption", c["caption"], c["tile"], TEXT_CONTRAST),
+            ("page title", c["page_text"], c["page"], TEXT_CONTRAST),
+            ("empty place", c["page_text"], c["page"], TEXT_CONTRAST),
+            ("picked text", c["picked_text"], c["picked"], TEXT_CONTRAST),
+            ("tile edge", c["border"], c["page"], LINE_CONTRAST),
+            ("free place", c["free"], c["page"], LINE_CONTRAST),
+            ("picked frame", c["frame"], c["page"], LINE_CONTRAST),
+            ("landing bar", c["mark"], c["page"], LINE_CONTRAST),
+            ("swap outline", c["mark"], c["tile"], LINE_CONTRAST),
+            ("held tile edge", c["mark"], c["tile"], LINE_CONTRAST)]
+
+
+class Quiet(QLabel):
+    """A secondary line - a note, the hint, a count - in the quietest of the theme's own
+    text roles that still reads 4.5:1 on the window, chosen again whenever the theme
+    changes: "color: gray" was one grey on every theme."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self._choose()
+
+    def _choose(self):
+        palette = self.palette()
+        window = palette.color(QPalette.ColorRole.Window)
+        placeholder = palette.color(QPalette.ColorRole.PlaceholderText)
+        role = (QPalette.ColorRole.PlaceholderText
+                if contrast(placeholder, window) >= TEXT_CONTRAST
+                else QPalette.ColorRole.WindowText)
+        if role != self.foregroundRole():      # setting it sends a palette change
+            self.setForegroundRole(role)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
+                            QEvent.Type.ApplicationPaletteChange):
+            self._choose()
 
 
 class HeldTile(QWidget):
@@ -248,6 +330,15 @@ class SheetCanvas(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
+    def changeEvent(self, event):
+        """A theme or style change mid-session repaints in the new colours: nothing is
+        kept from an earlier paint."""
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
+                            QEvent.Type.ApplicationPaletteChange,
+                            QEvent.Type.EnabledChange):
+            self.update()
+
     # - geometry ----------------------------------------------------------------
     def block_size(self) -> tuple[float, float]:
         columns, rows = self.sheet.grid
@@ -288,8 +379,7 @@ class SheetCanvas(QWidget):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        palette = self.palette()
-        colour = colours(palette)
+        colour = colours(self.palette(), self.isEnabled())
         small = QFont(self.font())
         small.setPointSizeF(max(6.0, self.font().pointSizeF() * 0.85))
         for page in range(self.sheet.pages()):
@@ -298,7 +388,7 @@ class SheetCanvas(QWidget):
             painter.setBrush(colour["page"])
             painter.drawRoundedRect(block, 9, 9)
             painter.setFont(small)
-            painter.setPen(colour["caption"])
+            painter.setPen(colour["page_text"])
             painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                              f"Page {page + 1}")
@@ -330,16 +420,16 @@ class SheetCanvas(QWidget):
                 rect = self.place_rect(index)
                 x = rect.left() - SPACING / 2
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(colour["highlight"])
+            painter.setBrush(colour["mark"])
             painter.drawRoundedRect(QRectF(x - 2, rect.top() - 3, 4, rect.height() + 6), 2, 2)
             painter.drawEllipse(QPointF(x, rect.top() - 4), 4, 4)
             painter.drawEllipse(QPointF(x, rect.bottom() + 4), 4, 4)
         else:
             rect = self.place_rect(index)
-            painter.setPen(QPen(colour["highlight"], 3, Qt.PenStyle.DashLine))
-            # an empty place is filled to show it is taken; a tile to swap with keeps
-            # its face, only framed - its text had vanished under the fill
-            painter.setBrush(colour["picked"] if kind == "fill" else Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(colour["mark"], 3, Qt.PenStyle.DashLine))
+            # a tile to swap with keeps its face, only framed - its text had vanished
+            # under a fill; an empty place is only framed too
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
         painter.restore()
 
@@ -372,7 +462,7 @@ class SheetCanvas(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(margin - 4, margin - 4, *self.tile)
         painter.setBrush(colour["tile"])
-        painter.setPen(QPen(colour["highlight"], 1.5))
+        painter.setPen(QPen(colour["mark"], 1.5))
         painter.drawRoundedRect(rect, 6, 6)
         if entry is None:
             font = QFont(small)
@@ -386,9 +476,9 @@ class SheetCanvas(QWidget):
             painter.setFont(small)
             badge = QRectF(rect.right() - 16, rect.top() - 8, 26, 18)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(colour["highlight"])
+            painter.setBrush(colour["picked"])
             painter.drawRoundedRect(badge, 9, 9)
-            painter.setPen(self.palette().color(QPalette.ColorRole.HighlightedText))
+            painter.setPen(colour["picked_text"])
             painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(count))
         painter.end()
         return picture
@@ -408,34 +498,39 @@ class SheetCanvas(QWidget):
         entry = entries[index]
         drag = self.sheet.drag
         if drag is not None and drag["source"] == index:
-            painter.setPen(QPen(colour["caption"], 1, Qt.PenStyle.DashLine))
+            painter.setPen(QPen(colour["free"], 1, Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
             painter.restore()
             return
         if entry is None:
-            painter.setPen(QPen(colour["highlight"] if picked else colour["caption"],
+            painter.setPen(QPen(colour["frame"] if picked else colour["free"],
                                 2 if picked else 1.2, Qt.PenStyle.DashLine))
             painter.setBrush(colour["picked"] if picked else Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
             font = QFont(small)
             font.setItalic(True)
             painter.setFont(font)
-            painter.setPen(colour["caption"])
+            painter.setPen(colour["picked_text"] if picked else colour["page_text"])
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
         else:
             painter.setBrush(colour["picked"] if picked else colour["tile"])
-            painter.setPen(QPen(colour["highlight"], 3) if picked
-                           else QPen(colour["border"], 1))
+            painter.setPen(QPen(colour["frame"], 2 if colour["picked_fill"] else 3)
+                           if picked else QPen(colour["border"], 1))
             painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
-            self._face(painter, rect, entry, colour, small)
+            self._face(painter, rect, entry, colour, small, picked)
         if picked and self.hasFocus():
-            painter.setPen(QPen(colour["highlight"], 1, Qt.PenStyle.DotLine))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(rect.adjusted(-3, -3, 3, 3), 8, 8)
+            # the style's own focus frame
+            option = QStyleOptionFocusRect()
+            option.initFrom(self)
+            option.rect = rect.adjusted(-3, -3, 3, 3).toRect()
+            option.backgroundColor = colour["page"]
+            self.style().drawPrimitive(QStyle.PrimitiveElement.PE_FrameFocusRect, option,
+                                       painter, self)
         painter.restore()
 
-    def _face(self, painter: QPainter, rect: QRectF, entry, colour: dict, small: QFont):
+    def _face(self, painter: QPainter, rect: QRectF, entry, colour: dict, small: QFont,
+              picked: bool = False):
         text, caption, icon = self.sheet.describe(entry)
         inner = rect.adjusted(6, 4, -6, -4)
         metrics = QFontMetrics(self.font())
@@ -463,14 +558,14 @@ class SheetCanvas(QWidget):
             lines = fit_lines(metrics, text, int(inner.width()), min(3, room)) if text else []
             top = inner.top() + (inner.height() - caption_h - len(lines) * metrics.height()) / 2
         painter.setFont(self.font())
-        painter.setPen(colour["text"])
+        painter.setPen(colour["picked_text" if picked else "text"])
         for number, line in enumerate(lines):
             painter.drawText(QRectF(inner.left(), top + number * metrics.height(),
                                     inner.width(), metrics.height()),
                              Qt.AlignmentFlag.AlignCenter, line)
         if caption:
             painter.setFont(small)
-            painter.setPen(colour["caption"])
+            painter.setPen(colour["picked_text" if picked else "caption"])
             painter.drawText(QRectF(inner.left(), inner.bottom() - caption_h, inner.width(),
                                     caption_h), Qt.AlignmentFlag.AlignCenter,
                              small_metrics.elidedText(caption, Qt.TextElideMode.ElideRight,
@@ -563,6 +658,10 @@ class ScreenSheet(QScrollArea):
         self.setWidget(self.canvas)
         self.setWidgetResizable(False)
         self.setFrameShape(QFrame.Shape.StyledPanel)
+        # behind the pages the theme's Base, as behind a list's rows; a page is Window
+        self.viewport().setBackgroundRole(QPalette.ColorRole.Base)
+        self.viewport().setAutoFillBackground(True)
+        self.canvas.setBackgroundRole(QPalette.ColorRole.Base)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFocusProxy(self.canvas)
         self.setMinimumSize(QSize(2 * (TILE_MIN[0] + PAD) + SPACING + 24, 160))

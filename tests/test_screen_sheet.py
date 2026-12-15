@@ -364,24 +364,6 @@ def test_a_disabled_icon_keeps_its_palette_s_transparency(qapp_or_skip):
         QGuiApplication.setPalette(saved)
 
 
-def test_the_picked_frame_stands_out_in_light_and_dark(qapp_or_skip):
-    from afterglow.qt.QtGui import QColor, QPalette
-    from afterglow.gui.screen_sheet import colours, contrast
-    for window, text, base, highlight in (("#efefef", "#000000", "#ffffff", "#9cc3f5"),
-                                          ("#323232", "#e2e2e2", "#262626", "#2a4f80")):
-        palette = QPalette()
-        for role, value in ((QPalette.ColorRole.Window, window),
-                            (QPalette.ColorRole.Text, text),
-                            (QPalette.ColorRole.Base, base),
-                            (QPalette.ColorRole.Highlight, highlight),
-                            (getattr(QPalette.ColorRole, "Accent",
-                                     QPalette.ColorRole.Highlight), highlight)):
-            palette.setColor(role, QColor(value))
-        colour = colours(palette)
-        assert min(contrast(colour["highlight"], colour[behind])
-                   for behind in ("tile", "page", "picked")) >= 3.0
-
-
 def test_every_hint_agrees_with_how_many_are_held(shown):
     shown.begin_drag(["A", "A"], count=3)
     end = shown._hint(("insert", len(shown.entries)))

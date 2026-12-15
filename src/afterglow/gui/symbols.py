@@ -45,21 +45,23 @@ class _SymbolEngine(QIconEngine):
         self.role = role
 
     def _colour(self, mode) -> QColor:
-        """The role's colour for the icon's state. A disabled one keeps its alpha - the
-        Mac's disabled text is black at a quarter strength, and as a bare name it was
-        black, so a disabled icon stayed black beside its greyed label - and where a
-        style gives the same colour for both states it is blended toward the button."""
+        """The role's colour for the icon's state, as the theme gives it. A disabled one
+        keeps its alpha - the Mac's disabled text is black at a quarter strength, and as
+        a bare name it was black, so a disabled icon stayed black beside its greyed
+        label. Where a theme gives the same colour for both states, the next role that
+        differs: the Disabled group's text, then PlaceholderText, then Mid."""
         palette = QGuiApplication.palette()
+        off = QPalette.ColorGroup.Disabled
         active = palette.color(QPalette.ColorGroup.Active, self.role)
         if mode != QIcon.Mode.Disabled:
             return active
-        disabled = palette.color(QPalette.ColorGroup.Disabled, self.role)
-        if disabled.rgba() == active.rgba():
-            back = palette.color(QPalette.ColorRole.Button)
-            disabled = QColor(*(round(a + (b - a) * 0.55) for a, b in (
-                (active.red(), back.red()), (active.green(), back.green()),
-                (active.blue(), back.blue()))))
-        return disabled
+        for group, role in ((off, self.role), (off, QPalette.ColorRole.Text),
+                            (off, QPalette.ColorRole.PlaceholderText),
+                            (off, QPalette.ColorRole.Mid)):
+            colour = palette.color(group, role)
+            if colour.rgba() != active.rgba():
+                return colour
+        return colour
 
     def paint(self, painter: QPainter, rect: QRect, mode, state):
         renderer = QSvgRenderer(QByteArray(svg(self.name, self._colour(mode))))

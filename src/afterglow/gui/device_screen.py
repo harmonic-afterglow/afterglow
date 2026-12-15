@@ -31,7 +31,7 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QVBoxLayout, QWidget, QWizardPage)
 
 from .. import backends, project_devices
-from .screen_sheet import ScreenSheet, colours, modifier
+from .screen_sheet import Quiet, ScreenSheet, colours, modifier
 from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
@@ -71,8 +71,13 @@ class _PageMark(QStyledItemDelegate):
         style = widget.style() if widget is not None else QApplication.style()
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         palette = option.palette
+        quiet = colours(palette, bool(option.state & QStyle.StateFlag.State_Enabled))
+        # a selected row as the sheet's picked tile; where no text reads on the theme's
+        # Highlight the row keeps the theme's own pair - a row has no frame to show it
+        fill, ink = ((quiet["picked"], quiet["picked_text"]) if quiet["picked_fill"] else
+                     (palette.highlight().color(), palette.highlightedText().color()))
         if selected:
-            painter.fillRect(option.rect, palette.highlight())
+            painter.fillRect(option.rect, fill)
         else:
             style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
         metrics = option.fontMetrics
@@ -82,17 +87,15 @@ class _PageMark(QStyledItemDelegate):
         area = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, row,
                                     widget).adjusted(margin, 0, -margin, 0)
         painter.save()
-        foreground = index.data(Qt.ItemDataRole.ForegroundRole)
-        painter.setPen(palette.highlightedText().color() if selected else
-                       foreground.color() if foreground is not None else
-                       palette.text().color())
+        # a command already on the screen (it has a page mark) is in the quiet text role
+        # of colours(), both chosen from the theme's own roles
+        painter.setPen(ink if selected else
+                       quiet["caption"] if mark else quiet["text"])
         painter.drawText(area.adjusted(0, 0, -room, 0),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          metrics.elidedText(text, Qt.TextElideMode.ElideRight,
                                             max(0, area.width() - room)))
         if mark:
-            if not selected:
-                painter.setPen(colours(palette)["caption"])
             painter.drawText(QRect(area.right() - room, area.top(), room - 2, area.height()),
                              Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                              mark)
@@ -201,8 +204,7 @@ class DeviceScreenPage(QWizardPage):
         self._list_press = None
         self.rows = WholeRows(self.commands)
         side.addWidget(self.rows, 1)
-        self.count = QLabel()
-        self.count.setStyleSheet("color: gray;")
+        self.count = Quiet()
         self.count.hide()
         side.addWidget(self.count)
         self.rows.resized = self._count
@@ -236,8 +238,7 @@ class DeviceScreenPage(QWizardPage):
         self.more_btn.setMenu(more)
         head.addWidget(self.more_btn)
         right.addLayout(head)
-        self.note = QLabel()
-        self.note.setStyleSheet("color: gray;")
+        self.note = Quiet()
         self.note.hide()
         right.addWidget(self.note)
         self.sheet = ScreenSheet(grid or (2, 3), describe)
@@ -255,8 +256,7 @@ class DeviceScreenPage(QWizardPage):
         self.under = QStackedWidget()
         self.fields = self._fields()
         self.under.addWidget(self.fields)
-        self.hint = QLabel()
-        self.hint.setStyleSheet("color: gray;")
+        self.hint = Quiet()
         self.hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         # the fields decide the stack's size, and the hint is broken into lines here at
         # the width it has: a word-wrapped label measured narrow made the whole page
@@ -372,7 +372,7 @@ class DeviceScreenPage(QWizardPage):
         self._filter(self.find.text())
 
     def _mark_used(self):
-        """The commands already on the page in grey, with the page each is on."""
+        """The commands already on the page, quieter, with the page each is on."""
         where = {}
         for index, entry in enumerate(self._entries):
             if entry is not None:
@@ -380,8 +380,6 @@ class DeviceScreenPage(QWizardPage):
         for index in range(self.commands.count()):
             item = self.commands.item(index)
             page = where.get(item.text())
-            item.setForeground(Qt.GlobalColor.gray if page
-                               else self.commands.palette().text().color())
             item.setData(PAGE_ROLE, f"page {page}" if page else None)
             item.setToolTip(f"On the screen already, page {page}" if page else "")
 

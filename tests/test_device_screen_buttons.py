@@ -197,15 +197,14 @@ def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(
         qapp_or_skip):
     """A tester cleared a full page down to the buttons they wanted: the other way round
     is to start from a few and add the rest - what has no button yet, at the end."""
-    from afterglow.qt.QtCore import Qt
-    from afterglow.gui.device_screen import DeviceScreenPage
+    from afterglow.gui.device_screen import PAGE_ROLE, DeviceScreenPage
     rows = [["PowerOn", "On", "", "", None], ["Guide", "", "", "", None],
             ["Menu", "Menu", "", "", None]]
     page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
 
-    def grey():
+    def grey():                     # drawn quieter: the rows with a page mark
         return [page.commands.item(i).text() for i in range(page.commands.count())
-                if page.commands.item(i).foreground().color() == Qt.GlobalColor.gray]
+                if page.commands.item(i).data(PAGE_ROLE)]
     assert grey() == ["Menu"]
     page.rest_action.trigger()
     assert page.entries() == [["Menu", "Menu"], ["PowerOn", "On"], ["Guide", "Guide"]]

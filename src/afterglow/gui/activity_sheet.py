@@ -26,7 +26,7 @@ from .. import activity_layouts, backends
 from .activity_buttons import ScreenButtonDialog
 from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
                             same_name)
-from .screen_sheet import ScreenSheet, modifier
+from .screen_sheet import Quiet, ScreenSheet, modifier
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
@@ -108,8 +108,7 @@ class ActivityScreenPage(QWizardPage):
         self.commands.viewport().installEventFilter(self)
         self.rows = WholeRows(self.commands)
         side.addWidget(self.rows, 1)
-        self.count = QLabel()
-        self.count.setStyleSheet("color: gray;")
+        self.count = Quiet()
         self.count.hide()
         side.addWidget(self.count)
         self.rows.resized = self._count
@@ -156,8 +155,7 @@ class ActivityScreenPage(QWizardPage):
         self.under = QStackedWidget()
         self.fields = self._fields()
         self.under.addWidget(self.fields)
-        self.hint = QLabel()
-        self.hint.setStyleSheet("color: gray;")
+        self.hint = Quiet()
         self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.hint.setMinimumSize(1, 1)
         self.under.addWidget(self.hint)
@@ -206,8 +204,7 @@ class ActivityScreenPage(QWizardPage):
         self.text.textEdited.connect(self._text_edited)
         self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
-        self.does = QLabel()
-        self.does.setStyleSheet("color: gray;")
+        self.does = Quiet()
         grid.addWidget(self.does, 1, 2)
         self.change_btn = QPushButton(symbol("edit"), "Change...")
         self.change_btn.setToolTip("What it does" + (", and its icon" if self.icons else ""))
@@ -265,8 +262,6 @@ class ActivityScreenPage(QWizardPage):
                 item = parent.child(row)
                 device, name = item.data(0, COMMAND_ROLE)
                 page = where.get((str(device), name))
-                item.setForeground(0, Qt.GlobalColor.gray if page
-                                   else self.commands.palette().text().color())
                 item.setData(0, PAGE_ROLE, f"page {page}" if page else None)
 
     def _filter(self, text: str):
