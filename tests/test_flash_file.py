@@ -153,7 +153,7 @@ def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path):
     (False, "The remote stopped answering."),
 ])
 def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monkeypatch,
-                                                    ok, message):
+                                                    ok, message, problem_boxes):
     """The progress window closing on its own, with nothing after it, reads as a crash:
     the end of a write is always a message, success or failure."""
     from afterglow.qt.QtWidgets import QMessageBox
@@ -182,6 +182,7 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(warning))
 
     flash_file.flash_file_dialog(None, tmp_path)
+    said += [("error", shown.full) for shown in problem_boxes]
     assert said == [("info" if ok else "error", message)]
     # closing the progress dialog emits canceled; it must not bring itself back as
     # "Cancelling..." over the outcome

@@ -63,21 +63,20 @@ def test_a_slow_read_is_shown_by_a_later_tick(qapp_or_skip):
         dialog.reject()
 
 
-def test_find_model_opens_the_database_off_the_interface_thread(qapp_or_skip, monkeypatch):
+def test_find_model_opens_the_database_off_the_interface_thread(qapp_or_skip, monkeypatch,
+                                                                problem_boxes):
     from afterglow.gui import background, device_lookup
-    from afterglow.qt.QtWidgets import QMessageBox
     called = {}
 
     def call(_parent, message, work, **_kwargs):
         called["work"] = work
         raise __import__("afterglow.logitech_archive").logitech_archive.Unreachable("offline")
     monkeypatch.setattr(background, "call", call)
-    warned = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
     project = {"devices": [{"id": "d", "label": "Box", "signals": {}, "commands": []}],
                "activities": [], "settings": {}}
     assert device_lookup.look_up(None, project, [0], ask=False) is False
     assert called["work"] is device_lookup._archive
+    warned = [shown.full for shown in problem_boxes]
     assert warned and "could not reach the online IR database" in warned[0]
 
 

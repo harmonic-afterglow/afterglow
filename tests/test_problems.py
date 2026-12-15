@@ -168,3 +168,18 @@ def test_every_shared_sentence_is_plain_ascii_without_python_quoting():
         assert text.isascii(), key
         assert "Errno" not in text and "!r" not in text, key
         assert "→" not in text and "•" not in text, key
+
+
+def test_the_unsupported_remote_box_shows_the_backup_hint_under_show_details(
+        qapp_or_skip, monkeypatch):
+    """A box that is not a fault still has Show Details: the keep-the-file hint is in
+    it, and there is no report button."""
+    from afterglow.gui import problem_box
+    boxes = []
+    monkeypatch.setattr(problem_box, "_present", lambda box, _modal, _said: boxes.append(box))
+    problem_box.show(None, "Import Failed",
+                     problems.explain(_unknown(), "import", "my-880.ezhex"))
+    box, = boxes
+    assert box.text().startswith("Afterglow cannot open configurations from the Harmony 880")
+    assert "Settings > Flash a Configuration File" in box.detailedText()
+    assert problem_box.REPORT_BUTTON not in [button.text() for button in box.buttons()]

@@ -53,19 +53,15 @@ def test_the_activities_follow_a_renamed_command():
     assert activity["hard_macros"]["Menu"] == [["command", "7", "Input1"]]
 
 
-def test_save_says_why_a_device_cannot_be_saved(qapp_or_skip, monkeypatch):
-    from afterglow.qt.QtWidgets import QMessageBox
-
+def test_save_says_why_a_device_cannot_be_saved(qapp_or_skip, monkeypatch, problem_boxes):
     from afterglow.gui import device_wizard
     project = {"settings": {"remote": "harmony-one"}, "devices": [_device()],
                "activities": []}
     editor = device_wizard.DeviceEditor([], existing=project["devices"][0], project=project)
-    said = []
-    monkeypatch.setattr(QMessageBox, "warning",
-                        staticmethod(lambda parent, title, text, *a: said.append(text)))
     monkeypatch.setattr(editor, "_collect", lambda: (_ for _ in ()).throw(
         ValueError("missing signals for ['X']")))
     editor.accept()
+    said = [shown.full for shown in problem_boxes]
     assert said and "missing signals" in said[0].lower()
     assert editor.result_spec is None
 

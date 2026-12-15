@@ -221,8 +221,8 @@ def test_an_import_asks_first_and_sets_a_sure_match_without_a_window(qapp_or_ski
     assert "Humax DVR: Humax IR3000HD" in told[-1]
 
 
-def test_a_device_the_database_could_not_be_read_for_is_not_called_unknown(qapp_or_skip,
-                                                                           monkeypatch):
+def test_a_device_the_database_could_not_be_read_for_is_not_called_unknown(
+        qapp_or_skip, monkeypatch, problem_boxes):
     from afterglow.gui import device_lookup
     from afterglow.qt.QtWidgets import QMessageBox
 
@@ -240,6 +240,7 @@ def test_a_device_the_database_could_not_be_read_for_is_not_called_unknown(qapp_
     project = {"devices": [_many("Humax DVR")], "activities": [],
                "settings": {"remote": "harmony-one"}}
     assert not device_lookup.look_up(None, project, [0], ask=False)
+    told += [shown.full for shown in problem_boxes]
     assert "could not reach the online IR database" in told[0] and "No model" not in told[0]
 
 

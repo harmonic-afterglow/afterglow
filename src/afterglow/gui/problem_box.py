@@ -3,6 +3,7 @@
 The main text is the person's: what happened, what is safe, what to do. The technical
 line sits under Show Details. A fault in Afterglow - and only a fault - gets a "Save a
 Problem Report..." button, which opens Help > Save a Problem Report directly.
+Every box has Show Details when there is a line to show.
 """
 from __future__ import annotations
 
@@ -27,11 +28,9 @@ def _save_report(parent):
 def show(parent, title: str, said: problems.Said, *, modal: bool = True,
          icon=QMessageBox.Icon.Warning) -> QMessageBox:
     """Put `said` up in a box titled `title`. Modal unless asked otherwise (the
-    uncaught-error notice must not stop the interface). Only a fault gets a box of its
-    own, with Show Details and the report button; anything else is a plain warning,
-    its technical line in the log."""
-    if not said.fault:
-        return QMessageBox.warning(parent, title, said.full)
+    uncaught-error notice must not stop the interface). `said.details` - the technical
+    line, and for some failures a further hint (an unsupported remote's file is a good
+    backup) - sits under Show Details; only a fault gets the report button."""
     box = QMessageBox(icon, title, said.full, QMessageBox.StandardButton.Close, parent)
     if said.details:
         box.setDetailedText(said.details)
