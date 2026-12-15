@@ -173,19 +173,25 @@ def judge_file(profile, path) -> Report | None:
 
 # --- words --------------------------------------------------------------------------
 
-def size(n: int) -> str:
-    """A size as an owner reads it: KB under a megabyte, else MB (decimal)."""
+def size(n: int, like: int | None = None) -> str:
+    """A size as an owner reads it, the one way every place writes one - the bar, its
+    tooltip and popup, the window's heading and the dialogs: KB under a megabyte (rounded
+    up, at least 1), else MB, to two decimals under 10 MB and one from there. `like`, the
+    size it is said beside ("X of Y"), so both take the same decimals."""
     if n < 1_000_000:
         return f"{max(1, math.ceil(n / 1000)):,} KB"
-    return f"{n / 1_000_000:.2f} MB"
-
-
-def _mb(n: int, of: int) -> str:
-    return f"{n / 1_000_000:.{1 if of >= 10_000_000 else 2}f}"
+    return f"{n / 1_000_000:.{1 if (like or n) >= 10_000_000 else 2}f} MB"
 
 
 def percent(reading: Reading, n: int | None = None) -> int:
     return math.floor(100 * (reading.used if n is None else n) / reading.safe)
+
+
+def share_shown(reading: Reading) -> int:
+    """A count's percentage of its safe limit, as every place says it - the bar's
+    tooltip, the popup and the window's heading: up to the limit rounded down, past it
+    rounded up as "Over by N%" is (needed)."""
+    return needed(reading) if reading.used > reading.safe else percent(reading)
 
 
 def needed(reading: Reading) -> int:
@@ -211,22 +217,27 @@ def bar_text(reading: Reading) -> str:
 
 
 def of_safe(reading: Reading) -> str:
-    """A size against its safe limit as the bar writes it ("0.71 of 1.72 MB"), for every
-    place that says the two together."""
-    if reading.safe < 1_000_000:          # the 5xx: KB, as megabytes would read 0.05
+    """A size against its safe limit as the bar and the window's heading both write it.
+    Each number takes the unit its own value needs: under a megabyte in KB (rounded up,
+    at least 1), so an 11 KB file is never "0.0 of 12.0 MB"; from a megabyte in MB
+    ("1.20 of 1.72 MB", the unit said once when both are)."""
+    safe_kb = reading.safe < 1_000_000                 # the 5xx: everything in KB
+    if safe_kb:
         return f"{math.ceil(reading.used / 1000)} of {math.ceil(reading.safe / 1000)} KB"
-    return f"{_mb(reading.used, reading.safe)} of {_mb(reading.safe, reading.safe)} MB"
+    used, safe = size(reading.used, like=reading.safe), size(reading.safe)
+    if used.endswith(" MB"):
+        used = used[:-3]                     # "1.20 of 1.72 MB": the unit said once
+    return f"{used} of {safe}"
 
 
 def bar_tooltip(report: Report, model: str) -> str:
     lines = []
     for r in sorted(report.readings, key=lambda r: -r.share):
         if r.counted:
-            lines.append(f"{LABELS[r.kind]}: {percent(r)}% of what is known to be safe"
+            lines.append(f"{LABELS[r.kind]}: {share_shown(r)}% of what is known to be safe"
                          + (f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""))
         else:
-            lines.append(f"{LABELS[r.kind]}: {size(r.used)} of {size(r.safe)} known to "
-                         "be safe")
+            lines.append(f"{LABELS[r.kind]}: {of_safe(r)} known to be safe")
     return (f"How much of the {model} this configuration takes, measured on the "
             "configuration as it would be built now.\n" + "\n".join(lines)
             + "\nClick for details.")

@@ -191,3 +191,38 @@ def test_coming_back_to_the_window_measures_again_without_greying(qapp_or_skip,
     held_builds[0].set()
     assert _settle(app, lambda: len(shown) == 1)
     assert stale == [] and len(held_builds) == 1
+
+
+def test_a_project_opened_after_another_is_never_shown_with_the_other_s_number(
+        qapp_or_skip, tmp_path, monkeypatch):
+    """Opening the 222-device 900 after a small one, the bar greyed the small one's
+    "Memory 22%" for the minute the new one took; it says Measuring... instead."""
+    from afterglow.gui import app as app_module
+    window = app_module.MainWindow.__new__(app_module.MainWindow)
+    window._space = {"report": object(), "problem": "x", "stale": True, "remote": "r",
+                     "limits": [1]}
+    forgotten = []
+    window.space_meter = type("M", (), {"forget": lambda self: forgotten.append(1)})()
+    for name in ("_show_state", "_show_tabs"):
+        monkeypatch.setattr(window, name, lambda: None, raising=False)
+    for tab in ("devices_tab", "activities_tab", "settings_tab"):
+        setattr(window, tab, type("T", (), {"refresh": lambda self: None})())
+    window.update_tab = type("U", (), {"refresh": lambda self: None,
+                                       "log_box": type("L", (), {"clear": lambda s: None})()})()
+    app_module.MainWindow._reload_tabs(window)
+    assert window._space["report"] is None and window._space["problem"] == ""
+    assert window._space["limits"] == [] and forgotten == [1]
+
+
+def test_forget_measures_the_same_project_again(qapp_or_skip, tmp_path):
+    meter, project = _meter(tmp_path)
+    from afterglow import remotes
+    profile = remotes.for_project(project)
+    meter.consider(project, profile)
+    generation = meter._generation
+    meter.consider(project, profile)
+    assert meter._generation == generation            # the same: not measured again
+    meter.forget()
+    meter.consider(project, profile)
+    assert meter._generation == generation + 1
+    meter.cancel()

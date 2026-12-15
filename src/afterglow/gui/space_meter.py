@@ -142,6 +142,11 @@ class SpaceMeter(QObject):
         self.stale.emit()
         self._timer.start(DELAY_MS)
 
+    def forget(self) -> None:
+        """Another project was opened: measure the next one shown even if it is the same
+        as the last (reopened), since what the bar showed was cleared."""
+        self._seen = None
+
     def recheck(self) -> None:
         """Measure the same project again, keeping its number shown meanwhile: a logo or
         theme file it uses may have been edited in another program, which changes no

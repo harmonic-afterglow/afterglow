@@ -172,8 +172,8 @@ class SpacePopup(QFrame):
         grid = QGridLayout()
         for row, r in enumerate(sorted(report.readings, key=lambda r: -r.share)):
             grid.addWidget(QLabel(space.LABELS[r.kind]), row, 0)
-            value = (f"{space.needed(r) if r.share > 1 else space.percent(r)}%" if r.counted
-                     else f"{space.size(r.used)} of {space.size(r.safe)}")
+            value = (f"{space.share_shown(r)}%" if r.counted
+                     else space.of_safe(r))
             shown = QLabel(value)
             shown.setAlignment(Qt.AlignmentFlag.AlignRight)
             grid.addWidget(shown, row, 1)

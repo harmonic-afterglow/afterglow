@@ -113,7 +113,7 @@ def _650(n: int):
 
 def test_zones_and_bar_text():
     under = _650(690_000)
-    assert under.zone == space.UNDER and space.bar_text(under.fullest) == "0.69 of 1.72 MB"
+    assert under.zone == space.UNDER and space.bar_text(under.fullest) == "690 KB of 1.72 MB"
     safe = _650(1_716_387)
     assert safe.zone == space.UNDER                 # the safe limit itself is safe
     over = _650(1_741_000)
@@ -459,3 +459,60 @@ def test_on_first_flash_only_a_900_is_measured_as_the_write_builds_its_welcome(t
     written = memory(welcome.resolved(project, "always"), "always.ezhex")
     assert memory(welcome.most(project), "judged.ezhex") == written
     assert memory(project, "first.ezhex") < written
+
+
+@pytest.mark.parametrize("used, safe, said", [
+    (11_000, 12_000_000, "11 KB of 12.0 MB"),          # tiny: never "0.0 of 12.0 MB"
+    (300, 12_000_000, "1 KB of 12.0 MB"),
+    (715_000, 1_720_000, "715 KB of 1.72 MB"),         # mid, under a megabyte
+    (1_200_000, 1_720_000, "1.20 of 1.72 MB"),          # mid, both in megabytes
+    (1_761_000, 1_720_000, None),                       # over: the bar says by how much
+    (48_000, 60_000, "48 of 60 KB"),                    # the 5xx, all in KB
+])
+def test_a_size_is_written_in_the_unit_its_value_needs(used, safe, said):
+    """One rule in the bar and in the window's heading (space.of_safe)."""
+    reading = space.Reading("image", used, safe, safe * 2)
+    assert space.of_safe(reading) == (said or space.of_safe(reading))
+    if said is not None:
+        assert space.bar_text(reading) == said
+    else:
+        assert space.bar_text(reading) == "Over by 41 KB"
+        assert space.of_safe(reading) == "1.76 of 1.72 MB"
+
+
+@pytest.mark.parametrize("used", [145_000, 144_918, 40_000, 39_999, 2_286])
+def test_a_count_s_percentage_is_one_number_everywhere(qapp_or_skip, used):
+    """The big 1100's heading said 363% and the bar's tooltip 362%: one rounding."""
+    from afterglow.gui.space_detail import heading
+    from afterglow import space_detail as sd
+    reading = space.Reading("memory", used, 40_000, None, unit="entries")
+    shown = space.share_shown(reading)
+    assert f"{shown}% of what is known to be safe" in space.bar_tooltip(
+        space.Report((reading,)), "Harmony 1100")
+    b = sd.Breakdown("memory", used, 40_000, None, [], counted=True, unit="entries")
+    assert f": {shown}% of what it is known to handle" in heading(b, "Harmony 1100")
+    if used > 40_000:
+        assert space.bar_text(reading) == f"Over by {shown - 100}%"
+
+
+@pytest.mark.parametrize("used, safe", [(11_000, 12_000_000), (715_000, 1_720_000),
+                                         (1_200_000, 1_720_000), (9_500_000, 12_000_000),
+                                         (48_000, 60_000)])
+def test_a_size_reads_the_same_in_the_bar_its_tooltip_its_popup_and_the_heading(
+        qapp_or_skip, used, safe):
+    """The 900's File size said "11 KB of 12.0 MB" in the heading and "11 KB of 12.00 MB"
+    in the bar's tooltip: one formatter (space.size, space.of_safe) for all of them."""
+    from afterglow import space_detail as sd
+    from afterglow.gui.space_bar import SpacePopup
+    from afterglow.gui.space_detail import heading
+    from afterglow.qt.QtWidgets import QLabel
+    reading = space.Reading("zip", used, safe, safe * 2)
+    said = space.of_safe(reading)
+    assert space.bar_text(reading) == said
+    assert f": {said} known to be safe" in space.bar_tooltip(space.Report((reading,)),
+                                                             "Harmony 900")
+    assert f": {said} known to be safe" in heading(
+        sd.Breakdown("zip", used, safe, safe * 2, []), "Harmony 900")
+    popup = SpacePopup(None, space.Report((reading,)), [], "Harmony 900")
+    assert said in {label.text() for label in popup.findChildren(QLabel)}
+    popup.deleteLater()

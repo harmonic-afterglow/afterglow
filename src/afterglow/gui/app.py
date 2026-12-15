@@ -417,6 +417,10 @@ class MainWindow(QMainWindow):
 
     def _reload_tabs(self):
         """Everything shown depends on the project and on its remote; redraw it all."""
+        # another project: the bar's last number was the other one's (it showed greyed
+        # while this one was measured), and this one is measured even if it is the same
+        self._space.update(report=None, problem="", limits=[])
+        self.space_meter.forget()
         self._show_state()
         self._show_tabs()
         self.devices_tab.refresh()

@@ -67,7 +67,7 @@ def heading(b: sd.Breakdown, model: str) -> str:
     label = HEADINGS.get(b.measure, "{model}").format(model=model)
     reading = space.Reading(b.measure, b.used, b.safe, b.true)
     if b.counted:          # rounded as the bar and the Flash dialog round it
-        share = space.needed(reading) if b.used > b.safe else space.percent(reading)
+        share = space.share_shown(reading)
         line = f"{label}: {share}% of what it is known to handle"
     else:
         # written as the bar writes it, so the two say the same number the same way
