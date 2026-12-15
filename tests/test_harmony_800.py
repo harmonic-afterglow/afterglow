@@ -1012,3 +1012,15 @@ def test_latin1_signs_in_a_name_come_back(tmp_path):
     (tmp_path / "payload.bin").write_bytes(generate.build(project)["image"])
     [read, *_] = backend.import_project(tmp_path, remotes.get("harmony-800"), {}).project["devices"]
     assert read["label"] == "TV 20° §3 €5 µ²³ ´"
+
+
+def test_the_translation_template_and_english_catalogue_are_in_step():
+    """locale/harmony-800.pot is written from the catalogue (tools/harmony_800_pot.py),
+    as the One's, 650's and 5xx's are, and checked alike: a word changed without
+    rewriting it leaves translators a stale template."""
+    from afterglow.backends.harmony_800 import catalogue
+    pot = catalogue.LOCALE_DIR / f"{catalogue.DOMAIN}.pot"
+    assert sorted(catalogue.LOCALE_DIR.glob("*.pot")) == [pot]
+    assert pot.read_text("utf-8") == catalogue.template()
+    shipped = (catalogue.LOCALE_DIR / "en.po").read_text("utf-8")
+    assert catalogue.english_catalogue(shipped) == shipped
