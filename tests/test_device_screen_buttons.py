@@ -394,3 +394,47 @@ def test_the_activity_screen_buttons_page_keeps_gaps(qapp_or_skip):
     assert page.get_buttons()[:2] == [None, {"label": "Menu", "device": "tv",
                                              "command": "Menu"}]
     assert len(page._entries()) == 4 and page.preview.buttons[2:] == [None, None]
+
+
+# W5-D2: a 650 or 700 project's device page, not arranged yet, as the editor shows it and
+# as the build lays it out. Logitech's pages leave off a command any key sends, but Return
+# and Home (98.1% of the 3,237 key-bound commands in 24 real 650-family payloads; the 63
+# others are scattered over 14 households, by no key, place or type). The build did so
+# since a9af5dd; the editor showed every labelled command.
+KEYED = [["PowerOn", "PowerOn", "", "", None], ["Display", "Display", "", "", ["Info"]],
+         ["Return", "Return", "", "", ["Exit"]], ["Netflix", "Netflix", "", "", None],
+         ["Menu", "Menu", "", "", ["Menu"]], ["Setup", "Setup", "", "", ["Menu"]]]
+
+
+def test_a_650_device_page_shows_what_its_build_lays_out():
+    from afterglow import remotes
+    rule = remotes.get("harmony-650").device_page_rule
+    page = [entry[0] for entry in project_devices.screen_buttons({"commands": KEYED}, rule)]
+    # Display is sent from Info, Menu from Menu: off. Return stays; Setup names Menu too,
+    # but the key sends Menu, so Setup has no key and stays on the page.
+    assert page == ["PowerOn", "Return", "Netflix", "Setup"]
+    assert remotes.get("harmony-700").device_page_rule is rule
+
+
+def test_the_650_editor_preview_is_the_built_page(qapp_or_skip, tmp_path):
+    import json
+    from pathlib import Path
+
+    import projects
+    from afterglow import importer, remotes
+    from afterglow.build_service import ConfigBuildService
+    from afterglow.gui.device_screen import DeviceScreenPage
+    project = projects.project_for("harmony-650")
+    device = project["devices"][0]
+    device.pop("screen_buttons", None)
+    profile = remotes.get("harmony-650")
+    preview = DeviceScreenPage(device, lambda: device["commands"], remote=profile)
+    shown = [entry[0] for entry in preview.entries() if entry]
+    out = tmp_path / "x.ezhex"
+    project["settings"]["out_file"] = str(out)
+    with contextlib.redirect_stdout(io.StringIO()):
+        ConfigBuildService(Path(__file__).resolve().parents[1], lambda _m: None).build(json.loads(json.dumps(project)))
+        back = importer.import_file(out).project["devices"][0]
+    built = [entry[0] for entry in project_devices.screen_buttons(
+        back, profile.device_page_rule) if entry]
+    assert shown == built

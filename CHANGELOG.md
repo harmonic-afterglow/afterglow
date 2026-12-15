@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One, 600/650/665/700: the device page editor shows the page the remote
+  gets.** Until a device's page is arranged, the editor listed every labelled command,
+  where the remote leaves off any command a key sends (but Return and Home). It now
+  leaves them off too.
+
 - **Harmony One, 600/650/665/700: inputs come back under their own names.** Reading a
   configuration named an input after the command that selects it ("HDMI 1" came back
   as InputHdmi1), and an activity's input steps with it. Every input an activity sets

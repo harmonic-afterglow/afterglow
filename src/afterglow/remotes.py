@@ -324,6 +324,22 @@ class RemoteProfile:
         return tuple(tuple(pair) for pair in self.interface.get("activity_buttons") or ())
 
     @property
+    def device_page_rule(self):
+        """What a device's own page leaves out until it is arranged, as this remote's
+        builder lays it out - for `project_devices.screen_buttons`, so the editor shows
+        the page the build writes: the backend's own rule where it has one (the One's
+        and 650 family's `keys.off_device_page`: any command a key sends but Return and
+        Home), else `keys_off_device_page`."""
+        import importlib
+        try:
+            keys = importlib.import_module(
+                f"afterglow.backends.{self.backend.replace('-', '_')}.keys")
+        except ImportError:
+            keys = None
+        rule = getattr(keys, "off_device_page", None)
+        return rule if callable(rule) else self.keys_off_device_page
+
+    @property
     def keys_off_device_page(self) -> bool:
         """Whether a device's own page, until it is arranged, leaves out the commands its
         hard keys send, as Logitech's 900 pages do (`project_devices.screen_buttons`)."""

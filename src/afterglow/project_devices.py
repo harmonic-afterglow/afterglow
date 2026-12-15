@@ -289,7 +289,7 @@ def default_keys(devices, *, display=None, volume=None, control=None) -> dict:
     return out
 
 
-def screen_buttons(device: dict, keys_off: bool = False) -> list:
+def screen_buttons(device: dict, keys_off=False) -> list:
     """The buttons on a device's own page of the remote's screen, in order: each
     ``[command, label]`` or ``[command, label, icon]``, or None for a gap.
 
@@ -299,22 +299,44 @@ def screen_buttons(device: dict, keys_off: bool = False) -> list:
     and an older project has no such list. Its page is then every command with a label,
     in the order of its commands, which is how it was always built - less, with
     ``keys_off``, every command a hard key sends, as a remote whose profile says
-    ``keys_off_device_page`` lays its pages out (Logitech's 900s). A button whose
+    ``keys_off_device_page`` lays its pages out (Logitech's 900s). ``keys_off`` may
+    instead be the remote's own rule, as its builder applies it
+    (`RemoteProfile.device_page_rule`): ``(command, keys it sends from) -> hidden``,
+    where a key two commands name sends the first. A button whose
     command the device no longer has is dropped, and so are gaps after the last button;
     gaps before the first are Logitech's own, and kept."""
     names = {str(row[0]) for row in device.get("commands") or [] if row}
     page = device.get("screen_buttons")
     if page is None:
         icons = device.get("icons") or {}
+        rows = [row for row in device.get("commands") or [] if row]
+        if callable(keys_off):
+            sends = {}
+            for row in rows:
+                for key in _slots(row):
+                    sends.setdefault(key, row[0])
+
+            def hidden(row):
+                return keys_off(row[0], [key for key, sender in sends.items()
+                                         if sender == row[0]])
+        else:
+            def hidden(row):
+                return bool(keys_off and _slots(row))
         page = [[row[0], row[1]] + ([icons[row[0]]] if row[0] in icons else [])
-                for row in device.get("commands") or []
-                if row and len(row) > 1 and row[1]
-                and not (keys_off and len(row) > 4 and row[4])]
+                for row in rows if len(row) > 1 and row[1] and not hidden(row)]
     out = [list(entry) if entry else None for entry in page
            if entry is None or entry[0] in names]
     while out and out[-1] is None:
         out.pop()
     return out
+
+
+def _slots(row) -> list:
+    """The keys a command row binds (its fifth field: a key, a list of them, or None)."""
+    slots = row[4] if len(row) > 4 else None
+    if not slots:
+        return []
+    return list(slots) if isinstance(slots, (list, tuple)) else [slots]
 
 
 def rename_screen_command(device: dict, old: str, new: str | None) -> None:

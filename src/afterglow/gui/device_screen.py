@@ -38,7 +38,8 @@ class DeviceScreenPage(QWizardPage):
         super().__init__(parent)
         self._rows = rows
         self._title = (existing or {}).get("label") or ""
-        self._keys_off = bool(remote is not None and remote.keys_off_device_page)
+        # what the remote's build leaves off a page not arranged yet: its own rule
+        self._keys_off = remote.device_page_rule if remote is not None else False
         self._explicit = (existing or {}).get("screen_buttons") is not None
         self._loaded = list((existing or {}).get("screen_buttons") or [])
         self.setTitle("Screen")
