@@ -405,6 +405,20 @@ def test_a_project_over_a_count_limit_says_why_it_has_no_size(qapp_or_skip):
     assert bar.text_shown() == "Not measured"
 
 
+def test_while_a_measure_runs_the_bar_says_so_whatever_the_last_one_said(qapp_or_skip):
+    """A large project's first measure can take a minute: the bar says it is measuring,
+    not what an earlier build could not say."""
+    from afterglow.gui.space_bar import SpaceBar
+    from afterglow.gui.space_meter import OVER_A_LIMIT
+    bar = SpaceBar()
+    for problem in ("the scaffold is missing", OVER_A_LIMIT + 'Device "TV" has 256', ""):
+        bar.show_report(None, True, problem, "Harmony 1100")
+        assert bar.text_shown() == "Measuring..."
+        assert "can take a minute" in bar.toolTip()
+    bar.show_report(None, False, "the scaffold is missing", "Harmony 1100")
+    assert bar.text_shown() == "Not measured"
+
+
 def test_the_popup_carries_the_flash_dialogs_hint(qapp_or_skip):
     from afterglow.gui.space_bar import SpacePopup
     from afterglow.qt.QtWidgets import QLabel

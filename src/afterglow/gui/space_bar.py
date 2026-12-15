@@ -39,7 +39,11 @@ class SpaceBar(QToolButton):
     def show_report(self, report, stale: bool, problem: str, model: str) -> None:
         from .. import space
         self.report, self.stale, self.problem, self.model = report, stale, problem, model
-        if report is not None and not problem:
+        if stale and (problem or report is None):
+            # a measure is running: what an earlier build could not say is not this one's
+            tip = ("Measuring how much of the remote this configuration takes - a large "
+                   "project can take a minute...")
+        elif report is not None and not problem:
             tip = space.bar_tooltip(report, model)
             if stale:
                 tip = "Measuring the latest changes - this is the last number.\n" + tip
@@ -56,6 +60,8 @@ class SpaceBar(QToolButton):
 
     def text_shown(self) -> str:
         from .. import space
+        if self.stale and (self.problem or self.report is None):
+            return "Measuring..."
         if self.problem.startswith(OVER_A_LIMIT):
             return "Over a limit"
         if self.problem:
