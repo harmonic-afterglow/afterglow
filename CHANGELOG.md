@@ -69,6 +69,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A Harmony 900 backup made with an older Afterglow imports into a project that
+  builds.** Those versions bound the number keys to commands named "Number0" to
+  "Number9" on devices whose own are "0" to "9", and the imported project refused to
+  build. The number keys now send the device's own digits. A key, button or step that
+  sends a device a command it does not have is left out on import - a key then does what
+  the activity's keys usually do - and Import Complete lists each one, steps first.
+
 - **The window no longer grows taller the first time Remote Settings is opened.** On a
   remote with settings of its own, such as the Harmony 900, the page needed a little more
   height than the window had, and the window stretched to make room. The window now opens
