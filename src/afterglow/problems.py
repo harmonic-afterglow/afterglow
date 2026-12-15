@@ -154,6 +154,16 @@ TEXT = {
         "the configuration it has now.\n\nRemove devices, activities or learned "
         "commands you do not use - the space bar at the bottom of the window shows what "
         "takes the room - and build again."),
+    "write.not_configuration": (
+        "{file} is not a Harmony configuration file, so nothing was written - the remote "
+        "is unchanged. Choose a file saved with Read from Remote, or one Afterglow built."),
+    "write.other_model": (
+        "{file} is a configuration for {other}, not for this {model}, so nothing was "
+        "written - the remote is unchanged.\n\nChoose a file made for this remote."),
+    "write.other_version": (
+        "{file} was made for another version of the {model} (a different circuit board, "
+        "memory chip or software), so nothing was written - the remote is unchanged.\n\n"
+        "Choose a file read from this remote, or tick Force if you are sure it fits."),
     "write.unsupported": (
         "Afterglow cannot write configurations to the {model}. This is a limit of "
         "Afterglow, not of your remote. Nothing was written."),

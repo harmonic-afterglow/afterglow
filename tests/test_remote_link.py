@@ -146,7 +146,7 @@ def test_writing_fails_closed_when_a_declared_identity_is_unavailable(a_config):
 def test_writing_refuses_something_that_is_not_a_config(tmp_path):
     junk = tmp_path / "notes.txt"
     junk.write_text("this is not a configuration")
-    with pytest.raises(concord.RemoteError, match="not a configuration"):
+    with pytest.raises(concord.RemoteError, match="not a Harmony configuration"):
         concord.Remote._verify_intended_for(junk, {"skin": 61, "model": "Harmony 900"})
 
 
@@ -1308,7 +1308,7 @@ def test_something_that_is_no_configuration_is_refused_even_when_told_to_go_ahea
         tmp_path):
     junk = tmp_path / "notes.txt"
     junk.write_text("this is not a configuration")
-    with pytest.raises(concord.RemoteError, match="not a configuration") as raised:
+    with pytest.raises(concord.RemoteError, match="not a Harmony configuration") as raised:
         concord.Remote._verify_intended_for(junk, {"skin": 61, "model": "Harmony 900"},
                                             accept_mismatched=True)
     assert not isinstance(raised.value, concord.UnconfirmedRemote)

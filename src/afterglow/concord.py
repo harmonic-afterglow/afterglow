@@ -377,6 +377,21 @@ def file_mismatches(path, identity: dict) -> list[str]:
             for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE)]
 
 
+def file_made_for(path, identity: dict) -> str | None:
+    """The other model the file at `path` is for ("a Harmony 900"), when its model
+    number is not this remote's; None when only the version differs."""
+    from . import prewrite
+    plan = prewrite.read(path)
+    if plan.not_a_configuration is not None:
+        return None
+    for d in prewrite.differences(plan, identity, prewrite.FLASH_FILE):
+        if d.field == "skin" and d.file is not None:
+            named = _field_value("skin", d.file)
+            return named if named.startswith("a ") else \
+                f"a remote with Logitech model number {d.file}"
+    return None
+
+
 # an identity field as the person knows it
 FIELD_WORDS = {"skin": "model", "arch": "remote family", "board": "circuit board version",
                "flash": "memory chip", "software_type": "software type"}
@@ -1153,13 +1168,22 @@ class Remote:
         if not force:
             try:
                 problems = file_mismatches(path, identity)
+                other = file_made_for(path, identity) if problems else None
             except prewrite.Refused as exc:
-                raise RemoteError(str(exc)) from exc
+                raise RemoteError(str(exc), details=exc.details) from exc
             if problems:
-                raise RemoteError(
-                    f"'{path.name}' was not made for this {identity.get('model') or 'remote'}"
-                    f" ({'; '.join(problems)}). Nothing was written. Choose a file made for "
-                    "this remote, or tick Force if you are sure.")
+                # the model by name in the text; the fields and their raw values in the
+                # details, for whoever reads the log
+                model = identity.get("model") or "remote"
+                if "it is not a Harmony configuration file" in problems:
+                    text = wording.say("write.not_configuration", file=f"'{path.name}'")
+                elif other:
+                    text = wording.say("write.other_model", file=f"'{path.name}'",
+                                       other=other, model=model)
+                else:
+                    text = wording.say("write.other_version", file=f"'{path.name}'",
+                                       model=model)
+                raise RemoteError(text, details="; ".join(problems))
         self._apply_config(path, on_progress=on_progress)
 
     def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
@@ -1207,8 +1231,8 @@ class Remote:
                         "parse", path)
         if kind.value != LC_FILE_TYPE_CONFIGURATION:
             self.lib.delete_opfile_obj()
-            raise RemoteError(f"{path.name} is not a configuration file. Nothing was "
-                              "written.")
+            raise RemoteError(wording.say("write.not_configuration", file=f"'{path.name}'"),
+                              details=f"libconcord file type {kind.value}")
         try:
             # Always 1 (== do not reset), because we do the restart ourselves below.
             #
@@ -1289,8 +1313,8 @@ class Remote:
         except (remotes.NotBuildable, remotes.NotWritable) as exc:
             raise RemoteError(str(exc)) from exc
         if plan.not_a_configuration is not None:
-            raise RemoteError(
-                f"{path.name} is not a configuration file: {plan.not_a_configuration}")
+            raise RemoteError(wording.say("write.not_configuration", file=f"'{path.name}'"),
+                              details=str(plan.not_a_configuration))
         profile, wanted, stated = plan.profile, plan.wanted, plan.stated
 
         artifact_problems = profile.identity_mismatches(wanted, require_all=True,
@@ -1456,4 +1480,4 @@ def _validate_payload(path: Path) -> None:
     try:
         prewrite.file_checks(path)
     except prewrite.Refused as exc:
-        raise RemoteError(str(exc)) from exc
+        raise RemoteError(str(exc), details=exc.details) from exc

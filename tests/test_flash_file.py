@@ -61,9 +61,24 @@ class _Remote(concord.Remote):
 
 def test_flash_refuses_another_remote_and_writes_nothing(tmp_path):
     remote = _Remote(ONE)
-    with pytest.raises(concord.RemoteError, match="was not made for this Harmony One"):
+    with pytest.raises(concord.RemoteError) as raised:
         remote.flash_file(_file(tmp_path), force=False)
     assert remote.applied == []
+    # the model by name; the raw values (0x01:0x49...) only in the details
+    assert str(raised.value).startswith(
+        "'b.ezhex' is a configuration for a Harmony 900, not for this Harmony One")
+    assert "0x" not in str(raised.value) and "memory chip" not in str(raised.value)
+    assert "remote family:" in raised.value.details
+
+
+def test_another_version_of_the_same_remote_is_said_without_raw_values(tmp_path):
+    remote = _Remote(ONE)
+    path = _file(tmp_path, arch=12, skin=54, flash="0x01:0x49", board="0.5.0")
+    with pytest.raises(concord.RemoteError) as raised:
+        remote.flash_file(path, force=False)
+    assert str(raised.value).startswith("'b.ezhex' was made for another version of the "
+                                        "Harmony One")
+    assert "0x01" not in str(raised.value) and "0x01:0x49" in raised.value.details
 
 
 def test_force_writes_it_anyway(tmp_path):
@@ -123,7 +138,7 @@ def test_force_never_writes_a_file_that_is_not_a_configuration(tmp_path, forced)
     firmware.write_bytes(bytes(64))
     remote = _LibraryRemote(H900)
     remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION + 1)
-    with pytest.raises(concord.RemoteError, match="Nothing was written"):
+    with pytest.raises(concord.RemoteError, match="nothing was written"):
         remote.flash_file(firmware, force=forced)
     assert not remote.lib.written
 
