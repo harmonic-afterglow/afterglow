@@ -1,6 +1,6 @@
 """A 900/1100 favourite that sends one command held for a time - an app on a streaming box
 that needs a long press - must come back held. It was read as a plain one-command
-favourite, and the Press/Duration (or Hold) went."""
+favourite (built as one Hold), and the Press's Duration went."""
 from __future__ import annotations
 
 import contextlib
@@ -35,11 +35,18 @@ def test_a_favourite_holding_one_command_for_a_time_comes_back_held(tmp_path):
     assert step[2:] == [command, "Press", 2000]
 
 
-def test_a_favourite_holding_one_command_comes_back_held(tmp_path):
+def test_a_favourite_held_as_a_command_favourite_is_built_stays_a_command(tmp_path):
+    """A "command" favourite is built as one Hold, so a one-step Hold is that kind."""
     command, entry = _round_trip(tmp_path, ["Hold"])
+    assert entry[1] == "command"
+    assert entry[2][1] == command
+
+
+def test_a_favourite_holding_one_command_with_hold_and_a_time_comes_back_held(tmp_path):
+    command, entry = _round_trip(tmp_path, ["Hold", 1500])
     assert entry[1] == "macro"
     (step,) = entry[2]
-    assert step[2:] == [command, "Hold"]
+    assert step[2:] == [command, "Hold", 1500]
 
 
 def test_a_favourite_pressing_one_command_stays_a_command(tmp_path):

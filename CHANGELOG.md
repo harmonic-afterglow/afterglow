@@ -112,9 +112,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device whose number keys end with a confirm key (Enter, OK) lost it when saved to the
   library from a project.
 
-- **Harmony 900/1100: a favourite that holds its one command keeps the hold on import.**
-  A favourite sending one command held, or pressed for a time, came back from Read from
-  Remote or Import as a plain press.
+- **Harmony 900/1100: a favourite that sends its one command for a set time keeps the
+  time on import.** A favourite pressing one command for a time, as a device needing a
+  long press has, came back from Read from Remote or Import without the time.
 
 - **Harmony 5xx: waits are rounded to the nearest tenth of a second, and a short one is
   kept.** A 250 ms wait was built as 200 ms and 350 ms as 400 ms, and a wait under 50 ms
