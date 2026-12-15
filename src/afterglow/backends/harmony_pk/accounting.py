@@ -262,7 +262,7 @@ def _files(archive, root, owners, measure, whole) -> list:
     parts = []
     for element, (key, title) in owners.items():
         pictures = owned.get(key, [])
-        xml_part = Part("Its part of the settings file (UserConfiguration.xml)",
+        xml_part = Part("What it adds to the settings file (UserConfiguration.xml)",
                         shares[element])
         children = [xml_part] + pictures
         picture_bytes = sum(p.size for p in pictures)

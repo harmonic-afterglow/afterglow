@@ -25,8 +25,8 @@ import math
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
-                             QSplitter, QStyle, QStyledItemDelegate, QTabWidget,
-                             QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem,
+                             QPushButton, QSplitter, QStyle, QStyledItemDelegate,
+                             QTabWidget, QToolTip, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 from .. import space, space_detail as sd
 from .space_meter import Stoppable
@@ -569,7 +569,7 @@ class MeasureView(QWidget):
         self.flags = flagged(b)
         self.path: list = []            # the parts opened in the picture, outer first
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(0, 8, 0, 0)       # the heading clear of the tabs
         self.heading = QLabel(heading(b, model))
         self.heading.setWordWrap(True)
         bold = QFont(self.heading.font())
@@ -580,10 +580,11 @@ class MeasureView(QWidget):
         self.left_out.setWordWrap(True)
         layout.addWidget(self.left_out)
         crumbs = QHBoxLayout()
-        self.back = QToolButton()
-        self.back.setText("Back")
-        self.back.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
-        self.back.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        # a push button on every platform: a tool button outside a toolbar is an old
+        # square bevelled box on macOS (as the rows' buttons were, ui_helpers.icon_button)
+        self.back = QPushButton(self.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack),
+                                "Back")
+        self.back.setAutoDefault(False)          # Return in the dialog does not go back
         self.back.clicked.connect(self.go_back)
         self.crumb = QLabel()
         for label in (self.heading, self.left_out, self.crumb):
@@ -764,7 +765,11 @@ class DetailDialog(QDialog):
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.status)
         self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
+        # built as the main window's (app.py): document mode but on macOS, where it
+        # turns the centred segmented tabs into a flat strip of old left-aligned ones
+        import sys
+        self.tabs.setDocumentMode(sys.platform != "darwin")
+        self.tabs.tabBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout.addWidget(self.tabs, 1)
         foot = QHBoxLayout()
         hint = QLabel("Hover a part to see what it is; click it to open it. Double-click a "

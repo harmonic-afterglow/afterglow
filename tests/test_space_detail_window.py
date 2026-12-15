@@ -303,3 +303,17 @@ def test_block_colours_are_not_neon_and_their_names_read(qapp_or_skip, name):
         for depth in range(4):
             fill = shade(found[kind], pal, depth) if depth else found[kind]
             assert contrast(text_on(fill), fill) >= 4.5, (kind, depth, fill.name())
+
+
+def test_the_tabs_are_built_as_the_main_window_s(qapp_or_skip, monkeypatch):
+    import sys
+
+    from afterglow.gui import space_detail as gsd
+    from afterglow.qt.QtCore import Qt
+    for platform, document in (("darwin", False), ("linux", True), ("win32", True)):
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(gsd.DetailDialog, "measure", lambda self, project: None)
+        dialog = gsd.DetailDialog(None, {}, None, "Harmony 900")
+        assert dialog.tabs.documentMode() is document
+        assert dialog.tabs.tabBar().focusPolicy() == Qt.FocusPolicy.NoFocus
+        dialog.deleteLater()
