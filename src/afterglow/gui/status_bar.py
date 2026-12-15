@@ -12,11 +12,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from ..qt.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtWidgets import QStatusBar, QToolButton, QWidget
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 from .space_bar import LimitsMarker, SpaceBar
+from .ui_helpers import keep_sheet_live
 
 UNSAVED_COLOUR = "#b26a00"
 
@@ -79,16 +80,12 @@ class ProjectStatusBar(QStatusBar):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._restyling = False
         if sys.platform == "darwin":
             self.setStyleSheet(MAC_PLAIN_FIELDS)
-            # On a real Mac the strip is sent no palette event when the system turns
-            # dark or light (its sheet keeps it out); the application's own signal
-            # comes, with the new palette already in.
-            from ..qt.QtWidgets import QApplication
-            changed = getattr(QApplication.instance(), "paletteChanged", None)
-            if changed is not None:
-                changed.connect(self._palette_changed)
+            # a widget with a sheet keeps the palette it had when the sheet was set: on
+            # the test Mac the strip kept the old colour after the system turned dark
+            # or light, and was sent no palette event of its own
+            keep_sheet_live(self)
         # What the strip shows falls in two groups (QStatusBar's own): what describes the
         # project - its contents, its file, its remote - gives way to a message while
         # one shows (addWidget); the space bar, the Limits marker and Saved stay
@@ -133,29 +130,6 @@ class ProjectStatusBar(QStatusBar):
             left = self.width() - sum(max(w.sizeHint().width(), w.minimumWidth())
                                       for w in kept) - 12 * len(kept)
         return max(40, left - 16)
-
-    def changeEvent(self, event):
-        """macOS: a widget with a style sheet keeps the palette it had when the sheet was
-        applied, so after the system turned dark or light the strip kept the old colour
-        (seen on the test Mac). The sheet is applied again once the new palette is in:
-        on this event where it comes, and on the application's paletteChanged, which is
-        what a real Mac sends."""
-        super().changeEvent(event)
-        if (sys.platform == "darwin" and not getattr(self, "_restyling", True)
-                and event.type() in (QEvent.Type.ApplicationPaletteChange,
-                                     QEvent.Type.PaletteChange)):
-            self._restyling = True
-            QTimer.singleShot(0, self._restyle)
-
-    def _palette_changed(self, _palette):
-        if not self._restyling:
-            self._restyling = True
-            QTimer.singleShot(0, self._restyle)
-
-    def _restyle(self):
-        self.setStyleSheet("")
-        self.setStyleSheet(MAC_PLAIN_FIELDS)
-        self._restyling = False
 
     def showMessage(self, text: str, timeout: int = 0) -> None:
         """A message has the strip but the bar, the Limits marker and Saved; one longer
