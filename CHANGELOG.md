@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600/650/665/700: a wait before the next device longer than 2 seconds is
+  reported.** These remotes wait at most 2 seconds there, and a longer wait was built
+  as 2 seconds without a word. The Flash log now says so.
+
 - **Saving a device keeps a wait longer than its timing box offers.** An imported
   device whose power-on wait or other delay was longer than the box's maximum - a
   projector's 45-second warm-up - was saved with the maximum instead, even when the
