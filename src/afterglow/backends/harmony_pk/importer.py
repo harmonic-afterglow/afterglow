@@ -1113,7 +1113,9 @@ class _HarmonyPkImport:
                             # No explicit digits at all: the remote dials through the
                             # control device's own <Numeric> block.
                             act["channels_via_numeric"] = True
-                    elif len(steps) == 1 and steps[0][0] == "command":
+                    elif len(steps) == 1 and steps[0][0] == "command" and len(steps[0]) == 3:
+                        # (A held one - Hold, or Press with a time - stays the macro
+                        # below: a "command" favourite has no place for how it is sent.)
                         # A favourite that sends one command - an app on a streaming box.
                         # It was read as a channel to dial whose "number" is its label, so
                         # an imported configuration lost every one (a tester's 21 apps).
