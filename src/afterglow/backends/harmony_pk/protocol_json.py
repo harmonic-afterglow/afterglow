@@ -49,6 +49,9 @@ def decode(block: bytes, *, block_id: str, name: str = "", position: int = irpro
     `position` is where this block currently sits (its element pointers are absolute,
     so we must know it to make them relative). Library blocks are stored at CANON_POS.
     """
+    if len(block) <= ELEMENT_COUNT_OFF:
+        raise ValueError(f"protocol block {block_id} is {len(block)} bytes, too short to "
+                         "hold its carrier and element count")
     period_ns = struct.unpack_from("<I", block, PERIOD_OFF)[0]
     body = bytearray(block)
     # Normalise the absolute element pointers to be relative to the block start, so the
@@ -65,9 +68,10 @@ def decode(block: bytes, *, block_id: str, name: str = "", position: int = irpro
     # The two leader slots, but only where the NEC-family layout actually applies.
     # `kind` is the word's bit-15 flag and is NOT always mark-then-space, so it is
     # recorded per slot rather than assumed.
+    # A block too short to reach them has none to report.
     leader = None
-    if not pointer_bytes & {LEADER_MARK_OFF, LEADER_MARK_OFF + 1,
-                            LEADER_SPACE_OFF, LEADER_SPACE_OFF + 1}:
+    if len(block) >= LEADER_SPACE_OFF + 2 and not pointer_bytes & {
+            LEADER_MARK_OFF, LEADER_MARK_OFF + 1, LEADER_SPACE_OFF, LEADER_SPACE_OFF + 1}:
         leader = [{"at": LEADER_MARK_OFF, **_duration(_u16(block, LEADER_MARK_OFF))},
                   {"at": LEADER_SPACE_OFF, **_duration(_u16(block, LEADER_SPACE_OFF))}]
 

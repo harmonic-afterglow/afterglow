@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900/1100: a configuration with a very short IR protocol block imports.** A
+  protocol block shorter than 32 bytes stopped the whole import with an internal error.
+  It is now read without its leader, and one too short to read at all is left out with
+  a note, as other unusable blocks already were.
+
 - **A damaged or oversized Harmony 800 file is refused with a reason.** Opening or
   flashing a zip that looks like an 800 configuration could crash with a raw zip error,
   or unpack a hostile file of any size into memory. Each part is now size-checked and a
