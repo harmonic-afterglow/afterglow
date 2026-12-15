@@ -970,3 +970,32 @@ def test_the_activities_key_on_the_menu_goes_to_its_first_page_when_nothing_runs
              if any(row[0] == 0xC017 and row[1] == operand for row in
                     _rows(image, screen["list"]))]
     assert len(pages) >= 2 and menu in pages
+
+
+def test_an_opaque_logo_of_other_proportions_shows_no_button_beside_it(tmp_path,
+                                                                     monkeypatch):
+    """The One's fix (0bc8743) on the 800: a 75x44 logo is 72x42 in the 73x42 box, and
+    the column left over showed the button down one side. An opaque logo's own edge
+    colour fills the box."""
+    from afterglow import imaging, paths
+    from afterglow.backends.harmony_800 import assets, bitmap, pictures
+
+    monkeypatch.setattr(paths, "logos_dir", lambda: tmp_path)
+    white, black = (255, 255, 255, 255), (0, 0, 0, 255)
+    (tmp_path / "wide.png").write_bytes(imaging.encode(
+        [[black if 30 <= x < 45 and 15 <= y < 30 else white for x in range(75)]
+         for y in range(44)]))
+    directory = paths.scaffolds("harmony-800")
+    drawn = {}
+    role = pictures.favourite_picture(directory, assets.read_manifest(directory), drawn,
+                                      "wide.png", 0, [], "test")
+    rows = bitmap.decode(drawn[role], 0)["rows"]
+    width, height = len(rows[0]), len(rows)
+    left = (width - pictures.LOGO_BOX[0]) // 2
+    top = (height - pictures.LOGO_BOX[1]) // 2
+    box = [row[left:left + pictures.LOGO_BOX[0]]
+           for row in rows[top:top + pictures.LOGO_BOX[1]]]
+    background = box[0][0]
+    for row in box:
+        assert row[0] == row[-1] == background          # no button down either side
+    assert any(pixel != background for row in box for pixel in row)   # the mark is there

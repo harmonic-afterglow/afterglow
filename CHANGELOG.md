@@ -72,6 +72,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 800: an opaque favourite logo fills its button.** A logo of other
+  proportions than the button's box left a strip of the button's own colour down one
+  side. It is now filled with the logo's edge colour, as on the Harmony One.
+
 - **Opening an earlier version leaves the backup file as it was.** When an earlier
   version held commands that opening updates, the backup itself was rewritten, so that
   earlier version was lost. It is now opened unsaved, and only Save writes it, over the
