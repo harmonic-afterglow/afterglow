@@ -272,7 +272,7 @@ class InputPicker(QDialog):
         from ..project_devices import input_names
         names = input_names(device)
         if names:
-            self.value.lineEdit().setPlaceholderText("type to filter…")
+            self.value.lineEdit().setPlaceholderText("type to filter...")
             self.value.set_items([(n, n) for n in names])
         else:
             self.value.lineEdit().setPlaceholderText(
@@ -635,7 +635,7 @@ class SimpleStartupList(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         row = QHBoxLayout()
-        self.add_btn = QPushButton("Add input switch…")
+        self.add_btn = QPushButton("Add input switch...")
         self.rem_btn = QPushButton("Remove")
         row.addWidget(self.add_btn)
         row.addWidget(self.rem_btn)

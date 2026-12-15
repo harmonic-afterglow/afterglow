@@ -187,7 +187,7 @@ class _SlotButton(QPushButton):
                  or (entry is None and default is None))
         menu = QMenu(self)
         menu.addSection(self.slot)
-        change = menu.addAction("Set…" if empty else "Send something else…")
+        change = menu.addAction("Set..." if empty else "Send something else...")
         clear = menu.addAction("Nothing")
         clear.setEnabled(not empty)
         back = None

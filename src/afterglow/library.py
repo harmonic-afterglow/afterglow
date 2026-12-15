@@ -263,7 +263,7 @@ def summarise(report: dict) -> str:
                        ("captures", "new capture")):
         if report[key]:
             lines.append(f"{len(report[key])} {title}(s): " + ", ".join(report[key][:6])
-                         + (" …" if len(report[key]) > 6 else ""))
+                         + (" ..." if len(report[key]) > 6 else ""))
     if report["known_devices"]:
         lines.append(f"{len(report['known_devices'])} device(s) already known: "
                      + ", ".join(report["known_devices"][:4]))

@@ -604,7 +604,7 @@ class ActivityHardButtonsPage(QWizardPage):
             
         self.table.itemDoubleClicked.connect(self._edit_macro)
         
-        edit_btn = QPushButton("Change…")
+        edit_btn = QPushButton("Change...")
         edit_btn.clicked.connect(self._edit_btn_clicked)
         clear_btn = QPushButton("Leave to the activity" if title else "Back to default")
         clear_btn.clicked.connect(self._clear_btn_clicked)

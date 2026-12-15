@@ -289,7 +289,7 @@ class SearchPage(QWizardPage):
         self._mfr_label = bold("Manufacturer")
         layout.addWidget(self._mfr_label)
         self._mfr_box = _SuggestBox(
-            "e.g. Samsung, Yamaha, Eurolan…",
+            "e.g. Samsung, Yamaha, Eurolan...",
             none_found="No manufacturer called \"{}\" in this source.")
         self._mfr_box.set_choices(sorted(self._repo_index.keys()))
         self._mfr_box.item_chosen.connect(self._on_mfr_chosen)
@@ -1144,7 +1144,7 @@ class CommandsPage(QWizardPage):
         btn_row = QHBoxLayout()
         self.add_btn    = QPushButton("Add Command")
         self.remove_btn = QPushButton("Remove")
-        self.learn_btn  = QPushButton("Learn from remote…")
+        self.learn_btn  = QPushButton("Learn from remote...")
         self.learn_btn.setToolTip(
             "Point the original remote at the Harmony and press a key. Needs "
             "libconcord and a connected remote.")

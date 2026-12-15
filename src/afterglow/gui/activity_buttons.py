@@ -284,7 +284,7 @@ class FavouriteDialog(QDialog):
         cell = logo_cell(logo_size)
         self.preview.setFixedSize(max(PREVIEW, cell[0] * LOGO_ZOOM + 4),
                                   max(PREVIEW, cell[1] * LOGO_ZOOM + 4))
-        browse = QPushButton("Choose image…")
+        browse = QPushButton("Choose image...")
         browse.clicked.connect(self._browse)
         self.image_name = QLabel("none")
         self.image_name.setStyleSheet("color: gray;")
@@ -452,7 +452,7 @@ class ScreenButtonDialog(QDialog):
 
         row = QHBoxLayout()
         self.preview = _Preview()
-        choose = QPushButton("Choose icon…")
+        choose = QPushButton("Choose icon...")
         choose.clicked.connect(self._choose_icon)
         self.icon_label = QLabel("none")
         self.icon_label.setStyleSheet("color: gray;")
@@ -571,9 +571,9 @@ class FavouritesPage(QWizardPage):
         self.dragger = RowDragger(self.table, self._moved)
 
         row = QHBoxLayout()
-        add = QPushButton("Add favourite…")
+        add = QPushButton("Add favourite...")
         add.clicked.connect(self._add)
-        edit = QPushButton("Edit…")
+        edit = QPushButton("Edit...")
         edit.clicked.connect(self._edit)
         remove = QPushButton("Remove")
         remove.clicked.connect(self._remove)
@@ -764,14 +764,14 @@ class ScreenButtonsPage(QWizardPage):
         self.dragger = RowDragger(self.table, self._moved)
 
         row = QHBoxLayout()
-        add = QPushButton("Add command…")
+        add = QPushButton("Add command...")
         add.clicked.connect(self._add)
         gap = QPushButton("Add gap")
         gap.setToolTip("An empty place between buttons, where the remote shows nothing.")
         gap.clicked.connect(self._add_gap)
         # Only where the remote can leave a place empty; the One closes a gap up.
         gap.setVisible(remote is None or backends.screen_gaps(remote))
-        edit = QPushButton("Edit…")
+        edit = QPushButton("Edit...")
         edit.clicked.connect(self._edit)
         remove = QPushButton("Remove")
         remove.clicked.connect(self._remove)

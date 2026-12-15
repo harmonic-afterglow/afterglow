@@ -52,7 +52,7 @@ class RemoteBar(QFrame):
         row.addWidget(self.name)
         row.addWidget(self.status)
         row.addWidget(self.note, 1)
-        self.change = QPushButton("Change remote…")
+        self.change = QPushButton("Change remote...")
         self.change.setToolTip(
             "Move this project to another remote. You see what changes before anything "
             "is saved, and the result is a new project file.")
@@ -274,7 +274,7 @@ class MigrationDialog(QDialog):
         layout.addWidget(self.tree, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self.save = buttons.addButton("Save as new project…",
+        self.save = buttons.addButton("Save as new project...",
                                       QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

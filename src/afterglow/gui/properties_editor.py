@@ -95,7 +95,7 @@ class PropertiesEditor(QWidget):
 
         row = QHBoxLayout()
         row.addStretch()
-        add = QPushButton("Add property…")
+        add = QPushButton("Add property...")
         add.clicked.connect(self._add_custom)
         row.addWidget(add)
         outer.addLayout(row)

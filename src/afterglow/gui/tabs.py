@@ -787,7 +787,7 @@ class SettingsTab(QWidget):
         self.blaster_label = QLabel()
         self.blaster_label.setWordWrap(True)
         blaster_row.addWidget(self.blaster_label, 1)
-        self.add_blaster_btn = QPushButton("Add blaster…")
+        self.add_blaster_btn = QPushButton("Add blaster...")
         self.add_blaster_btn.setToolTip(
             "Pair a wireless blaster base with the remote, then read its address back")
         self.add_blaster_btn.clicked.connect(self._add_blaster)
