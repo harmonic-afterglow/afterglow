@@ -327,3 +327,13 @@ def test_the_mark_column_shows_only_when_something_is_marked(qapp_or_skip):
     assert under.list.isColumnHidden(3)
     over = MeasureView(_breakdown(used=110_000, safe=100_000), "Harmony 650")
     assert not over.list.isColumnHidden(3)
+
+
+@pytest.mark.parametrize("used, safe", [(715_000, 1_720_000), (48_000, 60_000),
+                                         (12_500_000, 33_280_000)])
+def test_the_heading_writes_the_number_as_the_bar_does(used, safe):
+    from afterglow import space
+    from afterglow.gui.space_detail import heading
+    shown = space.bar_text(space.Reading("image", used, safe, safe + 1))
+    b = sd.Breakdown("image", used, safe, safe + 1, [])
+    assert f": {shown} known to be safe" in heading(b, "Harmony 650")

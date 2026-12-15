@@ -70,7 +70,8 @@ def heading(b: sd.Breakdown, model: str) -> str:
         share = space.needed(reading) if b.used > b.safe else space.percent(reading)
         line = f"{label}: {share}% of what it is known to handle"
     else:
-        line = f"{label}: {amount(b, b.used)} of {amount(b, b.safe)} known to be safe"
+        # written as the bar writes it, so the two say the same number the same way
+        line = f"{label}: {space.of_safe(reading)} known to be safe"
     if b.counted and b.unit:
         line += f" ({b.used:,} of {b.safe:,} {b.unit})"
     if b.used > b.safe:

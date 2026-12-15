@@ -207,6 +207,12 @@ def bar_text(reading: Reading) -> str:
         return f"Over by {amount(reading, reading.used - reading.safe)}"
     if reading.counted:
         return f"Memory {percent(reading)}%"
+    return of_safe(reading)
+
+
+def of_safe(reading: Reading) -> str:
+    """A size against its safe limit as the bar writes it ("0.71 of 1.72 MB"), for every
+    place that says the two together."""
     if reading.safe < 1_000_000:          # the 5xx: KB, as megabytes would read 0.05
         return f"{math.ceil(reading.used / 1000)} of {math.ceil(reading.safe / 1000)} KB"
     return f"{_mb(reading.used, reading.safe)} of {_mb(reading.safe, reading.safe)} MB"
