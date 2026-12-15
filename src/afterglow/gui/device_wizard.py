@@ -60,7 +60,8 @@ class DeviceWizard(StepWizard):
                                           others=(project or {}).get("devices"))
         self.page_inputs   = DeviceInputsPage(self._existing, self._command_names)
         self.page_timing   = TimingPage(self._existing,
-                                        fields=self.profile.timing_fields)
+                                        fields=self.profile.timing_fields,
+                                        defaults=self.profile.timing_defaults)
         self.page_props    = PropertiesPage("device", self._existing.get("properties"),
                                     kind=self._existing.get("type"), remote=self.profile)
 
@@ -1959,7 +1960,7 @@ TIMING_HELP = {
 
 
 class TimingPage(QWizardPage):
-    def __init__(self, existing, parent=None, fields=None):
+    def __init__(self, existing, parent=None, fields=None, defaults=None):
         super().__init__(parent)
         self.setTitle("Timing")
         # What is handed back: the fields this remote's builder uses, and whatever the
@@ -2002,8 +2003,17 @@ class TimingPage(QWizardPage):
         self.pwr_delay = spin("power_delay", 30000, 500, existing.get("power_delay", 1500))
         self.pre_sil = spin("press_presilence", 5000, 50,
                             existing.get("press_presilence", 1000))
-        self.inter_key = spin("press_interkey", 2000, 50,
-                              existing.get("press_interkey", 500))
+        # what the remote's builder uses for a device with none: 500 ms on most, none
+        # on the 650 (its profile's interface.timing_defaults)
+        self._interkey_default = (defaults or {}).get("press_interkey", 500)
+        # only where the remote says what its builder uses: elsewhere a save writes the
+        # 500 shown, as it always has
+        self._interkey_own_default = "press_interkey" in (defaults or {})
+        # None is a device that names no pause, which the builder fills with its own
+        # default; it stays None unless the box is set to something else.
+        self._interkey_absent = existing.get("press_interkey") is None
+        self.inter_key = spin("press_interkey", 2000, 50, self._interkey_default
+                              if self._interkey_absent else existing["press_interkey"])
         # The press-and-HOLD pair, which governs how fast volume and channel ramp when
         # a key is held down. Every dump agrees on 50/100, but they are per-device
         # values in the format, and they were previously written as constants.
@@ -2049,13 +2059,18 @@ class TimingPage(QWizardPage):
             "always_on": None if self._always_on_absent else self.always_on.isChecked(),
             "power_delay": self.pwr_delay.value(),
             "press_presilence": self.pre_sil.value(),
-            "press_interkey": self.inter_key.value(),
+            "press_interkey": None if (
+                self._interkey_own_default and self._interkey_absent
+                and self.inter_key.value() == self._interkey_default)
+                else self.inter_key.value(),
             "hold_presilence": self.hold_sil.value(),
             "hold_interkey": self.hold_key.value(),
             "input_delay": self.input_delay.value(),
             "app_power_delay": self.app_delay.value(),
             "inter_device_delay": self.inter_device.value(),
         }
+        if values["press_interkey"] is None:
+            del values["press_interkey"]          # left out, as the device had it
         if self._kept is None:
             return values
         return {key: value for key, value in values.items() if key in self._kept}
@@ -2230,7 +2245,8 @@ class DeviceEditor(SectionDialog):
                                               remote=self.profile)
         self.page_inputs   = DeviceInputsPage(self._existing, self._command_names)
         self.page_timing   = TimingPage(self._existing,
-                                        fields=self.profile.timing_fields)
+                                        fields=self.profile.timing_fields,
+                                        defaults=self.profile.timing_defaults)
         self.page_props    = PropertiesEditor("device", self._existing.get("properties"),
                                       kind=self._existing.get("type"), remote=self.profile)
         # Power is chosen with the inputs, when the remote has an inputs section.

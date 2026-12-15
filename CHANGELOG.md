@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 600/650/665: the pause between digits shows what the remote waits.** The
+  editor showed 500 ms for a device that names no pause, where the build waits none,
+  and saving the device wrote the 500 ms into it. It now shows 0, and a device that
+  named no pause still names none after a save.
+
 - **Editing a device no longer opens the online device catalogues.** Every Edit and
   Duplicate Device downloaded their indexes for the Change model section, a wait on
   every edit and an error with no network. They now open when that section is first

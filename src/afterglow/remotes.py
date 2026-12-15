@@ -309,6 +309,14 @@ class RemoteProfile:
         return self._offered("timing")
 
     @property
+    def timing_defaults(self) -> dict:
+        """What this remote's builder uses for a Timing field a device leaves unset,
+        where it is not the Timing page's usual default (`interface.timing_defaults`):
+        the 650 dials favourite digits with no pause between them when a device names
+        none, so its editor shows 0 there, not 500 ms."""
+        return dict(self.interface.get("timing_defaults") or {})
+
+    @property
     def activity_buttons(self) -> tuple[tuple[str, str], ...]:
         """The keys an activity can be put on - the 650's and 700's Watch TV, Watch a
         Movie and Listen to Music - as (label, the project's `activity_button` value);
