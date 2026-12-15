@@ -73,6 +73,34 @@ def let_form_fields_grow(app) -> None:
         app.setStyle(_FormsGrow(name))
 
 
+
+class PagesWithoutBox(QProxyStyle):
+    """macOS: the window's tabs as a segmented control over the pages, with no box.
+
+    The window's own QTabWidget keeps its tabs out of document mode on macOS, so they
+    are the centred segmented control NSTabView and toolbar switchers use. (Document
+    mode is the flat strip of Safari's or Terminal's window tabs, which are documents,
+    not pages of one window.) What dated it was the rounded box under the control,
+    `PE_FrameTabWidget`: current Mac apps put the control straight over the window's
+    content. Set on that one QTabWidget only; its tab bar and pages keep the
+    application's style.
+    """
+
+    def drawPrimitive(self, element, option, painter, widget=None):
+        if element == QStyle.PrimitiveElement.PE_FrameTabWidget:
+            return
+        super().drawPrimitive(element, option, painter, widget)
+
+
+def pages_without_box() -> PagesWithoutBox:
+    """`PagesWithoutBox` over the application's style. Keep a reference: a widget's
+    setStyle does not take ownership."""
+    from ..qt.QtWidgets import QApplication
+    style = QApplication.style()
+    base = getattr(style, "baseStyle", lambda: style)() or style   # under _FormsGrow
+    name = base.name() if hasattr(base, "name") else base.objectName()
+    return PagesWithoutBox(name)
+
 _installed = None
 
 

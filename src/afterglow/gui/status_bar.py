@@ -9,15 +9,24 @@ the log (tests/test_status_messages.py).
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-from ..qt.QtCore import pyqtSignal
+from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtWidgets import QStatusBar, QToolButton, QWidget
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 from .space_bar import LimitsMarker, SpaceBar
+from .ui_helpers import keep_sheet_live
 
 UNSAVED_COLOUR = "#b26a00"
+
+# macOS draws an auto-raised tool button boxed even when not hovered, so the four fields
+# read as buttons in a row of boxes. There they are plain text, as a Mac status line is,
+# and the hand cursor says they can be clicked. Set on the bar, not on each field: the
+# fields' own sheets (a status's colour, "Unsaved changes" in bold) add to it.
+MAC_PLAIN_FIELDS = ("QToolButton { border: none; background: transparent; "
+                    "padding: 1px 2px; }")
 
 
 def _shortened(metrics, text: str, room: int) -> str:
@@ -54,6 +63,8 @@ def _field(tooltip: str) -> QToolButton:
     button = QToolButton()
     button.setAutoRaise(True)                  # flat until hovered, like KWrite's
     button.setToolTip(tooltip)
+    if sys.platform == "darwin":
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
     return button
 
 
@@ -69,6 +80,12 @@ class ProjectStatusBar(QStatusBar):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        if sys.platform == "darwin":
+            self.setStyleSheet(MAC_PLAIN_FIELDS)
+            # a widget with a sheet keeps the palette it had when the sheet was set: on
+            # the test Mac the strip kept the old colour after the system turned dark
+            # or light, and was sent no palette event of its own
+            keep_sheet_live(self)
         # What the strip shows falls in two groups (QStatusBar's own): what describes the
         # project - its contents, its file, its remote - gives way to a message while
         # one shows (addWidget); the space bar, the Limits marker and Saved stay
