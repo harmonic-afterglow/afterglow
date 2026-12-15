@@ -210,3 +210,27 @@ def test_copy_from_onto_a_name_renamed_away_keeps_both_codes(qapp_or_skip):
     page.copy_commands([("Back", _recording(5))])
     spec = editor._collect()
     assert _command_of(spec, "Return") == 0 and _command_of(spec, "Back") == 5
+
+
+def test_a_copied_command_brings_its_protocol_definition(qapp_or_skip):
+    """A command copied from a device whose protocol only that device carries (a typed
+    or Flipper code, a Logitech database protocol) must bring the definition: otherwise
+    deleting the source device later leaves the copy with an unknown protocol."""
+    from afterglow.gui.device_wizard import DeviceEditor
+    import json
+
+    from afterglow import ir_protocol
+    definition = dict(json.loads((ir_protocol.LIBRARY / "nec1.json").read_text()),
+                      id="irp-test", name="Test (IRP)")
+    from afterglow import ir_signal
+    signal = ir_signal.protocol_signal("irp-test", {"address": 4, "command": 5}, name="Picture")
+    other = dict(_device(), id="8", label="Old TV",
+                 commands=[["Picture", "Picture", "", "", None]],
+                 signals={"Picture": signal},
+                 portable_protocol_definitions={"irp-test": definition})
+    project = {"settings": {"remote": "harmony-one"}, "devices": [_device(), other],
+               "activities": []}
+    editor = DeviceEditor([], existing=project["devices"][0], project=project)
+    editor.page_cmds.copy_commands([("Picture", signal, definition)])
+    spec = editor._collect()
+    assert spec["portable_protocol_definitions"]["irp-test"] == definition

@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A command copied from another device brings its protocol.** Copy from... took the
+  code but not the definition of a protocol only the source device carried (a typed
+  or Flipper code, or one from Logitech's database), so the copy stopped building once
+  the source device was deleted.
+
 - **"Press after the digits" offers the commands of the activity's control device.**
   Favourites dial on the control device, but the list offered every device's commands,
   and picking one only another device has made the flash fail. A key already chosen

@@ -164,6 +164,7 @@ class DeviceWizard(StepWizard):
         self.page_inputs.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
+        _attach_copied(spec, cmds._copied_definitions)
         from .. import device_json, project_devices
         # a model from a library an older build saved may still carry typed text
         device_json.integer_parameters(spec)
@@ -1070,6 +1071,7 @@ class CommandsPage(QWizardPage):
         self._signals = dict((existing or {}).get("signals") or {})
         self._learned = {}                  # code key -> a code brought in here
         self._next_key = 0
+        self._copied_definitions: dict = {}
         self._definitions = dict((existing or {}).get("portable_protocol_definitions")
                                  or {})
         self.setTitle("Commands")
@@ -1807,7 +1809,9 @@ class CommandsPage(QWizardPage):
                 if signal is None:
                     continue
                 child = QTreeWidgetItem([name])
-                child.setData(0, Qt.ItemDataRole.UserRole, (name, signal))
+                definition = (device.get("portable_protocol_definitions") or {}).get(
+                    signal.get("protocol") or "")
+                child.setData(0, Qt.ItemDataRole.UserRole, (name, signal, definition))
                 parent.addChild(child)
             if parent.childCount():
                 tree.addTopLevelItem(parent)
@@ -1825,10 +1829,16 @@ class CommandsPage(QWizardPage):
                             for item in tree.selectedItems()])
 
     def copy_commands(self, picked):
-        """Add each ``(name, signal)``, renamed when this device has the name already."""
+        """Add each ``(name, signal)`` or ``(name, signal, definition)``, renamed when
+        this device has the name already. The definition of a protocol the source device
+        carries travels with the code: without it the copy builds only while that
+        device is still in the project."""
         import copy
         taken = {name for name, *_rest in self.get_commands()}
-        for name, signal in picked or []:
+        for name, signal, *definition in picked or []:
+            protocol = signal.get("protocol")
+            if definition and definition[0] and protocol:
+                self._copied_definitions.setdefault(protocol, copy.deepcopy(definition[0]))
             new, number = name, 2
             while new in taken:
                 new, number = f"{name} ({number})", number + 1
@@ -2112,6 +2122,14 @@ def _said(exc, doing: str = "lookup") -> str:
     return problems.explain(exc, doing).full
 
 
+def _attach_copied(spec: dict, copied: dict) -> None:
+    """The definitions of protocols copied in with commands from another device, under
+    any the device has itself (its own win where both name one)."""
+    if copied:
+        spec["portable_protocol_definitions"] = {
+            **copied, **(spec.get("portable_protocol_definitions") or {})}
+
+
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
     """Fold the codes this dialog brought in - learned, typed, from a file - into the
     device's signal map, with the definitions of any protocol only an IRP defines."""
@@ -2356,6 +2374,7 @@ class DeviceEditor(SectionDialog):
             self.page_screen.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
+        _attach_copied(spec, cmds._copied_definitions)
         from .. import device_json
         device_json.integer_parameters(spec)
         project_devices.validate(spec)
