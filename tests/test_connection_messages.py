@@ -49,3 +49,30 @@ def test_no_arrow_or_curly_quote_in_what_these_modules_say(name):
 def test_the_driver_switch_never_shows_an_exception_class():
     text = (SOURCE / "gui" / "usb_driver.py").read_text(encoding="utf-8")
     assert "type(exc).__name__" not in text
+
+
+def test_a_windows_error_code_goes_to_the_details_not_the_message():
+    from afterglow import windows_driver
+
+    class Ctypes:
+        @staticmethod
+        def get_last_error():
+            return 31
+    error = windows_driver._failed("switch the remote", Ctypes)
+    assert str(error).startswith("Windows could not switch the remote, so the remote's "
+                                 "connection was not changed.")
+    assert "31" not in str(error) and "Windows error 31" in error.details
+
+
+def test_the_elevated_helper_s_crash_is_a_fault_with_its_type_in_the_details(
+        tmp_path, monkeypatch):
+    import json
+
+    from afterglow import windows_driver
+    monkeypatch.setattr(windows_driver, "switch",
+                        lambda action: (_ for _ in ()).throw(KeyError("hub")))
+    result = tmp_path / "r.json"
+    windows_driver.main(["--usb-driver", windows_driver.INSTALL, "--result", str(result)])
+    written = json.loads(result.read_text())
+    assert written["message"].startswith("The part of Afterglow that changes the remote's")
+    assert "KeyError" not in written["message"] and written["details"] == "KeyError: 'hub'"

@@ -642,12 +642,16 @@ def _defaults(protocol: Protocol, values: dict) -> dict:
             del pending[name]
     missing = [name for name, (_l, _h, default) in pending.items() if default is None]
     if missing:
-        raise IrpError(f"Fill in {', '.join(missing)}")
+        error = IrpError(f"Fill in {', '.join(missing)}")
+        error.missing = missing
+        raise error
     for name, (low, high, _default) in protocol.parameters.items():
         env = _Env(protocol, out)
         if not env.eval(low) <= out[name] <= env.eval(high):
-            raise IrpError(f"{name} is {out[name]}, but it must be {env.eval(low)} to "
-                           f"{env.eval(high)}")
+            error = IrpError(f"{name} is {out[name]}, but it must be {env.eval(low)} to "
+                             f"{env.eval(high)}")
+            error.out_of_range = (name, out[name], env.eval(low), env.eval(high))
+            raise error
     return out
 
 

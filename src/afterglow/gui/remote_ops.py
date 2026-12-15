@@ -43,8 +43,7 @@ def _check_backup(path: Path) -> None:
     _header, payload, checksum, outside = ezhex.read(path.read_bytes())
     if not payload or outside < 0 or (
             checksum is not None and ezhex.checksum(payload) != checksum):
-        raise problems.Problem("The backup read from the remote was incomplete. Unplug "
-                               "the remote, plug it back in and try again.",
+        raise problems.Problem(problems.say("write.backup_incomplete"),
                                details=f"{path.name} came back incomplete")
 
 
@@ -201,11 +200,18 @@ class RemoteWorker(QThread):
                 try:
                     remote.save_config(Path(backup), self._on_progress)
                     _check_backup(Path(backup))
-                except (concord.RemoteError, OSError, ValueError) as exc:
+                except problems.Problem:
+                    raise                           # said whole already
+                except OSError as exc:               # the backup could not be saved
+                    raise concord.RemoteError(
+                        problems.say("write.no_backup_saved", folder=Path(backup).parent,
+                                     why=problems.why_not_written(exc)),
+                        details=problems._technical(exc)) from exc
+                except (concord.RemoteError, ValueError) as exc:     # nor read
                     why = problems.explain(exc, "read", backup)
                     raise concord.RemoteError(
-                        problems.say("write.no_backup", why=why.text),
-                        details=why.details) from exc
+                        problems.say("write.no_backup_read"),
+                        details=f"{why.text}\n{why.details}") from exc
                 self.log.emit(f"Backed up to {backup}")
             self._welcome(remote, identity, backup)
             self.log.emit(f"Writing {path.name} to {identity['model']}...")
@@ -216,8 +222,11 @@ class RemoteWorker(QThread):
                     raise
                 # stopped part-way: say where the backup to put back is
                 raise concord.RemoteError(
-                    f"{exc}\n\nThe backup Afterglow saved just before: {backup}",
-                    code=exc.code, operation=exc.operation, details=exc.details) from exc
+                    problems.say("remote.write_stopped_backup",
+                                 backup=f"'{Path(backup).name}'",
+                                 folder=Path(backup).parent),
+                    code=exc.code, operation=exc.operation,
+                    details=f"{exc}\n{exc.details}".strip()) from exc
             # The write succeeded or write_config would have raised. Only the restart
             # is in question, and on Linux the USB link is routinely torn down and
             # re-enumerated faster than libconcord can follow. Say so plainly rather

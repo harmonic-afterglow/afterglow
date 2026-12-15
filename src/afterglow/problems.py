@@ -132,6 +132,22 @@ TEXT = {
         "them without those characters."),
     "build.too_wide": ("The name '{name}' is too wide for the remote's screen. Use a "
                        "shorter name."),
+    # what a build leaves out, one whole sentence a line (migrate.without_unsendable)
+    "left_out.command": (
+        "{command} on {device} was left out of this build: the {model} cannot send it "
+        "({reason}). Learn it again, or add the device again with Find model."),
+    "left_out.key": ("What {slot} did in {holder} was left out - it sent a command this "
+                     "remote cannot send."),
+    "left_out.key_steps": ("Some steps on {slot} in {holder} were left out - they sent a "
+                           "command this remote cannot send."),
+    "left_out.button": ("A touchscreen button in {holder} was left out - it sent a "
+                        "command this remote cannot send."),
+    "left_out.buttons": ("{count} touchscreen buttons in {holder} were left out - they "
+                         "sent commands this remote cannot send."),
+    "left_out.step": ("A step in {where} was left out - it sent a command this remote "
+                      "cannot send."),
+    "left_out.not_checked": ("Afterglow cannot tell which commands the {model} can send, "
+                             "so none were checked or left out."),
     # importing
     "import.not_understood": (
         "Afterglow could not read {file}. The file looks whole, so this is most likely "
@@ -167,9 +183,17 @@ TEXT = {
     "write.unsupported": (
         "Afterglow cannot write configurations to the {model}. This is a limit of "
         "Afterglow, not of your remote. Nothing was written."),
-    "write.no_backup": (
-        "Afterglow could not save a backup of what is on the remote, so nothing was "
-        "written - the remote is unchanged.\n\n{why}"),
+    "write.no_backup_read": (
+        "Afterglow could not read what is on the remote to keep a backup of it, so "
+        "nothing was written - the remote is unchanged.\n\nUnplug the remote, plug it "
+        "back in and try again."),
+    "write.no_backup_saved": (
+        "Afterglow could not save a backup of what is on the remote in {folder}, so "
+        "nothing was written - the remote is unchanged. {why}\n\nFree some space, or "
+        "check that Afterglow may write in that folder, and try again."),
+    "write.backup_incomplete": (
+        "The backup read from the remote came back incomplete, so nothing was written - "
+        "the remote is unchanged.\n\nUnplug the remote, plug it back in and try again."),
     "remote.connection_missing": (
         "This copy of Afterglow is missing its connection to the remote, so it cannot "
         "read, write or learn. Building and exporting still work. Reinstalling "
@@ -191,6 +215,29 @@ TEXT = {
         "The signal that came through was not usable, so nothing was saved. Hold the "
         "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and "
         "press the key briefly once."),
+    # a code typed by hand (Add a code)
+    "code.fill_in": ("This code needs {names} as well - the protocol has no value of its "
+                     "own for {them}. Fill {them} in and try again."),
+    "code.out_of_range": ("{name} is {value}, but in this protocol it must be {low} to "
+                          "{high}. Change it and try again."),
+    "code.cannot_send": ("This code cannot be turned into a signal a Harmony can send. "
+                         "Check the values, or choose another protocol."),
+    # Windows' driver for the remote (windows_driver; the elevated helper)
+    "driver.windows_failed": (
+        "Windows could not {step}, so the remote's connection was not changed. " + REPORT),
+    "driver.helper_fault": (
+        "The part of Afterglow that changes the remote's connection stopped unexpectedly, "
+        "so the connection was not changed. This is a fault in Afterglow, not something "
+        "you did. " + REPORT),
+    "driver.no_result": (
+        "Windows did not say whether the remote's connection was changed. Unplug the "
+        "remote, plug it back in and look at Settings > Remote connection again."),
+    "driver.not_started": (
+        "Windows could not start the change of the remote's connection, so nothing was "
+        "changed. Try again; if it happens again, " + REPORT[0].lower() + REPORT[1:]),
+    "driver.installer_failed": (
+        "The Windows 7 driver installer stopped with an error, so the remote's connection "
+        "was not changed. " + REPORT),
     # files
     "file.gone": ("{file} is not there any more - it may have been moved, renamed or "
                   "deleted."),
@@ -268,6 +315,12 @@ TEXT = {
         "Remote again. If that fails too, write the backup Afterglow saved just before "
         "with Settings > Flash a Configuration File, and "
         + REPORT[0].lower() + REPORT[1:]),
+    "remote.write_stopped_backup": (
+        "Writing stopped part-way, so the remote may not start normally until a "
+        "configuration is written to it.\n\nLeave it plugged in and press Flash to "
+        "Remote again. If that fails too, write the backup Afterglow saved just before, "
+        "{backup}, with Settings > Flash a Configuration File. It is in\n{folder}\n\n"
+        + REPORT),
     "remote.write_stopped_file": (
         "Writing {file} stopped part-way, so the remote may not start normally until a "
         "configuration is written to it.\n\nLeave it plugged in and write the file "

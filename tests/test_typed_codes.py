@@ -57,9 +57,9 @@ def test_a_typed_code_is_rendered_and_a_wrong_one_says_why():
     signal = public_ir_sources.typed_signal("sony20", {"D": 26, "S": 75, "F": 21})
     assert signal["kind"] == "protocol"
     assert signal["provenance"]["irp_parameters"] == {"D": 26, "S": 75, "F": 21}
-    with pytest.raises(ValueError, match="S, F"):
+    with pytest.raises(ValueError, match="^This code needs S and F as well"):
         public_ir_sources.typed_signal("Sony20", {"D": 26})
-    with pytest.raises(ValueError, match="but it must be"):
+    with pytest.raises(ValueError, match="but in this protocol it must be .* Change it"):
         public_ir_sources.typed_signal("Sony20", {"D": 40, "S": 1, "F": 1})
 
 
@@ -104,7 +104,7 @@ def test_a_wrong_value_keeps_the_dialog_open_and_says_why(qapp_or_skip):
     assert dialog.result is None and "number" in dialog.problem.text()
     dialog.set_values("Sony20", {"S": "300"})
     dialog.accept()
-    assert dialog.result is None and "cannot be sent" in dialog.problem.text()
+    assert dialog.result is None and dialog.problem.text().startswith("S is 300, but in this protocol it must be")
 
 
 def test_a_flipper_file_brings_its_commands_in(qapp_or_skip, monkeypatch, tmp_path):

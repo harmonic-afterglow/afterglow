@@ -65,7 +65,7 @@ class ConfigBuildService:
             self.log(f"NOTE: {line}")
         project, left_out = migrate.without_unsendable(project, profile)
         for line in left_out:
-            self.log(f"Left out: {line}")
+            self.log(line)                        # a whole sentence, "was left out"
         # what the remote's format can hold: a project over any of it is refused, each
         # place named (limits.py) - here, unless the backend's own build counts it as
         # it goes (LIMITS_IN_BUILD), which would otherwise build twice

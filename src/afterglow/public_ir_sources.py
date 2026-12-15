@@ -266,14 +266,25 @@ def typed_signal(protocol: str, values: dict) -> dict:
     entry = irp.definitions().get(protocol.casefold())
     if entry is None:
         raise ValueError(f"no protocol called {protocol!r}")
+    from .problems import Problem, say
     try:
         irp.render(entry["irp"], values)            # names a missing or out-of-range value
     except irp.IrpError as exc:
-        raise ValueError(str(exc)) from exc
+        missing = getattr(exc, "missing", None)
+        if missing:
+            names = " and ".join([", ".join(missing[:-1]), missing[-1]]) \
+                if len(missing) > 1 else missing[0]
+            raise Problem(say("code.fill_in", names=names,
+                              them="them" if len(missing) > 1 else "it"), str(exc)) from exc
+        if getattr(exc, "out_of_range", None):
+            name, value, low, high = exc.out_of_range
+            raise Problem(say("code.out_of_range", name=name, value=value, low=low,
+                              high=high), str(exc)) from exc
+        raise Problem(say("code.cannot_send"), str(exc)) from exc
     signal, reason = _from_irp(entry, {k: int(v) for k, v in values.items()},
                                {"kind": "typed", "protocol": entry["name"]}, protocol)
     if signal is None:
-        raise ValueError(reason)
+        raise Problem(say("code.cannot_send"), reason)
     return signal
 
 

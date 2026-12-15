@@ -130,3 +130,18 @@ def test_a_name_with_an_apostrophe_keeps_single_quotes_in_where_it_is_used():
     wheres = {ref.where for ref in refs.walk(project)}
     assert "activity 'Mum's TV', display" in wheres
     assert not any('"' in where for where in wheres)
+
+
+def test_a_command_left_out_of_a_build_is_one_whole_sentence(monkeypatch):
+    from afterglow import migrate, remotes
+    project = {"settings": {"remote": "harmony-900"}, "activities": [],
+               "devices": [{"id": "tv", "label": "Mum's TV", "commands": [["Mystery", "M"]],
+                            "signals": {"Mystery": {}}}]}
+    monkeypatch.setattr(migrate, "unsendable", lambda project, target: [
+        (project["devices"][0], [("Mystery", "not this remote's")])])
+    monkeypatch.setattr(migrate, "_capability", lambda target: object())
+    monkeypatch.setattr(migrate, "_vital", lambda device, names: [])
+    _out, lines = migrate.without_unsendable(project, remotes.get("harmony-900"))
+    assert lines[0].startswith("Mystery on 'Mum's TV' was left out of this build: the "
+                               "Harmony 900 cannot send it")
+    assert lines[0].endswith("add the device again with Find model.")

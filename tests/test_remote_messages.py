@@ -55,10 +55,23 @@ def test_an_incomplete_backup_says_what_to_do(tmp_path):
     assert "incomplete" in str(raised.value) and "plug it back in" in str(raised.value)
 
 
-def test_a_backup_that_failed_says_nothing_was_written():
-    said = problems.say("write.no_backup", why="Reading the remote stopped part-way.")
-    assert said.startswith("Afterglow could not save a backup")
-    assert "nothing was written - the remote is unchanged" in said
+def test_a_backup_that_failed_says_nothing_was_written_in_one_message():
+    """No message of another operation glued after it: each is whole on its own."""
+    read = problems.say("write.no_backup_read")
+    saved = problems.say("write.no_backup_saved", folder="/home/x/Backups",
+                         why="The disk is full.")
+    for said in (read, saved):
+        assert "nothing was written - the remote is unchanged" in said
+    assert "Reading the remote" not in read and "plug it back in" in read
+    assert "in /home/x/Backups, so nothing was written" in saved
+
+
+def test_a_write_stopped_part_way_names_the_backup_in_one_message():
+    said = problems.say("remote.write_stopped_backup", backup="'Harmony One 12-15.ezhex'",
+                        folder="/home/x/Backups")
+    assert "write the backup Afterglow saved just before, 'Harmony One 12-15.ezhex', with " \
+        "Settings > Flash a Configuration File" in said
+    assert "The backup Afterglow saved just before:" not in said
 
 
 def test_the_temporary_folder_message_says_what_to_set():

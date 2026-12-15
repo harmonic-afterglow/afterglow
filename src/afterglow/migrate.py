@@ -16,6 +16,7 @@ import logging
 from copy import deepcopy
 
 from . import ir_protocol, project_devices, remotes
+from .problems import say, sentence_start
 
 LOG = logging.getLogger(__name__)
 
@@ -26,8 +27,11 @@ FALLBACK_ACTIVITY_TYPE = "VirtualGeneric"
 BUILT_IN_ACTIVITY_TYPES = {"PowerOff"}
 
 
-def _row(report, subject, change, detail):
-    report.append({"subject": subject, "change": change, "detail": detail})
+def _row(report, subject, change, detail, sentence=None):
+    """A report row; `sentence` is the same said whole, for a line of its own (the
+    build's log), rather than glued from subject and detail."""
+    report.append({"subject": subject, "change": change, "detail": detail,
+                   "sentence": sentence or f"{subject}: {detail}"})
 
 
 def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
@@ -382,7 +386,7 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
                 details=f"{device.get('label')!r} / {vital[0]}: {reason}")
     out, report = deepcopy(project), []
     _signals(out, target, report)
-    return out, [f"{row['subject']}: {row['detail']}" for row in report]
+    return out, [row["sentence"] for row in report]
 
 
 def _named(target, project) -> str:
@@ -395,7 +399,8 @@ def _signals(project, target, report):
     """Commands the target's backend cannot reproduce are taken out, each one listed."""
     if _capability(target) is None:
         _row(report, "Infrared", "substituted",
-             f"not checked: {target.model}'s backend cannot say what it reproduces")
+             f"not checked: {target.model}'s backend cannot say what it reproduces",
+             say("left_out.not_checked", model=target.model))
         return
     removed: set[tuple[str, str]] = set()
     for device, lost in unsendable(project, target):
@@ -410,7 +415,9 @@ def _signals(project, target, report):
             _row(report, f"'{device.get('label')}'", "removed",
                  f"{name} - the {_named(target, project)} cannot send this command "
                  f"({plain_reason(reason)}). Learn it again, or add the device again with "
-                 "Find model.")
+                 "Find model.",
+                 say("left_out.command", command=name, device=f"'{device.get('label')}'",
+                     model=_named(target, project), reason=plain_reason(reason)))
     if removed:
         _references(project, removed, report)
 
@@ -432,20 +439,26 @@ def _references(project, removed, report):
     for holder in holders:
         mine = [ref for ref in gone if ref.holder is holder]
         is_activity = any(holder is a for a in project.get("activities") or [])
-        subject = (f"Activity {holder.get('label')!r}" if is_activity
-                   else f"Device {holder.get('label')!r}")
+        kind = "activity" if is_activity else "device"
+        holder_name = f"{kind} '{holder.get('label')}'"
+        subject = sentence_start(holder_name)
         keys = holder.get("hard_macros") or {} if is_activity else {}
         for slot in dict.fromkeys(ref.part for ref in mine if ref.container == "hard_macros"):
             what = f"what {slot} did" if slot not in keys else f"some steps on {slot}"
             _row(report, subject, "removed",
-                 f"{what}: it sent a command this remote cannot send")
+                 f"{what}: it sent a command this remote cannot send",
+                 say("left_out.key" if slot not in keys else "left_out.key_steps",
+                     slot=slot, holder=holder_name))
         buttons = {ref.where for ref in mine if ref.container == "soft_buttons"}
         if buttons:
             _row(report, subject, "removed",
                  f"{len(buttons)} touchscreen button(s) that sent a command this remote "
-                 "cannot send")
-        prefix = f"{'activity' if is_activity else 'device'} {holder.get('label')!r}, "
+                 "cannot send",
+                 say("left_out.button", holder=holder_name) if len(buttons) == 1 else
+                 say("left_out.buttons", count=len(buttons), holder=holder_name))
+        prefix = f"{holder_name}, "
         for where in dict.fromkeys(ref.where for ref in mine
                                    if ref.container not in ("hard_macros", "soft_buttons")):
             _row(report, subject, "removed",
-                 f"{where.removeprefix(prefix)}: it sent a command this remote cannot send")
+                 f"{where.removeprefix(prefix)}: it sent a command this remote cannot send",
+                 say("left_out.step", where=where))
