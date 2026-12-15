@@ -10,6 +10,7 @@ import pytest
 
 from afterglow import ezhex, paths
 from afterglow.backends.harmony_688 import bmbm, drawing, generate, preview
+from afterglow.problems import Problem
 from conftest import CONFIGS_688
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -315,7 +316,7 @@ def test_a_long_routine_goes_on_in_another_so_the_interpreter_s_queue_never_over
 
 def test_a_configuration_that_could_overflow_the_queue_is_refused(monkeypatch):
     monkeypatch.setattr(generate, "LONGEST_ROUTINE", 100)
-    with pytest.raises(ValueError, match="can queue"):
+    with pytest.raises(Problem, match="too long for the remote to run: it can line up 46 steps"):
         generate.platform(BUILT, [television(), receiver()], activities=[long_start()],
                           skipped=[])
 

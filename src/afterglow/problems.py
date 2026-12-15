@@ -138,6 +138,18 @@ TEXT = {
         "them without those characters."),
     "build.too_wide": ("The name '{name}' is too wide for the remote's screen. Use a "
                        "shorter name."),
+    "build.too_many_letters": (
+        "The names in this project use more than {count} different letters outside the "
+        "Latin alphabet, the most the remote can draw ('{name}' is the first past it). "
+        "Write some names in Latin letters."),
+    "build.sequence_too_long": (
+        "An activity's start or a macro is too long for the remote to run: it can line "
+        "up {used} steps at once, and the remote holds {most}. Shorten the activity's "
+        "start or its macros."),
+    "build.too_much_state": (
+        "The remote cannot keep track of this many devices with power and inputs: they "
+        "need {used} bytes of its memory, and it has {most}. Remove devices you do not "
+        "use, or inputs no activity selects."),
     # what a build leaves out, one whole sentence a line (migrate.without_unsendable)
     "left_out.command": (
         "{command} on {device} was left out of this build: the {model} cannot send it "

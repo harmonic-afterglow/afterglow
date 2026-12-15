@@ -15,7 +15,7 @@ from pathlib import Path
 import dataclasses
 import hashlib
 
-from ... import ezhex
+from ... import ezhex, space
 from ...limits import Limit
 from ..contracts import BuildResult, ImportResult
 from . import bmbm, catalogue, generate, importing, keys, logitech_glyphs
@@ -44,7 +44,11 @@ def afterglow_built(payload: bytes) -> bool | None:
     return theirs * 2 <= len(glyphs)
 
 
-def validate_payload(payload: bytes, _profile=None) -> dict:
+def validate_payload(payload: bytes, profile=None) -> dict:
+    if profile is not None and space.measures(profile):
+        report = space.judge(profile, payload)
+        if report.zone == space.OVER_TRUE:
+            raise space.TooBig(report, profile.model)
     fits.check_size(payload)
     bmbm.read(payload)
     fits.check(payload)
@@ -105,6 +109,12 @@ def import_project(source, profile, context) -> ImportResult:
     )
 
 
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): its bytes in the
+    configuration area. The limits are the profile's ("space")."""
+    return {"image": len(payload)}
+
+
 def capability(signal: dict, profile, *, library=None) -> dict:
     """Whether a 688, 676 or 670 can send a portable signal: its lowering to the remote's
     timed pulses (infrared.py) takes it or says why."""
@@ -139,7 +149,9 @@ def keypad_for(profile, settings: dict) -> keys.Keypad:
     """The keypad of the remote a project is for: its skin, or the profile's own."""
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
-        raise ValueError(f"skin {skin} is not a {profile.model}'s")
+        from ...problems import Problem, say
+        raise Problem(say("build.wrong_model", model=profile.model, skin=skin),
+                      details=f"skin {skin} is not a {profile.model}'s")
     return keys.SKINS[profile.skin if skin is None else int(skin)]
 
 

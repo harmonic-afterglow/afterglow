@@ -372,6 +372,13 @@ editing). Each is a byte in the format; those marked were run on a 688 (2026-12-
 | Wait between keys | 25.5 s |
 | The configuration | 1,835,008 bytes (1,746,215 run) |
 
+The configuration's size is the space bar's (profile `space`, measure `image`): safe up
+to 1,746,215 bytes, the largest build seen running; between that and 1,835,008 a Flash
+or an Export asks first; past it the build is refused (`space.TooBig`). A sequence
+that could overflow the interpreter's 40-instruction ring, or state past its 64 bytes,
+is refused as the project's limit (`problems`, `build.sequence_too_long`,
+`build.too_much_state`).
+
 A longer wait - a power-on delay or a macro's delay - is several waits in a row, and reads
 back as one. A macro has no length limit (200 steps run). A favorite channel of more than
 six digits is listed but cannot be typed; a carrier below 1,526 Hz cannot be sent.

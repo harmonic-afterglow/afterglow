@@ -30,18 +30,24 @@ def check(payload: bytes) -> None:
     """Raise ValueError if `payload` could overflow the instruction ring or the variables'
     RAM, or is larger than the configuration area."""
     check_size(payload)
+    check_program(payload)
+
+
+def check_program(payload: bytes) -> None:
+    """Raise a Problem if `payload` could overflow the instruction ring or the variables'
+    RAM: a project's limit, said for the person."""
+    from ...problems import Problem, say
     program = _Program(payload)
     used = program.byte_variables + 2 * program.word_variables
     if used > VARIABLE_BYTES:
-        raise ValueError(f"the state variables take {used} bytes; a Harmony 688 has "
-                         f"{VARIABLE_BYTES}")
+        raise Problem(say("build.too_much_state", used=used, most=VARIABLE_BYTES),
+                      details=f"state variables take {used} bytes of {VARIABLE_BYTES}")
     for number in range(len(program.routines)):
         deepest = program.deepest([(number, CALL)])
         if deepest > QUEUE:
-            raise ValueError(f"a sequence (routine {number}: an activity's start, a macro or "
-                             f"a device's power) can queue {deepest} instructions at once; a "
-                             f"Harmony 688 holds {QUEUE}. Shorten the activity's start or "
-                             "its macros.")
+            raise Problem(say("build.sequence_too_long", used=deepest, most=QUEUE),
+                          details=f"routine {number} can queue {deepest} instructions; "
+                                  f"the ring holds {QUEUE}")
 
 
 def check_size(payload: bytes) -> None:

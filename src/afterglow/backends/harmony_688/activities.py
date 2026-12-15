@@ -33,7 +33,9 @@ def plan(project: dict, devices: list[dict], keypad: keys.Keypad = keys.H688) ->
 
 def _device(index_of: dict, did, where: str) -> int:
     if did not in index_of:
-        raise ValueError(f"{where} names device {did!r}, which the project does not have")
+        from ...problems import Problem, say
+        raise Problem(say("build.device_gone", where=where),
+                      details=f"{where} names device {did!r}")
     return index_of[did]
 
 
@@ -277,9 +279,9 @@ def _command(specs, devices, target: int, name: str, where: str) -> str:
         if name in ([slots] if isinstance(slots, str) else slots or []) \
                 and entry[0] in devices[target]["commands"]:
             return entry[0]
-    raise ValueError(f"{where} sends {name!r} to {devices[target]['name']!r}, "
-                     "which has no such command")
-    return name
+    from ...problems import Problem, say
+    raise Problem(say("build.command_gone", where=where, device=devices[target]["name"],
+                      command=name))
 
 
 def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:

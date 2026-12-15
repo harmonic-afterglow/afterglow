@@ -52,7 +52,7 @@ def builds(devices, activities=(), **kwargs) -> bytes:
 def test_commands_on_one_device():
     builds([device(0, 255, 1)])
     message = refused([device(0, 256, 2)])
-    assert message == ('device "Dev 1" has 256 commands with IR; this remote holds at '
+    assert message == ('Device "Dev 1" has 256 commands with IR; this remote holds at '
                        'most 255. Remove commands, or split the device in two.')
 
 
@@ -62,14 +62,14 @@ def test_rows_on_a_device_page():
     builds([d])
     d["screen_buttons"].append(["Cmd 000", "Row 254"])
     message = refused([d])
-    assert message.startswith('device "Dev 1" has 255 commands on its page; this remote '
+    assert message.startswith('Device "Dev 1" has 255 commands on its page; this remote '
                               'holds at most 254. Put more of them on keys')
 
 
 def test_devices():
     builds([device(n, 2) for n in range(255)])
     message = refused([device(n, 2) for n in range(256)])
-    assert message == ("the project has 256 devices; this remote holds at most 255. "
+    assert message == ("The project has 256 devices; this remote holds at most 255. "
                        "Remove devices.")
 
 
@@ -77,14 +77,14 @@ def test_activities():
     tv = device(0, 4)
     builds([tv], [activity(n, tv) for n in range(251)])
     message = refused([tv], [activity(n, tv) for n in range(252)])
-    assert message == ("the project has 252 activities; this remote holds at most 251. "
+    assert message == ("The project has 252 activities; this remote holds at most 251. "
                        "Remove activities.")
 
 
 def test_memory_for_power_and_inputs():
     builds([device(n, 4, power=True, inputs=1) for n in range(29)])
     message = refused([device(n, 4, power=True, inputs=1) for n in range(30)])
-    assert message.startswith("the project has 66 bytes of memory for power and inputs; "
+    assert message.startswith("The project has 66 bytes of memory for power and inputs; "
                               "this remote holds at most 64.")
     assert "Mark some devices as always on" in message
     # the welcome takes a byte of it too
@@ -101,18 +101,18 @@ def test_screen_buttons_and_favorites_on_an_activity():
                                        for k in range(favorites)])
     builds([tv], [act(254, 254)])
     message = refused([tv], [act(255, 1)])
-    assert message == ('activity "Act 1" has 255 screen buttons; this remote holds at '
+    assert message == ('Activity "Act 1" has 255 screen buttons; this remote holds at '
                        'most 254. Remove some.')
     message = refused([tv], [act(1, 255)])
-    assert message == ('activity "Act 1" has 255 favorites; this remote holds at most '
+    assert message == ('Activity "Act 1" has 255 favorites; this remote holds at most '
                        '254. Remove some.')
 
 
 def test_the_wait_between_keys():
     builds([device(0, 4, press_interkey=25_500)])
     message = refused([device(0, 4, press_interkey=25_600)])
-    assert message.startswith('device "Dev 1" has 25600 milliseconds of wait between '
-                              'keys; this remote holds at most 25500.')
+    assert message.startswith('Device "Dev 1" has 25,600 milliseconds of wait between '
+                              'keys; this remote holds at most 25,500.')
 
 
 def test_a_long_wait_is_several_and_reads_back_as_one():
@@ -174,7 +174,35 @@ def test_two_counts_over_are_listed_together():
     message = refused([device(0, 256, 2), device(1, 257, 3)])
     assert message == (
         "This project is more than the remote can hold:\n"
-        '  - device "Dev 2" has 257 commands with IR; this remote holds at most 255. '
+        '  - Device "Dev 2" has 257 commands with IR; this remote holds at most 255. '
         "Remove commands, or split the device in two.\n"
-        '  - device "Dev 1" has 256 commands with IR; this remote holds at most 255. '
+        '  - Device "Dev 1" has 256 commands with IR; this remote holds at most 255. '
         "Remove commands, or split the device in two.")
+
+
+def test_the_space_bar_measures_a_688_build_against_its_flash_area():
+    """The family's profile has the space bar's limits: the true one is the flash area up
+    to the state journal, the safe one the largest build seen running on a 688."""
+    from afterglow import remotes, space
+    from afterglow.backends.harmony_688 import backend
+    profile = remotes.get("harmony-688")
+    payload = builds([device(0, 3)])
+    report = space.judge(profile, payload)
+    (reading,) = report.readings
+    assert (reading.kind, reading.used, reading.safe, reading.true) == (
+        "image", len(payload), 1_746_215, 1_835_008)
+    assert report.zone == space.UNDER
+    # past the true limit every write's check refuses it with the space bar's words
+    with pytest.raises(space.TooBig):
+        backend.validate_payload(payload + bytes(1_835_009 - len(payload)), profile)
+
+
+def test_a_missing_device_or_command_is_said_in_the_house_words():
+    from afterglow.problems import Problem
+    tv = device(0, 3)
+    with pytest.raises(Problem, match="A device that is no longer in the project"):
+        generate.platform(BUILT, [tv], activities=[dict(activity(0, tv), display="99",
+                                                        power_on_devices=["99"])])
+    with pytest.raises(Problem, match="'Dev 1' has no command 'Gone' any more"):
+        generate.platform(BUILT, [tv], activities=[dict(activity(0, tv),
+                                                        enter=[["command", tv["id"], "Gone"]])])

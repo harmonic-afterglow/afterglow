@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from afterglow.problems import Problem
 from afterglow import ezhex
 from afterglow.backends.harmony_688 import activities, bmbm, generate, keys
 from conftest import CONFIGS_688
@@ -366,7 +367,7 @@ def test_a_675_is_a_remote_afterglow_does_not_support():
     profile = remotes.get("harmony-688")
     assert 16 not in profile.skins and 16 not in keys.SKINS
     assert "675" not in profile.model
-    with pytest.raises(ValueError, match="skin 16 is not a Harmony 688"):
+    with pytest.raises(Problem, match="Logitech model number 16"):
         backend.keypad_for(profile, {"skin": 16})
     assert remotes.listed_as_other_model(profile, 16) == "Harmony 675"
     assert "16" not in (profile.art or {}).get("skins", {})

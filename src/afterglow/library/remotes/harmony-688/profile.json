@@ -22,6 +22,16 @@
   "payload": "blob",
   "backend": "harmony-688",
   "status": "experimental",
+  "space": {
+    "_comment": "Configuration area 0x020000 to the state journal at 0x1E0000 (backends/harmony_688/limits.py; afterglow-research/688-limits-2026-12-13). Safe is the largest build written to a 688 and seen to run, 1,746,215 bytes (rung L7, 2026-12-14), not 97%.",
+    "measures": [
+      {
+        "id": "image",
+        "safe": 1746215,
+        "true": 1835008
+      }
+    ]
+  },
   "capabilities": {
     "ir_learning": false,
     "hard_keys": true

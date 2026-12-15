@@ -216,9 +216,9 @@ class CodePage:
                 continue
             if char not in self.extra:
                 if len(self.extra) == len(SPARE_CODES):
-                    raise ValueError(f"{text!r}: the Harmony 688's labels hold at most "
-                                     f"{len(SPARE_CODES)} different letters beyond Latin-1 "
-                                     "in all. Write some names in Latin letters.")
+                    from ...problems import Problem, say
+                    raise Problem(say("build.too_many_letters", count=len(SPARE_CODES),
+                                      name=text))
                 self.extra[char] = SPARE_CODES[len(self.extra)]
             out.append(self.extra[char])
         return bytes(out) + b"\0"
@@ -231,6 +231,20 @@ class CodePage:
         return chr(code) if 0x20 <= code < 0x7F or 0xA0 <= code < bmbm.GLYPH_CODES else None
 
 
+def _cannot_show(char: str):
+    """A letter the fonts cannot draw, said for the person; which name has it is not
+    known here, so the letter is the name."""
+    from ...problems import Problem, say
+    return Problem(say("build.cannot_show", name=char, characters=f"'{char}'"))
+
+
+def _cannot_show_in(text: str):
+    from ...problems import Problem, say
+    bad = [c for c in dict.fromkeys(text) if c != " " and (not c.isprintable() or ord(c) > 0xFF)]
+    return Problem(say("build.cannot_show", name=text,
+                       characters=", ".join(f"'{c}'" for c in bad) or "?"))
+
+
 def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[bytes | None]:
     """A glyph for each byte a label can hold: its Latin-1 character, or the letter the
     build's code page gave it."""
@@ -240,7 +254,7 @@ def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[by
         char = page.char(code)
         glyph = face.glyph(char) if char is not None else None
         if glyph is None and char in page.extra:
-            raise ValueError(f"{char!r} is not a letter the Harmony 688's font draws")
+            raise _cannot_show(char)
         if glyph is None:
             glyphs.append(None)
             continue
@@ -248,7 +262,7 @@ def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[by
             columns = drawing.glyph_columns(glyph)
         except (ValueError, IndexError):
             if char in page.extra:
-                raise ValueError(f"{char!r} is too tall for the Harmony 688's screen") from None
+                raise _cannot_show(char) from None
             glyphs.append(None)
             continue
         columns = drawing.emboldened(columns) if bold else columns
@@ -266,12 +280,10 @@ def label(text: str, page: CodePage | None = None) -> bytes:
         try:
             return text.encode("latin-1") + b"\0"
         except UnicodeEncodeError:
-            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot "
-                             "hold. Rename it.") from None
+            raise _cannot_show_in(text) from None
     for char in text:
         if char != " " and not char.isprintable():
-            raise ValueError(f"{text!r} has a character the Harmony 688's fonts cannot hold. "
-                             "Rename it.")
+            raise _cannot_show_in(text)
     return page.encode(text)
 
 
@@ -1112,7 +1124,7 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
 
     payload = asm.finish()
     bmbm.read(payload)
-    limits.check(payload)
+    limits.check_program(payload)
     return payload
 
 
