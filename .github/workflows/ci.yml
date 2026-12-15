@@ -4,8 +4,8 @@ name: CI
 # Most documentation is inert, but some is not: `tests/test_docs.py` asserts the format
 # documents exist, that every `docs/*.md` citation in the package resolves, and that the
 # README still shows the mark; `test_platform_support.py` reads `pyproject.toml`. So
-# `README.md`, `docs/`, `assets/` and `pyproject.toml` are NOT ignored - editing them can
-# genuinely fail the build.
+# `README.md`, `docs/`, `assets/`, `.gitignore` (test_platform_support asks git what it
+# ignores) and `pyproject.toml` are NOT ignored - editing them can genuinely fail the build.
 #
 # Before adding a path here, check nothing under `tests/` reads it.
 on:
@@ -14,24 +14,18 @@ on:
     # Linux 3.11 and 3.14 legs (the floor and the newest), the rest on main and on PRs.
     branches: [main, develop]
     paths-ignore:
-      - "README.md"
       - "CHANGELOG.md"
       - "release-notes/**"
       - "CONTRIBUTING.md"
       - "AGENTS.md"
       - "LICENSE"
-      - ".gitignore"
-      - "docs/**"
   pull_request:
     paths-ignore:
-      - "README.md"
       - "CHANGELOG.md"
       - "release-notes/**"
       - "CONTRIBUTING.md"
       - "AGENTS.md"
       - "LICENSE"
-      - ".gitignore"
-      - "docs/**"
   workflow_dispatch:
 
 # One run per branch. Pushing three times in a minute should test the last commit, not
