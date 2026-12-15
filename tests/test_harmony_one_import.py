@@ -115,7 +115,9 @@ def test_an_activity_comes_back_with_what_it_turns_on_sets_binds_and_shows(built
     watch, music = project["activities"]
     assert (watch["label"], music["label"]) == ("Watch TV", "Listen to Music")
     assert watch["power_on_devices"] == [tv, amp]
-    assert watch["enter"] == [["input", tv, "InputHdmi1"], ["input", amp, "InputTv"]]
+    # the inputs under the names they were sent with, as Help asks after them (these
+    # came back as their commands, InputHdmi1 and InputTv, until 12-15)
+    assert watch["enter"] == [["input", tv, "HDMI1"], ["input", amp, "TV"]]
     assert (watch["control"], watch["volume"]) == (tv, amp)
     # the keys the roles route, and the one bound on purpose
     assert {"VolumeUp", "Guide", "Info"} <= set(watch["bound_keys"])
@@ -126,7 +128,7 @@ def test_an_activity_comes_back_with_what_it_turns_on_sets_binds_and_shows(built
         {"label": "Movie", "macro": [["command", tv, "Menu"], ["delay", tv, 500],
                                      ["command", tv, "Select"]]}]
     assert music["power_on_devices"] == [amp]
-    assert music["enter"] == [["input", amp, "InputCd"]]
+    assert music["enter"] == [["input", amp, "CD"]]         # "InputCd" until 12-15
 
 
 def test_a_favourite_channel_comes_back_dialled_and_confirmed(tmp_path):
@@ -170,8 +172,9 @@ def test_a_smart_tv_comes_back_with_its_input_delay_and_its_apps(tmp_path):
     imported = _imported(generate.build(STREAMING)["image"], tmp_path)
     tv = imported["devices"][0]
     assert (tv["power_delay"], tv["input_delay"], tv["app_power_delay"]) == (3000, 1000, 8000)
-    assert tv["online_inputs"] == [name for name, *_ in tv["inputs"]
-                                   if name.startswith("InputNetflix")]
+    # under the name it was sent with (InputNetflix until 12-15)
+    assert tv["online_inputs"] == ["Netflix"] == [name for name, *_ in tv["inputs"]
+                                                  if name == "Netflix"]
     # each input a plain send again, the delay said once
     assert all(isinstance(entry[1], str) for entry in tv["inputs"])
 
@@ -295,8 +298,9 @@ def test_an_input_chosen_in_several_steps_is_sent_and_read_back_whole(tmp_path):
     project = {**PROJECT, "devices": [TV, amp]}
     imported = _imported(generate.build(project)["image"], tmp_path)
     # its name too, which the image keeps only in Help's question about it (help_inputs)
+    # ("TV" came back as its command, InputTv, until 12-15)
     assert imported["devices"][1]["inputs"] == [
-        ["CD", ["Power", {"delay_ms": 500}, "InputCd"]], ["InputTv", "InputTv"]]
+        ["CD", ["Power", {"delay_ms": 500}, "InputCd"]], ["TV", "InputTv"]]
     # and building the import sends the same sequence again
     again = _imported(generate.build(imported)["image"], tmp_path / "again")
     assert again["devices"][1]["inputs"] == imported["devices"][1]["inputs"]

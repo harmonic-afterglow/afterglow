@@ -72,6 +72,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One, 600/650/665/700: inputs come back under their own names.** Reading a
+  configuration named an input after the command that selects it ("HDMI 1" came back
+  as InputHdmi1), and an activity's input steps with it. Every input an activity sets
+  now comes back as the remote's Help names it; one no activity sets keeps its
+  command's name, the only name the remote holds for it.
+
 - **Harmony 5xx: a device's pause between commands is kept as Logitech keeps it.** Digits
   a Number step or a favourite sends, and an activity's power, input and Help sends, now
   lead with the device's pause, as Logitech's own 5xx files do. Number steps ignored the

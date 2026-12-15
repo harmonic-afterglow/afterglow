@@ -27,7 +27,6 @@ FIVE_XX = ("harmony-515", "harmony-520", "harmony-525", "harmony-550", "harmony-
            "harmony-xbox360")
 GSPM = ("harmony-one", "harmony-650", "harmony-700", "harmony-800", *FIVE_XX)
 
-ONE_650_700 = ("harmony-one", "harmony-650", "harmony-700")
 SMALL_GSPM = ("harmony-one", "harmony-650", "harmony-700", *FIVE_XX)   # all but the 800
 
 # (remotes, fact patterns, reason): one entry per loss. A fact is "<device or activity
@@ -40,10 +39,9 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
      "a command on a hard key comes back named after the key (\"0\" -> Number0, "
      "Mute -> VolumeMute): the file keeps the key, not the command's own name"),
-    (ONE_650_700, ("*/inputs", "*/enter", "*/leave"),
-     "inputs come back named after the command that selects them (\"HDMI 1\" -> "
-     "InputHdmi1), and the activities' input steps with them, on the way in and out"),
-    (FIVE_XX, ("AV Receiver/inputs",),
+    # Help asks after every input an activity sets, by its own name, and that name comes
+    # back; one no activity sets is asked after nowhere, and keeps its command's name
+    (SMALL_GSPM, ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
     (SMALL_GSPM, ("*/power_off_devices",),
      "not stored: these remotes switch off every device an activity neither switches on "

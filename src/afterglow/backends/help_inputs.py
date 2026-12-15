@@ -9,9 +9,11 @@ fuer 3D TV der Eingang HDMI 1 gewaehlt?"). Following an activity's Help from its
 along the answers, finds its questions; the input the activity sets on that device is
 the one asked about.
 
-Only an input known by its number takes the name: one named after its command
-("InputHdmi1") keeps it. A language whose question is not listed, or an input no
-activity uses, keeps its number.
+An input known by its number takes the name, and so does one named after the command
+that selects it ("InputHdmi1"): that is the import's stand-in, where Help says what the
+owner called it - "HDMI 1", and as often a name no command gives (InputVideo9 asked as
+"HDMI 4"): 180 such inputs in Logitech's 55 One and 650-family files. A language whose
+question is not listed, or an input no activity uses, keeps what it had.
 """
 from __future__ import annotations
 
@@ -142,9 +144,20 @@ def _capital_i(name: str) -> str:
     return re.sub(r"(?<=[A-Z])l(?=[A-Z0-9]|\b)", "I", name)
 
 
+def _stand_in(name: str, command) -> bool:
+    """Whether an input's name is one the import made up: its number, or the name of
+    the command that selects it (or of that command's press-only copy). Such a name
+    takes Help's, which is what the remote showed - also where the build wrote Help
+    from that very name (the One's "InputHdmi1" asked as "HDMI 1"): the input then
+    comes back once as "HDMI 1", and keeps it."""
+    if NUMBERED.fullmatch(name):
+        return True
+    return isinstance(command, str) and name in (command, command.removesuffix(" (press)"))
+
+
 def apply(devices: list[dict], named: dict) -> None:
-    """Give each input known only by its number the name Help gives it - in the
-    device's inputs (and its app inputs) or its input cycle."""
+    """Give each input the import could only name by its number or its command the name
+    Help gives it - in the device's inputs (and its app inputs) or its input cycle."""
     for (device, value), name in named.items():
         name = _capital_i(name)
         spec = devices[device]
@@ -153,7 +166,8 @@ def apply(devices: list[dict], named: dict) -> None:
         # a name another of its inputs has already is no name for this one
         if name in [item[0] for item in inputs] + list(cycle):
             continue
-        if 0 <= value < len(inputs) and NUMBERED.fullmatch(inputs[value][0]):
+        if 0 <= value < len(inputs) and _stand_in(
+                inputs[value][0], inputs[value][1] if len(inputs[value]) > 1 else None):
             old = inputs[value][0]
             inputs[value][0] = name
             if old in (spec.get("online_inputs") or []):
