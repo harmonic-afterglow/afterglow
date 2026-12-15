@@ -50,7 +50,7 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `activity_pages` | list | the activity editor's pages: `identity`, `roles`, `favourites`, `screen_buttons`, `hard_buttons`, `startup`, `power`, `advanced`. A move to another remote keeps screen buttons and favourites only where the target lists them (`migrate.py`). |
 | `settings` | list | the Remote Settings rows: `output_file`, `owner`, `language`, `rf_blasters`, `theme`, `assistant`, `welcome`, `preferences` |
 | `timing` | list | the Timing page's fields, by the project key each one sets |
-| `timing_defaults` | object | what the builder uses for a Timing field a device leaves unset, where it is not the page's usual default; the 650: `{"press_interkey": 0}` |
+| `timing_defaults` | object | what the builder uses for a Timing field a device leaves unset, where it is not the page's usual default; the 650 and 700: `{"press_interkey": 100}`, the gate every send already waits |
 | `languages` | list | `[label, LocaleId]` pairs the remote can be set to |
 | `type_icons` | object or `false` | `{"folder", "fallback"}` gives the remote's own device and activity icons (the One, the 800). `false` means the remote draws none (the 650, the 700). Left out, the icons are the 900's (`icons/`). |
 | `favourite_logos` | bool | whether a favourite can have a logo. The 650 and 700 have none. |

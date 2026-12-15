@@ -2003,8 +2003,8 @@ class TimingPage(QWizardPage):
         self.pwr_delay = spin("power_delay", 30000, 500, existing.get("power_delay", 1500))
         self.pre_sil = spin("press_presilence", 5000, 50,
                             existing.get("press_presilence", 1000))
-        # what the remote's builder uses for a device with none: 500 ms on most, none
-        # on the 650 (its profile's interface.timing_defaults)
+        # what the remote's builder uses for a device with none: 500 ms on most, the
+        # send's own 100 ms gate on the 650 and 700 (their interface.timing_defaults)
         self._interkey_default = (defaults or {}).get("press_interkey", 500)
         # only where the remote says what its builder uses: elsewhere a save writes the
         # 500 shown, as it always has

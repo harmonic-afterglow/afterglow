@@ -228,15 +228,15 @@ def test_a_timing_longer_than_the_box_offers_survives_a_save(qapp_or_skip):
 
 
 def test_the_650s_pause_between_digits_shows_what_its_build_waits(qapp_or_skip):
-    """The 650's build dials a favourite's digits with no pause when a device names none
-    (Logitech's own 650 files have none); the editor showed 500 ms there, and a save of
-    such a device wrote 500 into it. It shows 0, and a device that named none still
-    names none after a save, so its build is unchanged."""
+    """A 650 device that names no pause is built with every send's own gate, a tenth of
+    a second - MyHarmony's 100 ms, which 109 of the 183 devices in Logitech's 37 files
+    of this family hold. The editor showed 500 ms, and a save wrote 500 into the device.
+    It shows 100, and a device that named none still names none after a save."""
     from afterglow import remotes
     from afterglow.gui.device_wizard import TimingPage
     profile = remotes.get("harmony-650")
     page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
-    assert page.inter_key.value() == 0
+    assert page.inter_key.value() == 100
     assert "press_interkey" not in page.values()
     page.inter_key.setValue(300)
     assert page.values()["press_interkey"] == 300
@@ -252,3 +252,8 @@ def test_a_remote_whose_build_waits_500_still_shows_500(qapp_or_skip):
     page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
     assert page.inter_key.value() == 500
     assert page.values()["press_interkey"] == 500       # saved as it always was
+
+
+def test_the_700_shares_the_650s_pause_default(qapp_or_skip):
+    from afterglow import remotes
+    assert remotes.get("harmony-700").timing_defaults == {"press_interkey": 100}

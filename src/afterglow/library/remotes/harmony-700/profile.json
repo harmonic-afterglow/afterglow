@@ -303,6 +303,9 @@
       "app_power_delay",
       "inter_device_delay"
     ],
+    "timing_defaults": {
+      "press_interkey": 100
+    },
     "settings": [
       "output_file",
       "language",

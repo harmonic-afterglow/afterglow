@@ -312,8 +312,8 @@ class RemoteProfile:
     def timing_defaults(self) -> dict:
         """What this remote's builder uses for a Timing field a device leaves unset,
         where it is not the Timing page's usual default (`interface.timing_defaults`):
-        the 650 dials favourite digits with no pause between them when a device names
-        none, so its editor shows 0 there, not 500 ms."""
+        a 650 or 700 device that names no pause between digits gets the tenth of a
+        second every send waits (MyHarmony's 100 ms), so its editor shows 100, not 500."""
         return dict(self.interface.get("timing_defaults") or {})
 
     @property

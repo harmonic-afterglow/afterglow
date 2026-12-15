@@ -308,7 +308,7 @@
       "inter_device_delay"
     ],
     "timing_defaults": {
-      "press_interkey": 0
+      "press_interkey": 100
     },
     "settings": [
       "output_file",

@@ -1110,7 +1110,11 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         for command, counts in helped.get(index, {}).items():
             if command in ids:
                 held.update(counts)
-        if held and held.most_common(1)[0][0] != 1:
+        # 1 is MyHarmony's 100 ms (a tester's Soniq dumped at 200, 100 and 0 ms held 2,
+        # 1 and 0), and also every ordinary send's own gate, so it is read as 100 ms
+        # rather than as no setting: 109 of the 183 devices Help sends to in Logitech's
+        # 37 files of this family hold 1.
+        if held:
             state = {**state, "interkey_ms": held.most_common(1)[0][0] * 100}
         # a device kept on - MyHarmony's "always on": its power variable sends nothing and
         # only Help, asking whether it is on, sends its power - a Dutch 650's fan
