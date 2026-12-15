@@ -414,7 +414,11 @@ def test_a_650_device_page_shows_what_its_build_lays_out():
     assert remotes.get("harmony-700").device_page_rule is rule
 
 
-def test_the_650_editor_preview_is_the_built_page(qapp_or_skip, tmp_path):
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-555", "harmony-800"])
+def test_the_editor_preview_is_the_built_page(qapp_or_skip, tmp_path, remote):
+    """A device not arranged yet: the editor shows the page the build writes. The 5xx and
+    800 builds left a key's own command off (VolumeUp, Play, the digits) while the
+    editor showed it."""
     import json
     from pathlib import Path
 
@@ -422,17 +426,19 @@ def test_the_650_editor_preview_is_the_built_page(qapp_or_skip, tmp_path):
     from afterglow import importer, remotes
     from afterglow.build_service import ConfigBuildService
     from afterglow.gui.device_screen import DeviceScreenPage
-    project = projects.project_for("harmony-650")
-    device = project["devices"][0]
-    device.pop("screen_buttons", None)
-    profile = remotes.get("harmony-650")
-    preview = DeviceScreenPage(device, lambda: device["commands"], remote=profile)
-    shown = [entry[0] for entry in preview.entries() if entry]
+    project = projects.project_for(remote)
+    for device in project["devices"]:
+        device.pop("screen_buttons", None)
+    profile = remotes.get(remote)
     out = tmp_path / "x.ezhex"
     project["settings"]["out_file"] = str(out)
     with contextlib.redirect_stdout(io.StringIO()):
-        ConfigBuildService(Path(__file__).resolve().parents[1], lambda _m: None).build(json.loads(json.dumps(project)))
-        back = importer.import_file(out).project["devices"][0]
-    built = [entry[0] for entry in project_devices.screen_buttons(
-        back, profile.device_page_rule) if entry]
-    assert shown == built
+        ConfigBuildService(Path(__file__).resolve().parents[1], lambda _m: None).build(
+            json.loads(json.dumps(project)))
+        back = importer.import_file(out).project["devices"]
+    for device, built_device in zip(project["devices"], back):
+        preview = DeviceScreenPage(device, lambda d=device: d["commands"], remote=profile)
+        shown = [entry[0] for entry in preview.entries() if entry]
+        built = [entry[0] for entry in project_devices.screen_buttons(
+            built_device, profile.device_page_rule) if entry]
+        assert shown == built, device["label"]
