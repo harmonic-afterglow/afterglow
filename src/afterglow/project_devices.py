@@ -46,7 +46,12 @@ def validate(device: dict, *, allow_opaque: bool = True) -> None:
             raise ValueError("every project command needs a name")
         names.append(str(command[0]))
     if len(names) != len(set(names)):
-        raise ValueError("project command names must be unique")
+        from collections import Counter
+
+        from .problems import Problem
+        twice = next(name for name, count in Counter(names).items() if count > 1)
+        raise Problem(f"Two commands are both called '{twice}'. Rename one, then save "
+                      "again.", details="project command names must be unique")
     missing = set(names) - set(signals)
     extra = set(signals) - set(names)
     if missing or extra:
@@ -90,6 +95,18 @@ MILLISECOND_FIELDS = ("power_delay", "press_presilence", "press_interkey", "hold
                       "hold_interkey", "input_delay", "app_power_delay", "inter_device_delay")
 
 
+# each by its name in the device editor: the Timing page (gui/device_wizard.py) takes its
+# labels from here
+FIELD_NAMES = {"power_delay": "Ready after switching on",
+               "press_presilence": "Pause before a command",
+               "press_interkey": "Pause between commands",
+               "hold_presilence": "Pause before a held key",
+               "hold_interkey": "Repeat gap while held",
+               "input_delay": "Ready after changing input",
+               "app_power_delay": "Apps ready after switching on",
+               "inter_device_delay": "Pause before the next device"}
+
+
 def _milliseconds(device: dict) -> None:
     for field in MILLISECOND_FIELDS:
         value = device.get(field)
@@ -100,8 +117,10 @@ def _milliseconds(device: dict) -> None:
         except ValueError:
             number = None
         if number is None or number != int(number) or number < 0:
-            raise ValueError(f"device {device.get('label') or device.get('id')!r}: {field} "
-                             f"is {value!r}, not a number of milliseconds")
+            from .problems import Problem, say
+            raise Problem(say("build.not_milliseconds",
+                              device=device.get("label") or device.get("id"),
+                              field=FIELD_NAMES.get(field, field), value=value))
         device[field] = int(number)
 
 

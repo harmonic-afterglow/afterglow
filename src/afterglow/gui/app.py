@@ -16,6 +16,7 @@ from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
                          QPainter, QPixmap)
 from ..qt.QtSvg import QSvgRenderer
 
+from . import problem_box
 from .project import new_project as empty_project
 
 from .constants import (EZHEX_OPEN_FILTER, USB_LINK_ASK_KEY, USB_LINK_CHOICE_KEY,
@@ -36,9 +37,9 @@ def start_summary(adopted: dict) -> str:
     library = adopted.get("library") or []
     themes = adopted.get("themes") or []
     if library:
-        return "Library brought over from an earlier version - the log has the details"
+        return "Library brought over from an earlier version - Help > Show log file lists it"
     if any(note.startswith("could not") for note in themes):
-        return "An example theme could not be copied - the log says why"
+        return "An example theme could not be copied - Help > Show log file says why"
     if any(note.startswith("updated") for note in themes):
         return "Example themes updated"
     if themes:
@@ -482,7 +483,7 @@ class MainWindow(QMainWindow):
         try:
             migrated, report = migrate.migrate(self.project, target, target_skin)
         except Exception as exc:
-            QMessageBox.critical(self, "Change remote", str(exc))
+            problem_box.report(self, "Change Remote", exc, "change_remote")
             return
         if target_skin in target.skins:
             migrated.setdefault("settings", {})["skin"] = target_skin
@@ -558,13 +559,26 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open Project", e, "open", path)
 
     def _load_project_file(self, path):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
         window is left on an empty project rather than half of a broken one."""
         from .. import project_devices, recording_repair
-        raw = drop_retired_fields(json.loads(Path(path).read_text(encoding="utf-8")))
+        from .. import problems
+        data = Path(path).read_bytes()
+        try:
+            raw = json.loads(data.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            if problems.looks_like_a_project(data):
+                raise problems.Problem(problems.damaged_project(path),
+                                       problems._technical(exc)) from exc
+            raise
+        if not isinstance(raw, dict) or not {"devices", "activities", "settings"} & set(raw):
+            # JSON, but not a project: a list, or another program's file
+            raise problems.Problem(problems.say("file.not_project",
+                                                file=f"'{Path(path).name}'"))
+        raw = drop_retired_fields(raw)
         native = project_devices.native_only(raw)
         typed = project_devices.typed_values_as_numbers(raw)
         data = project_devices.normalise_project(raw)
@@ -646,8 +660,10 @@ class MainWindow(QMainWindow):
         except Exception as exc:                 # noqa: BLE001 - start-up must go on
             from ..applog import LOG
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
+            # no guess at why here: File > Open Project says it in full
             self.status.showMessage(
-                f"Could not reopen {Path(path).name} - the log says why", 15000)
+                f"Could not reopen {Path(path).name} - File > Open Project says why",
+                15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
             self.status.showMessage(f"Reopened {Path(path).name}", 5000)
@@ -677,7 +693,7 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            QMessageBox.critical(self, "Open Failed", str(e))
+            problem_box.report(self, "Open an Earlier Version", e, "open", path)
             return
         # The earlier version is this project's, unsaved: Save puts it back in place of
         # the current one (which is kept as a backup in turn), not into Backups.
@@ -699,7 +715,7 @@ class MainWindow(QMainWindow):
             from .. import recording_repair
             repaired = recording_repair.repair(data)
         except Exception as exc:
-            QMessageBox.critical(self, "Open Failed", str(exc))
+            problem_box.report(self, "Open Project", exc, "open", path)
             return
         self.project.clear()
         self.project.update(drop_retired_fields(data))
@@ -734,7 +750,7 @@ class MainWindow(QMainWindow):
         try:
             notes = project_bundle.export(self.project, path, base_dir=base)
         except Exception as exc:
-            QMessageBox.warning(self, "Export Shareable Project", str(exc))
+            problem_box.report(self, "Export Shareable Project", exc, "export_bundle")
             return
         QMessageBox.information(
             self, "Export Shareable Project",
@@ -799,8 +815,10 @@ class MainWindow(QMainWindow):
                 learned = "\n\nLearned into the library:\n" + summarise(report)
                 from .. import paths
                 self.templates[:] = load_repo_templates(paths.user_library())
-            except Exception as exc:                       # never block an import
-                learned = f"\n\nCould not update the library: {exc}"
+            except Exception:                              # never block an import
+                logging.getLogger(__name__).exception("adding %s to the library", path)
+                from .. import problems
+                learned = "\n\n" + problems.say("import.library_not_updated")
             n_rec = len(rf_receivers(self.project))
             parts = [f"Imported {len(self.project['devices'])} device(s) and "
                      f"{len(self.project['activities'])} activity/ies from {Path(path).name}."]
@@ -823,8 +841,7 @@ class MainWindow(QMainWindow):
             _log_import(path, parts, report, imported.warnings)
             QMessageBox.information(self, "Import Complete", "\n\n".join(parts))
         except Exception as e:
-            logging.getLogger(__name__).exception("import of %s failed", path)
-            QMessageBox.critical(self, "Import Failed", str(e))
+            problem_box.report(self, "Import .ezhex", e, "import", path)
             return
         # a remote that keeps no maker or model: what its devices are, if wanted
         try:
@@ -898,8 +915,12 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             with contextlib.suppress(OSError):
                 temporary.unlink()
-            QMessageBox.critical(self, "Save Failed",
-                                 f"The project could not be saved to {target}:\n\n{exc}")
+            from .. import problems
+            logging.getLogger(__name__).warning("saving %s: %s", target, exc, exc_info=True)
+            why = problems.why_not_written(exc)
+            QMessageBox.warning(
+                self, "Save Project",
+                problems.say("save.failed", folder=str(target.parent), why=why))
             return False
         self._mark_clean()
         _remember_project(str(path))
@@ -1050,7 +1071,8 @@ def _driver_reminder(parent) -> None:
     settings.sync()
 
 
-# Logitech's servers are gone; this is the archived installer the README points at.
+# Logitech's servers are gone; this is the archived installer, opened by the "Get the
+# driver software" button below.
 DRIVER_DOWNLOAD = "https://archive.org/details/logitech-harmony-software-7-8"
 
 
@@ -1453,16 +1475,14 @@ def _error_notice(window):
     are. One notice at a time: a fault that repeats on every repaint opens one box."""
     shown = []
 
-    def notice(summary):
+    def notice(error):
         if shown and shown[0].isVisible():
             return
-        box = QMessageBox(QMessageBox.Icon.Warning, "Something went wrong",
-                          f"{summary}\n\nWhat was being done may not have finished. "
-                          "Help > Show log file has the details, for a bug report.",
-                          QMessageBox.StandardButton.Ok, window)
-        box.setModal(False)
-        box.show()
-        shown[:] = [box]
+        from .. import problems
+        from .problem_box import show
+        said = problems.Said(problems.say("fault"), str(error), fault=True,
+                             headline=problems.say("doing.other"))
+        shown[:] = [show(window, "Something went wrong", said, modal=False)]
     return notice
 
 

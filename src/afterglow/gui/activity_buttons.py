@@ -16,6 +16,7 @@ both show what was picked instead of a filename.
 """
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -354,10 +355,14 @@ class FavouriteDialog(QDialog):
             room = default_room(path, self.logo_size)
             fitted = fitted_logo(path, self.logo_size, room)
         except Exception as exc:
+            from .. import problems
+            logging.getLogger(__name__).warning("picture %s: %s", path, exc, exc_info=True)
             if picked:
+                why = (f"\n\n{exc}" if isinstance(exc, problems.Problem) else
+                       "\n\nChoose a PNG, JPEG or GIF picture.")
                 QMessageBox.warning(self, "Not an image",
-                                    f"{Path(path).name} could not be read as a picture."
-                                    f"\n\n{exc}")
+                                    f"'{Path(path).name}' could not be read as a picture, "
+                                    f"so it was not used.{why}")
             return False
         self._source, self._picked = path, picked
         self._room_default = room

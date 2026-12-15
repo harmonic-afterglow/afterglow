@@ -1,6 +1,7 @@
 """Add and edit a device: search, import, learn commands."""
 
 import copy
+import logging
 from collections import Counter
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from ..qt.QtGui import QColor, QCursor
 from . import background
 from .ui_helpers import FilterCombo
 
-from .. import project_devices, remotes, vocabulary
+from .. import problems, project_devices, remotes, vocabulary
 from .rf_routing import rf_get, rf_options, rf_receivers
 from .icons import populate as populate_types
 from .device_inputs import DeviceInputsPage
@@ -342,8 +343,9 @@ class SearchPage(QWizardPage):
         self._learn_note = QLabel(
             "This device will be built from codes captured off its own remote.\n\n"
             "Click Next, name it, then use "
-            "\u2018Learn from remote\u2026\u2019 on the Commands page: point the "
-            "original remote at the front of the Harmony and press each key you want."
+            "'Learn from remote...' on the Commands page: hold the "
+            "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and "
+            "press each key you want."
             "\n\nThe remote must be plugged in and connected.")
         self._learn_note.setWordWrap(True)
         self._learn_note.setVisible(False)
@@ -413,7 +415,7 @@ class SearchPage(QWizardPage):
                     self._external_repo_indexes[mode] = build_repo_index(templates)
                 except Exception as exc:          # anything at all is said, not swallowed
                     self._external_repo_indexes[mode] = {}
-                    self._source_errors[mode] = str(exc)
+                    self._source_errors[mode] = _said(exc)
             self._repo_index = self._external_repo_indexes.get(mode, {})
             self._mfr_box.set_choices(sorted(self._repo_index))
             self._model_section_wanted = False
@@ -456,7 +458,7 @@ class SearchPage(QWizardPage):
                     self._online_catalogs[mode_key] = background.call(
                         self, "Opening the online device catalogues...", open_and_list)
                 except Exception as exc:
-                    self._source_errors[mode_key] = str(exc)
+                    self._source_errors[mode_key] = _said(exc)
 
     def _merged_repo_index(self) -> dict:
         """Every catalogue at once, with local library taking precedence."""
@@ -476,7 +478,7 @@ class SearchPage(QWizardPage):
                 for entry in cat.manufacturers(limit=100_000):
                     merged.setdefault(entry.name, [])
             except Exception as exc:
-                self._source_errors[mode_key] = str(exc)
+                self._source_errors[mode_key] = _said(exc)
         return merged
 
     def _on_mfr_typed(self, text):
@@ -531,7 +533,8 @@ class SearchPage(QWizardPage):
         try:
             models = self._archive.models(self._matched_mfr, text, limit=300)
         except (LookupError, OSError, ValueError) as exc:
-            self._status_lbl.setText(str(exc))
+            logging.getLogger(__name__).warning("models of %s: %s", self._matched_mfr, exc)
+            self._status_lbl.setText(_said(exc))
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             return
@@ -564,7 +567,7 @@ class SearchPage(QWizardPage):
                                     lambda cat=cat, name=m_obj.name:
                                     cat.models(name, limit=1))
                 except Exception as exc:
-                    self._source_errors[mode_key] = str(exc)
+                    self._source_errors[mode_key] = _said(exc)
                     continue
                 self._matched_online_cats.append((m_obj.name, cat))
 
@@ -598,7 +601,8 @@ class SearchPage(QWizardPage):
                 self._model_section.setVisible(False)
                 return
             except Exception as exc:
-                self._status_lbl.setText(f"Could not list {mfr}'s devices: {exc}")
+                logging.getLogger(__name__).warning("devices of %s: %s", mfr, exc)
+                self._status_lbl.setText(_said(exc))
                 self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
                 self._status_lbl.setVisible(True)
                 self._model_section_wanted = False
@@ -674,7 +678,8 @@ class SearchPage(QWizardPage):
                 self, "Opening the online device catalogue...", open_and_list)
         except Exception as exc:
             self._archive = None
-            message = f"Could not open archive: {exc}"
+            logging.getLogger(__name__).warning("opening the IR database: %s", exc)
+            message = _said(exc)
             self._status_lbl.setText(message)
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
@@ -699,7 +704,8 @@ class SearchPage(QWizardPage):
             self._offer_learning(model, exc.device)
             return
         except Exception as exc:
-            self._status_lbl.setText(f"Cannot use this device: {exc}")
+            logging.getLogger(__name__).warning("using %s: %s", model, exc)
+            self._status_lbl.setText(_said(exc, "use_model"))
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._capabilities.setVisible(False)
@@ -1023,9 +1029,14 @@ def same_capture(first: dict, second: dict, **tolerance) -> bool:
 
 def _cannot_save(parent, problem) -> None:
     """Say why a device was not saved. Save used to do nothing at all: the reason went
-    only to the log."""
-    QMessageBox.warning(parent, "The device was not saved",
-                        f"{problem}\n\nNothing was changed. Put it right and save again.")
+    only to the log. One the person can put right (problems.Problem) is said as it is;
+    anything else is said by problems.explain, with the report offered for a fault."""
+    if isinstance(problem, problems.Problem):
+        logging.getLogger(__name__).info("device not saved: %s", problem)
+        QMessageBox.warning(parent, "The device was not saved", str(problem))
+        return
+    from .problem_box import report
+    report(parent, "The device was not saved", problem, "device")
 
 
 # Where a command row keeps the name it was loaded with (CommandsPage.renames).
@@ -1601,7 +1612,7 @@ class CommandsPage(QWizardPage):
             name = self.table.item(row, 0).text().strip()
             if QMessageBox.question(
                     self, "Learn a command",
-                    f"This device already has \u2018{name}\u2019. Learning it replaces "
+                    f"This device already has '{name}'. Learning it replaces "
                     "its code with what the original remote sends; its keys and the "
                     "activities that use it stay as they are.\n\nLearn it again?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
@@ -1616,11 +1627,12 @@ class CommandsPage(QWizardPage):
                 ok, message, capture = run_with_progress(
                     self, "learn", "Learning",
                     f"Point the original remote at the front of the Harmony and "
-                    f"{attempt} \u2018{name}\u2019 - briefly\u2026",
+                    f"{attempt} '{name}' - briefly...",
                     name=name)
                 if not ok or not capture:
-                    QMessageBox.warning(self, "Learning failed",
-                                        message or "Nothing was received.")
+                    from .problem_box import show_text
+                    show_text(self, "Learning failed",
+                              message or concord.NOTHING_LEARNED)
                     return
                 captures.append(capture)
             capture = common_capture(*captures)
@@ -1628,9 +1640,7 @@ class CommandsPage(QWizardPage):
                 break
             again = QMessageBox.question(
                 self, "The two presses differ",
-                f"\u2018{name}\u2019 came out differently the second time, so either "
-                "could be wrong. Point the remote straight at the Harmony, a hand's width "
-                "away, press the key briefly, and try again?",
+                problems.say("learn.differ", name=name),
                 QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Cancel)
             if again != QMessageBox.StandardButton.Retry:
                 return
@@ -1707,7 +1717,8 @@ class CommandsPage(QWizardPage):
             with open(path, encoding="utf-8", errors="replace") as handle:
                 commands = public_ir_sources.flipper_file(handle.read())
         except OSError as error:
-            QMessageBox.warning(self, "A Flipper .ir file", f"It could not be read: {error}")
+            from .problem_box import report
+            report(self, "A Flipper .ir file", error, "open", path)
             return
         usable = [entry for entry in commands if entry["signal"] is not None]
         left_out = [entry for entry in commands if entry["signal"] is None]
@@ -1888,30 +1899,23 @@ class CommandsPage(QWizardPage):
         return device_json.update_signal_fields(updated, rows)
 
 
-# Each timing field: its label, and when to change it. The values come from the device
+# Each timing field: when to change it. The values come from the device
 # database or an imported configuration, so the help says what going wrong looks like
-# rather than what the number is - that is the only reason to touch one.
+# rather than what the number is - that is the only reason to touch one. Each field's
+# name is project_devices.FIELD_NAMES's, the one the build's refusals use.
 TIMING_HELP = {
-    "power_delay": ("Ready after switching on:",
-                    "Raise it if the device misses its input or first command after "
+    "power_delay": ("Raise it if the device misses its input or first command after "
                     "switching on."),
-    "press_presilence": ("Pause before a command:",
-                         "Raise it if the first command after another device's is "
+    "press_presilence": ("Raise it if the first command after another device's is "
                          "missed."),
-    "press_interkey": ("Pause between commands:",
-                       "Raise it if the device misses digits or repeated presses."),
-    "hold_presilence": ("Pause before a held key:",
-                        "Raise it if holding a key does nothing at first."),
-    "hold_interkey": ("Repeat gap while held:",
-                      "Lower it for faster volume while a key is held; raise it if "
+    "press_interkey": ("Raise it if the device misses digits or repeated presses."),
+    "hold_presilence": ("Raise it if holding a key does nothing at first."),
+    "hold_interkey": ("Lower it for faster volume while a key is held; raise it if "
                       "the device skips."),
-    "input_delay": ("Ready after changing input:",
-                    "Raise it if the command after an input switch is missed."),
-    "app_power_delay": ("Apps ready after switching on:",
-                        "For smart TVs: how long after switching on its apps, such as "
+    "input_delay": ("Raise it if the command after an input switch is missed."),
+    "app_power_delay": ("For smart TVs: how long after switching on its apps, such as "
                         "Netflix, answer. Used only for inputs marked App."),
-    "inter_device_delay": ("Pause before the next device:",
-                           "Raise it if the next device in an activity misses its "
+    "inter_device_delay": ("Raise it if the next device in an activity misses its "
                            "command after this one's."),
 }
 
@@ -1950,7 +1954,7 @@ class TimingPage(QWizardPage):
             box.setSingleStep(step)
             box.setSuffix(" ms")
             box.setValue(value)
-            label, help_text = TIMING_HELP[key]
+            label, help_text = f"{project_devices.FIELD_NAMES[key]}:", TIMING_HELP[key]
             layout.addRow(label, box)
             self._help[key] = self._explain(layout, help_text)
             return box
@@ -2097,6 +2101,13 @@ def _named(signal: dict, name: str, key: str) -> dict:
     if "name" in out or name != key:
         out["name"] = name
     return out
+
+
+def _said(exc, doing: str = "lookup") -> str:
+    """A failure in a status line: problems.explain's words, never the exception's.
+    `doing` is "lookup" (searching the database) or "use_model" (fetching a chosen
+    model's commands), which says what did not happen."""
+    return problems.explain(exc, doing).full
 
 
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:

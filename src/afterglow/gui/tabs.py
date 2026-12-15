@@ -1108,9 +1108,12 @@ class UpdateTab(QWidget):
         if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
-                button.setToolTip("libconcord is not installed - see the README")
+                button.setToolTip("The remote cannot be reached: libconcord was not "
+                                  "found.")
             note = QLabel("libconcord was not found, so the remote cannot be reached. "
-                          "Building configurations still works.")
+                          "Building configurations still works. Download Afterglow again "
+                          "to get it back; running from source, install libconcord or "
+                          "point AFTERGLOW_LIBCONCORD at Afterglow's own build.")
             note.setWordWrap(True)
             note.setStyleSheet("color: #b26a00;")
             layout.addWidget(note)
@@ -1246,13 +1249,19 @@ class UpdateTab(QWidget):
             busy.give(self)                    # an Export ends here; a flash goes on
         # Whether it fits the remote (space.py): silent below the safe size, asked
         # between it and the true limit, refused past it - for Flash and Export alike
-        from .space_dialogs import fits
+        from . import space_dialogs
         skin = (self.project.get("settings") or {}).get("skin")
-        if self._judge and not fits(self, self._profile(), self._built_path,
-                                    "flash" if flashing else "save", skin):
+        verdict = space_dialogs.outcome(self, self._profile(), self._built_path,
+                                        "flash" if flashing else "save",
+                                        skin) if self._judge else space_dialogs.GO
+        if verdict != space_dialogs.GO:
             self._built_path.unlink(missing_ok=True)
-            self.log_box.append("\nStopped: the configuration was not "
-                                + ("written." if flashing else "saved."))
+            done = "written" if flashing else "saved"
+            self.log_box.append(
+                f"\nThe configuration was not {done}: it does not fit on the remote."
+                if verdict == space_dialogs.REFUSED else
+                f"\nThe configuration was not {done}: it is over the remote's safe size, "
+                f"and you chose not to go on.")
             if flashing:
                 busy.give(self)
             return
@@ -1261,31 +1270,43 @@ class UpdateTab(QWidget):
     def _on_too_big(self, refused):
         """The build refused a configuration past the remote's limit (space.TooBig): said
         in its own dialog, with how far over and what to remove; nothing is written."""
+        from .. import problems
         from . import busy
         from .space_dialogs import refuse
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\nStopped: {refused}")
+        self.log_box.append(f"\n{problems.say('doing.build')}\n{refused}")
         refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
 
     def _on_too_many(self, said):
         """The build refused a project over a count limit (limits.TooMuch): said in a
         dialog as a size is, naming what and where; nothing is written."""
+        from .. import problems
         from . import busy
         from .space_dialogs import refuse_counts
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\nStopped: {said}")
+        self.log_box.append(f"\n{problems.say('doing.build')}\n{said}")
         refuse_counts(self, said, self._remote_name(),
                       "flashed" if flashing else "saved")
 
-    def _on_failure(self, msg):
-        from . import busy
+    def _on_failure(self, said):
+        """A build that stopped: what was not done and why, in the Flash log; a fault in
+        Afterglow also gets a box, which carries the problem-report button."""
+        from .. import problems
+        from . import busy, problem_box
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\nFAILED: build did not complete\n{msg}")
+        if isinstance(said, str):
+            said = problems.Said(said)
+        # whole sentences, no "FAILED:" before them: the first says what did not happen
+        self.log_box.append(f"\n{problems.say('doing.build')}\n{said.text}")
+        if said.details and said.fault:
+            self.log_box.append(f"Details: {said.details}")
+        if said.fault:
+            problem_box.show(self, "Build", said)
 
     def export_to(self, path: Path) -> None:
         """Build the project to a file of the user's choosing, writing nothing. Built
@@ -1475,7 +1496,14 @@ class UpdateTab(QWidget):
         # Windows a console font may have neither. `append` decides between rich and plain
         # text by sniffing, and this has no markup in it, so embedded newlines survive as
         # line breaks - which the connection advice below depends on.
-        self.log_box.append(("\nSUCCESS: " if ok else "\nFAILED: ") + message)
+        # A failure is whole sentences that say what did not happen; no "FAILED:" first.
+        self.log_box.append(("\nSUCCESS: " if ok else "\n") + message)
+        said = getattr(getattr(self, "_worker", None), "said", None)
+        if not ok and said is not None and said.fault:
+            from . import problem_box
+            if said.details:
+                self.log_box.append(f"Details: {said.details}")
+            problem_box.show(self, "Flash", said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
 
@@ -1606,7 +1634,8 @@ class UpdateTab(QWidget):
             "Before writing, Afterglow saves what is on the remote now to\n"
             f"{backup}\n\n"
             "If the remote does not work afterwards, put that file back with Settings > "
-            "Flash a Configuration File, and please tell us what happened.")
+            "Flash a Configuration File, and please send us a problem report "
+            "(Help > Save a Problem Report).")
         write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()

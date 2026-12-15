@@ -285,7 +285,7 @@ class ApiArchive(logitech_archive.Archive):
                 return response.read()
         except (OSError, http.client.HTTPException) as exc:
             # IncompleteRead (a connection dropped mid-file) is an HTTPException (#28)
-            raise ArchiveError(f"could not fetch {relative}: {exc}") from exc
+            raise logitech_archive.Unreachable(f"could not fetch {relative}: {exc}") from exc
 
     def _cached(self, relative: str) -> Path:
         """Where ``relative`` is kept: inside this build's cache, whatever the server's

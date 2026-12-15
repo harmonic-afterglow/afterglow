@@ -20,8 +20,13 @@ libconcord's own parse (that the file is a configuration at all, its "kind") sta
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .problems import REPORT, Problem
+
+LOG = logging.getLogger(__name__)
 
 # The identity a configuration file can state, in the order differences are listed.
 FIELDS = ("arch", "skin", "flash", "board", "software_type")
@@ -67,12 +72,17 @@ class Plan:
     stated: tuple = ()
     profile: object = None
     unknown: str | None = None                       # why no profile names the file
+    unknown_error: Exception | None = None           # that, as raised (remotes.UnknownRemote)
     differences: list = field(default_factory=list)
     not_a_configuration: str | None = None           # why the file could not be read
 
 
-class Refused(ValueError):
-    """A check every way of writing refuses on; the caller says it in its own words."""
+class Refused(Problem):
+    """A check every way of writing refuses on, said for the person (problems.Problem)."""
+
+
+# the end of a refusal that is most likely Afterglow's, not the file's
+REPORT_TAIL = REPORT[0].lower() + REPORT[1:]
 
 
 def read(path: Path) -> Plan:
@@ -86,13 +96,14 @@ def read(path: Path) -> Plan:
         return plan
     plan.header, plan.payload = header, payload
     if declared is not None and ezhex.checksum(payload) != declared:
-        raise Refused(f"{plan.path.name} fails its checksum: the file is damaged. "
-                      "Nothing was written.")
+        raise Refused(f"'{plan.path.name}' is damaged - it fails its own checksum. "
+                      "Nothing was written. Copy it again, or use another backup.")
     plan.wanted, plan.stated = remotes.identity_of(header), ezhex.stated(header)
     try:
         plan.profile = remotes.identify(header)
     except remotes.UnknownRemote as exc:
         plan.unknown = str(exc)
+        plan.unknown_error = exc
     return plan
 
 
@@ -154,8 +165,14 @@ def validate(plan: Plan) -> None:
     try:
         validator(plan.payload, plan.profile)
     except (TypeError, ValueError) as exc:
-        raise Refused(f"{plan.path.name} is not a configuration a {plan.profile.model} "
-                      f"can take ({exc}). Nothing was written.") from exc
+        LOG.warning("%s refused by the %s's check: %s", plan.path.name,
+                    plan.profile.model, exc)
+        if isinstance(exc, Problem):            # already said for the person
+            raise Refused(f"'{plan.path.name}' was not written. {exc}",
+                          details=exc.details) from exc
+        raise Refused(f"'{plan.path.name}' is not a configuration a {plan.profile.model} "
+                      "can take, so nothing was written. If it is a backup of this "
+                      "remote, " + REPORT_TAIL, details=str(exc)) from exc
     fits(plan)
 
 
@@ -168,11 +185,14 @@ def fits(plan: Plan) -> None:
     try:
         report = space.judge(plan.profile, plan.payload)
     except (LookupError, ValueError, KeyError) as exc:
-        raise Refused(f"{plan.path.name} could not be measured against the "
-                      f"{plan.profile.model}'s limits ({exc}). Nothing was written.") from exc
+        LOG.warning("%s could not be measured against the %s's limits: %s",
+                    plan.path.name, plan.profile.model, exc)
+        raise Refused(f"'{plan.path.name}' was not written: Afterglow could not check it "
+                      f"against the {plan.profile.model}'s limits. " + REPORT_TAIL,
+                      details=str(exc)) from exc
     if report is not None and report.zone == space.OVER_TRUE:
-        raise Refused(f"{space.refusal_line(report, plan.profile.model)} Nothing was "
-                      "written.")
+        raise Refused(f"'{plan.path.name}' was not written. "
+                      f"{space.refusal_line(report, plan.profile.model)}")
 
 
 def file_checks(path) -> Plan:
@@ -193,7 +213,8 @@ def check(path, identity: dict, policy: Policy) -> Plan:
     from . import remotes
     plan = read(path)
     if plan.not_a_configuration is None and plan.profile is None and policy.require_profile:
-        raise remotes.UnknownRemote(plan.unknown or "no profile")
+        raise plan.unknown_error or remotes.UnknownRemote(
+            plan.unknown or "no profile")
     gate(plan, policy)
     if plan.not_a_configuration is None:
         plan.differences = differences(plan, identity, policy)

@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import json
 import zipfile
+import zlib
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from . import ir_protocol, project_devices, recording_repair
+from .problems import Problem
 
 SUFFIX = ".afterglow"
 SCHEMA = "afterglow-project-bundle/1"
@@ -30,8 +32,9 @@ SCHEMA = "afterglow-project-bundle/1"
 MACHINE_SETTINGS = ("template", "base_dir", "work_dir")
 
 
-class BundleError(ValueError):
-    """A bundle that cannot be opened, or a project that cannot be bundled."""
+class BundleError(Problem):
+    """A bundle that cannot be opened, or a project that cannot be bundled: said for the
+    person (problems.Problem), the technical reason in `details`."""
 
 
 def _protocols_used(device: dict) -> set[str]:
@@ -70,9 +73,11 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
         if not carried:
             device.pop("portable_protocol_definitions")
     if missing:
-        raise BundleError("these devices use protocols this computer does not have, so "
-                          "the project could not be built anywhere else: "
-                          + "; ".join(missing))
+        raise BundleError(
+            "The shareable file was not made: these devices use a kind of IR code this "
+            "computer does not have, so the project could not be built anywhere else - "
+            + "; ".join(missing) + ". Add those devices again with Find model, or remove "
+            "them, then export again.")
 
     pictures = {}
     for asset in out.get("assets") or []:
@@ -80,7 +85,10 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
         source = Path(asset.get("source") or "")
         source = source if source.is_absolute() else base / source
         if not name or not source.is_file():
-            raise BundleError(f"the picture {asset.get('name')!r} is missing: {source}")
+            raise BundleError(
+                f"The shareable file was not made: the picture '{asset.get('name')}' is "
+                "missing. Choose it again, or remove it, then export again.",
+                details=f"not found: {source}")
         pictures[name] = source.read_bytes()
         asset["name"], asset["source"] = name, f"assets/{name}"
 
@@ -100,23 +108,36 @@ def open_bundle(source, folder) -> dict:
     try:
         archive = zipfile.ZipFile(source)
     except (OSError, zipfile.BadZipFile) as exc:
-        raise BundleError(f"{Path(source).name} is not a shareable project: {exc}") from exc
+        raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                          "damaged, so it was not opened.", details=str(exc)) from exc
     with archive:
         names = set(archive.namelist())
         if "manifest.json" not in names or "project.json" not in names:
-            raise BundleError(f"{Path(source).name} is not a shareable project")
-        manifest = json.loads(archive.read("manifest.json"))
+            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                              "damaged, so it was not opened.")
+        try:
+            manifest = json.loads(archive.read("manifest.json"))
+            project = json.loads(archive.read("project.json"))
+        except (ValueError, zipfile.BadZipFile, zlib.error) as exc:
+            # damaged inside: said as the bundle, never as a .json project
+            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                              "damaged, so it was not opened.",
+                              details=f"{type(exc).__name__}: {exc}") from exc
+        if not isinstance(manifest, dict) or not isinstance(project, dict):
+            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
+                              "damaged, so it was not opened.")
         if manifest.get("schema") != SCHEMA:
             raise BundleError(
-                f"{Path(source).name} is a {manifest.get('schema')!r} bundle; this version "
-                f"of Afterglow reads {SCHEMA!r}")
-        project = json.loads(archive.read("project.json"))
+                f"'{Path(source).name}' was made by a newer Afterglow. Update Afterglow to "
+                "open it.", details=f"{manifest.get('schema')!r}; this one reads {SCHEMA!r}")
         folder.mkdir(parents=True, exist_ok=True)
         for asset in project.get("assets") or []:
             name = PurePosixPath(asset.get("name") or "").name
             entry = f"assets/{name}"
             if not name or entry not in names:
-                raise BundleError(f"the bundle lacks the picture {asset.get('name')!r}")
+                raise BundleError(
+                    f"'{Path(source).name}' is missing the picture '{asset.get('name')}', "
+                    "so it was not opened. Ask for the file again.")
             (folder / "assets").mkdir(exist_ok=True)
             (folder / "assets" / name).write_bytes(archive.read(entry))
             asset["name"], asset["source"] = name, str(folder / "assets" / name)

@@ -96,7 +96,7 @@ def key_register(entries: list[tuple[int, int, int]]) -> bytes:
     limits.count("keys_per_screen", "buttons and keys", len(entries), 0xFF,
                  "A screen", "Put fewer buttons on one page.")
     if len({key for key, _object, _category in entries}) != len(entries):
-        raise ValueError("a Harmony One key register cannot repeat a key code")
+        raise ValueError("a key register cannot repeat a key code")
     if not entries:
         # A leading zero is not "no rows": it selects the wide form, whose count is the
         # next byte. Every empty register in the donors is that form with a count of
@@ -143,7 +143,7 @@ def screen_index(trailer_offsets: list[int]) -> bytes:
 def command_subtable(record_offsets: list[int]) -> bytes:
     """Build a section-5 per-device table pointing at record byte +11."""
     if len(record_offsets) > 0x100:
-        raise ValueError("a Harmony One device cannot exceed 256 command ordinals")
+        raise ValueError("a device cannot exceed 256 command ordinals")
     out = bytearray(b"\x00" + len(record_offsets).to_bytes(2, "little"))
     for offset in record_offsets:
         absolute = gspm.BASE + offset + 11

@@ -23,6 +23,7 @@ import struct
 import zlib
 
 from . import gsgd
+from ...problems import Problem
 
 MAGIC = b"AFTERGLOW-800\x00\x00\x00"
 END = b"AGLW"
@@ -32,8 +33,14 @@ TRAILER = struct.Struct("<16sHHII4s")      # magic, version, reserved, length, c
 LOCAL_SETTINGS = ("out_file",)
 
 
-class NotAfterglow(ValueError):
-    """A configuration this backend did not build, or whose mark is damaged."""
+class NotAfterglow(Problem):
+    """A configuration this backend did not build, or whose mark is damaged: said for
+    the person (problems.Problem), the reason in `details`."""
+
+
+DAMAGED = ("The project Afterglow saved inside this configuration is damaged, so it "
+           "could not be opened. Nothing was changed. If it is a backup of your remote, "
+           "read the remote again with Read from Remote.")
 
 
 def project_bytes(project: dict) -> bytes:
@@ -80,23 +87,26 @@ def read(payload: bytes) -> dict:
         image = gsgd.trimmed(payload)
         close = struct.unpack_from("<I", image, 4)[0] - gsgd.base_of(image)
     except (ValueError, struct.error) as error:
-        raise NotAfterglow(f"not a Harmony 800 configuration: {error}") from error
+        raise NotAfterglow(DAMAGED, details=f"not a Harmony 800 configuration: {error}") \
+            from error
     end = close - 2                                  # the checksum's two bytes
     start = end - TRAILER.size
     if start < gsgd.HEADER_SIZE:
-        raise NotAfterglow("too short to carry an Afterglow mark")
+        raise NotAfterglow(DAMAGED, details="too short to carry an Afterglow mark")
     magic, version, _reserved, length, crc, closing = TRAILER.unpack_from(image, start)
     if magic != MAGIC or closing != END:
-        raise NotAfterglow("this configuration was not made by Afterglow; the Harmony 800's "
-                           "own configurations from Logitech are not supported")
+        raise NotAfterglow(
+            "Afterglow can only open Harmony 800 configurations it built itself; this one "
+            "was not made by Afterglow but by Logitech's software. That is a limit of "
+            "Afterglow - your file is fine, and nothing was changed.")
     if version > VERSION:
-        raise NotAfterglow(f"made by a newer Afterglow (mark version {version}); update to "
-                           "read it")
+        raise NotAfterglow("This configuration was made by a newer Afterglow. Update "
+                           "Afterglow to open it.", details=f"mark version {version}")
     data = image[start - length:start]
     if length > start - gsgd.HEADER_SIZE or zlib.crc32(data) != crc:
-        raise NotAfterglow("the Afterglow mark is damaged: its project does not check out")
+        raise NotAfterglow(DAMAGED, details="the mark's project does not check out")
     try:
         project = json.loads(zlib.decompress(data).decode("utf-8"))
     except (zlib.error, UnicodeDecodeError, ValueError) as error:
-        raise NotAfterglow(f"the Afterglow mark is damaged: {error}") from error
+        raise NotAfterglow(DAMAGED, details=f"the mark: {error}") from error
     return {"version": version, "project": project}

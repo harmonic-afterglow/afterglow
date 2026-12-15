@@ -554,7 +554,7 @@ def test_a_build_is_refused_while_the_profile_is_read_only_and_wrapped_once_it_i
     bare = tmp_path / "bare"
     bare.mkdir()
     nowhere = dataclasses.replace(context, find_scaffold=lambda *_a: str(bare))
-    with pytest.raises(ValueError, match="platform"):
+    with pytest.raises(ValueError, match="first needs a copy of that model's own"):
         backend.build_project(project, trying, nowhere)
 
 

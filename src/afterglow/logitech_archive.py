@@ -24,6 +24,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from . import ir_protocol, ir_signal
+from .problems import Problem, say
 
 # Schema 2 (upstream 2026-09-02) adds per-device `timing`, `power`, `inputs`,
 # `channelTuning` and `states`. It is additive and absent-never-null: `codesets/`,
@@ -132,6 +133,14 @@ def protocol_handling(protocol_id: int | None, name: str | None, *, commands: in
 
 class ArchiveError(ValueError):
     """The selected source is not the archive schema this adapter understands."""
+
+
+class Unreachable(ArchiveError, Problem):
+    """The online IR database did not answer: offline, or the site is down. Said for the
+    person (problems.Problem); what urllib said is in `details`."""
+
+    def __init__(self, details: str):
+        Problem.__init__(self, say("lookup.offline"), details=details)
 
 
 def canonical_bytes(value) -> bytes:
@@ -281,7 +290,7 @@ class CachedHttpArchive(Archive):
                 with urlopen(request, timeout=60) as response:
                     payload = response.read()
             except OSError as exc:
-                raise ArchiveError(f"could not fetch archive record {relative}: {exc}") from exc
+                raise Unreachable(f"could not fetch archive record {relative}: {exc}") from exc
             try:
                 json.loads(payload)
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:

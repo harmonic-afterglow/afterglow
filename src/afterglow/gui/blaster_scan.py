@@ -136,7 +136,7 @@ class BlasterScanDialog(QDialog):
         if not hao.probe().get(hao.HAO_PORT):
             QMessageBox.warning(
                 self, "The remote did not answer",
-                "The remote's event channel is not reachable.\n\nCheck that the "
+                "The remote is not answering.\n\nCheck that the "
                 "remote is plugged in and awake, or pair on the remote itself: "
                 "Options > RF Receiver Settings > Advanced > Add.")
             return

@@ -108,4 +108,5 @@ def flash_file_dialog(parent, start: Path | None = None) -> None:
     if ok:
         QMessageBox.information(parent, TITLE, message)
     else:
-        QMessageBox.critical(parent, TITLE, message)
+        from .problem_box import show_text
+        show_text(parent, TITLE, message)

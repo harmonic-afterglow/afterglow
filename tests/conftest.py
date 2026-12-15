@@ -266,6 +266,20 @@ def _remote_free_between_tests():
         busy.give(busy.holder())
 
 
+@pytest.fixture(autouse=True)
+def problem_boxes(monkeypatch):
+    """A failure's box (gui/problem_box.py) never waits for a click in a test: each one
+    shown is kept here, as the problems.Said it showed, for the test to look at."""
+    shown = []
+    box = sys.modules.get("afterglow.gui.problem_box")
+    if box is None:
+        try:
+            import afterglow.gui.problem_box as box
+        except Exception:                                   # noqa: BLE001 - no Qt here
+            box = None
+    if box is not None:
+        monkeypatch.setattr(box, "_present", lambda _box, _modal, said: shown.append(said))
+    return shown
 class RealDevicesInATest(RuntimeError):
     """Raised when a test uses Windows' device API (windows_driver._api)."""
 

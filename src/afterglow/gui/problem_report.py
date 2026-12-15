@@ -73,8 +73,10 @@ def save_problem_report(window, project: dict | None) -> Path | None:
             project=project if include else None, identity=concord.LAST_IDENTITY,
             extra=[f"Qt {QT_VERSION_STR} - PyQt {PYQT_VERSION_STR}"])
     except OSError as exc:
+        from .. import problems
         QMessageBox.warning(window, "Save a Problem Report",
-                            f"The report could not be saved - {exc}")
+                            f"The report was not saved. {problems.why_not_written(exc)} "
+                            "Choose another folder, such as the Desktop.")
         return None
     QMessageBox.information(window, "Save a Problem Report",
                             f"Saved {target.name} - attach it to your report.")

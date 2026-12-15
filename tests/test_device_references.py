@@ -72,14 +72,14 @@ def test_a_device_nothing_uses_goes_quietly():
 
 
 @pytest.mark.parametrize("spoil, says", [
-    (lambda p: p["devices"].pop(1), "names device 'bd', which the project does not have"),
-    (lambda p: p["devices"][0].update(power_cmd="Nope"), "sends 'Nope' to 'TV'"),
+    (lambda p: p["devices"].pop(1), "is no longer in the project is still used here: activity"),
+    (lambda p: p["devices"][0].update(power_cmd="Nope"), "'TV' has no command 'Nope' any more, but it is still sent here"),
     (lambda p: p["activities"][0]["soft_buttons"].__setitem__(
-        0, {"label": "Nothing", "device": "bd", "command": None}), "sends no command"),
+        0, {"label": "Nothing", "device": "bd", "command": None}), "sends nothing to '.*'. Choose one of its commands"),
     (lambda p: p["activities"][0]["hard_macros"].__setitem__(
-        "Blue", [["command", "tv", "Missing"]]), "Blue key sends 'Missing'"),
+        "Blue", [["command", "tv", "Missing"]]), "has no command 'Missing' any more, but it is still sent here: .*Blue"),
     (lambda p: p["activities"][0]["image_buttons"].append(["Empty", "channel", "", None]),
-     "favourite 'Empty' has no channel number"),
+     "The favourite 'Empty' in .* has no channel number. Give it one"),
 ])
 def test_the_pk_builder_refuses_what_points_at_nothing(spoil, says):
     project = _household()
@@ -89,6 +89,15 @@ def test_the_pk_builder_refuses_what_points_at_nothing(spoil, says):
         references.check(project["devices"], project["activities"])
 
 
+def test_the_device_that_is_gone_is_named_in_the_details():
+    """The sentence names where; which device it was ('bd') is kept for the log."""
+    project = _household()
+    project["devices"].pop(1)
+    with pytest.raises(ValueError) as raised:
+        references.check(project["devices"], project["activities"])
+    assert "names device 'bd'" in raised.value.details
+
+
 @pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
 def test_a_900_or_1100_build_with_a_deleted_device_is_refused(tmp_path, remote):
     from afterglow.build_service import ConfigBuildService
@@ -96,8 +105,10 @@ def test_a_900_or_1100_build_with_a_deleted_device_is_refused(tmp_path, remote):
     project["settings"] = {"remote": remote, "out_file": str(tmp_path / "out.ezhex")}
     project["devices"].pop(1)
     with contextlib.redirect_stdout(io.StringIO()), \
-            pytest.raises(ValueError, match="which the project does not have"):
+            pytest.raises(ValueError, match="is no longer in the project is still used here") \
+            as raised:
         ConfigBuildService(ROOT, lambda _m: None).build(project)
+    assert "names device 'bd'" in raised.value.details
 
 
 def test_the_dialogs_take_no_button_or_favourite_that_sends_nothing(qapp_or_skip, monkeypatch):
@@ -156,5 +167,6 @@ def test_a_delay_written_as_text_is_read_as_a_number():
     cleaned = project_devices.clean(device)
     assert cleaned["power_delay"] == 500 and cleaned["input_delay"] == 250
     device["power_delay"] = "half a second"
-    with pytest.raises(ValueError, match="power_delay is 'half a second'"):
+    with pytest.raises(ValueError, match="'Ready after switching on' is 'half a second', which is not a number "
+                       "of milliseconds"):
         project_devices.clean(device)

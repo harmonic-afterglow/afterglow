@@ -95,25 +95,35 @@ def refuse_counts(parent, said: str, model: str, done: str) -> None:
     box.exec()
 
 
+GO, REFUSED, DECLINED = "go", "refused", "declined"
+
+
 def fits(parent, profile, path: Path, action: str, skin=None) -> bool:
     """Judge a built or chosen file; True to go on. `action` is "flash" or "save"."""
+    return outcome(parent, profile, path, action, skin) == GO
+
+
+def outcome(parent, profile, path: Path, action: str, skin=None) -> str:
+    """As `fits`, saying why not: GO; REFUSED, past the remote's true limit (its dialog
+    shown); or DECLINED, over the safe size and the person chose not to go on."""
     from .. import remotes, space
     from ..applog import LOG
     try:
         report = space.judge_file(profile, path)
     except Exception as exc:          # noqa: BLE001 - the write checks it again
         LOG.warning("could not measure %s against %s's limits: %s", path, profile.id, exc)
-        return True
+        return GO
     if report is None:
-        return True
+        return GO
     model = remotes.model_name(profile, skin)
     for r in report.readings:
         LOG.info("space: %s %s of safe %s, true %s (%s)", r.kind, r.used, r.safe, r.true,
                  r.zone)
     if report.zone == space.OVER_TRUE:
         refuse(parent, report, model, "flashed" if action == "flash" else "saved")
-        return False
+        return REFUSED
     if report.zone == space.OVER_SAFE:
-        return OverSafeDialog(parent, report, model, action).exec() == \
+        accepted = OverSafeDialog(parent, report, model, action).exec() == \
             QDialog.DialogCode.Accepted
-    return True
+        return GO if accepted else DECLINED
+    return GO

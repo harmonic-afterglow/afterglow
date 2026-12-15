@@ -86,7 +86,10 @@ def _switch_held(parent, action: str) -> tuple[bool, str]:
         try:
             outcome["result"] = windows_driver.run_elevated(action)
         except Exception as exc:                                   # noqa: BLE001
-            outcome["result"] = (False, f"{type(exc).__name__}: {exc}")
+            from ..applog import LOG
+            LOG.error("switching the remote's driver", exc_info=exc)
+            from .. import problems
+            outcome["result"] = (False, problems.explain(exc, "driver").text)
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()

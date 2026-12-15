@@ -204,7 +204,8 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     except background.Cancelled:
         return False
     except Exception as exc:                       # offline, or the archive is down
-        QMessageBox.warning(parent, TITLE, f"The database could not be read: {exc}")
+        from .problem_box import report
+        report(parent, TITLE, exc, "lookup")
         return False
 
     def work(device):
@@ -221,7 +222,8 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
                               f"({index + 1} of {len(devices)})...", title=TITLE)
     errors = [result for result in results if isinstance(result, Exception)]
     if errors and len(errors) == len(results):
-        QMessageBox.warning(parent, TITLE, f"The database could not be read: {errors[0]}")
+        from .problem_box import report
+        report(parent, TITLE, errors[0], "lookup")
         return False
 
     rows, missing, failed = [], [], []
@@ -234,8 +236,9 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
             missing.append(label)
         else:
             rows.append((device, found, device_match.confident(device, found)))
-    unread = (f"The database could not be read for: {', '.join(failed)}. Try Find model... "
-              "on them later." if failed else "")
+    unread = (f"These could not be looked up, most likely because the online IR database "
+              f"did not answer: {', '.join(failed)}. Try Find model on them later."
+              if failed else "")
     if not rows:
         QMessageBox.information(
             parent, TITLE, "\n\n".join(part for part in (

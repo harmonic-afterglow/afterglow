@@ -89,10 +89,9 @@ class Backend:
         try:
             scaffold = context.find_scaffold(profile.id, context.root)
             if scaffold is None:
-                raise FileNotFoundError(
-                    f"No scaffold for {profile.model} ({profile.id}).\n"
-                    "A scaffold is that model's own platform state - its calibration and "
-                    "persisted settings - and cannot be borrowed from another remote.")
+                from ..problems import Fault, say
+                raise Fault(say("build.missing_part", model=profile.model),
+                            details=f"no scaffold for {profile.id}")
             portable_protocols = ir_protocol.catalog()
             for spec in portable_devices:
                 for protocol_id, definition in (
@@ -143,8 +142,9 @@ class Backend:
                 validate(ezhex.read(artifact.read_bytes()).payload, profile)
             except ValueError as exc:
                 artifact.unlink()
-                raise ValueError(f"the built configuration failed its own check, so it "
-                                 f"was not kept: {exc}") from exc
+                from ..problems import Fault, say
+                raise Fault(say("build.failed_check"),
+                            details=f"failed its own check: {exc}") from exc
         return BuildResult(
             artifact=artifact,
             metadata={"contract": "v1-adapter", "backend": profile.backend},

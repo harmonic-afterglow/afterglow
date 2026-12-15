@@ -34,8 +34,9 @@ def test_a_remote_without_a_profile_matches_its_own_backup(tmp_path):
 
 def test_another_model_is_named(tmp_path):
     problems = concord.file_mismatches(_file(tmp_path), ONE)
-    assert any(problem.startswith("arch:") for problem in problems)
-    assert any(problem.startswith("skin:") for problem in problems)
+    assert any(problem.startswith("remote family:") for problem in problems)
+    assert any(problem.startswith("model: the file is for a Harmony 900, the remote is a "
+                                  "Harmony One") for problem in problems), problems
 
 
 def test_a_file_without_a_header_is_refused(tmp_path):
@@ -60,9 +61,24 @@ class _Remote(concord.Remote):
 
 def test_flash_refuses_another_remote_and_writes_nothing(tmp_path):
     remote = _Remote(ONE)
-    with pytest.raises(concord.RemoteError, match="was not made for this Harmony One"):
+    with pytest.raises(concord.RemoteError) as raised:
         remote.flash_file(_file(tmp_path), force=False)
     assert remote.applied == []
+    # the model by name; the raw values (0x01:0x49...) only in the details
+    assert str(raised.value).startswith(
+        "'b.ezhex' is a configuration for a Harmony 900, not for this Harmony One")
+    assert "0x" not in str(raised.value) and "memory chip" not in str(raised.value)
+    assert "remote family:" in raised.value.details
+
+
+def test_another_version_of_the_same_remote_is_said_without_raw_values(tmp_path):
+    remote = _Remote(ONE)
+    path = _file(tmp_path, arch=12, skin=54, flash="0x01:0x49", board="0.5.0")
+    with pytest.raises(concord.RemoteError) as raised:
+        remote.flash_file(path, force=False)
+    assert str(raised.value).startswith("'b.ezhex' was made for another version of the "
+                                        "Harmony One")
+    assert "0x01" not in str(raised.value) and "0x01:0x49" in raised.value.details
 
 
 def test_force_writes_it_anyway(tmp_path):
@@ -79,7 +95,7 @@ def test_flash_writes_a_matching_backup(tmp_path):
 
 def test_force_does_not_bypass_a_remote_that_cannot_be_written(tmp_path):
     remote = _Remote({**H900, "can_write": False})
-    with pytest.raises(concord.RemoteError, match="does not support"):
+    with pytest.raises(concord.RemoteError, match="cannot write configurations to the"):
         remote.flash_file(_file(tmp_path), force=True)
     assert remote.applied == []
 
@@ -122,7 +138,7 @@ def test_force_never_writes_a_file_that_is_not_a_configuration(tmp_path, forced)
     firmware.write_bytes(bytes(64))
     remote = _LibraryRemote(H900)
     remote.lib = _Library(kind=concord.LC_FILE_TYPE_CONFIGURATION + 1)
-    with pytest.raises(concord.RemoteError, match="Nothing was written"):
+    with pytest.raises(concord.RemoteError, match="nothing was written"):
         remote.flash_file(firmware, force=forced)
     assert not remote.lib.written
 
@@ -153,7 +169,7 @@ def test_a_5xx_file_past_its_configuration_region_is_never_written(tmp_path, mon
     (False, "The remote stopped answering."),
 ])
 def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monkeypatch,
-                                                    ok, message):
+                                                    ok, message, problem_boxes):
     """The progress window closing on its own, with nothing after it, reads as a crash:
     the end of a write is always a message, success or failure."""
     from afterglow.qt.QtWidgets import QMessageBox
@@ -174,11 +190,22 @@ def test_flashing_a_file_ends_by_saying_how_it_went(qapp_or_skip, tmp_path, monk
     said = []
     monkeypatch.setattr(QMessageBox, "information",
                         staticmethod(lambda parent, title, text: said.append(("info", text))))
-    monkeypatch.setattr(QMessageBox, "critical",
-                        staticmethod(lambda parent, title, text: said.append(("error", text))))
+
+    def warning(_parent, _title, text, *_args, **_kwargs):
+        if text == message:                  # the outcome; anything else is the question
+            said.append(("error", text))
+        return QMessageBox.StandardButton.Yes
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(warning))
 
     flash_file.flash_file_dialog(None, tmp_path)
+    said += [("error", shown.full) for shown in problem_boxes]
     assert said == [("info" if ok else "error", message)]
+    # closing the progress dialog emits canceled; it must not bring itself back as
+    # "Cancelling..." over the outcome
+    from afterglow.qt.QtWidgets import QApplication, QProgressDialog
+    QApplication.processEvents()
+    assert not [w for w in QApplication.topLevelWidgets()
+                if isinstance(w, QProgressDialog) and w.isVisible()]
 
 
 def test_a_configuration_shows_whatever_case_its_extension_has():

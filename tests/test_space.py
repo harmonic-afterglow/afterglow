@@ -326,13 +326,14 @@ def test_the_bar_stays_while_a_long_message_shows(qapp_or_skip):
     assert bar.space.isHidden()
 
 
-LONGEST = [   # the five longest messages the app shows, with real-length names
+LONGEST = [   # the longest messages the app shows, with real-length names
     "Opened the version saved in harmony-650-overtrue-20261214-103105-482113-00.json - "
     "save to keep it",
     "Updated 123 command(s) and saved - the previous version is in Backups",
-    "Library brought over from an earlier version - the log has the details",
+    "Library brought over from an earlier version - Help > Show log file lists it",
+    "An example theme could not be copied - Help > Show log file says why",
     "The last project, harmony-650-overtrue.json, is not there any more",
-    "Could not reopen harmony-650-overtrue.json - the log says why",
+    "Could not reopen harmony-650-overtrue.json - File > Open Project says why",
 ]
 
 

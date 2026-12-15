@@ -96,7 +96,7 @@ def test_a_power_command_it_cannot_send_stops_the_build_by_name():
     device = _tv(Mystery=_native(POWER, "0123456789ab", "Mystery"))
     device["power_cmd"] = "Mystery"
     project = _project(device)
-    with pytest.raises(ValueError, match=r"'Sony TV'.*Mystery.*Find model"):
+    with pytest.raises(ValueError, match=r"cannot send Mystery for 'Sony TV'.*Find model"):
         migrate.without_unsendable(project, remotes.for_project(project))
 
 

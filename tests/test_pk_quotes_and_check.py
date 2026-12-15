@@ -53,6 +53,6 @@ def test_a_build_that_fails_its_own_check_is_not_kept(tmp_path, monkeypatch):
     out = tmp_path / "bad.ezhex"
     project["settings"]["out_file"] = str(out)
     with contextlib.redirect_stdout(io.StringIO()), \
-            pytest.raises(ValueError, match="failed its own check"):
+            pytest.raises(ValueError, match="did not pass its own check, so it was not kept"):
         ConfigBuildService(ROOT, lambda _m: None).build(project)
     assert not out.exists()

@@ -279,7 +279,8 @@ class SourceSettingsDialog(QDialog):
         try:
             records = opener()
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Source Unavailable", str(exc))
+            from . import problem_box
+            problem_box.report(self, "Source Unavailable", exc, "lookup")
         else:
             QMessageBox.information(
                 self, "Source Ready",

@@ -12,6 +12,7 @@ from copy import deepcopy
 import hashlib
 import io
 import json
+import logging
 from pathlib import Path
 import re
 import struct
@@ -612,12 +613,11 @@ def migrate_legacy_device(source: dict, *, device_id: str = "",
     # different: it points at the native catalogue this project used to ship and no
     # longer does, so nothing will ever resolve it and the device cannot be rebuilt.
     if block_id is None and isinstance(reference, str) and reference.endswith(".json"):
-        raise ValueError(
-            f"device {source.get('model') or device_id or '?'!r} names protocol "
-            f"{reference!r}, which this version cannot resolve. It predates the portable "
-            "protocol format. Re-import the device from the configuration it came from; "
-            "if that configuration is what produced this, please open an issue and "
-            "attach the .ezhex so the protocol can be added.")
+        from ...problems import Problem, say
+        raise Problem(say("build.old_device",
+                          device=source.get("label") or source.get("model") or device_id),
+                      details=f"names protocol {reference!r}, from before the portable "
+                              "protocol format")
     # Inline evidence first: a record that carries its own definition is self-contained.
     # The library lookup is the fallback for a dumped device in a private or external
     # database, whose native block sits beside it rather than inside it.
@@ -788,13 +788,31 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
                     hold_presilence=int(device.get("hold_presilence", 50)),
                     library=library)
             except (LookupError, ValueError) as exc:
-                problems.append(f"{device.get('label') or device.get('id')} / {name}: {exc}")
+                logging.getLogger(__name__).info("cannot play back %s / %s: %s",
+                                                 device.get("label"), name, exc)
+                problems.append(f"'{device.get('label') or device.get('id')}': {name} - "
+                                f"{_unplayable(signal, exc)}")
         device["_sequences"] = sequences
         lowered.append(device)
     if problems:
-        raise ValueError("these commands cannot be played back on this remote:\n  "
-                         + "\n  ".join(problems))
+        from ...problems import Problem
+        raise Problem("This remote cannot send these commands:\n"
+                      + "\n".join(f"  - {line}" for line in problems)
+                      + "\nRemove them from their device, learn them again from the "
+                        "original remote, or add the device again with Find model.")
     return lowered
+
+
+def _unplayable(signal, exc) -> str:
+    """Why a command cannot be played back, in words for the person: the reason the
+    renderer gave is for the log."""
+    if signal is None:
+        return "no code was saved for it"
+    if signal.get("kind") == "backend-opaque":
+        return "its code is in another remote's own format"
+    if isinstance(exc, LookupError):
+        return "it uses a kind of IR code this copy of Afterglow does not know"
+    return "its code cannot be played back"
 
 
 def _recognise_recordings(devices: list[dict], library):

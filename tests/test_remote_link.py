@@ -146,7 +146,7 @@ def test_writing_fails_closed_when_a_declared_identity_is_unavailable(a_config):
 def test_writing_refuses_something_that_is_not_a_config(tmp_path):
     junk = tmp_path / "notes.txt"
     junk.write_text("this is not a configuration")
-    with pytest.raises(concord.RemoteError, match="not a configuration"):
+    with pytest.raises(concord.RemoteError, match="not a Harmony configuration"):
         concord.Remote._verify_intended_for(junk, {"skin": 61, "model": "Harmony 900"})
 
 
@@ -260,7 +260,7 @@ def test_unreachable_remote_gives_the_same_advice_as_every_other_link_failure():
         hao.Channel(host="127.0.0.1", port=1, timeout=0.2)
     message = str(caught.value)
     assert concord.NOT_CONNECTED_ADVICE in message
-    assert message.index("127.0.0.1:1") < message.index(concord.NOT_CONNECTED_ADVICE)
+    assert message.index("did not answer") < message.index(concord.NOT_CONNECTED_ADVICE)
     assert ("Remote connection" in message) is _sys.platform.startswith("linux")
     assert "harmony_net" not in message, "do not tell them to run what we already ran"
 
@@ -520,7 +520,9 @@ def test_failing_to_connect_says_what_to_do_about_it():
     with pytest.raises(concord.RemoteError) as caught:
         remote.__enter__()
     message = str(caught.value)
-    assert "Error connecting or finding the remote" in message
+    assert message.startswith("Afterglow could not find the remote. Nothing was changed.")
+    assert "Error connecting or finding the remote" not in message   # libconcord's
+    assert "Error connecting or finding the remote" in caught.value.details
     assert "20 seconds" in message
     assert "plug it back in" in message
     # A failed connect must not leave the object believing it holds one, or `__exit__`
@@ -1010,7 +1012,7 @@ def test_a_capture_with_nothing_usable_is_reported_as_a_failed_reading(qapp_or_s
 
     assert said["ok"] is False
     assert "ValueError" not in said["text"], "do not show the validator's message"
-    assert "not usable" in said["text"] and "closer" in said["text"]
+    assert "not usable" in said["text"] and "5 to 10 cm" in said["text"]
 
 
 def test_a_learned_capture_survives_a_zero_space_end_to_end():
@@ -1306,7 +1308,7 @@ def test_something_that_is_no_configuration_is_refused_even_when_told_to_go_ahea
         tmp_path):
     junk = tmp_path / "notes.txt"
     junk.write_text("this is not a configuration")
-    with pytest.raises(concord.RemoteError, match="not a configuration") as raised:
+    with pytest.raises(concord.RemoteError, match="not a Harmony configuration") as raised:
         concord.Remote._verify_intended_for(junk, {"skin": 61, "model": "Harmony 900"},
                                             accept_mismatched=True)
     assert not isinstance(raised.value, concord.UnconfirmedRemote)

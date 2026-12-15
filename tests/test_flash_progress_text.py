@@ -186,3 +186,19 @@ def test_on_macos_the_label_keeps_its_line_so_nothing_jumps(mac_tab):
         tab.progress_text.sizeHint().height(), tab.progress_text.minimumHeight())
     tab._busy(False)
     assert tab.progress_text.isHidden() and tab.progress.isHidden()
+
+
+@pytest.mark.parametrize("details", ["", "libconcord, write: error 7"])
+def test_a_fault_s_details_line_is_written_only_when_there_are_details(tab, details,
+                                                                       problem_boxes):
+    from afterglow import problems
+    said = problems.Said("The remote stopped answering.", details, fault=True)
+    kept = getattr(tab, "_worker", None)
+    tab._worker = type("Worker", (), {"operation": "write", "said": said})()
+    try:
+        tab._on_remote_done(False, said.text)
+    finally:
+        tab._worker = kept               # closing the window asks the real one
+    log = tab.log_box.toPlainText()
+    assert ("Details:" in log) is bool(details)
+    assert problem_boxes == [said]
