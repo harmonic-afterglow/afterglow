@@ -24,8 +24,9 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLayout
 
 from .. import activity_layouts, backends
 from .activity_buttons import ScreenButtonDialog
-from .device_screen import LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, natural, same_name
-from .screen_sheet import ScreenSheet
+from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
+                            same_name)
+from .screen_sheet import ScreenSheet, modifier
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
@@ -90,6 +91,7 @@ class ActivityScreenPage(QWizardPage):
         self.find.addAction(symbol("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter)
+        self.find.installEventFilter(self)
         side.addWidget(self.find)
         self.commands = QTreeWidget()
         self.commands.setHeaderHidden(True)
@@ -104,7 +106,13 @@ class ActivityScreenPage(QWizardPage):
             lambda item, _column: self._add() if item.data(0, COMMAND_ROLE) else None)
         self.commands.installEventFilter(self)
         self.commands.viewport().installEventFilter(self)
-        side.addWidget(WholeRows(self.commands), 1)
+        self.rows = WholeRows(self.commands)
+        side.addWidget(self.rows, 1)
+        self.count = QLabel()
+        self.count.setStyleSheet("color: gray;")
+        self.count.hide()
+        side.addWidget(self.count)
+        self.rows.resized = self._count
         self.add_btn = QPushButton(symbol("add"), "Add to the screen")
         self.add_btn.clicked.connect(self._add)
         side.addWidget(self.add_btn)
@@ -164,6 +172,7 @@ class ActivityScreenPage(QWizardPage):
                              (existing or {}).get("soft_buttons") or []]
         self._fill_commands()
         self._show()
+        self._count()
 
     def _fields(self) -> QFrame:
         box = QFrame()
@@ -177,13 +186,13 @@ class ActivityScreenPage(QWizardPage):
         moves.addWidget(QLabel("Move"))
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_back"))
-        self.earlier_btn.setToolTip("Move it a place earlier (Ctrl+Left)")
+        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
         self.earlier_btn.setAccessibleName("Move earlier")
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         moves.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
         self.later_btn.setIcon(symbol("arrow_forward"))
-        self.later_btn.setToolTip("Move it a place later (Ctrl+Right)")
+        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
         self.later_btn.setAccessibleName("Move later")
         self.later_btn.clicked.connect(lambda: self._step(1))
         moves.addWidget(self.later_btn)
@@ -195,6 +204,7 @@ class ActivityScreenPage(QWizardPage):
         grid.addWidget(self.text_label, 1, 0)
         self.text = QLineEdit()
         self.text.textEdited.connect(self._text_edited)
+        self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
         self.does = QLabel()
         self.does.setStyleSheet("color: gray;")
@@ -270,6 +280,18 @@ class ActivityScreenPage(QWizardPage):
                 item.setHidden(hide)
                 shown += not hide
             parent.setHidden(bool(text) and not shown)
+        self._count()
+
+    def _count(self):
+        shown = 0
+        for top in range(self.commands.topLevelItemCount()):
+            parent = self.commands.topLevelItem(top)
+            if parent.isHidden():
+                continue
+            shown += 1 + (sum(not parent.child(row).isHidden()
+                              for row in range(parent.childCount()))
+                          if parent.isExpanded() else 0)
+        count_note(self.count, self.rows, shown, "rows")
 
     def _show(self, current: int | None = None):
         """Draw the page; a layout's buttons go to the shared Layouts."""
@@ -445,7 +467,14 @@ class ActivityScreenPage(QWizardPage):
         self.under.setCurrentWidget(self.hint if text else self.fields)
 
     def eventFilter(self, watched, event):
+        if not hasattr(self, "fields"):      # still being built: events of reparenting
+            return False
         kind = event.type()
+        if kind == QEvent.Type.KeyPress and watched in (self.text, self.find) and \
+                event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            # Enter keeps what was typed and goes back to the sheet, never Save
+            (self.commands if watched is self.find else self.sheet).setFocus()
+            return True
         if watched is self.commands and kind == QEvent.Type.KeyPress:
             if self.sheet.drag is not None:
                 if event.key() == Qt.Key.Key_Escape:

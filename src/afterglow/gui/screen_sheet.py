@@ -33,11 +33,12 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from typing import Callable
 
 from ..qt.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
-                        QPalette, QPen)
+                        QPalette, QPen, QPixmap, QRegion)
 from ..qt.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QWidget
 
 from .icons import pixmap as glyph_pixmap
@@ -50,6 +51,13 @@ ASPECT_MAX = 0.9          # a tile is at most this tall for its width
 ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
 SCROLL_EDGE = 24          # how near the top or bottom edge a drag scrolls the sheet
 SCROLL_STEP, SCROLL_EVERY_MS = 14, 40
+
+
+def modifier(name: str) -> str:
+    """A modifier key as the keyboard in front of the user calls it: Option and Cmd on a
+    Mac (Qt's Ctrl is the Command key there), Alt and Ctrl elsewhere."""
+    mac = sys.platform == "darwin"
+    return {"alt": "Option" if mac else "Alt", "ctrl": "Cmd" if mac else "Ctrl"}[name]
 
 
 def grow(width: float, height: float, grid: tuple, pages: int, *, aspect: float = ASPECT_MAX,
@@ -101,9 +109,18 @@ def grow(width: float, height: float, grid: tuple, pages: int, *, aspect: float 
 
 
 def pieces(word: str) -> list[str]:
-    """A long unspaced name in the pieces it may break at - before a capital or a run of
-    digits - with nothing added or changed: InputComponent1 is Input, Component, 1."""
-    return re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+|[^A-Za-z\d]+", word) or [word]
+    """A long unspaced name in the pieces it may break at - before a capital - with
+    nothing added or changed, and a run of digits kept with the piece before it:
+    InputComponent1 is Input, Component1. A break before the digit left "1" alone on a
+    line in Windows' wider font."""
+    parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+|[^A-Za-z\d]+", word) or [word]
+    out = []
+    for part in parts:
+        if out and part.isdigit():
+            out[-1] += part
+        else:
+            out.append(part)
+    return out
 
 
 def fit_lines(metrics: QFontMetrics, text: str, width: int, lines: int) -> list[str]:
@@ -143,19 +160,81 @@ def _mix(one: QColor, other: QColor, share: float) -> QColor:
                   round(one.blue() + (other.blue() - one.blue()) * share))
 
 
+MARK_CONTRAST = 3.0       # WCAG 1.4.11: the picked tile's frame against what is behind it
+
+
+def _luminance(colour: QColor) -> float:
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    return (0.2126 * channel(colour.red()) + 0.7152 * channel(colour.green())
+            + 0.0722 * channel(colour.blue()))
+
+
+def contrast(one: QColor, other: QColor) -> float:
+    light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
 def colours(palette: QPalette) -> dict:
-    """The sheet's colours, from the palette in use: right in a light and a dark theme."""
+    """The sheet's colours, from the palette in use: right in a light and a dark theme.
+    The picked tile is framed in the system's accent (Accent, else Highlight), taken toward the text
+    colour until it stands 3:1 against both the tile and the page behind it - the Mac's
+    pale accent over a white tile had all but vanished."""
     window = palette.color(QPalette.ColorRole.Window)
     text = palette.color(QPalette.ColorRole.Text)
-    highlight = palette.color(QPalette.ColorRole.Highlight)
+    # the system accent (Qt 6.6 on): on a Mac Highlight is the pale selection colour
+    accent = getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight)
+    highlight = palette.color(accent)
     dark = window.lightness() < 128
     tile = _mix(window, text, 0.08) if dark else palette.color(QPalette.ColorRole.Base)
-    return {"page": _mix(window, QColor("#000000"), 0.25 if dark else 0.06),
-            "tile": tile, "text": text,
+    page = _mix(window, QColor("#000000"), 0.25 if dark else 0.06)
+    picked = _mix(tile, highlight, 0.22)
+    mark, share = QColor(highlight), 0.0
+    while share < 1 and min(contrast(mark, tile), contrast(mark, page),
+                            contrast(mark, picked)) < MARK_CONTRAST:
+        share += 0.05
+        mark = _mix(highlight, text, share)
+    return {"page": page, "tile": tile, "text": text,
             "border": _mix(tile, text, 0.30),
             "caption": _mix(tile, text, 0.55),
             "free": _mix(window, text, 0.18),
-            "highlight": highlight, "picked": _mix(tile, highlight, 0.18)}
+            "highlight": mark, "picked": picked}
+
+
+class HeldTile(QWidget):
+    """The tile being dragged, in a window of its own that follows the pointer: drawn
+    inside the sheet it was cut at a page's edge (Mac) and at the sheet's (Windows), and
+    not drawn at all outside it - three commands dragged near the right edge showed a
+    corner and no count."""
+
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint
+                         | Qt.WindowType.WindowTransparentForInput
+                         | Qt.WindowType.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.picture = QPixmap()
+
+    def show_at(self, picture: QPixmap, global_point, shape=None):
+        if picture is not self.picture:
+            self.picture = picture
+            self.resize(picture.deviceIndependentSize().toSize())
+            # the window is the tile's shape: where nothing composites windows (a bare
+            # X server, cage) a translucent margin showed black
+            if shape is not None:
+                self.setMask(shape)
+        # the tile sits 10 px below and right of the pointer (its picture's margin), so
+        # the landing bar at the pointer stays in sight
+        self.move(global_point.toPoint())
+        if not self.isVisible():
+            self.show()
+        self.raise_()
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.drawPixmap(0, 0, self.picture)
 
 
 class SheetCanvas(QWidget):
@@ -230,58 +309,89 @@ class SheetCanvas(QWidget):
             self._drag_marks(painter, colour, small)
 
     def _drag_marks(self, painter: QPainter, colour: dict, small: QFont):
-        """Where a held tile would land, and the tile itself under the pointer."""
+        """Where a held tile would land. The tile itself is drawn by `HeldTile`, above
+        everything, so no edge of the sheet or of a page cuts it."""
         drag = self.sheet.drag
         target = drag["target"]
+        if target is None:
+            return
         painter.save()
-        if target is not None:
-            kind, index = target
-            if kind == "insert":
-                last = len(self.sheet.entries) - 1
-                if index <= last:
-                    rect = self.place_rect(index)
-                    x = rect.left() - SPACING / 2
-                else:
-                    rect = self.place_rect(max(last, 0))
-                    x = rect.right() + SPACING / 2 if last >= 0 else rect.left()
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(colour["highlight"])
-                painter.drawRoundedRect(QRectF(x - 2, rect.top() - 3, 4, rect.height() + 6),
-                                        2, 2)
-                painter.drawEllipse(QPointF(x, rect.top() - 4), 4, 4)
-                painter.drawEllipse(QPointF(x, rect.bottom() + 4), 4, 4)
+        kind, index = target
+        if kind == "insert":
+            last = len(self.sheet.entries) - 1
+            columns = self.sheet.grid[0]
+            after = drag.get("after") and index > 0
+            if index > last or (after and (index - 1) % columns == columns - 1):
+                # after the tile before it: the end of its row, where the pointer is,
+                # not the start of the next row
+                rect = self.place_rect(max(min(index, last + 1) - 1, 0))
+                x = rect.right() + SPACING / 2 if last >= 0 else rect.left()
             else:
                 rect = self.place_rect(index)
-                painter.setPen(QPen(colour["highlight"], 2, Qt.PenStyle.DashLine))
-                painter.setBrush(colour["picked"])
-                painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
-        point = drag["point"]
-        if point is not None:
-            # below and right of the pointer, so the landing bar at it stays in sight
-            rect = QRectF(point.x() + 10, point.y() + 10, *self.tile)
+                x = rect.left() - SPACING / 2
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(0, 0, 0, 60))
-            painter.drawRoundedRect(rect.translated(3, 4), 6, 6)
-            painter.setBrush(colour["tile"])
-            painter.setPen(QPen(colour["highlight"], 1))
-            painter.drawRoundedRect(rect, 6, 6)
-            if drag["entry"] is None:
-                font = QFont(small)
-                font.setItalic(True)
-                painter.setFont(font)
-                painter.setPen(colour["caption"])
-                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
-            else:
-                self._face(painter, rect, drag["entry"], colour, small)
-            if drag["count"] > 1:
-                painter.setFont(small)
-                badge = QRectF(rect.right() - 22, rect.top() - 8, 26, 18)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(colour["highlight"])
-                painter.drawRoundedRect(badge, 9, 9)
-                painter.setPen(self.palette().color(QPalette.ColorRole.HighlightedText))
-                painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(drag["count"]))
+            painter.setBrush(colour["highlight"])
+            painter.drawRoundedRect(QRectF(x - 2, rect.top() - 3, 4, rect.height() + 6), 2, 2)
+            painter.drawEllipse(QPointF(x, rect.top() - 4), 4, 4)
+            painter.drawEllipse(QPointF(x, rect.bottom() + 4), 4, 4)
+        else:
+            rect = self.place_rect(index)
+            painter.setPen(QPen(colour["highlight"], 3, Qt.PenStyle.DashLine))
+            # an empty place is filled to show it is taken; a tile to swap with keeps
+            # its face, only framed - its text had vanished under the fill
+            painter.setBrush(colour["picked"] if kind == "fill" else Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
         painter.restore()
+
+    def held_shape(self, count: int) -> QRegion:
+        """The held tile's outline, and its count badge's: the HeldTile window's mask."""
+        x, y = 10, 10
+        width, height = (int(v) for v in self.tile)
+        shape = QRegion(x, y, width + 2, height + 2, QRegion.RegionType.Rectangle)
+        corner = 3                                     # trim the rounded corners a little
+        for cx, cy in ((x, y), (x + width + 2 - corner, y), (x, y + height + 2 - corner),
+                       (x + width + 2 - corner, y + height + 2 - corner)):
+            shape -= QRegion(cx, cy, corner, corner)
+        if count > 1:
+            shape += QRegion(x + width - 16, y - 8, 27, 19, QRegion.RegionType.Ellipse)
+        return shape
+
+    def held_picture(self, entry, count: int) -> QPixmap:
+        """The held tile as a picture, with its shadow and the count of what it carries,
+        for `HeldTile`."""
+        colour = colours(self.palette())
+        small = QFont(self.font())
+        small.setPointSizeF(max(6.0, self.font().pointSizeF() * 0.85))
+        ratio = self.devicePixelRatioF()
+        margin = 14
+        width, height = self.tile[0] + 2 * margin, self.tile[1] + 2 * margin
+        picture = QPixmap(round(width * ratio), round(height * ratio))
+        picture.setDevicePixelRatio(ratio)
+        picture.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(picture)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(margin - 4, margin - 4, *self.tile)
+        painter.setBrush(colour["tile"])
+        painter.setPen(QPen(colour["highlight"], 1.5))
+        painter.drawRoundedRect(rect, 6, 6)
+        if entry is None:
+            font = QFont(small)
+            font.setItalic(True)
+            painter.setFont(font)
+            painter.setPen(colour["caption"])
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+        else:
+            self._face(painter, rect, entry, colour, small)
+        if count > 1:
+            painter.setFont(small)
+            badge = QRectF(rect.right() - 16, rect.top() - 8, 26, 18)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(colour["highlight"])
+            painter.drawRoundedRect(badge, 9, 9)
+            painter.setPen(self.palette().color(QPalette.ColorRole.HighlightedText))
+            painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(count))
+        painter.end()
+        return picture
 
     def _tile(self, painter: QPainter, index: int, colour: dict, small: QFont):
         rect = self.place_rect(index)
@@ -315,9 +425,9 @@ class SheetCanvas(QWidget):
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
         else:
             painter.setBrush(colour["picked"] if picked else colour["tile"])
-            painter.setPen(QPen(colour["highlight"], 2) if picked
+            painter.setPen(QPen(colour["highlight"], 3) if picked
                            else QPen(colour["border"], 1))
-            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
             self._face(painter, rect, entry, colour, small)
         if picked and self.hasFocus():
             painter.setPen(QPen(colour["highlight"], 1, Qt.PenStyle.DotLine))
@@ -460,6 +570,7 @@ class ScreenSheet(QScrollArea):
         self.gaps = True                   # whether a drop may fill an empty place
         self.fixed = 0                     # leading places the remote puts there itself
         self.drag = None
+        self.held = None                   # the HeldTile window, made at the first drag
         self._scroller = QTimer(self)
         self._scroller.setInterval(SCROLL_EVERY_MS)
         self._scroller.timeout.connect(self._scroll_tick)
@@ -567,7 +678,11 @@ class ScreenSheet(QScrollArea):
         """Start holding `entry` - the tile at `source`, or `count` commands from a list
         when `source` is None. The pointer is followed with `update_drag`."""
         self.drag = {"entry": entry, "source": source, "count": count, "point": None,
-                     "global": None, "target": None}
+                     "global": None, "target": None, "after": False,
+                     "picture": self.canvas.held_picture(entry, count),
+                     "shape": self.canvas.held_shape(count)}
+        if self.held is None:
+            self.held = HeldTile()
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
         self.canvas.setFocus()
         self._scroller.start()
@@ -589,6 +704,7 @@ class ScreenSheet(QScrollArea):
         drag["point"] = QPointF(point) if inside else None
         alt = bool(QGuiApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.AltModifier)
         drag["target"] = self._target(QPointF(point), alt) if inside else None
+        self.held.show_at(drag["picture"], drag["global"], drag["shape"])
         self.hint.emit(self._hint(drag["target"]))
         self.canvas.update()
 
@@ -614,6 +730,8 @@ class ScreenSheet(QScrollArea):
         drag, self.drag = self.drag, None
         if drag is not None:
             QApplication.restoreOverrideCursor()
+        if self.held is not None:
+            self.held.hide()
         self._scroller.stop()
         self.hint.emit("")
         self.canvas.update()
@@ -650,7 +768,8 @@ class ScreenSheet(QScrollArea):
             target = ("swap", index)
         else:
             rect = self.canvas.place_rect(index)
-            target = ("insert", index if point.x() < rect.center().x() else index + 1)
+            drag["after"] = point.x() >= rect.center().x()
+            target = ("insert", index + 1 if drag["after"] else index)
         if source is not None and target[0] == "insert" and target[1] in (source, source + 1):
             return None
         return target
@@ -662,29 +781,37 @@ class ScreenSheet(QScrollArea):
         return text or caption or "the button"
 
     def _hint(self, target) -> str:
+        """What a drop here would do, in words (every form is in built/stage-3.md)."""
         drag = self.drag
         if drag is None:
             return ""
-        what = self._name(drag["entry"]) if drag["count"] == 1 else \
-            f"the {drag['count']} commands"
+        count = drag["count"]
+        many = count > 1
+        what = f"the {count} commands" if many else self._name(drag["entry"])
+        goes = "go" if many else "goes"
+        places = f"{count} places" if many else "one place"
         if target is None:
             return "Not here: let go to put it back." if drag["source"] is not None \
                 else "Not here: let go to add nothing."
         kind, index = target
         if kind == "fill":
+            if many:
+                return (f"Over an empty place: the first of the {count} commands fills it "
+                        f"and the other {count - 1} follow it.")
             return f"Over an empty place: {what} fills it. Nothing else moves."
         if kind == "swap":
             other = self._name(self.entries[index])
-            return f"Alt held: {what} and {other} change places. Nothing else moves."
+            return (f"{modifier('alt')} held: {what} and {other} change places. Nothing "
+                    "else moves.")
         if index >= len(self.entries):
-            return f"Drop here: {what} goes at the end."
+            return f"Drop here: {what} {goes} at the end."
         page = self.place_of(index)[0]
         before = self._name(self.entries[index])
         where = ""
         if drag["source"] is None or self.place_of(drag["source"])[0] != page:
             where = f"on page {page}, "
-        return (f"Drop here: {what} goes {where}before {before}; {before} and the buttons "
-                "after it move one place on.")
+        return (f"Drop here: {what} {goes} {where}before {before}; {before} and the buttons "
+                f"after it move {places} on.")
 
     def _scroll_tick(self):
         """Scroll while a drag is held near the top or bottom edge."""

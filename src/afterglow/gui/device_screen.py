@@ -31,7 +31,7 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QVBoxLayout, QWidget, QWizardPage)
 
 from .. import backends, project_devices
-from .screen_sheet import ScreenSheet, colours
+from .screen_sheet import ScreenSheet, colours, modifier
 from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
@@ -57,40 +57,45 @@ def describe(entry) -> tuple:
 
 
 class _PageMark(QStyledItemDelegate):
-    """A command's row with the page its button is on, small, at the right; the row's
-    selection still runs its whole width."""
+    """A command's row: its name, and the page its button is on, small, at the right.
+    A selected row is drawn in the palette's highlight with its highlighted text,
+    greyed or not, on every style: the Windows 11 style's pale selection under white
+    text had made a greyed, selected command unreadable."""
 
     def paint(self, painter: QPainter, option, index):
         mark = index.data(PAGE_ROLE)
-        if not mark:
-            super().paint(painter, option, index)
-            return
         row = QStyleOptionViewItem(option)
         self.initStyleOption(row, index)
         text, row.text = row.text, ""
         widget = option.widget
         style = widget.style() if widget is not None else QApplication.style()
-        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        palette = option.palette
+        if selected:
+            painter.fillRect(option.rect, palette.highlight())
+        else:
+            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
         metrics = option.fontMetrics
-        room = metrics.horizontalAdvance(mark) + 10
-        # inside the text's own margin, where the style draws an unmarked row's text
+        room = metrics.horizontalAdvance(mark) + 10 if mark else 0
+        # inside the text's own margin, where the style draws an item's text
         margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, widget) + 1
         area = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, row,
                                     widget).adjusted(margin, 0, -margin, 0)
         painter.save()
         foreground = index.data(Qt.ItemDataRole.ForegroundRole)
-        painter.setPen(option.palette.highlightedText().color() if selected else
+        painter.setPen(palette.highlightedText().color() if selected else
                        foreground.color() if foreground is not None else
-                       option.palette.text().color())
+                       palette.text().color())
         painter.drawText(area.adjusted(0, 0, -room, 0),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                          metrics.elidedText(text, Qt.TextElideMode.ElideRight,
                                             max(0, area.width() - room)))
-        if not selected:
-            painter.setPen(colours(option.palette)["caption"])
-        painter.drawText(QRect(area.right() - room, area.top(), room - 2, area.height()),
-                         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, mark)
+        if mark:
+            if not selected:
+                painter.setPen(colours(palette)["caption"])
+            painter.drawText(QRect(area.right() - room, area.top(), room - 2, area.height()),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                             mark)
         painter.restore()
 
 
@@ -121,8 +126,22 @@ class WholeRows(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         frame = 2 * self.view.frameWidth()
-        rows = max(3, (self.height() - frame) // self.row_height())
-        self.view.setGeometry(0, 0, self.width(), rows * self.row_height() + frame)
+        self.rows = max(3, (self.height() - frame) // self.row_height())
+        self.view.setGeometry(0, 0, self.width(), self.rows * self.row_height() + frame)
+        if self.resized is not None:
+            self.resized()
+
+    rows = 0
+    resized = None                   # called after each resize: the owner's count note
+
+
+def count_note(label: QLabel, holder: WholeRows, shown: int, what: str = "commands"):
+    """Under a list too long for its room, how much of it is in view: macOS hides its
+    scroll bars until one scrolls, and a user saw no sign that there was more."""
+    room = holder.rows
+    label.setVisible(bool(room) and shown > room)
+    label.setText(f"{room} of {shown} - scroll for more")
+    label.setToolTip(f"{room} of {shown} {what} in view")
 
 
 class DeviceScreenPage(QWizardPage):
@@ -163,6 +182,7 @@ class DeviceScreenPage(QWizardPage):
         self.find.addAction(symbol("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter)
+        self.find.installEventFilter(self)
         side.addWidget(self.find)
         self.commands = QListWidget()
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -179,7 +199,13 @@ class DeviceScreenPage(QWizardPage):
         self.commands.installEventFilter(self)
         self.commands.viewport().installEventFilter(self)
         self._list_press = None
-        side.addWidget(WholeRows(self.commands), 1)
+        self.rows = WholeRows(self.commands)
+        side.addWidget(self.rows, 1)
+        self.count = QLabel()
+        self.count.setStyleSheet("color: gray;")
+        self.count.hide()
+        side.addWidget(self.count)
+        self.rows.resized = self._count
         self.add_btn = QPushButton(symbol("add"), "Add to the screen")
         side.addWidget(self.add_btn)
         self.gap_btn = QPushButton("Add empty place")
@@ -258,13 +284,13 @@ class DeviceScreenPage(QWizardPage):
         moves.addWidget(QLabel("Move"))
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_back"))
-        self.earlier_btn.setToolTip("Move it a place earlier (Ctrl+Left)")
+        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
         self.earlier_btn.setAccessibleName("Move earlier")
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         moves.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
         self.later_btn.setIcon(symbol("arrow_forward"))
-        self.later_btn.setToolTip("Move it a place later (Ctrl+Right)")
+        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
         self.later_btn.setAccessibleName("Move later")
         self.later_btn.clicked.connect(lambda: self._step(1))
         moves.addWidget(self.later_btn)
@@ -276,11 +302,13 @@ class DeviceScreenPage(QWizardPage):
         grid.addWidget(self.text_label, 1, 0)
         self.text = QLineEdit()
         self.text.textEdited.connect(self._text_edited)
+        self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
         self.sends_label = QLabel("Sends:")
         grid.addWidget(self.sends_label, 1, 2)
         self.sends = QComboBox()
         self.sends.activated.connect(self._sends_chosen)
+        self.sends.installEventFilter(self)
         grid.addWidget(self.sends, 1, 3)
         grid.setColumnStretch(1, 3)
         grid.setColumnStretch(3, 2)
@@ -362,6 +390,12 @@ class DeviceScreenPage(QWizardPage):
         for index in range(self.commands.count()):
             item = self.commands.item(index)
             item.setHidden(bool(text) and text not in item.text().casefold())
+        self._count()
+
+    def _count(self):
+        shown = sum(not self.commands.item(index).isHidden()
+                    for index in range(self.commands.count()))
+        count_note(self.count, self.rows, shown)
 
     def _fold(self):
         """With every command on the screen there is nothing to add: the list folds
@@ -552,7 +586,15 @@ class DeviceScreenPage(QWizardPage):
         self._changed(to_row)
 
     def eventFilter(self, watched, event):
+        if not hasattr(self, "fields"):      # still being built: events of reparenting
+            return False
         kind = event.type()
+        if kind == QEvent.Type.KeyPress and watched in (self.text, self.sends, self.find) \
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            # Enter keeps what was typed and goes back to the sheet (from the find
+            # field, to the list): it pressed the dialog's Save and closed the editor
+            (self.commands if watched is self.find else self.sheet).setFocus()
+            return True
         if watched is self.commands and kind == QEvent.Type.KeyPress:
             if self.sheet.drag is not None:
                 if event.key() == Qt.Key.Key_Escape:

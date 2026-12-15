@@ -44,7 +44,7 @@ def test_favourites_can_ask_for_two_pages_in_view():
 
 # what a tile says
 def test_a_long_name_breaks_at_its_capitals_and_nothing_is_added():
-    assert pieces("InputComponent1") == ["Input", "Component", "1"]
+    assert pieces("InputComponent1") == ["Input", "Component1"]     # no lone "1"
     assert pieces("DirectTvRecord") == ["Direct", "Tv", "Record"]
 
 
@@ -332,3 +332,120 @@ def test_the_layouts_dialog_draws_its_buttons_on_the_sheet(qapp_or_skip):
     dialog = LayoutDialog(activity, DEVICES, "sound")
     assert isinstance(dialog.buttons, ActivityScreenPage)
     dialog.close()
+
+
+# found on the Mac and Windows looks at d8cf0d1
+def test_modifier_names_follow_the_platform(monkeypatch):
+    from afterglow.gui import screen_sheet
+    monkeypatch.setattr(screen_sheet.sys, "platform", "darwin")
+    assert (screen_sheet.modifier("alt"), screen_sheet.modifier("ctrl")) == ("Option", "Cmd")
+    monkeypatch.setattr(screen_sheet.sys, "platform", "win32")
+    assert (screen_sheet.modifier("alt"), screen_sheet.modifier("ctrl")) == ("Alt", "Ctrl")
+
+
+def test_a_disabled_icon_keeps_its_palette_s_transparency(qapp_or_skip):
+    """The Mac's disabled text is black at a quarter strength; as a bare colour name it
+    was black, so disabled Move arrows and Remove's bin stayed black."""
+    from afterglow.qt.QtCore import QSize
+    from afterglow.qt.QtGui import QColor, QGuiApplication, QIcon, QPalette
+    from afterglow.gui.symbols import icon
+    saved = QGuiApplication.palette()
+    palette = QPalette(saved)
+    palette.setColor(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText,
+                     QColor(0, 0, 0))
+    palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText,
+                     QColor(0, 0, 0, 64))
+    QGuiApplication.setPalette(palette)
+    try:
+        image = icon("delete").pixmap(QSize(32, 32), QIcon.Mode.Disabled).toImage()
+        alpha = max(image.pixelColor(x, y).alpha() for x in range(32) for y in range(32))
+        assert 0 < alpha < 128
+    finally:
+        QGuiApplication.setPalette(saved)
+
+
+def test_the_picked_frame_stands_out_in_light_and_dark(qapp_or_skip):
+    from afterglow.qt.QtGui import QColor, QPalette
+    from afterglow.gui.screen_sheet import colours, contrast
+    for window, text, base, highlight in (("#efefef", "#000000", "#ffffff", "#9cc3f5"),
+                                          ("#323232", "#e2e2e2", "#262626", "#2a4f80")):
+        palette = QPalette()
+        for role, value in ((QPalette.ColorRole.Window, window),
+                            (QPalette.ColorRole.Text, text),
+                            (QPalette.ColorRole.Base, base),
+                            (QPalette.ColorRole.Highlight, highlight),
+                            (getattr(QPalette.ColorRole, "Accent",
+                                     QPalette.ColorRole.Highlight), highlight)):
+            palette.setColor(role, QColor(value))
+        colour = colours(palette)
+        assert min(contrast(colour["highlight"], colour[behind])
+                   for behind in ("tile", "page", "picked")) >= 3.0
+
+
+def test_every_hint_agrees_with_how_many_are_held(shown):
+    shown.begin_drag(["A", "A"], count=3)
+    end = shown._hint(("insert", len(shown.entries)))
+    before = shown._hint(("insert", 1))
+    fill = shown._hint(("fill", 9))
+    shown.cancel_drag()
+    assert end == "Drop here: the 3 commands go at the end."
+    assert before.startswith("Drop here: the 3 commands go on page 1, before C1;")
+    assert before.endswith("move 3 places on.")
+    assert fill == ("Over an empty place: the first of the 3 commands fills it and the "
+                    "other 2 follow it.")
+
+
+def test_the_held_tile_is_its_own_window_and_goes_with_the_drag(shown):
+    from afterglow.qt.QtCore import QPoint
+    shown.begin_drag(shown.entries[0], source=0)
+    shown.update_drag(shown.mapToGlobal(QPoint(-300, -300)))     # outside the sheet
+    assert shown.held.isVisible() and shown.held.isWindow()
+    shown.cancel_drag()
+    assert not shown.held.isVisible()
+
+
+def test_the_bar_after_a_row_s_last_tile_stays_on_that_row(shown):
+    """On the right half of a row's last tile the landing place is the next row's start;
+    the bar is drawn at the end of the row, where the pointer is."""
+    shown.begin_drag(shown.entries[0], source=0)
+    rect = shown.canvas.place_rect(3)            # the end of page 1's second row
+    target = shown._target(QPointF(rect.right() - 4, rect.center().y()), alt=False)
+    assert target == ("insert", 4) and shown.drag["after"] is True
+    shown.cancel_drag()
+
+
+def test_enter_in_the_page_s_fields_never_presses_save(qapp_or_skip):
+    from afterglow.qt.QtCore import Qt
+    from afterglow.qt.QtTest import QTest
+    from afterglow.qt.QtWidgets import QDialog, QPushButton, QVBoxLayout
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B")
+    dialog = QDialog()
+    layout = QVBoxLayout(dialog)
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"]]}, lambda: rows)
+    layout.addWidget(page)
+    save = QPushButton("Save")
+    save.setDefault(True)
+    save.clicked.connect(dialog.accept)
+    layout.addWidget(save)
+    dialog.show()
+    page.sheet.set_current(0)
+    page.text.setFocus()
+    QTest.keyClicks(page.text, "x")
+    QTest.keyClick(page.text, Qt.Key.Key_Return)
+    assert dialog.isVisible() and dialog.result() == 0
+    assert page.entries() == [["A", "Ax"]]
+    dialog.close()
+
+
+def test_a_long_list_says_how_much_of_it_is_in_view(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows(*[f"C{n}" for n in range(80)])
+    page = DeviceScreenPage({"screen_buttons": []}, lambda: rows)
+    page.resize(673, 532)
+    page.show()
+    assert page.count.isVisible()
+    assert page.count.text() == f"{page.rows.rows} of 80 - scroll for more"
+    page.find.setText("C7")
+    assert not page.count.isVisible()                 # 11 match, all in view
+    page.close()
