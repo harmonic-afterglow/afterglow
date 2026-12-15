@@ -134,21 +134,25 @@ def configs_1100():
     return found
 
 
-def donors_of(remote_id: str) -> list[str]:
+def donors_of(remote_id: str, folder: Path | None = None) -> list[str]:
     """Every real configuration under configs/ that identifies as `remote_id`.
 
     For the tests that walk the whole folder: they were written for one remote, and a
-    configuration for another is not a counterexample to them.
+    configuration for another is not a counterexample to them. A file that is not a
+    configuration, or names a remote no profile knows, is passed over - and nothing else
+    is: a fault in reading or identifying would otherwise turn every test using this
+    into a skip.
     """
     from afterglow import remotes
     out = []
-    for path in sorted((ROOT / "configs").glob("*/*.ezhex")):
+    for path in sorted((folder or ROOT / "configs").glob("*/*.ezhex")):
         try:
             header, *_rest = ezhex._split(path.read_bytes())
-            if remotes.identify(header).id == remote_id:
-                out.append(str(path))
-        except Exception:                                  # noqa: BLE001
+            profile = remotes.identify(header)
+        except (OSError, ezhex.NotAnEzhex, remotes.UnknownRemote):
             continue
+        if profile.id == remote_id:
+            out.append(str(path))
     return out
 
 
