@@ -1471,6 +1471,8 @@ def main():
     # before any worker thread starts: a cycle collected on one deletes widgets there
     from .garbage import collect_on_gui_thread
     collect_on_gui_thread()
+    from .background import keep_window_answering
+    keep_window_answering()
     from .ui_helpers import keep_wrapped_labels_whole, let_form_fields_grow
     let_form_fields_grow(app)
     keep_wrapped_labels_whole(app)
