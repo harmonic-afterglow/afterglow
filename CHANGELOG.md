@@ -72,6 +72,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 5xx: a device's pause between commands is kept as Logitech keeps it.** Digits
+  a Number step or a favourite sends, and an activity's power, input and Help sends, now
+  lead with the device's pause, as Logitech's own 5xx files do. Number steps ignored the
+  pause, favourites kept it only above 100 ms, and a configuration read from the remote
+  lost it on rebuild (a 495 ms gap between a radio favourite's digits came back as 245 ms).
+
 - **Harmony 600/650/665/700: the pause between digits shows what the remote waits.** The
   editor showed 500 ms for a device that names no pause, where the remote waits the
   100 ms every send waits, and saving the device wrote the 500 ms into it. It now shows

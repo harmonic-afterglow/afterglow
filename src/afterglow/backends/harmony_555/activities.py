@@ -189,9 +189,9 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
         here = f"{where} favourite {label!r}"
         if kind == "channel":
             target = _device(index_of, control, here)
-            # Logitech's digits wait only as each of the device's codes does (its
-            # inter-key gate); a project's own key delay is waited as well
-            interkey = int(specs[target].get("press_interkey") or 0)
+            # No wait between the digits: a sequence sends each with the device's own
+            # record for sequences, whose lead-in is its pause between commands, as a
+            # Number step's - as Logitech's 5xx files space them (generate.sequence_object)
             steps = []
             for digit in str(payload):
                 name = _digit_command(specs[target], digit)
@@ -199,8 +199,6 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
                     raise ValueError(f"{here} dials {payload} on "
                                      f"{devices[target]['label']!r}, which has no {digit} key")
                 steps.append(("send", target, _command(devices, target, name, here)))
-                if interkey:
-                    steps.append(("wait", target, interkey))
             if confirm:
                 steps.append(("send", target, _command(devices, target, confirm, here)))
         elif kind == "command":

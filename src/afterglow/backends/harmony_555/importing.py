@@ -1023,6 +1023,9 @@ def is_help_placeholder(signal: dict) -> bool:
                     for at in range(0, len(pulses), frame)))
 
 
+KEY_LEAD_MS = 50           # the lead-in of the record a key sends (devices.KEY_LEAD_MS)
+
+
 def project_devices(image: Image, native: list[dict], notes: list[str] | None = None,
                     naming: dict | None = None) -> list[dict]:
     """The project's devices: ``native`` (command_index.portable_devices, every command
@@ -1076,13 +1079,18 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         if len(ids) < len(device["signals"]):
             notes.append(f"{named.get(index) or page['title'] or device['label']!r}: Logitech's "
                          "help placeholder, a code no device answers to, was left out")
-        # its inter-key delay: how long Help's answers hold its own codes
-        held = Counter()
-        for command, counts in helped.get(index, {}).items():
-            if command in ids:
-                held.update(counts)
-        if held and held.most_common(1)[0][0] != 1:
-            state = {**state, "interkey_ms": held.most_common(1)[0][0] * 100}
+        # its inter-key delay: Logitech keeps it as the lead-in of the copies of its codes
+        # that sequences send - 50 ms for those a key sends, longer for these (300 ms on
+        # a 7-device 555's TV, 500 the commonest) - so the longest a device's records
+        # lead with, the commonest where they differ (555-digit-pause-2026-12-15.md)
+        leads = Counter(signal["native"]["harmony-555"].get("entry_us", 0) // 1000
+                        for name, signal in device["signals"].items()
+                        if not is_help_placeholder(signal))
+        longer = Counter({ms: n for ms, n in leads.items() if ms > KEY_LEAD_MS})
+        if longer:
+            state = {**state, "interkey_ms": longer.most_common(1)[0][0]}
+        elif leads:
+            state = {**state, "interkey_ms": KEY_LEAD_MS}
         # a device kept on - MyHarmony's "always on": its power variable sends nothing and
         # only Help, asking whether it is on, sends its power - a Dutch 650's fan
         title = (named.get(index) or page["title"] or "").replace(" ", "_")
