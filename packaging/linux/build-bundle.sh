@@ -46,7 +46,7 @@ uv python install 3.13
 rm -rf /tmp/venv
 uv venv --python 3.13 /tmp/venv
 . /tmp/venv/bin/activate
-uv pip install -e ".[gui]" "PyQt6==6.7.1" pyinstaller
+uv pip install -e ".[gui]" "PyQt6==6.7.1" "PyQt6-Qt6==6.7.3" pyinstaller
 
 # libconcord's closure reaches Heimdal Kerberos (libcurl -> LDAP -> SASL -> GSSAPI), which
 # needs libcrypt.so.1. PyInstaller leaves libcrypt out as part of glibc, but systems on

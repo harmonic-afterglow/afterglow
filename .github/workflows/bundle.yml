@@ -267,7 +267,9 @@ jobs:
           python -m pip install --upgrade pip
           # `.[gui]`, not `.`: PyQt6 is an optional extra, and the bare package produces
           # a bundle with no interface toolkit in it at all.
-          pip install -e ".[gui]"
+          # Pinned to what the Windows bundle has shipped (6.12.1 in the 12-09 and 12-15
+          # builds), and tested at that pin in ci.yml. Change both together.
+          pip install -e ".[gui]" "PyQt6==6.12.1" "PyQt6-Qt6==6.12.1"
           pip install pyinstaller
 
       - name: Stamp the build version
@@ -405,7 +407,8 @@ jobs:
         run: |
           & $env:PYTHON_WIN7_EXE -m pip install --upgrade pip
           # PyQt5 resolves PyQt5-Qt5 5.15.2 here, the last Qt 5 with Windows wheels.
-          & $env:PYTHON_WIN7_EXE -m pip install -e ".[gui-legacy]" pyinstaller
+          # Pinned to what the Windows 7 bundle has shipped (5.15.11 on 12-15).
+          & $env:PYTHON_WIN7_EXE -m pip install -e ".[gui-legacy]" "PyQt5==5.15.11" pyinstaller
           & $env:PYTHON_WIN7_EXE -m pip list
 
       - name: Stamp the build version
