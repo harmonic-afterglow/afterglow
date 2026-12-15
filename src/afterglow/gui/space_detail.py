@@ -156,10 +156,16 @@ def flagged(b: sd.Breakdown) -> set:
 
 # --- colours --------------------------------------------------------------------------
 
+SATURATION = 150          # of 255: a native accent at full saturation turns neon
+
+
 def colours(palette: QPalette | None = None) -> dict:
     """A colour per kind of part, from the application palette's highlight: devices in
     it, activities and shared things a turn round the colour wheel. The application's,
-    not a widget's: an item view's highlight can be another colour in some styles."""
+    not a widget's: an item view's highlight can be another colour in some styles.
+    Saturation is capped: macOS's accent is fully saturated, which made the turned
+    colours neon green and magenta. The names on them are black or white by contrast
+    (text_on), which reads at 4.58:1 or more on any colour."""
     if palette is None:
         from ..qt.QtWidgets import QApplication
         palette = QApplication.palette()
@@ -167,6 +173,7 @@ def colours(palette: QPalette | None = None) -> dict:
     hue, sat, light, _a = base.getHsl()
     if hue < 0 or sat < 60:                # a grey highlight: a blue of the same light
         hue, sat = 210, 160
+    sat = min(sat, SATURATION)
     dark = palette.color(QPalette.ColorRole.Window).lightness() < 128
     light = max(70, min(150 if dark else 140, light))
 
@@ -179,6 +186,21 @@ def colours(palette: QPalette | None = None) -> dict:
             "warn": QColor("#ef5350") if dark else QColor("#c62828")}
 
 
+def _linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def luminance(c: QColor) -> float:
+    return (0.2126 * _linear(c.redF()) + 0.7152 * _linear(c.greenF())
+            + 0.0722 * _linear(c.blueF()))
+
+
+def contrast(a: QColor, b: QColor) -> float:
+    """WCAG's contrast ratio, 1 to 21."""
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def shade(colour: QColor, palette: QPalette, step: int) -> QColor:
     """A part inside an owner: its owner's colour, nearer the window's for each level."""
     window = palette.color(QPalette.ColorRole.Window)
@@ -189,7 +211,9 @@ def shade(colour: QColor, palette: QPalette, step: int) -> QColor:
 
 
 def text_on(colour: QColor) -> QColor:
-    return QColor("black") if colour.lightnessF() > 0.55 else QColor("white")
+    """Black or white, whichever reads better on `colour`."""
+    black, white = QColor("black"), QColor("white")
+    return black if contrast(black, colour) >= contrast(white, colour) else white
 
 
 # --- the treemap ----------------------------------------------------------------------

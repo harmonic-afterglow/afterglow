@@ -266,3 +266,40 @@ def test_each_bar_is_compared_with_the_largest_beside_it(view):
     assert lst.compared(commands) == 1.0 and lst.compared(pages) == 0.5
     assert lst.headerItem().text(2) == "Compared"
     assert lst.item_of(tv).text(1) == "30 KB"
+
+
+def _palette(highlight, window, base, text, mid):
+    from afterglow.qt.QtGui import QColor, QPalette
+    pal = QPalette()
+    R = QPalette.ColorRole
+    for role, c in ((R.Highlight, highlight), (R.Window, window), (R.Base, base),
+                    (R.Text, text), (R.WindowText, text), (R.Mid, mid)):
+        pal.setColor(QPalette.ColorGroup.Active, role, QColor(c))
+        pal.setColor(QPalette.ColorGroup.Inactive, role, QColor(c))
+    return pal
+
+
+PALETTES = {   # each platform's default highlight, light and dark
+    "macos-light": ("#0a82ff", "#ececec", "#ffffff", "#000000", "#c8c8c8"),
+    "macos-dark": ("#0a84ff", "#323232", "#1e1e1e", "#ffffff", "#505050"),
+    "windows-light": ("#0078d7", "#f0f0f0", "#ffffff", "#000000", "#a0a0a0"),
+    "windows11-dark": ("#4cc2ff", "#202020", "#2b2b2b", "#ffffff", "#505050"),
+    "fusion-light": ("#308cc6", "#efefef", "#ffffff", "#000000", "#b8b8b8"),
+    "fusion-dark": ("#2a82da", "#353535", "#2a2a2a", "#ffffff", "#505050"),
+    "breeze-light": ("#3daee9", "#eff0f1", "#fcfcfc", "#232627", "#a0a2a3"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PALETTES))
+def test_block_colours_are_not_neon_and_their_names_read(qapp_or_skip, name):
+    """A native accent at full saturation (macOS) turned the activity and shared colours
+    neon; every block, at every depth, carries its name at 4.5:1 or better."""
+    from afterglow.gui.space_detail import SATURATION, colours, contrast, shade, text_on
+    pal = _palette(*PALETTES[name])
+    found = colours(pal)
+    for kind in (sd.DEVICE, sd.ACTIVITY, sd.SHARED):
+        assert found[kind].hslSaturation() <= SATURATION
+    for kind in (sd.DEVICE, sd.ACTIVITY, sd.SHARED, sd.FIXED, sd.OTHER, sd.FREE):
+        for depth in range(4):
+            fill = shade(found[kind], pal, depth) if depth else found[kind]
+            assert contrast(text_on(fill), fill) >= 4.5, (kind, depth, fill.name())
