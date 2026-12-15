@@ -95,7 +95,8 @@ MILLISECOND_FIELDS = ("power_delay", "press_presilence", "press_interkey", "hold
                       "hold_interkey", "input_delay", "app_power_delay", "inter_device_delay")
 
 
-# each as the device editor's Timing page names it (gui/device_wizard.py)
+# each by its name in the device editor: the Timing page (gui/device_wizard.py) takes its
+# labels from here
 FIELD_NAMES = {"power_delay": "Ready after switching on",
                "press_presilence": "Pause before a command",
                "press_interkey": "Pause between commands",

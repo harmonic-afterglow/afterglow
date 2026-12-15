@@ -244,3 +244,11 @@ def test_names_with_a_character_the_555_cannot_show_are_named_together():
     assert str(raised.value) == ("The names 'Guide é', 'TV é' use characters this "
                                  "remote cannot show: é. Rename them without those "
                                  "characters.")
+
+
+def test_the_timing_page_names_each_field_as_a_refusal_does():
+    """One list of names (project_devices.FIELD_NAMES): the page's help covers exactly
+    those fields."""
+    from afterglow.gui import device_wizard
+    assert set(device_wizard.TIMING_HELP) == set(project_devices.FIELD_NAMES)
+    assert set(project_devices.FIELD_NAMES) == set(project_devices.MILLISECOND_FIELDS)

@@ -1899,30 +1899,23 @@ class CommandsPage(QWizardPage):
         return device_json.update_signal_fields(updated, rows)
 
 
-# Each timing field: its label, and when to change it. The values come from the device
+# Each timing field: when to change it. The values come from the device
 # database or an imported configuration, so the help says what going wrong looks like
-# rather than what the number is - that is the only reason to touch one.
+# rather than what the number is - that is the only reason to touch one. Each field's
+# name is project_devices.FIELD_NAMES's, the one the build's refusals use.
 TIMING_HELP = {
-    "power_delay": ("Ready after switching on:",
-                    "Raise it if the device misses its input or first command after "
+    "power_delay": ("Raise it if the device misses its input or first command after "
                     "switching on."),
-    "press_presilence": ("Pause before a command:",
-                         "Raise it if the first command after another device's is "
+    "press_presilence": ("Raise it if the first command after another device's is "
                          "missed."),
-    "press_interkey": ("Pause between commands:",
-                       "Raise it if the device misses digits or repeated presses."),
-    "hold_presilence": ("Pause before a held key:",
-                        "Raise it if holding a key does nothing at first."),
-    "hold_interkey": ("Repeat gap while held:",
-                      "Lower it for faster volume while a key is held; raise it if "
+    "press_interkey": ("Raise it if the device misses digits or repeated presses."),
+    "hold_presilence": ("Raise it if holding a key does nothing at first."),
+    "hold_interkey": ("Lower it for faster volume while a key is held; raise it if "
                       "the device skips."),
-    "input_delay": ("Ready after changing input:",
-                    "Raise it if the command after an input switch is missed."),
-    "app_power_delay": ("Apps ready after switching on:",
-                        "For smart TVs: how long after switching on its apps, such as "
+    "input_delay": ("Raise it if the command after an input switch is missed."),
+    "app_power_delay": ("For smart TVs: how long after switching on its apps, such as "
                         "Netflix, answer. Used only for inputs marked App."),
-    "inter_device_delay": ("Pause before the next device:",
-                           "Raise it if the next device in an activity misses its "
+    "inter_device_delay": ("Raise it if the next device in an activity misses its "
                            "command after this one's."),
 }
 
@@ -1961,7 +1954,7 @@ class TimingPage(QWizardPage):
             box.setSingleStep(step)
             box.setSuffix(" ms")
             box.setValue(value)
-            label, help_text = TIMING_HELP[key]
+            label, help_text = f"{project_devices.FIELD_NAMES[key]}:", TIMING_HELP[key]
             layout.addRow(label, box)
             self._help[key] = self._explain(layout, help_text)
             return box
