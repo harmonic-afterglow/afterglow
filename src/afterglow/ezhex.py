@@ -95,18 +95,47 @@ def stated(header: bytes) -> tuple[str, ...]:
     return tuple(field for field in IDENTITY_FIELDS if field not in blank)
 
 
+# The most an MH file's entries may unpack to. The 800's whole flash is a few megabytes,
+# so these leave room for any real file while keeping a hostile one (a small zip that
+# unpacks to gigabytes) from filling the memory.
+MH_DESCRIPTION_LIMIT = 1 << 20
+MH_PAYLOAD_LIMIT = 64 << 20
+
+
+def _mh_entry(archive, name: str, limit: int) -> bytes:
+    """One entry of an MH zip, refused by name when it is too large or damaged. zipfile
+    reads no more than an entry's stated size, so checking that size bounds the read."""
+    import zipfile
+    import zlib
+    size = archive.getinfo(name).file_size
+    if size > limit:
+        raise NotAnEzhex(f"{name} in this file unpacks to {size} bytes, more than any "
+                         f"Harmony configuration ({limit} at most)")
+    try:
+        return archive.read(name)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError,
+            RuntimeError) as exc:
+        raise NotAnEzhex(f"{name} in this file is damaged: {exc}") from exc
+
+
 def _mh(raw: bytes) -> Contents | None:
     import io
     import zipfile
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw))
-        description = archive.read(MH_DESCRIPTION)
+        archive.getinfo(MH_DESCRIPTION)
     except (zipfile.BadZipFile, KeyError):
         return None
+    description = _mh_entry(archive, MH_DESCRIPTION, MH_DESCRIPTION_LIMIT)
     entry = re.search(rb'<FILE NAME="([^"]+)"', description)     # the one file it sends
     if entry is None:
         raise NotAnEzhex(f"{MH_DESCRIPTION} names no configuration in it")
-    payload = archive.read(entry.group(1).decode("utf-8", "replace"))
+    name = entry.group(1).decode("utf-8", "replace")
+    try:
+        archive.getinfo(name)
+    except KeyError:
+        raise NotAnEzhex(f"{MH_DESCRIPTION} names {name}, which is not in the file") from None
+    payload = _mh_entry(archive, name, MH_PAYLOAD_LIMIT)
     skin = re.search(rb"<INTENDED>\s*<SKIN>(\d+)</SKIN>", description)
     header = (b"<INFORMATION>" + MH_MARK + b"<INTENDEDVERSION>"
               + (b"<SKIN>" + skin.group(1) + b"</SKIN>" if skin else b"")
