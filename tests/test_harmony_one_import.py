@@ -677,3 +677,13 @@ def test_a_configuration_in_a_theme_of_its_own_comes_back_with_that_theme(look, 
 
 def test_a_configuration_in_the_default_look_names_no_theme(built, tmp_path):
     assert "theme" not in _imported(built["image"], tmp_path)["settings"]
+
+
+def test_latin1_signs_in_a_name_come_back(tmp_path):
+    """The signs a German keyboard types - ° § € µ ² ³ ´ - are drawn by the build and
+    read back as themselves, not as "?" (the 650's 60106be, on the One)."""
+    import json
+    project = json.loads(json.dumps(PROJECT))
+    project["devices"][0]["label"] = "TV 20° §3 €5 µ²³ ´"
+    imported = _imported(generate.build(project)["image"], tmp_path)
+    assert imported["devices"][0]["label"] == "TV 20° §3 €5 µ²³ ´"

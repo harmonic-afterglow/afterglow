@@ -999,3 +999,16 @@ def test_an_opaque_logo_of_other_proportions_shows_no_button_beside_it(tmp_path,
     for row in box:
         assert row[0] == row[-1] == background          # no button down either side
     assert any(pixel != background for row in box for pixel in row)   # the mark is there
+
+
+def test_latin1_signs_in_a_name_come_back(tmp_path):
+    """The signs a German keyboard types - ° § € µ ² ³ ´ - are drawn by the build and
+    read back as themselves, not as "?" (the 650's 60106be, on the 800)."""
+    import json
+
+    from afterglow import remotes
+    project = json.loads(json.dumps(PROJECT))
+    project["devices"][0]["label"] = "TV 20° §3 €5 µ²³ ´"
+    (tmp_path / "payload.bin").write_bytes(generate.build(project)["image"])
+    [read, *_] = backend.import_project(tmp_path, remotes.get("harmony-800"), {}).project["devices"]
+    assert read["label"] == "TV 20° §3 €5 µ²³ ´"
