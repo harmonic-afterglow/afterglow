@@ -234,3 +234,32 @@ def test_a_device_s_extras_are_never_given_to_an_activity_with_its_number():
     owners = {device: (("device", "d"), "Device"), activity: (("activity", "a"), "Activity")}
     extras = accounting._extras(root, owners)
     assert set(extras) == {device} and len(extras[device]) == 2
+
+
+@pytest.mark.parametrize("remote, reused", [("harmony-900", True), ("harmony-1100", True),
+                                            ("harmony-650", False)])
+def test_the_bar_s_build_is_split_without_building_again(remote, reused, tmp_path,
+                                                          monkeypatch):
+    """A 222-device 900 took 87 s more in the window after the bar had measured it. The
+    900's and 1100's breakdown splits the finished file, so the bar's build is used; the
+    650's follows its build as it runs, so it builds."""
+    import copy
+
+    from afterglow import build_service
+    project = projects.project_for(remote)
+    for i, activity in enumerate(project["activities"]):
+        activity.setdefault("id", f"act{i}")
+    variant = copy.deepcopy(welcome.most(project))
+    variant["settings"]["out_file"] = str(tmp_path / "bar.ezhex")
+    with contextlib.redirect_stdout(io.StringIO()):
+        built = ConfigBuildService(tmp_path, record=False).build_result(variant).artifact
+    plain = _breakdown(project, tmp_path)
+    builds = []
+    real = build_service.ConfigBuildService.build_result
+    monkeypatch.setattr(build_service.ConfigBuildService, "build_result",
+                        lambda self, p: builds.append(1) or real(self, p))
+    with contextlib.redirect_stdout(io.StringIO()):
+        shared = {b.measure: b for b in space_detail.breakdown(project, tmp_path, built)}
+    assert (builds == []) is reused
+    assert {m: [(p.name, p.size) for p in b.parts] for m, b in shared.items()} == \
+        {m: [(p.name, p.size) for p in b.parts] for m, b in plain.items()}

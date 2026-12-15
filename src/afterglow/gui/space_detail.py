@@ -775,11 +775,15 @@ class _Split(Stoppable):
         self.project, self.root = project, root
 
     def work(self):
+        from .space_meter import built_for
         try:
-            self.done.emit(sd.breakdown(self.project, self.root), "")
+            self.done.emit(sd.breakdown(self.project, self.root,
+                                        built_for(self.project)), "")
         except space.TooBig as refused:
             self.done.emit(None, f"It is too big to build: {refused}")
         except Exception as exc:          # noqa: BLE001 - said in the window
+            if self._stop.is_set():
+                return                    # superseded: its result was not wanted anyway
             from ..applog import LOG
             LOG.info("what takes the space: not split: %s", exc)
             self.done.emit(None, str(exc) or type(exc).__name__)
@@ -790,7 +794,12 @@ class DetailDialog(QDialog):
 
     open_owner = pyqtSignal(tuple)
 
-    def __init__(self, parent, project: dict, root, model: str):
+    # the last breakdown shown, for the window opened again on the same project: a big
+    # 1100 took 30 s to split again each time (the fingerprint of the project, the
+    # folder it was built in, the bar's numbers it gave, the breakdowns)
+    _last: tuple | None = None
+
+    def __init__(self, parent, project: dict, root, model: str, numbers=None):
         super().__init__(parent)
         self.setWindowTitle(TITLE)
         self.setModal(False)
@@ -802,6 +811,7 @@ class DetailDialog(QDialog):
         self._seen = None               # the project last split, as space_meter sees it
         self._numbers = None            # the bar's numbers for the breakdown shown
         self._next = None
+        self._using_built = False       # the running split takes the bar's build
         from ..qt.QtCore import QTimer
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -844,14 +854,18 @@ class DetailDialog(QDialog):
         buttons.rejected.connect(self.close)
         foot.addWidget(buttons)
         layout.addLayout(foot)
-        self.measure(project)
+        self.measure(project, numbers=numbers)
 
     def refresh(self, project: dict, report) -> None:
         """The bar measured the project again: split it again only when it changed, or
         when its number moved with the same project (a logo edited on disk) - not on
         every recheck - and only once the edits pause (RESPLIT_MS)."""
-        from .space_meter import fingerprint
+        from .space_meter import built_for, fingerprint
         seen = fingerprint(project)
+        if (self.worker is not None and not self._using_built and seen == self._seen
+                and built_for(project) is not None):
+            self.measure(project)        # building it itself: take the bar's build now
+            return
         numbers = ({r.kind: r.used for r in report.readings}
                    if report is not None else None)
         if seen == self._seen and (numbers is None or self._numbers is None
@@ -860,14 +874,24 @@ class DetailDialog(QDialog):
         self._next = project
         self._timer.start(RESPLIT_MS)
 
-    def measure(self, project: dict):
+    def measure(self, project: dict, numbers=None):
         """Split the project (again, after an edit), keeping what was open. Never waits:
         a breakdown still running is stopped, and the newest project is split once its
-        thread has ended (`_ended`) - it may be waiting on a Flash's or Export's build."""
+        thread has ended (`_ended`) - it may be waiting on a Flash's or Export's build.
+        `numbers`, the bar's measures ({kind: used}) when the window opens: the last
+        breakdown is shown again at once if the project and those numbers are the same
+        (a picture edited on disk changes the numbers, not the project)."""
         import copy
 
         from .space_meter import fingerprint
-        self._seen, self._numbers = fingerprint(project), None
+        seen = fingerprint(project)
+        last = DetailDialog._last
+        if (numbers is not None and last is not None and last[0] == seen
+                and last[1] == str(self.root) and last[2] == numbers):
+            self._seen = seen
+            self._display(last[3], "")
+            return
+        self._seen, self._numbers = seen, None
         self._pending = copy.deepcopy(project)
         self.status.setText("Measuring...")
         self.status.show()
@@ -878,7 +902,9 @@ class DetailDialog(QDialog):
         self._start()
 
     def _start(self):
+        from .space_meter import built_for
         project, self._pending = self._pending, None
+        self._using_built = built_for(project) is not None
         worker = _Split(project, self.root)
         worker.done.connect(self._shown)
         worker.finished.connect(lambda ended=worker: self._ended(ended))
@@ -904,6 +930,12 @@ class DetailDialog(QDialog):
     def _shown(self, breakdowns, reason):
         if self.sender() is not self.worker or self._pending is not None:
             return                      # an older project's; the newest is next
+        self._display(breakdowns, reason)
+        if breakdowns:
+            DetailDialog._last = (self._seen, str(self.root), dict(self._numbers),
+                                  breakdowns)
+
+    def _display(self, breakdowns, reason):
         state = self._state()
         self.tabs.clear()
         for old in self.views:

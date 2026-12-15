@@ -316,8 +316,9 @@ class MainWindow(QMainWindow):
         else the popup."""
         from .. import remotes, space_detail
         profile = self._profile()
-        if profile is None or not space_detail.available(profile) \
-                or self._space["report"] is None:
+        # open at once even while the bar still measures: the window says Measuring...
+        # and takes the bar's build when it arrives (it did nothing, then or later)
+        if profile is None or not space_detail.available(profile):
             self._show_space()
             return
         if self._detail is not None and self._detail.isVisible():
@@ -326,8 +327,11 @@ class MainWindow(QMainWindow):
             return
         from .space_detail import DetailDialog
         skin = (self.project.get("settings") or {}).get("skin")
-        self._detail = DetailDialog(self, self.project, user_folder("generated"),
-                                    remotes.model_name(profile, skin))
+        report = self._space["report"]
+        self._detail = DetailDialog(
+            self, self.project, user_folder("generated"), remotes.model_name(profile, skin),
+            numbers=({r.kind: r.used for r in report.readings}
+                     if report is not None and not self._space["stale"] else None))
         self._detail.open_owner.connect(self._open_owner)
         self._detail.show()
 

@@ -1049,6 +1049,11 @@ def space_used(payload: bytes, profile) -> dict:
             "unpacked": unpacked}
 
 
+# what takes the space splits the finished file alone (accounting.py), so the space bar's
+# own build of the same project can be split without building it again
+SPACE_BREAKDOWN_READS_FILE = True
+
+
 def space_breakdown(project: dict, profile, build):
     """Each measure split by device and activity (space_detail.py, accounting.py)."""
     from . import accounting

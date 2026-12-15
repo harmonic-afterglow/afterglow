@@ -251,3 +251,18 @@ def test_a_new_project_stops_the_measure_of_the_old_one(qapp_or_skip, tmp_path,
     assert _settle(app, lambda: not old.isRunning(), seconds=2.0)
     meter.cancel()
     meter.wait()
+
+
+def test_the_measure_keeps_its_build_for_the_same_project_only(tmp_path):
+    from afterglow.gui import space_meter
+    artifact = tmp_path / "m.ezhex"
+    artifact.write_bytes(b"built")
+    project = {"devices": [{"id": "1"}], "settings": {}}
+    space_meter._keep(project, artifact)
+    kept = space_meter.built_for(project)
+    assert kept is not None and kept.read_bytes() == b"built" and kept != artifact
+    assert space_meter.built_for(dict(project, devices=[])) is None
+    space_meter._keep(dict(project, devices=[]), artifact)
+    assert not kept.exists()                     # the older build is not kept
+    space_meter._forget_built()
+    assert space_meter.built_for(project) is None
