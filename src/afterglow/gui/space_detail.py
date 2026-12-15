@@ -621,6 +621,7 @@ class MeasureView(QWidget):
         layout.addWidget(self.heading)
         self.left_out = QLabel(left_out(b))
         self.left_out.setWordWrap(True)
+        self.left_out.setVisible(bool(self.left_out.text()))   # empty: no blank line
         layout.addWidget(self.left_out)
         crumbs = QHBoxLayout()
         # a push button on every platform: a tool button outside a toolbar is an old
@@ -889,7 +890,11 @@ class DetailDialog(QDialog):
         if (numbers is not None and last is not None and last[0] == seen
                 and last[1] == str(self.root) and last[2] == numbers):
             self._seen = seen
-            self._display(last[3], "")
+            # once the window is up, as a split's result arrives: laid out before it had
+            # its width, the wrapped heading was sized for a narrow one and left blank
+            # space above and below it
+            from ..qt.QtCore import QTimer
+            QTimer.singleShot(0, lambda: self._display(last[3], ""))
             return
         self._seen, self._numbers = seen, None
         self._pending = copy.deepcopy(project)

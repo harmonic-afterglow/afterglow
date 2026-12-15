@@ -257,7 +257,16 @@ def test_opened_again_on_the_same_project_it_shows_the_last_breakdown_at_once(
     assert _settle(app, lambda: bool(first.views))
     first.close()
     again = DetailDialog(None, project, tmp_path, "Harmony 650", numbers={"image": 1_001})
-    assert again.views and again.views[0].breakdown.used == 1_001
+    again.resize(980, 620)
+    again.show()
+    assert _settle(app, lambda: bool(again.views))
+    assert again.views[0].breakdown.used == 1_001
+    heading = again.views[0].heading
+    app.processEvents()
+    # sized for the width it got, not a narrow one; and the line under it, when it has
+    # nothing to say, takes no room: no blank space around the heading
+    assert heading.height() <= heading.heightForWidth(heading.width()) + 4
+    assert again.views[0].left_out.isHidden() == (again.views[0].left_out.text() == "")
     assert len(started) == 1 and again.worker is None            # nothing built
     again.close()
     moved = DetailDialog(None, project, tmp_path, "Harmony 650", numbers={"image": 2_000})

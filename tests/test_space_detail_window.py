@@ -397,3 +397,41 @@ def test_with_the_mark_column_hidden_the_names_take_its_room(qapp_or_skip):
     used = sum(header.sectionSize(c) for c in range(3))
     assert used >= view.list.viewport().width() - 2       # no empty strip at the end
     view.close()
+
+
+def test_the_line_under_the_heading_takes_no_room_when_it_has_nothing_to_say(qapp_or_skip):
+    from afterglow.gui.space_detail import MeasureView
+    b = sd.Breakdown("memory", 10, 100, None, [
+        sd.Part('Device "x"', 10, sd.DEVICE, key=("device", "1")),
+        sd.Part("Free, up to the safe size", 90, sd.FREE)], counted=True)
+    view = MeasureView(b, "Harmony 1100")
+    assert view.left_out.text() == "" and view.left_out.isHidden()
+    assert not MeasureView(_breakdown(), "Harmony 650").left_out.isHidden()
+
+
+def test_an_owner_s_header_on_windows_10_reads_black_on_its_green(qapp_or_skip, view):
+    """Windows 10's accent (#0078d7) turns activities (44,172,57). A header's name is drawn
+    with text_on of the header's own fill, which is black there (7.1:1; white would be
+    3.0:1). The white seen on those headers in a shot was the cells' borders."""
+    from afterglow.gui.space_detail import colours, contrast, text_on
+    from afterglow.qt.QtGui import QColor
+    pal = _palette(*PALETTES["windows-light"])
+    green = colours(pal)[sd.ACTIVITY]
+    assert green.getRgb()[:3] == (44, 172, 57)
+    assert text_on(green) == QColor("black") and contrast(text_on(green), green) > 7
+    # and the header is what the treemap paints with that rule: a header's pixels
+    # include the chosen text colour, never white text on the green
+    from afterglow.qt.QtWidgets import QApplication
+    QApplication.setPalette(pal)
+    try:
+        view.picture.update()
+        image = view.picture.grab().toImage()
+        cell = next(rect for rect, part, depth in view.picture.cells
+                    if depth == 0 and part.kind == sd.ACTIVITY)
+        header = image.copy(int(cell.x()) + 2, int(cell.y()) + 2,
+                            int(cell.width()) - 4, view.picture.HEADER - 4)
+        seen = {header.pixelColor(x, y).name() for x in range(header.width())
+                for y in range(header.height())}
+        assert "#000000" in seen and "#ffffff" not in seen
+    finally:
+        QApplication.setPalette(QApplication.style().standardPalette())
