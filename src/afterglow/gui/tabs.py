@@ -1276,7 +1276,8 @@ class UpdateTab(QWidget):
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\n{problems.say('doing.build')}\n{refused}")
+        self.log_box.append(
+            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{refused}")
         refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
 
     def _on_too_many(self, said):
@@ -1288,7 +1289,8 @@ class UpdateTab(QWidget):
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(f"\n{problems.say('doing.build')}\n{said}")
+        self.log_box.append(
+            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{said}")
         refuse_counts(self, said, self._remote_name(),
                       "flashed" if flashing else "saved")
 

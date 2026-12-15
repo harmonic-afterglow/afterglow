@@ -39,6 +39,8 @@ TEXT = {
                     "GitHub."),
     # what was being done, said as what did not happen - the first sentence of a fault
     "doing.build": "The configuration was not built - nothing was sent to the remote.",
+    # an Export refused by the build: nothing is ever sent to a remote there
+    "doing.export": "The configuration was not saved.",
     "doing.import": "{file} was not imported - nothing was changed.",
     "doing.open": "{file} was not opened.",
     "doing.read": "Reading the remote did not finish. The remote was not changed.",

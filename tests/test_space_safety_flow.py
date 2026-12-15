@@ -258,6 +258,39 @@ def test_export_refused_by_the_build_leaves_nothing_where_asked(tab, monkeypatch
     assert refused[0][3] == "saved"
 
 
+def test_an_export_refused_by_the_build_says_it_was_not_saved(tab, monkeypatch,
+                                                              tmp_path):
+    """An Export sends nothing to a remote: its log says the file was not saved, not
+    that nothing was sent to the remote, as a refused write's does."""
+    from afterglow.gui import space_dialogs
+    tab.outcome["refuse"] = space.TooBig(_report(2500), "Harmony 650")
+    monkeypatch.setattr(space_dialogs, "refuse", lambda *args: None)
+    tab.export_to(tmp_path / "mine.ezhex")
+    log = tab.log_box.toPlainText()
+    assert "The configuration was not saved." in log
+    assert "sent to the remote" not in log and "was not built" not in log
+
+
+def test_an_export_over_a_count_limit_says_it_was_not_saved(tab, monkeypatch, tmp_path):
+    from afterglow.gui import space_dialogs
+    tab.outcome["too_many"] = 'Device "TV" has 300 commands; this remote holds at most 255.'
+    monkeypatch.setattr(space_dialogs, "refuse_counts", lambda *args: None)
+    tab.export_to(tmp_path / "mine.ezhex")
+    log = tab.log_box.toPlainText()
+    assert "The configuration was not saved." in log
+    assert "sent to the remote" not in log
+
+
+def test_a_flash_over_a_count_limit_still_says_nothing_was_sent(tab, monkeypatch):
+    from afterglow.gui import space_dialogs
+    tab.outcome["too_many"] = 'Device "TV" has 300 commands; this remote holds at most 255.'
+    monkeypatch.setattr(space_dialogs, "refuse_counts", lambda *args: None)
+    monkeypatch.setattr(tab, "_run", lambda op, **kw: None)
+    tab.flash()
+    assert "The configuration was not built - nothing was sent to the remote." in (
+        tab.log_box.toPlainText())
+
+
 # --- Flash a Configuration File -------------------------------------------------------
 
 def test_a_file_flashed_as_it_is_is_judged_by_its_remote(qapp_or_skip, tmp_path,
