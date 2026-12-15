@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-from ... import ir_protocol, ir_signal, press_minimum, project_devices
+from ... import cancel, ir_protocol, ir_signal, press_minimum, project_devices
 from . import BACKEND_NAMES, NAME
 from . import ir_compile, protocol_json, ssir
 from .mappings import protocol as protocol_mapping
@@ -94,7 +94,11 @@ def _decodable(block_id: str) -> bool:
            for protocol_id, spec in mappings.PROTOCOLS.items()):
         return True
     codec = native_registry.code_codecs().get(block_id)
-    return codec in _ONE_VALUE_CODECS and codec in installed
+    if codec in _ONE_VALUE_CODECS and codec in installed:
+        return True
+    # any other block this backend generates for a mapped protocol (nec2, nec2-ext)
+    return any(protocol_id in installed
+               for protocol_id in native_registry.block_protocols().get(block_id, ()))
 
 
 def _decode_one_value(block_id: str, raw: bytes, code: str, name: str) -> dict | None:
@@ -278,7 +282,63 @@ def _decode_protocol_code(block_id: str | None, code: str, *, name: str = "",
             "rc6-mce", {"code": value >> 2}, name=name,
             provenance={"kind": "decoded-native", "backend": NAME})
     if block_id:
-        return _decode_one_value(block_id, raw, code, name)
+        return (_decode_one_value(block_id, raw, code, name)
+                or _decode_mapped(block_id, raw, name))
+    return None
+
+
+def _codec_parameters(codec: str, raw: bytes) -> dict | None:
+    """The parameters a Code of ``codec`` carries, read where `builder.codes` writes
+    them; None where the Code is too short to hold them. Whether they are right is
+    settled by framing them again (`_decode_mapped`)."""
+    if codec in ("nec", "necext", "samsung") and len(raw) >= 11:
+        data = [_bitrev(value) for value in raw[7:11]]
+        if codec == "necext":
+            return {"address_low": data[0], "address_high": data[1], "command": data[2]}
+        return {"address": data[0], "command": data[2]}
+    if codec == "rc6-mce" and len(raw) >= 12:
+        return {"code": int.from_bytes(raw[8:12], "big") >> 2}
+    if codec in _ONE_VALUE_CODECS:
+        bits, _framing = _ONE_VALUE_CODECS[codec]
+        octets = (bits + 7) // 8
+        if len(raw) < 8 + octets:
+            return None
+        payload = int.from_bytes(raw[8:8 + octets], "big")
+        return {"code": payload >> 3 if codec == "rc5-13"
+                else payload >> (octets * 8 - bits) if codec.startswith("sony")
+                else payload}
+    return None
+
+
+def _decode_mapped(block_id: str, raw: bytes, name: str) -> dict | None:
+    """A Code on a block this backend generates, read back as the library protocol whose
+    own codec frames the same parameters into the very same bytes. The builder's NEC2
+    and NEC2-extended block (a data copy in its repeat) had no reading: a 900 build of a
+    nec2 device came back as a structural code with no parameters, and was rebuilt as
+    another block. Protocols are tried in `mappings.PROTOCOLS` order - the plain one
+    before its extended twin - and only an exact match is kept."""
+    from ... import ir_protocol
+    from . import mappings, native_registry
+    from .builder import codes
+
+    installed = set(ir_protocol.catalog(ir_protocol.LIBRARY))
+    for protocol_id in native_registry.block_protocols().get(block_id, ()):
+        if protocol_id not in installed:
+            continue
+        mapping = mappings.PROTOCOLS[protocol_id]
+        parameters = _codec_parameters(mapping["code_codec"], raw)
+        if parameters is None:
+            continue
+        try:
+            again = codes.encode_parameters(
+                mapping["code_codec"], parameters, raw[0],
+                repeat_data_copy=mapping.get("repeat_data_copy", False))
+        except (KeyError, ValueError):
+            continue
+        if _hex_bytes(again) == raw:
+            return ir_signal.protocol_signal(
+                protocol_id, parameters, name=name,
+                provenance={"kind": "decoded-native", "backend": NAME})
     return None
 
 
@@ -714,6 +774,7 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
     _press_minimum(devices, library if isinstance(library, Mapping)
                    else ir_protocol.catalog(library))
     for source in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         device = project_devices.clean(source)
         device.pop("schema", None)
         sequences = {}
@@ -776,6 +837,7 @@ def _recognise_recordings(devices: list[dict], library):
 
     catalog = dict(library) if isinstance(library, dict) else ir_protocol.catalog(library)
     for device in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         for name, signal in list((device.get("signals") or {}).items()):
             sections = signal.get("sections") or {}
             if (signal.get("kind") != "waveform" or not sections.get("intro_pulses")
@@ -811,6 +873,7 @@ def lower_devices(devices: list[dict], profile, *, library=None) -> list[dict]:
     library = _recognise_recordings(devices, library)
     _press_minimum(devices, library)
     for source in devices:
+        cancel.checkpoint()          # a stopped build stops here (cancel.py)
         device = project_devices.clean(source)
         device.pop("schema", None)
         requirements = {
@@ -981,6 +1044,38 @@ def import_with_notes(extracted_dir, out_file=None) -> tuple[dict, list[str]]:
     """import_project, and what it left out and why, for Import Complete to say."""
     from . import importer
     return importer._import_with_notes(extracted_dir, out_file=out_file)
+
+
+def space_used(payload: bytes, profile) -> dict:
+    """What the built configuration takes on a 900 or 1100 (space.py):
+
+    - ``memory``: the screen program's count for UserConfiguration.xml (ui_memory.py), by
+      the reader the profile names (``count``: "900" or "1100");
+    - ``zip``: the file as sent, held whole in the remote's working memory (/tmp is RAM)
+      while it is written;
+    - ``unpacked``: its files as the remote's flash stores them, each rounded up to a KiB
+      plus a KiB for its place in the file table (report-3-1100.md, section 8).
+    """
+    from . import ui_memory
+    model = next((m.get("count", "900") for m in (getattr(profile, "space", None) or {})
+                  .get("measures", ()) if m.get("id") == "memory"), "900")
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        files = [info for info in archive.infolist() if not info.is_dir()]
+        unpacked = sum(-(-info.file_size // 1024) * 1024 + 1024 for info in files)
+        xml = archive.read("userconfig/UserConfiguration.xml")
+    return {"memory": ui_memory.count(xml, model), "zip": len(payload),
+            "unpacked": unpacked}
+
+
+# what takes the space splits the finished file alone (accounting.py), so the space bar's
+# own build of the same project can be split without building it again
+SPACE_BREAKDOWN_READS_FILE = True
+
+
+def space_breakdown(project: dict, profile, build):
+    """Each measure split by device and activity (space_detail.py, accounting.py)."""
+    from . import accounting
+    return accounting.space_breakdown(project, profile, build)
 
 
 def validate_payload(payload: bytes, profile) -> dict:

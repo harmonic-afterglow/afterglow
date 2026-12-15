@@ -913,18 +913,23 @@ def test_help_asks_after_a_state_an_input_sets_and_names_survive_the_round_trip(
     assert "Wide" in back["devices"][0]["control_states"][0]["values"]
 
 
-def test_a_build_too_large_is_refused_naming_its_size_and_the_limit(monkeypatch):
+def test_a_build_too_large_is_built_whole_and_judged_by_the_profile():
     # nothing is stripped to make it fit: Help's copies and a device's Sound and
-    # Picture screens are Logitech's own, and always built
-    from afterglow.backends.harmony_555 import generate, gspm
+    # Picture screens are Logitech's own, and always built. Whether it fits is the
+    # profile's limit (space.py), judged after the build and before every write.
+    from dataclasses import replace
+
+    from afterglow import space
+    from afterglow.backends.harmony_555 import generate
 
     directory = generate.Path(generate.__file__).parents[2] / "scaffolds" / "harmony-555"
     stamp = (48, 27, 21, 27, 9, 2020)
-    whole = len(generate.build_fitting(_household(), directory, stamp)[1])
-    monkeypatch.setattr(gspm, "MAX_SAFE_SIZE", whole)
-    with pytest.raises(generate.TooLarge, match=f"The configuration is {whole:,} bytes, 1 more "
-                       f"than the {whole - 1:,} this remote has room for. Remove "):
-        generate.build_fitting(_household(), directory, stamp)
+    image = generate.build_fitting(_household(), directory, stamp)[1]
+    profile = remotes.get("harmony-555")
+    assert space.judge(profile, image).zone == space.UNDER
+    smaller = replace(profile, space={"measures": [
+        {"id": "image", "true": len(image) - 1, "safe": len(image) - 100}]})
+    assert space.judge(smaller, image).zone == space.OVER_TRUE
 
 
 @pytest.mark.parametrize("path", [path for remote in ("harmony-555", "harmony-550")

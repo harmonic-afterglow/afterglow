@@ -568,9 +568,9 @@ def _by_label(project: dict) -> dict:
         if not any(device.get(field) for field in (
                 "power_cmd", "power_on_cmd", "inputs", "input_cycle")):
             device.pop("press_interkey", None)
-        # A key's own command is on no page of a build, as on 314 of the 317 key commands
-        # of the configurations measured; a Samsung's Info, Guide and Menu on the 650 are
-        # the three Logitech drew.
+        # A key's own command is on no page of a build, as on nearly all of Logitech's
+        # (keys.off_device_page); a Samsung's Info, Guide and Menu on the 650 are among
+        # the few they drew there too.
         for entry in device["commands"]:
             own = [key for key in entry[4] or () if keys.is_own_command(key, entry[0])]
             if own:

@@ -3,11 +3,17 @@ so the CLI, the examples and the tests can all use it.
 """
 from __future__ import annotations
 
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
 from . import paths
 
+# One build at a time: the space bar builds in the background (gui/space_meter.py), and
+# a Flash or Export started meanwhile waits for it rather than sharing the builders'
+# caches with it.
+BUILD_LOCK = threading.RLock()
 
 
 def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
@@ -31,10 +37,32 @@ def find_scaffold(remote_id: str, root: Path | None = None) -> Path | None:
     return None
 
 
+@contextmanager
+def build_lock():
+    """BUILD_LOCK, waited for in short steps with a checkpoint between them (cancel.py):
+    a stopped build that is waiting for another to end stops at once, and it stops
+    before taking the lock, so it never leaves the lock held. Reentrant, as BUILD_LOCK
+    is: an outer level the thread holds is kept."""
+    from . import cancel
+    while not BUILD_LOCK.acquire(timeout=0.05):
+        cancel.checkpoint()
+    try:
+        yield
+    finally:
+        BUILD_LOCK.release()
+
+
 class ConfigBuildService:
-    def __init__(self, root: Path, log: Callable[[str], None] | None = None):
+    def __init__(self, root: Path, log: Callable[[str], None] | None = None,
+                 record: bool = True, refuse: bool = True):
         self.root = root
         self.log = log or (lambda _message: None)
+        # False for a build only measured (the space bar): no line in the log file
+        self.record = record
+        # False only for a build that is measured and thrown away (what takes the
+        # space, space_detail.py): past the true limit it is still split. Every write
+        # and every saved file is refused there (fits, prewrite.fits)
+        self.refuse = refuse
 
     def build(self, project: dict) -> Path:
         """Compatibility entry point returning only the completed artifact path."""
@@ -42,6 +70,10 @@ class ConfigBuildService:
 
     def build_result(self, project: dict):
         """Build while retaining backend validation, change and provenance evidence."""
+        with build_lock():
+            return self._build_result(project)
+
+    def _build_result(self, project: dict):
         from . import backends, remotes, themes
 
         # Which remote is this for, and may it be built? The same gate as writing
@@ -72,12 +104,32 @@ class ConfigBuildService:
         if not getattr(backend, "LIMITS_IN_BUILD", False):
             from . import limits
             limits.check(backends.limits(profile, project))
+        from . import cancel
+        cancel.checkpoint()
         result = backend.build_project(project, profile, context)
+        cancel.checkpoint()
+        if self.refuse:
+            fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
         self.log(f"Built {Path(result.artifact).name}. It is ready to write.")
-        log_build(result.artifact, profile, project)
+        if self.record:
+            log_build(result.artifact, profile, project)
         return result
+
+
+def fits(artifact, profile, project) -> None:
+    """Past the remote's true limit (its profile's "space", space.py) the build is
+    refused and its file removed: space.TooBig, saying how far over and what to remove.
+    Between the safe and the true limit the build stands; the window asks before
+    writing or saving it (gui/space_dialogs.py), and every write checks it again
+    (prewrite.fits)."""
+    from . import remotes, space
+    report = space.judge_file(profile, artifact)
+    if report is not None and report.zone == space.OVER_TRUE:
+        Path(artifact).unlink(missing_ok=True)
+        skin = (project.get("settings") or {}).get("skin")
+        raise space.TooBig(report, remotes.model_name(profile, skin))
 
 
 def log_build(artifact, profile, project) -> None:

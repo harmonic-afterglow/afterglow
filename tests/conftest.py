@@ -30,6 +30,35 @@ for _name, _folder in (("AFTERGLOW_HOME", "Documents/Afterglow"),
 # same stamp in both. `test_last_updated.py` clears this to check the real clock.
 os.environ.setdefault("SOURCE_DATE_EPOCH", "1767225600")
 
+# The application's settings, QSettings("Afterglow", "Afterglow"), are the registry on
+# Windows and a plist on macOS, which none of the folders above move: the suite wrote the
+# developer's own last project, default remote and first-start answers there. Every
+# QSettings the code makes by organisation and application name (or with none) is a
+# file in the sandbox instead, on every platform; one made with a file of its own is left
+# as it is. `setDefaultFormat` alone would not do: Qt keeps the native format for the
+# (organisation, application) constructor.
+SETTINGS_FOLDER = _SANDBOX / "settings"
+try:
+    import afterglow.qt.QtCore as _qtcore
+except ImportError:                       # no Qt binding: nothing here uses QSettings
+    _qtcore = None
+if _qtcore is not None:
+    _Native = _qtcore.QSettings
+
+    class _SandboxSettings(_Native):
+        def __init__(self, *args, **kwargs):
+            if all(isinstance(a, str) for a in args) and len(args) <= 2 and not kwargs:
+                organisation = args[0] if args else "Unknown Organization"
+                application = args[1] if len(args) > 1 else organisation
+                path = SETTINGS_FOLDER / organisation / f"{application}.ini"
+                super().__init__(str(path), _Native.Format.IniFormat)
+            else:
+                super().__init__(*args, **kwargs)
+
+    _Native.setDefaultFormat(_Native.Format.IniFormat)
+    _Native.setPath(_Native.Format.IniFormat, _Native.Scope.UserScope, str(SETTINGS_FOLDER))
+    _qtcore.QSettings = _SandboxSettings
+
 # The suite does not go online: a dialog test that opened the online catalogues fetched
 # GitHub's indexes, two seconds on a good day and fifty on a bad one, and failed with no
 # network. A host name other than this machine's is refused as no network would refuse it
@@ -194,6 +223,13 @@ def qapp_or_skip():
     import gc
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if sys.platform == "win32":
+        # Qt's offscreen platform looks for fonts only beside Qt itself, finds none on
+        # Windows and draws with a placeholder about 12 px a letter: "a 900 px window"
+        # could not hold the status bar, and two tests of what fits it failed. Windows'
+        # own fonts are what the real window uses.
+        os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(
+            os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
     from afterglow.qt.QtCore import QEvent
     from afterglow.qt.QtWidgets import QApplication
     global _QAPP
@@ -244,6 +280,31 @@ def problem_boxes(monkeypatch):
     if box is not None:
         monkeypatch.setattr(box, "_present", lambda _box, _modal, said: shown.append(said))
     return shown
+class RealDevicesInATest(RuntimeError):
+    """Raised when a test uses Windows' device API (windows_driver._api)."""
+
+
+class _NoDeviceApi:
+    """Stands in for windows_driver._api(): any use of it - a call into setupapi or
+    cfgmgr, a structure - raises instead of reaching the machine."""
+
+    def __getattr__(self, name):
+        raise RealDevicesInATest(f"a test used Windows' device API ({name})")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_usb_devices(monkeypatch):
+    """No test sees the USB devices of the machine it runs on. On a Windows PC with a
+    sleeping HID remote plugged in, every test that reached an operation's offers found
+    it and opened the real keep-awake question, which nobody answers offscreen: the run
+    never ended. Both listings report nothing plugged in, and anything else that would
+    open Windows' device API - a switch, a restart, a setting - fails instead of reaching
+    the machine. A test that fakes one of these itself still does (its monkeypatch comes
+    after this one)."""
+    from afterglow import windows_awake, windows_driver
+    monkeypatch.setattr(windows_awake, "_present", lambda idents: [])
+    monkeypatch.setattr(windows_driver, "_each_remote", lambda api: iter(()))
+    monkeypatch.setattr(windows_driver, "_api", _NoDeviceApi)
 
 
 @pytest.fixture(scope="session")

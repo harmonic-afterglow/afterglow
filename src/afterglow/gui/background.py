@@ -11,6 +11,25 @@ from ..qt.QtCore import QEventLoop, QThread, Qt, QTimer, pyqtSignal
 from .garbage import collect_on_gui_thread
 
 
+# How long a thread running Python keeps it before one waiting is let in. Python's own
+# 5 ms is paid by the window for every event that reaches Python code while a build
+# runs on a worker (the space bar's measure, a breakdown): the application-wide label
+# filter (ui_helpers) and every painted widget. Showing a window is thousands of events,
+# so "What takes the space" for a 222-device 900 took seconds to appear here, and on
+# Windows, whose waits round to its 15.6 ms timer, the window stopped answering for a
+# minute. Under 1 ms, Windows' wait rounds down to none and the build hands over at once.
+# Process-wide on purpose: any worker (a measure, a breakdown, a download) makes the
+# window wait the same way. It costs a build on its own nothing measurable: the 222-device
+# 900 built in 60.6, 62.3 and 59.7 s at 5 ms, and 62.1, 60.9 and 60.3 s at 0.5 ms.
+SWITCH_INTERVAL = 0.0005
+
+
+def keep_window_answering() -> None:
+    """Let the interface thread have Python quickly while a worker builds. Call once."""
+    import sys
+    sys.setswitchinterval(SWITCH_INTERVAL)
+
+
 class Cancelled(Exception):
     """The person stopped waiting. The work itself may still finish, unseen."""
 
@@ -61,6 +80,7 @@ def call(parent, message: str, work, *, title: str = "Please wait", delay_ms: in
     dialog.canceled.connect(loop.quit)
     worker.start()
     loop.exec()
+    dialog.canceled.disconnect(loop.quit)  # close() emits it (QProgressDialog.closeEvent)
     dialog.close()
     dialog.deleteLater()
     if "error" not in outcome:                         # cancelled: let it finish unseen
@@ -138,6 +158,9 @@ def each(parent, items, work, message, *, title: str = "Please wait",
     worker.start()
     loop.exec()
     worker.wait()
+    # close() emits `canceled` (QProgressDialog.closeEvent): left connected, cancel()
+    # queued a show() that brought the closed dialog back if it ran before deleteLater
+    dialog.canceled.disconnect(cancel)
     dialog.close()
     dialog.deleteLater()
     if outcome["error"] is not None:

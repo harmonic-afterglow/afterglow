@@ -46,6 +46,25 @@ def _generated() -> dict[str, dict]:
     return out
 
 
+@lru_cache(maxsize=1)
+def block_protocols() -> dict[str, tuple[str, ...]]:
+    """``{generated block id: protocol ids}`` for every protocol whose block this backend
+    emits and whose Code it frames, in `mappings.PROTOCOLS` order - the plain protocol
+    before its extended twin (nec2 before nec2-ext), as one block serves both. The
+    import reads a Code on such a block back as whichever of them frames it again byte
+    for byte (backend._decode_mapped)."""
+    out: dict[str, list[str]] = {}
+    for protocol_id, mapping in mappings.PROTOCOLS.items():
+        if not mapping.get("emitter") or not mapping.get("code_codec"):
+            continue
+        try:
+            spec = ir_emit.emit(protocol_id, mapping)
+        except LookupError:
+            continue                       # not installed: nothing to read it back as
+        out.setdefault(spec["id"], []).append(protocol_id)
+    return {block: tuple(ids) for block, ids in out.items()}
+
+
 def catalog() -> dict[str, dict]:
     """Return fresh copies of every VM-proven generated native build product."""
     return deepcopy(_generated())

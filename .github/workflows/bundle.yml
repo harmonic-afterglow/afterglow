@@ -709,8 +709,9 @@ jobs:
           set -euo pipefail
           # The release page is a short overview: release-notes/<version>.md, then a
           # link to the version's full section of CHANGELOG.md, the checksums and the
-          # libconcord each bundle was built from - nothing else. How to install, and
-          # what each platform needs, is the README's. A tag with no overview, or no
+          # libconcord each bundle was built from, and release-notes/windows-7.md when
+          # the Windows 7 build is in it. How to install, and what each platform
+          # needs, is the README's. A tag with no overview, or no
           # changelog section, is not released.
           version="${GITHUB_REF_NAME#v}"
           overview="release-notes/${version}.md"
@@ -728,6 +729,12 @@ jobs:
           {
             cat "$overview"
             echo
+            # what only a Windows 7 user needs (an update, the publisher prompt), with
+            # the build it is for
+            if [ -f release/afterglow-windows7-x86.exe ]; then
+              cat release-notes/windows-7.md
+              echo
+            fi
             echo "Every change is in the [changelog](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md#${anchor})."
             echo
             echo "### Checksums (SHA-256)"

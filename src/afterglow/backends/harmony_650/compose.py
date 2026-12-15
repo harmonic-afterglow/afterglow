@@ -25,6 +25,7 @@ import json
 import re
 import struct
 import zlib
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -2261,6 +2262,11 @@ def build_stamp(now=None) -> tuple:
     return (now.second, now.minute, now.hour, now.day - 1, now.month - 1, now.year)
 
 
+# Set while a build is followed to say what takes the space (accounting.py): called with
+# the Image before it is built. Never set for a build that is written.
+OBSERVE: ContextVar = ContextVar("afterglow_650_observe", default=None)
+
+
 def build(project: dict, *, directory=None, stamp_fields=None, look=None,
           model=None) -> dict:
     """Build an image for ``project`` from the scaffold. ``look`` is the scaffold of the
@@ -2270,6 +2276,9 @@ def build(project: dict, *, directory=None, stamp_fields=None, look=None,
     stamp_fields = build_stamp() if stamp_fields is None else stamp_fields
     words = catalogue.for_project(project)
     image = Image(project, directory, stamp_fields, words, look=look, model=model)
+    observe = OBSERVE.get()
+    if observe is not None:          # what takes the space (accounting.py) follows it
+        observe(image)
     return {"image": image.build(), "skipped": list(image.plan["skipped"])}
 
 

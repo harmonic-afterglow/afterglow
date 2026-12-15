@@ -494,13 +494,13 @@ def _os_error(exc: OSError, file) -> str:
 def explain(exc: BaseException, doing: str = "other", file=None) -> Said:
     """`exc` as the person reads it, while `doing` (a `doing.*` key: build, import,
     open, read, write...) `file` (a path, or None)."""
-    from . import limits, remotes
+    from . import limits, remotes, space
     headline = say(f"doing.{doing}" if f"doing.{doing}" in TEXT else "doing.other",
                    file=_name(file))
     technical = _technical(exc)
     if isinstance(exc, Problem):
         return Said(str(exc), exc.details or technical, exc.fault)
-    if isinstance(exc, limits.TooMuch):
+    if isinstance(exc, limits.TooMuch | space.TooBig):    # said whole: what, and what to do
         return Said(str(exc), technical)
     if isinstance(exc, remotes.NotBuildable | remotes.NotWritable):
         return Said(str(exc), technical)

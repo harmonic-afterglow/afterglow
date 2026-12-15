@@ -71,11 +71,27 @@ class FlashFileDialog(QDialog):
         return Path(self.path.text().strip()), self.force.isChecked()
 
 
+def _fits(parent, path: Path) -> bool:
+    """A file flashed as it is is judged by its own remote's limits, as a build is
+    (space_dialogs.fits); one no profile names is left to the write's own checks."""
+    from .. import prewrite
+    from .space_dialogs import fits
+    try:
+        plan = prewrite.read(path)
+    except Exception:                  # noqa: BLE001 - the write says why it cannot
+        return True
+    if plan.profile is None or plan.payload is None:
+        return True
+    return fits(parent, plan.profile, path, "flash", plan.wanted.get("skin"))
+
+
 def flash_file_dialog(parent, start: Path | None = None) -> None:
     dialog = FlashFileDialog(parent, start)
     if not dialog.exec():
         return
     path, force = dialog.chosen()
+    if not _fits(parent, path):
+        return
     question = (f"Write {path.name} onto the remote? Everything on it now is replaced."
                 + ("\n\nForce is on: it is written even if it was made for a different "
                    "remote." if force else "")

@@ -244,6 +244,10 @@ class RemoteProfile:
     # Matched like `board`.
     other_boards: tuple = ()
     notes: str = ""
+    # How the remote appears on USB, where a platform needs to know: `windows_keep_awake`
+    # lists the USB ids (`0400:C359`) of a HID remote Windows must not suspend
+    # (windows_awake.py).
+    usb: dict = field(default_factory=dict)
     # {skin: scaffold}: a model sold under this firmware with a look of its own - the
     # Harmony 600's grey pictures, scaffolds/harmony-600 - for its backend to build with
     looks: dict = field(default_factory=dict)
@@ -258,6 +262,9 @@ class RemoteProfile:
     # from the user guide (tools/remote_art.py). Kept out of the profile, which says what
     # the remote is rather than how it looks.
     art: dict | None = None
+    # How much of the remote a configuration may take (space.py): the profile's
+    # `space.measures`, each a safe and a true limit. Empty: no bar and no warning.
+    space: dict = field(default_factory=dict)
 
     @property
     def skins(self) -> tuple:
@@ -735,6 +742,7 @@ class RemoteProfile:
             "vocabulary": self.vocabulary,
             "properties": self.vocabulary_properties, "interface": self.interface,
             "preferences": self.preference_definitions, "notes": self.notes,
+            **({"space": self.space} if self.space else {}),
         }
 
 
@@ -820,9 +828,46 @@ def _from_json(data: dict) -> RemoteProfile:
         other_skins=tuple(ident.get("other_skins") or ()),
         other_boards=tuple(ident.get("other_boards") or ()),
         notes=data.get("notes", ""),
+        usb=dict(data.get("usb") or {}),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
+        space=_space(data.get("id"), data.get("space")),
     )
+
+
+def _space(profile_id, space) -> dict:
+    """The profile's `space` block, checked here so a typo fails when the library loads
+    rather than as a missing bar. Each measure has an id, a true limit and a safe limit;
+    the safe one is 97% of the true one unless the profile gives it. A measure with a
+    safe limit and no true one only warns: nothing past it is ever refused. "basis" says
+    where the safe limit was found when not on a real remote ("emulator")."""
+    if not space:
+        return {}
+    from . import space as space_rules
+    measures = []
+    for entry in space.get("measures") or ():
+        kind = entry.get("id")
+        if kind not in space_rules.KINDS:
+            raise ValueError(f"{profile_id}: unknown space measure {kind!r}")
+        true = entry.get("true")
+        if true is None and isinstance(entry.get("safe"), int) and entry["safe"] > 0:
+            pass                              # warn-only: no limit past the safe one
+        elif not isinstance(true, int) or true <= 0:
+            raise ValueError(f"{profile_id}: space measure {kind} needs a true limit")
+        safe = entry.get("safe", int((true or 0) * space_rules.SAFE_SHARE))
+        if not isinstance(safe, int) or not 0 < safe <= (true or safe):
+            raise ValueError(f"{profile_id}: space measure {kind} has a safe limit "
+                             "above its true one")
+        edge = entry.get("edge")
+        if edge is not None and (not isinstance(edge, int) or edge <= safe
+                                 or (true is not None and edge > true)):
+            raise ValueError(f"{profile_id}: space measure {kind} has an edge outside "
+                             "its safe and true limits")
+        if entry.get("basis", "") not in space_rules.BASES:
+            raise ValueError(f"{profile_id}: space measure {kind} has an unknown basis "
+                             f"{entry.get('basis')!r}")
+        measures.append(dict(entry, safe=safe))
+    return {"measures": measures}
 
 
 PROFILE = "profile.json"

@@ -22,7 +22,7 @@ def window(qapp_or_skip, monkeypatch):
 
 
 def test_a_new_window_is_untitled_and_clean(window):
-    assert window.windowTitle() == "Untitled[*] — Afterglow"
+    assert window.windowTitle() == "Untitled[*] - Afterglow"
     assert not window.isWindowModified()
     assert window.status.saved.text() == "New project"
 
@@ -53,7 +53,7 @@ def test_saving_clears_it_and_names_the_file(window, tmp_path):
     window._project_path = str(tmp_path / "den.json")
     window.save_project()
     assert not window.isWindowModified()
-    assert window.windowTitle() == "den.json[*] — Afterglow"
+    assert window.windowTitle() == "den.json[*] - Afterglow"
     assert window.status.saved.text() == "Saved"
     assert window.status.file.text() == "den.json"
     assert '"last_name": "Lee"' in (tmp_path / "den.json").read_text()

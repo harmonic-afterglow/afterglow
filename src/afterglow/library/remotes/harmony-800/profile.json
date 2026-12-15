@@ -10,6 +10,15 @@
   "payload": "blob",
   "backend": "harmony-800",
   "status": "experimental",
+  "space": {
+    "_comment": "/cfg/usercfg at SPI 0x050000, 0x390000 bytes, close included (space-bar-facts-2026-12-12.md, section 1). Safe is 97%.",
+    "measures": [
+      {
+        "id": "image",
+        "true": 3735552
+      }
+    ]
+  },
   "capabilities": {
     "touchscreen": true,
     "ir_learning": true,

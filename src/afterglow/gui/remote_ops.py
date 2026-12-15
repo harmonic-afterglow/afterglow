@@ -423,6 +423,7 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     # back as "Cancelling..." on top of the outcome's box, and stayed
     dialog.canceled.disconnect(cancelled)
     dialog.close()
+    dialog.deleteLater()
     message = outcome["message"]
     if not outcome["ok"]:
         said = worker.said or problems.Said(

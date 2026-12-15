@@ -1470,11 +1470,12 @@ def _validate_payload(path: Path) -> None:
     """Refuse a damaged file, or a configuration its remote's backend does not accept,
     before any write (prewrite.file_checks).
 
-    The backend's validator is the one check that knows a format's limits - the 5xx
-    configuration region's size above all, since libconcord erases as much flash as the
-    file is long. A file no profile names (no header, an unknown skin) has no validator;
-    libconcord's own parse is then all there is, as with `concordance -C`. A file whose
-    declared checksum does not hold is damaged and is never written.
+    The backend's validator checks a format's structure, and prewrite.fits its size
+    against the remote's profile ("space", space.py) - the 5xx configuration region's
+    above all, since libconcord erases as much flash as the file is long. A file no
+    profile names (no header, an unknown skin) has neither; libconcord's own parse is
+    then all there is, as with `concordance -C`. A file whose declared checksum does not
+    hold is damaged and is never written.
     """
     from . import prewrite
     try:

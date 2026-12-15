@@ -21,6 +21,8 @@ USB_LINK_CHOICE_KEY = "ui/usb_link_choice"      # "udev", "session" or "declined
 USB_LINK_UPDATE_SEEN_KEY = "ui/usb_link_update_seen"
 # The offer to put a remote on Windows' own WinUSB driver (`usb_driver`).
 USB_DRIVER_ASK_KEY = "ui/usb_driver_never_ask"
+# The offer to stop Windows putting a HID remote to sleep (`usb_driver`).
+KEEP_AWAKE_ASK_KEY = "ui/keep_awake_never_ask"
 def user_files() -> Path:
     """Where the user's own files live - a built .ezhex, a dump, the project file.
 

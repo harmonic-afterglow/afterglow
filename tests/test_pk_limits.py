@@ -72,7 +72,11 @@ def _small_devices(remote, count):
     return project
 
 
-def test_too_many_1100_sequence_tables_is_refused_not_a_raw_error(tmp_path):
+def test_too_many_1100_sequence_tables_is_refused_not_a_raw_error(tmp_path, monkeypatch):
+    # 255 devices are far past the 1100's (estimated) memory limit, which the build
+    # refuses too (space.py); this is about the count of tables, so that check is left out
+    from afterglow import build_service
+    monkeypatch.setattr(build_service, "fits", lambda *_args: None)
     _build(_small_devices("harmony-1100", 255), tmp_path)
     with pytest.raises(limits.TooMuch, match=r"The project has 256 tables of recorded "
                        r"sequences .*; this remote holds at most 255\. Use fewer devices"):

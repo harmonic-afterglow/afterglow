@@ -18,7 +18,7 @@ HEADER_CONSTANT = 0x1600
 SECTION_COUNT = 20
 HEADER_SIZE = MARKER_OFFSET + len(MARKER) + 1
 CHECKSUM_SEED = (0x21, 0x43)
-PARTITION_SIZE = 0x390000       # what /cfg/usercfg may hold, close included
+# /cfg/usercfg holds 0x390000 bytes, close included: the profile's limit ("space").
 
 
 def checksum(data: bytes, end: int) -> tuple[int, int]:
@@ -111,12 +111,6 @@ def validate(payload: bytes) -> dict:
     if payload[:4] != MAGIC:
         raise ValueError(f"GSGD magic is {payload[:4]!r}, expected {MAGIC!r}")
     payload = trimmed(payload)
-    if len(payload) > PARTITION_SIZE:
-        from ...problems import Problem
-        raise Problem(
-            f"The configuration is {len(payload):,} bytes, {len(payload) - PARTITION_SIZE:,} "
-            f"more than the {PARTITION_SIZE:,} a Harmony 800 has room for. Remove devices, "
-            "activities, favourites or pictures until it fits.")
     constant = struct.unpack_from("<I", payload, 8)[0]
     if constant != HEADER_CONSTANT:
         raise ValueError(f"GSGD header constant is {constant:#x}, expected {HEADER_CONSTANT:#x}")

@@ -12,6 +12,15 @@
   "payload": "blob",
   "backend": "harmony-one",
   "status": "verified",
+  "space": {
+    "_comment": "Configuration area 0x040000 to the firmware copy at 0x3D0000 (space-bar-facts-2026-12-12.md, sections 1 and 7). Safe is 97%.",
+    "measures": [
+      {
+        "id": "image",
+        "true": 3735552
+      }
+    ]
+  },
   "capabilities": {
     "touchscreen": true,
     "ir_learning": true,

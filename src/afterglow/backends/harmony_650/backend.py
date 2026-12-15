@@ -52,8 +52,20 @@ def afterglow_built(payload: bytes) -> bool | None:
     return not text.logitech
 
 
+def space_breakdown(project: dict, profile, build):
+    """The image split by device and activity (space_detail.py, accounting.py)."""
+    from . import accounting
+    return accounting.space_breakdown(project, profile, build)
+
+
 def validate_payload(payload: bytes, _profile=None) -> dict:
     return gspm.validate(payload)
+
+
+def space_used(payload: bytes, _profile=None) -> dict:
+    """What the built configuration takes on the remote (space.py): the image's bytes in
+    flash. The limit is the profile's (`space`), not a constant here."""
+    return {"image": len(payload)}
 
 
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:

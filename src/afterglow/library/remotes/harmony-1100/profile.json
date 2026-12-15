@@ -23,6 +23,29 @@
   "payload": "pk",
   "backend": "harmony-pk",
   "status": "experimental",
+  "space": {
+    "_comment": "memory: the nodes (elements and text) of UserConfiguration.xml (harmony_pk/ui_memory.py; the emulator's 'dom'). In an emulator running the 1100's own firmware, walked in use (welcome assistant, an activity, favourites, commands, a device page), every run up to 39.3k elements passed, the first failure was at 39.7k and from 40.0k every run failed: the remote starts but its buttons stop working (afterglow-research/ethanol-emu/STATUS.md, 'The 1100 edge in use'). Boot alone reaches 43.7k. Safe 36,000: above the Logitech-built configuration read off a tester's working 1100 (35,072), about 8% under the edge for what the walk did not visit; past the edge (39,000) the warning says what happens there. Not yet confirmed on a real 1100, so there is no true limit: past the safe one Flash and Export only warn. zip and unpacked as the 900 until measured (900-ui-memory/report-3-1100.md, section 8).",
+    "measures": [
+      {
+        "id": "memory",
+        "count": "nodes",
+        "safe": 36000,
+        "edge": 39000,
+        "basis": "emulator",
+        "unit": "entries in its configuration file"
+      },
+      {
+        "id": "zip",
+        "safe": 12000000,
+        "true": 14000000
+      },
+      {
+        "id": "unpacked",
+        "safe": 33280000,
+        "true": 34327552
+      }
+    ]
+  },
   "notes": "Identity from a Logitech-generated configuration (skin 62) and firmware 62.7.7/63.7.7/64.7.7, which are byte-identical but for the skin: the same remote sold under three model numbers (64 confirmed by a Logitech-written configuration from a tester's remote, issue #10; no firmware exists for 65). Its board is 0.3.0, 0.4.0 or 0.5.0 by configuration, and 0.0.0 and 0.2.x as two firmware-7.6 remotes report it (a 2010 US skin 62 whose Logitech configuration reads as any other 1100's; a skin 63, issue #13, written by force without trouble); all run that firmware. Every command is a recorded device sequence (docs/harmony_pk/ssir-sequences.md). Configurations can be read, imported and built; built ones have been written by testers. Writing one backs the remote up first. Its Safe Mode software type (4) is the 900's, the same firmware family; not yet seen on an 1100.",
   "capabilities": {
     "device_models": true,

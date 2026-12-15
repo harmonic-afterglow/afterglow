@@ -8,6 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **A bar at the bottom of the window shows how much of the remote a project takes.**
+  - It measures the configuration as it would be built now, in the background a moment
+    after each change, and greys while it catches up. It shows how full the remote is
+    against the size known to be safe for that remote: "0.69 of 1.72 MB", amber from
+    90%, and full and red past it, with "Over by 25 KB".
+  - Harmony 900 and 1100: it measures the memory the remote needs to load the
+    configuration, which runs out before the space does, and also the size of the file
+    and of the pictures. The fullest of these is shown, as a percentage.
+  - Editing is never blocked. Flash and Export > .ezhex ask first when a configuration is
+    over the safe size, and go on only once you tick that you understand. One the remote
+    cannot hold is not written or saved, and you are told what is over and by how much.
+    The same goes for Settings > Flash a Configuration File.
+  - A "Limits" marker appears beside it while something the remote counts is near its
+    maximum, such as the commands on one device (amber), or over it (red). Click the
+    bar or the marker for each measure and the counts nearest their limits.
+  - Remotes whose limits are not known yet show no bar.
+
 - **Opening a project says what it names but no longer has.** A command, input or
   device a project still uses but does not have any more is listed once when the
   project opens - whose it is and where it is used - and nothing is changed.
@@ -37,6 +54,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **The Mac download needs macOS 13 Ventura or later.** It moved to a newer Qt, which
   draws correctly on macOS 26. Macs on macOS 10.13 to 12 use
   `afterglow-macos-x86_64-legacy.dmg`.
+- **macOS: the window looks like a current Mac app.** The title bar is dark over a dark
+  window, the tabs sit straight over the page without a box under them, a page no
+  longer repeats its tab's name as a heading, and the status bar's fields are plain
+  text you can still click.
 - **The Off button's order is now "Power-off order..." on the Devices tab.** It was
   "Off button" beside Add Activity, which looked like something each activity has. The
   remote's Off switches off every device that is on, whatever the activity; the window
@@ -47,6 +68,48 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Switching a remote to direct access on Windows 7 no longer leaves a folder behind.**
+  Each switch left a small folder holding the driver description in the temporary
+  folder; it is now removed once Windows has taken its copy.
+
+- **A Harmony 900 backup made with an older Afterglow imports into a project that
+  builds.** Those versions bound the number keys to commands named "Number0" to
+  "Number9" on devices whose own are "0" to "9", and the imported project refused to
+  build. The number keys now send the device's own digits. A key, button or step that
+  sends a device a command it does not have is left out on import - a key then does what
+  the activity's keys usually do - and Import Complete lists each one, steps first.
+
+- **The window no longer grows taller the first time Remote Settings is opened.** On a
+  remote with settings of its own, such as the Harmony 900, the page needed a little more
+  height than the window had, and the window stretched to make room. The window now opens
+  a little taller, at the editors' size, so the page fits whole, and in a smaller window
+  the page scrolls instead.
+
+- **On a dark theme the drag grips can be seen.** The dots at the left of each row in the
+  Devices and Activities lists, and beside rows and side buttons elsewhere, were near-black
+  on a dark theme. They are drawn from the theme's own colours now, follow a theme change
+  while Afterglow is open, and stand out a little more on the row under the pointer. The
+  device editor's error and success messages, dark red and green, also read on dark now.
+
+- **Without libconcord, the Flash, Read and Check Connection buttons stay off after a build.**
+  They are off from the start when libconcord is missing, with a note saying why, but any
+  build - an Export was enough - switched them back on.
+
+- **A Sony code typed by its IRP name (Sony12, Sony15, Sony20) is sent three times a
+  press, as the built-in Sony codes are.** A Sony receiver ignores a single frame; the
+  first build sent one, and only an import and rebuild sent three. The build log also no
+  longer calls an IRP code the Harmony 900 sends as a recording a bug in Afterglow.
+
+- **Harmony 900: a NEC2 device comes back as NEC2 when its configuration is imported.**
+  A device sending NEC2 or NEC2 extended came back as a code with no address or command,
+  and building the import again wrote a different program for it. It now keeps its
+  protocol and values, and the rebuild is the same as the first build.
+
+- **Harmony 600, 650, 665, 700 and One: a new device page shows what Logitech's pages
+  show.** A command a hard key sends is left off the page whatever it is called (Display
+  on Info, OK on Select), as it already was when it had the key's own name; Return and
+  Home stay on the page. A page read from a configuration is kept as it was.
 
 - **Editors leave no empty space for a picture a remote cannot show.**
   - Harmony 5xx and Xbox 360: the screen-button list has rows as tall as their text, and the
@@ -183,10 +246,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   One, 900, 1100 and 5xx, a device an activity neither switches on nor off came back as
   one to switch off, so a rebuild turned it off at every change of activity. Logitech's
   own 5xx setups have such devices too.
-- **macOS: the Flash tab shows the step and how far it is.** While a remote is read or
-  written, "Writing configuration - 42%" is now written above the bar on a Mac, whose
-  style never draws a bar's text, so the log looked like the only sign of progress.
-  Windows and Linux keep it inside the bar.
+- **The Flash tab's progress bar says the step and how far it is, on every system.**
+  While a remote is read or written, "Writing configuration - 42%" is written above the
+  bar on a Mac, whose style never draws a bar's text, so the log looked like the only
+  sign of progress. On Windows the text is inside the bar again and the bar spans the
+  whole width: the Windows style kept an empty strip beside it, so it looked short.
 - **Harmony 1100: held keys send what the code says.** A code that sends once - a
   discrete power key - is no longer repeated while held; a device or protocol that needs
   several frames per press gets them; and a command read from a One, 650 or 700 sends

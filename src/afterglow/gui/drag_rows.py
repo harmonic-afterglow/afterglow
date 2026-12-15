@@ -7,37 +7,131 @@ way at all. Qt's own drag and drop moves items but loses whatever widgets sit in
 rows (a combo box, a key button, a whole card), so this does the dragging itself: it
 says which row went where, and the owner reorders its own data and redraws.
 
-Each row shows a grip, `grip_pixmap()`, where dragging starts - in a table's row header,
-or on a card. A row can be dragged from anywhere that does not take the mouse itself.
+Each row shows a grip where dragging starts - `grip_icon()` in a table's row header,
+`Grip` on a card. A row can be dragged from anywhere that does not take the mouse itself.
+Both are drawn when they are painted, in `grip_colour` of the palette then in use: a
+grey baked in once (the Mid role, or a fixed one) was near-black on a dark theme.
 """
 from __future__ import annotations
 
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QObject, QPoint, QRectF, Qt, pyqtSlot
-from ..qt.QtGui import QColor, QCursor, QIcon, QPainter, QPixmap
-from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QTableWidget,
-                             QTableWidgetItem)
+from ..qt.QtCore import QByteArray, QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, pyqtSlot
+from ..qt.QtGui import (QColor, QCursor, QGuiApplication, QIcon, QIconEngine, QPainter,
+                        QPalette, QPixmap)
+from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QSizePolicy,
+                             QTableWidget, QTableWidgetItem, QWidget)
 
 EDGE = 18             # how near the top or bottom a drag scrolls the view
 
 
-def grip_pixmap(size: int = 16, colour: QColor | None = None) -> QPixmap:
+# how far a grip's colour goes from the background toward the text; a little further
+# under the row hover, so it stands out there too
+GRIP_SHARE, GRIP_HOVER_SHARE = 0.5, 0.7
+GRIP_CONTRAST = 3.0          # WCAG 1.4.11, a graphic against what is behind it
+
+
+def _luminance(colour: QColor) -> float:
+    def channel(value):
+        value /= 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    return (0.2126 * channel(colour.red()) + 0.7152 * channel(colour.green())
+            + 0.0722 * channel(colour.blue()))
+
+
+def contrast(one: QColor, other: QColor) -> float:
+    light, dark = sorted((_luminance(one), _luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def grip_colour(palette: QPalette, strong: bool = False) -> QColor:
+    """A muted text colour: the palette's Text blended toward its Base, never so far
+    that it stops standing out against Base (GRIP_CONTRAST). `strong` for a row under
+    the pointer."""
+    base = palette.color(QPalette.ColorRole.Base)
+    text = palette.color(QPalette.ColorRole.Text)
+    share = GRIP_HOVER_SHARE if strong else GRIP_SHARE
+    while True:
+        colour = QColor(*(round(b + (t - b) * share) for b, t in (
+            (base.red(), text.red()), (base.green(), text.green()),
+            (base.blue(), text.blue()))))
+        if share >= 1 or contrast(colour, base) >= GRIP_CONTRAST:
+            return colour
+        share = min(1.0, share + 0.05)
+
+
+def _dots(painter: QPainter, rect: QRectF, colour: QColor) -> None:
     """Six dots, two across and three down: the mark people know means "drag me"."""
-    ratio = QApplication.instance().devicePixelRatio() if QApplication.instance() else 1
-    pixmap = QPixmap(round(size * ratio), round(size * ratio))
-    pixmap.setDevicePixelRatio(ratio)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
+    size = min(rect.width(), rect.height())
+    x0, y0 = rect.x() + (rect.width() - size) / 2, rect.y() + (rect.height() - size) / 2
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(colour or QColor(140, 140, 140))
+    painter.setBrush(colour)
     dot = size / 8
     for column in (size * 0.36, size * 0.64):
         for row in (size * 0.25, size * 0.5, size * 0.75):
-            painter.drawEllipse(QRectF(column - dot / 2 - 0.5, row - dot / 2, dot, dot))
-    painter.end()
-    return pixmap
+            painter.drawEllipse(QRectF(x0 + column - dot / 2 - 0.5, y0 + row - dot / 2,
+                                       dot, dot))
+
+
+class _GripEngine(QIconEngine):
+    """The row-header grip, drawn in the application's palette whenever it is painted,
+    so a theme changed while the window is open is followed."""
+
+    def paint(self, painter, rect, mode, state):
+        _dots(painter, QRectF(rect), grip_colour(QGuiApplication.palette()))
+
+    def pixmap(self, size: QSize, mode, state) -> QPixmap:
+        pixmap = QPixmap(size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        self.paint(painter, QRect(0, 0, size.width(), size.height()), mode, state)
+        painter.end()
+        return pixmap
+
+    def clone(self):
+        return _GripEngine()
+
+
+def grip_icon() -> QIcon:
+    return QIcon(_GripEngine())
+
+
+class Grip(QWidget):
+    """The grip on a card or beside a button: the drag_indicator symbol, painted in
+    `grip_colour` of the widget's palette each time, stronger while the row it sits in
+    (an ancestor with a true `hovered`) is under the pointer."""
+
+    def __init__(self, size: int = 18, parent=None):
+        super().__init__(parent)
+        self.size = size
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def sizeHint(self):
+        return QSize(self.size + 2, self.size)
+
+    def hovered(self) -> bool:
+        widget = self.parentWidget()
+        while widget is not None:
+            if getattr(widget, "hovered", False) is True:
+                return True
+            widget = widget.parentWidget()
+        return False
+
+    def colour(self) -> QColor:
+        return grip_colour(self.palette(), self.hovered())
+
+    def paintEvent(self, _event):
+        from ..qt.QtSvg import QSvgRenderer
+        from .symbols import svg
+        renderer = QSvgRenderer(QByteArray(svg("drag_indicator", self.colour().name())))
+        side = min(self.size, self.width(), self.height())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(painter, QRectF((self.width() - side) / 2,
+                                        (self.height() - side) / 2, side, side))
+        painter.end()
 
 
 class RowDragger(QObject):
@@ -77,7 +171,7 @@ class RowDragger(QObject):
 
     def refresh_grips(self):
         """A grip in every row header instead of the row's number."""
-        icon, none = QIcon(grip_pixmap()), QIcon()
+        icon, none = grip_icon(), QIcon()
         for row in range(self.view.rowCount()):
             item = self.view.verticalHeaderItem(row)
             if item is None or item.text():
