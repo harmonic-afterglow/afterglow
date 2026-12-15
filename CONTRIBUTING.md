@@ -7,24 +7,19 @@ import flow through it. The rules a change must keep, and why each one exists, a
 
 ## Getting started
 
+Set up a virtual environment with the GUI and the test tools as
+[Running from source](#running-from-source) says, then, from the repository:
+
 ```bash
-python3 -m pip install -e '.[dev,gui]'
+.venv/bin/python -m pytest -q
 ```
 
 ```bash
-python3 afterglow.py
+.venv/bin/python -m pytest -q -m "not slow"
 ```
 
 ```bash
-python3 -m pytest -q
-```
-
-```bash
-python3 -m pytest -q -m "not slow"
-```
-
-```bash
-ruff check src tests tools
+.venv/bin/ruff check src tests tools
 ```
 
 The last `pytest` command is the quick run, about a minute: it leaves out the files that
