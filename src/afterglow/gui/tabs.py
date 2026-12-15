@@ -1501,7 +1501,8 @@ class UpdateTab(QWidget):
         said = getattr(getattr(self, "_worker", None), "said", None)
         if not ok and said is not None and said.fault:
             from . import problem_box
-            self.log_box.append(f"Details: {said.details}")
+            if said.details:
+                self.log_box.append(f"Details: {said.details}")
             problem_box.show(self, "Flash", said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
