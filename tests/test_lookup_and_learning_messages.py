@@ -93,3 +93,12 @@ def test_a_misspelt_maker_is_not_called_a_fault(catalog):
     assert said.full == ("No maker called 'Sny' in this database. Check the spelling, or "
                          "pick one from the list.")
     assert not said.fault and "fault" not in said.full
+
+
+def test_failing_to_use_a_chosen_model_does_not_say_the_search_failed():
+    from afterglow.gui import device_wizard
+    said = device_wizard._said(KeyError("template"), "use_model")
+    assert said.startswith("The chosen model's commands were not brought in.")
+    assert "could not be searched" not in said
+    assert device_wizard._said(OSError("timed out"), "use_model").startswith(
+        "Afterglow could not reach the online IR database")

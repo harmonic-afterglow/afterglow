@@ -704,7 +704,7 @@ class SearchPage(QWizardPage):
             return
         except Exception as exc:
             logging.getLogger(__name__).warning("using %s: %s", model, exc)
-            self._status_lbl.setText(_said(exc))
+            self._status_lbl.setText(_said(exc, "use_model"))
             self._status_lbl.setStyleSheet("color: #b00020;")
             self._status_lbl.setVisible(True)
             self._capabilities.setVisible(False)
@@ -2109,9 +2109,11 @@ def _named(signal: dict, name: str, key: str) -> dict:
     return out
 
 
-def _said(exc) -> str:
-    """A failure in a status line: problems.explain's words, never the exception's."""
-    return problems.explain(exc, "lookup").full
+def _said(exc, doing: str = "lookup") -> str:
+    """A failure in a status line: problems.explain's words, never the exception's.
+    `doing` is "lookup" (searching the database) or "use_model" (fetching a chosen
+    model's commands), which says what did not happen."""
+    return problems.explain(exc, doing).full
 
 
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:

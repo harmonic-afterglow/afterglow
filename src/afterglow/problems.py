@@ -51,6 +51,7 @@ TEXT = {
     "doing.change_remote": "The project was not moved to another remote - it is unchanged.",
     "doing.driver": "The remote's connection was not changed.",
     "doing.lookup": "The device database could not be searched.",
+    "doing.use_model": "The chosen model's commands were not brought in.",
     "doing.device": "The device was not saved.",
     "doing.picture": "The picture was not used.",
     "doing.other": "What Afterglow was doing may not have finished.",
@@ -509,7 +510,7 @@ def explain(exc: BaseException, doing: str = "other", file=None) -> Said:
     if isinstance(exc, concord.RemoteError | concord.NotAvailable):
         return Said(str(exc), getattr(exc, "details", "") or technical,
                     bool(getattr(exc, "fault", False)))
-    if doing == "lookup" and isinstance(exc, OSError):  # a network failure, said as one
+    if doing in ("lookup", "use_model") and isinstance(exc, OSError):   # the network
         return Said(say("lookup.offline"), technical)
     if isinstance(exc, FileNotFoundError | PermissionError) or (
             isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EROFS)):
