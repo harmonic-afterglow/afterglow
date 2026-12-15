@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from afterglow.qt.QtCore import QPointF
+
 from afterglow.gui.screen_sheet import fit_lines, grow, pieces
 
 
@@ -24,9 +26,13 @@ def test_two_pages_sit_side_by_side_and_fill_the_height():
 
 
 def test_many_pages_go_compact_and_scroll():
-    """63 pages are scanned, not admired: the smallest tile, as many to a row as fit."""
-    assert grow(445, 392, (2, 2), 63)[0] == 96
+    """63 pages are scanned, not admired: short tiles, as many pages to a row as fit,
+    and as wide as the row leaves room for."""
+    width, height, per_row = grow(445, 392, (2, 2), 63)
+    assert per_row == 2 and 96 <= width <= 100 and height == 86
     assert grow(647, 330, (2, 2), 63)[2] == 2
+    # the 1100's 3 x 3, one page to a row, uses the row's width
+    assert grow(460, 392, (3, 3), 3)[:2] == (144, 86)
 
 
 def test_favourites_can_ask_for_two_pages_in_view():
@@ -186,3 +192,100 @@ def test_more_offers_no_every_command():
     import inspect
     from afterglow.gui import device_screen
     assert "Every command" not in inspect.getsource(device_screen)
+
+
+# dragging
+def _drop(sheet, index, right=False):
+    """Hold the drag over place `index` (its left or right half) and let go."""
+    rect = sheet.canvas.place_rect(index)
+    x = rect.right() - 4 if right else rect.left() + 4
+    sheet.update_drag(sheet.canvas.mapToGlobal(QPointF(x, rect.center().y()).toPoint()))
+    target = sheet.drag["target"]
+    sheet.finish_drag()
+    return target
+
+
+@pytest.fixture
+def shown(qapp_or_skip):
+    from afterglow.gui.screen_sheet import ScreenSheet
+    sheet = ScreenSheet((2, 3))
+    sheet.resize(450, 420)
+    sheet.set_entries([["C%d" % n, "C%d" % n] for n in range(9)] + [None, ["X", "X"]],
+                      current=0)
+    sheet.show()
+    yield sheet
+    sheet.close()
+
+
+def test_a_tile_dragged_to_another_page_is_inserted_there(shown):
+    moves, hints = [], []
+    shown.moved.connect(lambda a, b: moves.append((a, b)))
+    shown.hint.connect(hints.append)
+    shown.begin_drag(shown.entries[8], source=8)
+    assert _drop(shown, 1) == ("insert", 1)
+    assert moves == [(8, 1)]
+    assert any("goes on page 1, before C1; C1 and the buttons after it move one place on"
+               in hint for hint in hints)
+    assert hints[-1] == "" and shown.drag is None
+
+
+def test_a_tile_dropped_on_an_empty_place_fills_it_and_nothing_moves(shown):
+    swaps = []
+    shown.exchanged.connect(lambda a, b: swaps.append((a, b)))
+    shown.begin_drag(shown.entries[2], source=2)
+    assert _drop(shown, 9) == ("fill", 9)
+    assert swaps == [(2, 9)]
+
+
+def test_alt_swaps_and_a_drop_in_place_does_nothing(shown):
+    shown.begin_drag(shown.entries[2], source=2)
+    centre = shown.canvas.place_rect(5).center()
+    assert shown._target(centre, alt=True) == ("swap", 5)
+    assert shown._target(shown.canvas.place_rect(2).center(), alt=False) is None
+    shown.cancel_drag()
+
+
+def test_escape_and_a_drop_outside_change_nothing(shown):
+    from afterglow.qt.QtCore import QPoint
+    events = []
+    shown.moved.connect(lambda *a: events.append(a))
+    shown.exchanged.connect(lambda *a: events.append(a))
+    shown.begin_drag(shown.entries[0], source=0)
+    shown.update_drag(shown.mapToGlobal(QPoint(-200, -200)))
+    assert shown.drag["target"] is None
+    shown.finish_drag()
+    shown.begin_drag(shown.entries[0], source=0)
+    shown.cancel_drag()
+    assert events == [] and shown.drag is None
+
+
+def test_the_sheet_scrolls_while_a_drag_is_held_at_its_bottom_edge(qapp_or_skip):
+    from afterglow.gui.screen_sheet import ScreenSheet
+    from afterglow.qt.QtCore import QPoint
+    sheet = ScreenSheet((2, 2))
+    sheet.resize(300, 260)
+    sheet.set_entries([["C%d" % n, "C%d" % n] for n in range(250)])
+    sheet.show()
+    sheet.begin_drag(sheet.entries[0], source=0)
+    viewport = sheet.viewport()
+    sheet.update_drag(viewport.mapToGlobal(QPoint(60, viewport.height() - 5)))
+    before = sheet.verticalScrollBar().value()
+    for _tick in range(5):
+        sheet._scroll_tick()
+    assert sheet.verticalScrollBar().value() > before
+    sheet.cancel_drag()
+    sheet.close()
+
+
+def test_commands_dragged_from_the_list_go_to_the_exact_place(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B", "C", "D")
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"], None, ["B", "B"]]},
+                            lambda: rows)
+    page.commands.setCurrentRow(2)                   # C
+    page._dropped_in("fill", 1)
+    assert [e and e[0] for e in page.entries()] == ["A", "C", "B"]
+    page.commands.setCurrentRow(3)                   # D
+    page.commands.item(0).setSelected(True)          # and A
+    page._dropped_in("insert", 0)
+    assert [e and e[0] for e in page.entries()] == ["A", "D", "A", "C", "B"]

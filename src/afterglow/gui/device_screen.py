@@ -25,9 +25,9 @@ from typing import Callable
 from ..qt.QtCore import QEvent, QRect, QSize, Qt
 from ..qt.QtGui import QPainter
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
-                             QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QSizePolicy,
                              QListWidgetItem, QMenu, QPushButton, QStyle,
-                             QStyledItemDelegate, QStyleOptionViewItem, QToolButton,
+                             QStyledItemDelegate, QStyleOptionViewItem, QStackedWidget, QToolButton,
                              QVBoxLayout, QWidget, QWizardPage)
 
 from .. import backends, project_devices
@@ -164,12 +164,18 @@ class DeviceScreenPage(QWizardPage):
         self.commands = QListWidget()
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # a press on a command already picked keeps the others picked until the mouse is
+        # let go, so several can be dragged at once; the drag itself is ours (_list_drag)
+        self.commands.setDragEnabled(True)
         self.commands.setItemDelegate(_PageMark(self.commands))
-        self.commands.setToolTip("Double-click a command, or pick it and press Add to the "
-                                 "screen, to give it a button. A command already on the "
-                                 "screen shows the page it is on.")
+        self.commands.setToolTip("Drag a command to the place on the screen it should go - "
+                                 "or double-click it, or pick it and press Add to the "
+                                 "screen. A command already on the screen shows the page "
+                                 "it is on.")
         self.commands.itemDoubleClicked.connect(lambda _item: self._add())
         self.commands.installEventFilter(self)
+        self.commands.viewport().installEventFilter(self)
+        self._list_press = None
         side.addWidget(WholeRows(self.commands), 1)
         self.add_btn = QPushButton(symbol("add"), "Add to the screen")
         side.addWidget(self.add_btn)
@@ -206,12 +212,30 @@ class DeviceScreenPage(QWizardPage):
         self.note.hide()
         right.addWidget(self.note)
         self.sheet = ScreenSheet(grid or (2, 3), describe)
+        self.sheet.gaps = gaps
         self.sheet.current_changed.connect(self._picked)
         self.sheet.moved.connect(self._moved)
+        self.sheet.exchanged.connect(self._exchanged)
+        self.sheet.dropped_in.connect(self._dropped_in)
+        self.sheet.hint.connect(self._hint)
         self.sheet.remove_requested.connect(lambda _index: self._remove())
         self.sheet.edit_requested.connect(lambda _index: self._edit())
         right.addWidget(self.sheet, 1)
-        right.addWidget(self._fields())
+        # while a drag is held, what a drop would do, in the fields' place: a stack, so
+        # the sheet keeps its height and its tiles do not jump under the pointer
+        self.under = QStackedWidget()
+        self.fields = self._fields()
+        self.under.addWidget(self.fields)
+        self.hint = QLabel()
+        self.hint.setStyleSheet("color: gray;")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        # the fields decide the stack's size, and the hint is broken into lines here at
+        # the width it has: a word-wrapped label measured narrow made the whole page
+        # taller than the dialog mid-drag, and the tiles jumped
+        self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.hint.setMinimumSize(1, 1)
+        self.under.addWidget(self.hint)
+        right.addWidget(self.under)
         layout.addLayout(right, 1)
 
         self.add_btn.clicked.connect(self._add)
@@ -479,6 +503,44 @@ class DeviceScreenPage(QWizardPage):
         if 0 <= index + step < len(self._entries) and index >= 0:
             self._moved(index, index + step)
 
+    def _exchanged(self, one: int, other: int):
+        """A button dropped on an empty place, or with Alt on another button: the two
+        change places and nothing else moves."""
+        self._entries[one], self._entries[other] = self._entries[other], self._entries[one]
+        self._changed(other)
+
+    def _dropped_in(self, kind: str, index: int):
+        """Commands dragged from the list: into the empty place they were dropped on, or
+        before the button they were dropped in front of."""
+        new = self._picked_commands()
+        if not new:
+            return
+        if kind == "fill" and 0 <= index < len(self._entries):
+            self._entries[index] = new.pop(0)
+            place = index + 1
+        else:
+            place = index
+        self._entries[place:place] = new
+        self._changed(place + len(new) - 1 if new else index)
+
+    def _hint(self, text: str):
+        """While something is dragged, what a drop there would do, where the picked
+        button's fields are."""
+        metrics = self.hint.fontMetrics()
+        room = max(80, self.under.width() - 8)
+        lines, line = [], ""
+        for word in text.split():
+            trial = f"{line} {word}".strip()
+            if line and metrics.horizontalAdvance(trial) > room:
+                lines.append(line)
+                line = word
+            else:
+                line = trial
+        if line:
+            lines.append(line)
+        self.hint.setText("\n".join(lines[:3]))
+        self.under.setCurrentWidget(self.hint if text else self.fields)
+
     def _moved(self, from_row: int, to_row: int):
         """Move a button to `to_row` (counted after it has left): the ones between move
         a place."""
@@ -487,11 +549,53 @@ class DeviceScreenPage(QWizardPage):
         self._changed(to_row)
 
     def eventFilter(self, watched, event):
-        if watched is self.commands and event.type() == QEvent.Type.KeyPress and \
-                event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self._add()
-            return True
+        kind = event.type()
+        if watched is self.commands and kind == QEvent.Type.KeyPress:
+            if self.sheet.drag is not None:
+                if event.key() == Qt.Key.Key_Escape:
+                    self.sheet.cancel_drag()
+                else:
+                    self.sheet.update_drag()
+                return True
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._add()
+                return True
+        if watched is self.commands.viewport():
+            return self._list_drag(event)
         return super().eventFilter(watched, event)
+
+    def _list_drag(self, event) -> bool:
+        """A command dragged out of the list onto the sheet: the main way to add one,
+        to the very place it should go."""
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and \
+                event.button() == Qt.MouseButton.LeftButton:
+            item = self.commands.itemAt(event.position().toPoint())
+            self._list_press = (event.position(), item) if item is not None else None
+            return False
+        if kind == QEvent.Type.MouseMove and event.buttons() & Qt.MouseButton.LeftButton:
+            if self.sheet.drag is not None:
+                self.sheet.update_drag(event.globalPosition())
+                return True
+            press = self._list_press
+            if press is not None and (event.position() - press[0]).manhattanLength() >= \
+                    QApplication.startDragDistance():
+                if not press[1].isSelected():
+                    self.commands.setCurrentItem(press[1])
+                picked = self._picked_commands()
+                if picked:
+                    self.sheet.begin_drag(picked[0], count=len(picked))
+                    self.sheet.update_drag(event.globalPosition())
+                    self.commands.setFocus()
+                    return True
+            return False
+        if kind == QEvent.Type.MouseButtonRelease:
+            self._list_press = None
+            if self.sheet.drag is not None:
+                self.sheet.update_drag(event.globalPosition())
+                self.sheet.finish_drag()
+                return True
+        return False
 
     def load(self, device: dict):
         """Start again from another model's page - or from its labels, when it has none."""

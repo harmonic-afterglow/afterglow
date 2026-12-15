@@ -19,6 +19,15 @@ many pages are scanned, not admired.
 The keyboard does everything the mouse does: arrows walk the places across pages, Home
 and End, PageUp and PageDown a page, Ctrl+arrows (Cmd on a Mac) move the picked button a
 place, Delete removes it, Enter or F2 asks to edit it.
+
+A tile is dragged by the mouse, and so is a command from a list beside the sheet
+(`begin_drag` and friends): dropped between two tiles it goes there and the ones after it
+move a place on, across pages - a bar shows where, and `hint` says it in words; dropped
+on an empty place it fills it, and nothing moves; dropped on a tile with Alt (Option on a
+Mac) held the two change places. Near the sheet's top or bottom edge the sheet scrolls,
+Escape puts the tile back, and a drop outside the sheet does nothing. The dragging is our
+own mouse tracking, not QDrag: QDrag's loop blocks the event loop on Windows, where the
+scrolling timer would never fire, and it would carry the drag out of the window.
 """
 from __future__ import annotations
 
@@ -26,9 +35,10 @@ import math
 import re
 from typing import Callable
 
-from ..qt.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
-from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
-from ..qt.QtWidgets import QFrame, QScrollArea, QSizePolicy, QWidget
+from ..qt.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
+                        QPalette, QPen)
+from ..qt.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QWidget
 
 from .icons import pixmap as glyph_pixmap
 
@@ -38,6 +48,8 @@ TILE_MIN = (96, 50)
 TILE_MAX = (200, 110)
 ASPECT_MAX = 0.9          # a tile is at most this tall for its width
 ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
+SCROLL_EDGE = 24          # how near the top or bottom edge a drag scrolls the sheet
+SCROLL_STEP, SCROLL_EVERY_MS = 14, 40
 
 
 def grow(width: float, height: float, grid: tuple, pages: int, *, aspect: float = ASPECT_MAX,
@@ -80,8 +92,12 @@ def grow(width: float, height: float, grid: tuple, pages: int, *, aspect: float 
         return best
     tile_h = max(smallest[1], min(int(smallest[0] * aspect), largest[1]))
     block = columns * smallest[0] + (columns - 1) * SPACING + 2 * PAD
-    per_row = max(1, int((width + PAGE_GAP_X) // (block + PAGE_GAP_X)))
-    return smallest[0], tile_h, min(per_row, pages)
+    per_row = min(pages, max(1, int((width + PAGE_GAP_X) // (block + PAGE_GAP_X))))
+    # as wide as the row leaves room for, so a page alone in its row is not left-aligned
+    # in half the sheet; as short as compact asks
+    tile_w = ((width + PAGE_GAP_X) / per_row - PAGE_GAP_X - 2 * PAD
+              - (columns - 1) * SPACING) / columns
+    return int(max(smallest[0], min(tile_w, largest[0]))), tile_h, per_row
 
 
 def pieces(word: str) -> list[str]:
@@ -210,6 +226,62 @@ class SheetCanvas(QWidget):
             for slot in range(self.sheet.per_page):
                 index = page * self.sheet.per_page + slot
                 self._tile(painter, index, colour, small)
+        if self.sheet.drag is not None:
+            self._drag_marks(painter, colour, small)
+
+    def _drag_marks(self, painter: QPainter, colour: dict, small: QFont):
+        """Where a held tile would land, and the tile itself under the pointer."""
+        drag = self.sheet.drag
+        target = drag["target"]
+        painter.save()
+        if target is not None:
+            kind, index = target
+            if kind == "insert":
+                last = len(self.sheet.entries) - 1
+                if index <= last:
+                    rect = self.place_rect(index)
+                    x = rect.left() - SPACING / 2
+                else:
+                    rect = self.place_rect(max(last, 0))
+                    x = rect.right() + SPACING / 2 if last >= 0 else rect.left()
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colour["highlight"])
+                painter.drawRoundedRect(QRectF(x - 2, rect.top() - 3, 4, rect.height() + 6),
+                                        2, 2)
+                painter.drawEllipse(QPointF(x, rect.top() - 4), 4, 4)
+                painter.drawEllipse(QPointF(x, rect.bottom() + 4), 4, 4)
+            else:
+                rect = self.place_rect(index)
+                painter.setPen(QPen(colour["highlight"], 2, Qt.PenStyle.DashLine))
+                painter.setBrush(colour["picked"])
+                painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+        point = drag["point"]
+        if point is not None:
+            # below and right of the pointer, so the landing bar at it stays in sight
+            rect = QRectF(point.x() + 10, point.y() + 10, *self.tile)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 60))
+            painter.drawRoundedRect(rect.translated(3, 4), 6, 6)
+            painter.setBrush(colour["tile"])
+            painter.setPen(QPen(colour["highlight"], 1))
+            painter.drawRoundedRect(rect, 6, 6)
+            if drag["entry"] is None:
+                font = QFont(small)
+                font.setItalic(True)
+                painter.setFont(font)
+                painter.setPen(colour["caption"])
+                painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+            else:
+                self._face(painter, rect, drag["entry"], colour, small)
+            if drag["count"] > 1:
+                painter.setFont(small)
+                badge = QRectF(rect.right() - 22, rect.top() - 8, 26, 18)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colour["highlight"])
+                painter.drawRoundedRect(badge, 9, 9)
+                painter.setPen(self.palette().color(QPalette.ColorRole.HighlightedText))
+                painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(drag["count"]))
+        painter.restore()
 
     def _tile(self, painter: QPainter, index: int, colour: dict, small: QFont):
         rect = self.place_rect(index)
@@ -224,6 +296,13 @@ class SheetCanvas(QWidget):
             painter.restore()
             return
         entry = entries[index]
+        drag = self.sheet.drag
+        if drag is not None and drag["source"] == index:
+            painter.setPen(QPen(colour["caption"], 1, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 6, 6)
+            painter.restore()
+            return
         if entry is None:
             painter.setPen(QPen(colour["highlight"] if picked else colour["caption"],
                                 2 if picked else 1.2, Qt.PenStyle.DashLine))
@@ -293,7 +372,26 @@ class SheetCanvas(QWidget):
             index = self.place_at(event.position())
             if 0 <= index < len(self.sheet.entries):
                 self.sheet.set_current(index)
+                self._press = (event.position(), index)
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        press = getattr(self, "_press", None)
+        if self.sheet.drag is None and press is not None and \
+                event.buttons() & Qt.MouseButton.LeftButton and \
+                (event.position() - press[0]).manhattanLength() >= \
+                QApplication.startDragDistance():
+            self.sheet.begin_drag(self.sheet.entries[press[1]], source=press[1])
+        if self.sheet.drag is not None:
+            self.sheet.update_drag(event.globalPosition())
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._press = None
+        if self.sheet.drag is not None and event.button() == Qt.MouseButton.LeftButton:
+            self.sheet.update_drag(event.globalPosition())
+            self.sheet.finish_drag()
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         index = self.place_at(event.position())
@@ -312,8 +410,20 @@ class SheetCanvas(QWidget):
         self.update()
 
     def keyPressEvent(self, event):
+        if self.sheet.drag is not None:
+            if event.key() == Qt.Key.Key_Escape:
+                self.sheet.cancel_drag()
+            else:
+                self.sheet.update_drag()          # Alt pressed or let go
+            return
         if not self.sheet.key(event.key(), event.modifiers()):
             super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if self.sheet.drag is not None:
+            self.sheet.update_drag()
+            return
+        super().keyReleaseEvent(event)
 
 
 class ScreenSheet(QScrollArea):
@@ -328,6 +438,9 @@ class ScreenSheet(QScrollArea):
     moved = pyqtSignal(int, int)
     remove_requested = pyqtSignal(int)
     edit_requested = pyqtSignal(int)
+    exchanged = pyqtSignal(int, int)          # a tile and another place change places
+    dropped_in = pyqtSignal(str, int)         # what a list dragged in: insert/fill, where
+    hint = pyqtSignal(str)                    # what a drop here would do; "" when none
 
     def __init__(self, grid: tuple = (2, 3), describe: Callable | None = None, parent=None):
         super().__init__(parent)
@@ -343,6 +456,11 @@ class ScreenSheet(QScrollArea):
         self.setFocusProxy(self.canvas)
         self.setMinimumSize(QSize(2 * (TILE_MIN[0] + PAD) + SPACING + 24, 160))
         self.setAccessibleName("Screen pages")
+        self.gaps = True                   # whether a drop may fill an empty place
+        self.drag = None
+        self._scroller = QTimer(self)
+        self._scroller.setInterval(SCROLL_EVERY_MS)
+        self._scroller.timeout.connect(self._scroll_tick)
 
     # - what is shown -----------------------------------------------------------
     @property
@@ -439,3 +557,142 @@ class ScreenSheet(QScrollArea):
         else:
             return False
         return True
+
+    # - dragging ----------------------------------------------------------------
+    def begin_drag(self, entry, source: int | None = None, count: int = 1):
+        """Start holding `entry` - the tile at `source`, or `count` commands from a list
+        when `source` is None. The pointer is followed with `update_drag`."""
+        self.drag = {"entry": entry, "source": source, "count": count, "point": None,
+                     "global": None, "target": None}
+        QApplication.setOverrideCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
+        self.canvas.setFocus()
+        self._scroller.start()
+        self.canvas.update()
+
+    def update_drag(self, global_point=None):
+        """Follow the pointer at `global_point` (screen coordinates); with None, again at
+        the last one - Alt was pressed or let go, or the sheet scrolled under it."""
+        drag = self.drag
+        if drag is None:
+            return
+        if global_point is not None:
+            drag["global"] = QPointF(global_point)
+        if drag["global"] is None:
+            return
+        inside = self.viewport().rect().contains(
+            self.viewport().mapFromGlobal(drag["global"].toPoint()))
+        point = self.canvas.mapFromGlobal(drag["global"].toPoint())
+        drag["point"] = QPointF(point) if inside else None
+        alt = bool(QGuiApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.AltModifier)
+        drag["target"] = self._target(QPointF(point), alt) if inside else None
+        self.hint.emit(self._hint(drag["target"]))
+        self.canvas.update()
+
+    def finish_drag(self):
+        """Drop what is held where the pointer is; outside the sheet, nothing happens."""
+        drag = self._end_drag()
+        if drag is None or drag["target"] is None:
+            return
+        kind, index = drag["target"]
+        source = drag["source"]
+        if source is None:
+            self.dropped_in.emit(kind, index)
+        elif kind == "insert":
+            self.moved.emit(source, index - 1 if index > source else index)
+        else:
+            self.exchanged.emit(source, index)
+
+    def cancel_drag(self):
+        """Put the held tile back where it was (Escape)."""
+        self._end_drag()
+
+    def _end_drag(self):
+        drag, self.drag = self.drag, None
+        if drag is not None:
+            QApplication.restoreOverrideCursor()
+        self._scroller.stop()
+        self.hint.emit("")
+        self.canvas.update()
+        return drag
+
+    def _target(self, point: QPointF, alt: bool):
+        """("insert", before which index), ("fill", an empty place), ("swap", a tile) -
+        or None where a drop would change nothing."""
+        drag = self.drag
+        entries = self.entries
+        places = self.pages() * self.per_page
+        index, best = -1, None
+        for place in range(places):
+            rect = self.canvas.place_rect(place).adjusted(-SPACING, -SPACING,
+                                                          SPACING, SPACING)
+            if rect.contains(point):
+                index = place
+                break
+            centre = self.canvas.place_rect(place).center()
+            distance = (centre - point).manhattanLength()
+            if best is None or distance < best:
+                index, best = place, distance
+        if index < 0:
+            return None
+        source = drag["source"]
+        if index >= len(entries):
+            target = ("insert", len(entries))
+        elif index != source and entries[index] is None and self.gaps:
+            target = ("fill", index)
+        elif alt and source is not None and index != source:
+            target = ("swap", index)
+        else:
+            rect = self.canvas.place_rect(index)
+            target = ("insert", index if point.x() < rect.center().x() else index + 1)
+        if source is not None and target[0] == "insert" and target[1] in (source, source + 1):
+            return None
+        return target
+
+    def _name(self, entry) -> str:
+        if entry is None:
+            return "the empty place"
+        text, caption, _icon = self.describe(entry)
+        return text or caption or "the button"
+
+    def _hint(self, target) -> str:
+        drag = self.drag
+        if drag is None:
+            return ""
+        what = self._name(drag["entry"]) if drag["count"] == 1 else \
+            f"the {drag['count']} commands"
+        if target is None:
+            return "Not here: let go to put it back." if drag["source"] is not None \
+                else "Not here: let go to add nothing."
+        kind, index = target
+        if kind == "fill":
+            return f"Over an empty place: {what} fills it. Nothing else moves."
+        if kind == "swap":
+            other = self._name(self.entries[index])
+            return f"Alt held: {what} and {other} change places. Nothing else moves."
+        if index >= len(self.entries):
+            return f"Drop here: {what} goes at the end."
+        page = self.place_of(index)[0]
+        before = self._name(self.entries[index])
+        where = ""
+        if drag["source"] is None or self.place_of(drag["source"])[0] != page:
+            where = f"on page {page}, "
+        return (f"Drop here: {what} goes {where}before {before}; {before} and the buttons "
+                "after it move one place on.")
+
+    def _scroll_tick(self):
+        """Scroll while a drag is held near the top or bottom edge."""
+        drag = self.drag
+        if drag is None or drag["global"] is None:
+            return
+        y = self.viewport().mapFromGlobal(drag["global"].toPoint()).y()
+        bar = self.verticalScrollBar()
+        if 0 <= y < SCROLL_EDGE:
+            step = -SCROLL_STEP
+        elif self.viewport().height() - SCROLL_EDGE < y <= self.viewport().height():
+            step = SCROLL_STEP
+        else:
+            return
+        before = bar.value()
+        bar.setValue(before + step)
+        if bar.value() != before:
+            self.update_drag()
