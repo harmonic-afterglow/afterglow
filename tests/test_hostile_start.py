@@ -13,17 +13,24 @@ import pytest
                     reason="needs a folder its owner cannot write")
 def test_the_window_opens_with_an_unwritable_documents_folder(
         qapp_or_skip, tmp_path, monkeypatch):
+    from afterglow import paths
     locked = tmp_path / "Documents"
     locked.mkdir()
     locked.chmod(0o500)
     monkeypatch.setenv("AFTERGLOW_HOME", str(locked / "Afterglow"))
+    # app_dir is cached on first use, which a full run has long passed: without this the
+    # window opened on the run's own folder and the test could not fail.
+    paths.app_dir.cache_clear()
     try:
+        assert paths.app_dir() == locked / "Afterglow"
         from afterglow.gui.app import MainWindow
         window = MainWindow()
         window._dirty = False
         window.close()
     finally:
         locked.chmod(0o700)
+        monkeypatch.undo()
+        paths.app_dir.cache_clear()
 
 
 def test_the_window_opens_with_two_verified_remotes_and_none_chosen(qapp_or_skip, monkeypatch):
