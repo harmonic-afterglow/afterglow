@@ -642,12 +642,14 @@ LINK_SUPPORT = {
     "darwin": ("untested",
                "Reaching the remote from macOS needs Afterglow's own libconcord, which "
                "the macOS download includes; Logitech's driver crashes on macOS 13 and "
-               "later. See the README. Authoring and building configurations work "
-               "normally."),
+               "later. Use the macOS download from Afterglow's releases page; running "
+               "from source, point AFTERGLOW_LIBCONCORD at Afterglow's own build of "
+               "libconcord. Authoring and building configurations work normally."),
     "win32": ("tested",
-              "Install Logitech's old Harmony Remote Software first. Afterglow needs "
-              "its driver to reach the remote and cannot replace it; see the README for "
-              "where to get it. Confirmed working on Windows 10 and Windows 11."),
+              "Install Logitech's old Harmony Remote Software 7.8 first: this libconcord "
+              "needs its driver to reach the remote. Help > Connecting a Remote has the "
+              "steps and a button to get it. Afterglow's own Windows download needs no "
+              "Logitech software. Confirmed working on Windows 10 and Windows 11."),
 }
 
 

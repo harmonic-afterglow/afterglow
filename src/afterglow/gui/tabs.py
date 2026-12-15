@@ -1108,9 +1108,12 @@ class UpdateTab(QWidget):
         if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
-                button.setToolTip("libconcord is not installed - see the README")
+                button.setToolTip("The remote cannot be reached: libconcord was not "
+                                  "found.")
             note = QLabel("libconcord was not found, so the remote cannot be reached. "
-                          "Building configurations still works.")
+                          "Building configurations still works. Download Afterglow again "
+                          "to get it back; running from source, install libconcord or "
+                          "point AFTERGLOW_LIBCONCORD at Afterglow's own build.")
             note.setWordWrap(True)
             note.setStyleSheet("color: #b26a00;")
             layout.addWidget(note)

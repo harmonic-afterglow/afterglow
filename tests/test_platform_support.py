@@ -204,8 +204,8 @@ def test_windows_with_upstream_libconcord_still_says_the_driver_is_required(monk
     it the moment Windows started working.
 
     No URL here. Every copy is an archive this project cannot vouch for, and a link in
-    the code rots without anyone noticing - the README owns it, so there is one place to
-    correct.
+    the code rots without anyone noticing - Help > Connecting a Remote owns it
+    (app.DRIVER_DOWNLOAD), so there is one place to correct.
     """
     from afterglow import concord
 
@@ -216,9 +216,10 @@ def test_windows_with_upstream_libconcord_still_says_the_driver_is_required(monk
     assert status == "tested"
     assert concord.needs_driver(), "a working platform can still need a driver"
     assert "Windows 10 and Windows 11" in explanation
-    assert "README" in explanation, "point at the one place the download link lives"
-    assert "http" not in explanation, "a URL in the code rots; the README owns it"
-    assert "README" in explanation, "point at where the download is documented"
+    assert "Harmony Remote Software 7.8" in explanation, "name the software to install"
+    assert "Help > Connecting a Remote" in explanation, "point at where the download is"
+    assert "README" not in explanation, "the README no longer holds the download"
+    assert "http" not in explanation, "a URL here rots; Connecting a Remote owns it"
     assert "http://" not in explanation and "https://" not in explanation, (
         "no download link: every copy is a mirror this project cannot vouch for")
 
@@ -811,7 +812,9 @@ def test_macos_without_our_libconcord_says_what_it_needs(monkeypatch):
 
     assert status == "untested"
     assert concord.needs_driver()
-    assert "README" in explanation
+    assert "macOS download" in explanation, "say where Afterglow's libconcord comes with"
+    assert "AFTERGLOW_LIBCONCORD" in explanation, "and how to use it from source"
+    assert "README" not in explanation
     assert "uthoring" in explanation, "must not read as 'this tool does not work here'"
 
 

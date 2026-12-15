@@ -1071,7 +1071,8 @@ def _driver_reminder(parent) -> None:
     settings.sync()
 
 
-# Logitech's servers are gone; this is the archived installer the README points at.
+# Logitech's servers are gone; this is the archived installer, opened by the "Get the
+# driver software" button below.
 DRIVER_DOWNLOAD = "https://archive.org/details/logitech-harmony-software-7-8"
 
 
