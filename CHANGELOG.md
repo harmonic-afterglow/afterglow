@@ -72,6 +72,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Editing a device no longer opens the online device catalogues.** Every Edit and
+  Duplicate Device downloaded their indexes for the Change model section, a wait on
+  every edit and an error with no network. They now open when that section is first
+  shown, and a catalogue that cannot be reached is said there.
+
 - **Harmony 800: an opaque favourite logo fills its button.** A logo of other
   proportions than the button's box left a strip of the button's own colour down one
   side. It is now filled with the logo's edge colour, as on the Harmony One.

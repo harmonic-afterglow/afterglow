@@ -225,6 +225,7 @@ class SearchPage(QWizardPage):
             source_preferences = SourcePreferences()
         self._sources = source_preferences
 
+        self._shown_once = False
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
@@ -362,6 +363,15 @@ class SearchPage(QWizardPage):
             self._model_box.setText(existing["model"])
         self._on_search_type_changed()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if (not self._shown_once and self.search_type.currentData() == "all"
+                and any(getattr(self._sources, key, False) for key in
+                        ("logitech_online", "flipper_irdb_online", "irdb_online"))):
+            self._shown_once = True
+            self._on_search_type_changed()
+        self._shown_once = True
+
     def _set_chosen(self, chosen):
         """Record whether a device is selected, and let the wizard re-check Next."""
         self._chosen = chosen
@@ -432,6 +442,11 @@ class SearchPage(QWizardPage):
             self._repo_index = self._merged_repo_index()
             self._mfr_box.set_choices(sorted(self._repo_index.keys()))
             self._refresh_model_choices(self._mfr_box.text())
+            if self._source_errors:            # a source that failed is said, not dropped
+                self._status_lbl.setText(" ".join(dict.fromkeys(self._source_errors.values())))
+                self._status_lbl.setStyleSheet(
+                    log_style.text_colour("error", self._status_lbl))
+                self._status_lbl.setVisible(True)
         elif not learning:
             self._archive = None
             self._repo_index = self._local_repo_index
@@ -473,7 +488,12 @@ class SearchPage(QWizardPage):
                 have.extend(t for t in templates
                             if str(t.get("model", "")).casefold() not in known)
 
-        self._open_online_catalogs()
+        # Only once the page is on screen: the editor builds this page for every Edit
+        # and Duplicate, where it is the Change model section few open, and opening the
+        # catalogues downloads their indexes - a wait on every edit, and an error
+        # offline, for a page nobody looked at. showEvent opens them on first sight.
+        if self.isVisible():
+            self._open_online_catalogs()
         for mode_key, cat in self._online_catalogs.items():
             try:
                 for entry in cat.manufacturers(limit=100_000):
