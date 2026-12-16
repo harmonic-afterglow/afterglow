@@ -347,8 +347,13 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
                   if device.get("screen_buttons") is not None else None)
         while screen and screen[-1] is None:        # nothing after the last button
             screen.pop()
+        # with no page of its own, its buttons follow the project's command list - as
+        # Logitech's own pages are never in name order - though the ids stay by name
+        listed = {entry[0]: at for at, entry in enumerate(device.get("commands") or [])
+                  if entry}
         out.append({"index": index, "label": label, "commands": commands,
-                    **({"screen": screen} if screen is not None else {}),
+                    **({"screen": screen} if screen is not None else
+                       {"listed": listed}),
                     # the hold of the codes Help sends to fix it, in tenths (actions)
                     **({"interkey": round(device["press_interkey"] / 100)}
                        if device.get("press_interkey") is not None else {}),
