@@ -912,16 +912,8 @@ def as_loaded(spec: dict, loaded: dict) -> dict:
     # and in the order it was saved in, its properties' and keys' as well: a key it did
     # not have after them (the 1100's screens page added its ControlGroup_ properties
     # last, and the next OK wrote them in the editor's order - six lines moved once)
-    return _ordered_like(spec, loaded)
-
-
-def _ordered_like(new, old):
-    """``new`` with each dict's keys in ``old``'s order, keys ``old`` lacks after them."""
-    if not isinstance(new, dict):
-        return new
-    was = old if isinstance(old, dict) else {}
-    order = [key for key in was if key in new] + [key for key in new if key not in was]
-    return {key: _ordered_like(new[key], was.get(key)) for key in order}
+    from .untouched import ordered_like
+    return ordered_like(spec, loaded)
 
 
 # The editor's sections, in the order they are listed, by the names a profile's

@@ -77,3 +77,63 @@ def test_a_device_ok_that_gives_back_the_same_device_marks_nothing(qapp_or_skip,
     _device_ok(monkeypatch, lambda editor: dict(copy.deepcopy(before), label="Den TV"))
     tab.edit_device(0)
     assert said == [True]
+
+
+ALL = ("harmony-900", "harmony-1100", "harmony-one", "harmony-515", "harmony-520",
+       "harmony-525", "harmony-550", "harmony-555", "harmony-650", "harmony-700",
+       "harmony-800", "harmony-xbox360")
+
+
+def _opened(remote):
+    """The household as the window has it once opened (normalise_project)."""
+    from afterglow import project_devices
+    return project_devices.normalise_project(projects.project_for(remote))
+
+
+@pytest.mark.parametrize("remote", ALL)
+def test_an_untouched_device_save_leaves_the_device_as_it_was(remote, qapp_or_skip,
+                                                              monkeypatch):
+    # the editor wrote its defaults (always_on, delays, timing), the code column it
+    # fills in, and its own key order into every device it opened
+    import json
+
+    from afterglow.gui import tabs
+    project = _opened(remote)
+    before = json.dumps(project, indent=2)
+    _accepting(monkeypatch, tabs.DeviceEditor)
+    tab = tabs.DevicesTab(project, [])
+    said = _changes(tab)
+    for index in range(len(project["devices"])):
+        tab.edit_device(index)
+    assert said == []
+    assert json.dumps(project, indent=2) == before
+
+
+def test_a_changed_timing_is_written_and_marks_it(qapp_or_skip, monkeypatch):
+    from afterglow.gui import tabs
+    project = _opened("harmony-555")
+    assert "input_delay" not in project["devices"][0]
+
+    def change(editor):
+        editor.page_timing.input_delay.setValue(700)
+    _accepting(monkeypatch, tabs.DeviceEditor, change)
+    tab = tabs.DevicesTab(project, [])
+    said = _changes(tab)
+    tab.edit_device(0)
+    assert said == [True] and project["devices"][0]["input_delay"] == 700
+    # and nothing else it did not have
+    assert "always_on" not in project["devices"][0]
+
+
+def test_a_layout_key_set_to_do_nothing_survives_a_device_save(qapp_or_skip, monkeypatch):
+    # the clean-up after a removed command ran on every Save, removed or not, and took
+    # the empty key - "does nothing" in a layout - so it went back to its default
+    import json
+
+    from afterglow.gui import tabs
+    project = _opened("harmony-555")
+    project["activities"][0]["layouts"] = {"sound": {"hard_macros": {"VolumeMute": []}}}
+    before = json.dumps(project, indent=2)
+    _accepting(monkeypatch, tabs.DeviceEditor)
+    tabs.DevicesTab(project, []).edit_device(1)
+    assert json.dumps(project, indent=2) == before

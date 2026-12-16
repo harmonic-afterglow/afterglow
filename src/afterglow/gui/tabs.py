@@ -313,15 +313,20 @@ class DevicesTab(QWidget):
             ours = {"id": wiz.result_spec.get("id")}
             # what used a removed command goes first, so a command renamed to its
             # name does not take its uses over (the editor said which, and asked)
-            project_devices.remove_commands(
-                {"devices": [ours], "activities": self.project.get("activities") or []},
-                ours["id"], wiz.removed_commands())
+            # Only when something was removed: the clean-up after a removal took every
+            # empty key out of the project, and in a Sound or Picture layout an empty
+            # key is one set to do nothing - an untouched Save gave it its default back
+            if wiz.removed_commands():
+                project_devices.remove_commands(
+                    {"devices": [ours], "activities": self.project.get("activities") or []},
+                    ours["id"], wiz.removed_commands())
             project_devices.rename_commands(ours, wiz.renames(),
                                             self.project.get("activities") or [])
             # and the activities switch to an input by the name it has now
-            project_devices.remove_inputs(
-                {"devices": [ours], "activities": self.project.get("activities") or []},
-                ours["id"], wiz.removed_inputs())
+            if wiz.removed_inputs():
+                project_devices.remove_inputs(
+                    {"devices": [ours], "activities": self.project.get("activities") or []},
+                    ours["id"], wiz.removed_inputs())
             project_devices.rename_inputs(ours, wiz.input_renames(),
                                           self.project.get("activities") or [])
             # routing as it was writes nothing: a project with none would gain

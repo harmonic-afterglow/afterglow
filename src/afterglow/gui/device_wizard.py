@@ -1,6 +1,7 @@
 """Add and edit a device: search, import, learn commands."""
 
 import copy
+import json
 import logging
 from collections import Counter
 from pathlib import Path
@@ -2228,6 +2229,7 @@ class DeviceEditor(SectionDialog):
     def __init__(self, templates, parent=None, existing=None, project=None,
                  source_preferences=None):
         super().__init__("Edit Device", parent)
+        self._loaded = copy.deepcopy(existing or {})     # as the project file has it
         existing = _portable_if_possible(existing)
         self.project = project
         self.result_spec  = None
@@ -2264,6 +2266,12 @@ class DeviceEditor(SectionDialog):
 
         self.page_search.template_selected.connect(self._on_template_selected)
         self.page_cmds.learned.connect(self._on_learned)
+        # the device as these pages show it before anything is done in them: on Save,
+        # what is still so is written as it was loaded (untouched.as_opened)
+        try:
+            self._opened = json.loads(json.dumps(self._collect(), default=str))
+        except Exception:                     # a device the pages cannot say yet
+            self._opened = None
 
     def section_shown(self, name):
         if name == "inputs":
@@ -2383,6 +2391,9 @@ class DeviceEditor(SectionDialog):
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:
                 return
+        if self._loaded_tpl is None:          # not a different model put in its place
+            from .untouched import as_opened
+            spec = as_opened(spec, self._opened, self._loaded)
         self.result_spec = spec
         super().accept()
 
