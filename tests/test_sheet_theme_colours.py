@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 GUI = Path(__file__).resolve().parents[1] / "src" / "afterglow" / "gui"
-FILES = ("screen_sheet.py", "device_screen.py", "activity_sheet.py", "symbols.py")
+FILES = ("screen_sheet.py", "device_screen.py", "activity_sheet.py", "symbols.py",
+         "screen_picture.py", "favourites_sheet.py", "activity_screens.py")
 LITERAL = re.compile(r"""["']#[0-9a-fA-F]{3,8}["']|QColor\(|GlobalColor\.(?!transparent)"""
                      r"""|(?<![.\w])rgba?\(|color\s*:\s*\w|setAlpha|\.lighter\(|\.darker\(""")
 

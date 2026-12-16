@@ -11,8 +11,8 @@ On a remote that opens the activity's favourites with a button of its own (the 6
 "Favorite Channels"), that button is drawn first while there are favourites, and nothing
 goes before it.
 
-The 1100's four screens keep their own editor (activity_screens), whose Buttons tab is
-still the list (activity_buttons.ScreenButtonsPage).
+The 1100's four screens have their own editor (activity_screens): its Buttons screen
+opens this page as the screen's middle.
 """
 from __future__ import annotations
 

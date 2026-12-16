@@ -45,8 +45,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     the page each command's button is on;
   - the picked button's text and command sit under the pages, with Move and Remove, and
     the keyboard does all of it too;
-  - the 5xx and 800 device pages now show what the build puts on the remote.
-  The 1100's four activity screens keep their own editor.
+  - the 5xx and 800 device pages now show what the build puts on the remote;
+  - the 1100's four activity screens are each a picture of the screen: click a place to
+    change it and drag a side-bar place onto another to swap them; Edit the favourites...
+    and Edit the buttons... open their every page as above.
 
 - **Error messages say what happened, whether anything changed, and what to do next** -
   opening a project, building, and talking to the remote - with the technical part under
