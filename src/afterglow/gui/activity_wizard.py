@@ -883,6 +883,37 @@ def _carry_activity(base: dict) -> dict:
     return drop_retired_fields({"activities": [spec]})["activities"][0]
 
 
+# What the editor writes as "nothing" where an activity says nothing: absent and empty
+# mean the same to every builder. Not `power_on_devices`: absent follows the roles,
+# empty switches nothing on.
+_EMPTY_UNLESS_SAID = ("roles", "hard_macros", "leave", "properties", "image_buttons",
+                      "enter", "power_off_devices", "soft_buttons", "display", "control",
+                      "volume")
+
+
+def as_loaded(spec: dict, loaded: dict) -> dict:
+    """``spec`` as the editor collected it, saying what was loaded wherever it says the
+    same: OK with nothing changed leaves the activity as it was. An empty key the
+    activity did not have is not written, the devices it leaves as they are keep their
+    order, its screen buttons the form they were saved in, and its keys their order."""
+    loaded = loaded or {}
+    for key in _EMPTY_UNLESS_SAID:
+        if key not in loaded and key in spec and spec[key] in (None, [], {}):
+            del spec[key]
+    leave = spec.get("power_leave_devices")
+    was = loaded.get("power_leave_devices")
+    if isinstance(leave, list) and isinstance(was, list) \
+            and sorted(map(str, leave)) == sorted(map(str, was)):
+        spec["power_leave_devices"] = copy.deepcopy(was)
+    if "soft_buttons" in spec and "soft_buttons" in loaded \
+            and spec["soft_buttons"] != loaded["soft_buttons"] \
+            and activity_layouts.same_buttons(spec["soft_buttons"], loaded["soft_buttons"]):
+        spec["soft_buttons"] = copy.deepcopy(loaded["soft_buttons"])
+    # and in the order it was saved in, a key it did not have after them
+    order = [key for key in loaded if key in spec] + [key for key in spec if key not in loaded]
+    return {key: spec[key] for key in order}
+
+
 # The editor's sections, in the order they are listed, by the names a profile's
 # `interface.activity_pages` uses; the last ones follow the devices unless changed.
 ACTIVITY_SECTIONS = (
@@ -987,4 +1018,4 @@ class ActivityEditor(SectionDialog):
         self.power.set_participating(self._participating())
         apply_plan(spec, self.power.get_plan(), self.power.leave())
         self._assets = p3.get_assets()
-        return spec
+        return as_loaded(spec, self._existing)

@@ -22,17 +22,36 @@ def _project():
          "power_on_devices": ["avr"], "enter": [["input", "avr", "InputDvd"]]}]}
 
 
-def test_the_command_becomes_the_devices_input_under_a_readable_name():
+def test_the_command_becomes_the_devices_input_under_its_own_name():
+    # named as the command is, as Logitech's software showed it: no "DVD" made up
     project = _project()
     said = project_devices.inputs_from_commands(project)
-    assert project["devices"][0]["inputs"] == [["DVD", "InputDvd"]]
-    assert project["activities"][0]["enter"] == [["input", "avr", "DVD"]]
+    assert project["devices"][0]["inputs"] == [["InputDvd", "InputDvd"]]
+    assert project["activities"][0]["enter"] == [["input", "avr", "InputDvd"]]
     assert len(said) == 1 and "InputDvd" in said[0]
     # done once: a second pass, and a second activity picking it, find the input there
     project["activities"].append({"id": "2", "label": "x", "input": ["avr", "InputDvd"]})
     assert project_devices.inputs_from_commands(project) == []
-    assert project["activities"][1]["input"] == ["avr", "DVD"]
+    assert project["activities"][1]["input"] == ["avr", "InputDvd"]
+    assert project["devices"][0]["inputs"] == [["InputDvd", "InputDvd"]]
+
+
+def test_a_step_naming_an_inputs_command_says_the_inputs_own_name():
+    project = _project()
+    project["devices"][0]["inputs"] = [["DVD", "InputDvd"]]
+    assert project_devices.inputs_from_commands(project) == []
+    assert project["activities"][0]["enter"] == [["input", "avr", "DVD"]]
     assert project["devices"][0]["inputs"] == [["DVD", "InputDvd"]]
+
+
+def test_an_input_someone_named_from_its_command_stays_as_it_is():
+    # a project an earlier version gave "DVD" keeps it: the name may have been chosen
+    project = _project()
+    project["devices"][0]["inputs"] = [["DVD", "InputDvd"]]
+    project["activities"][0]["enter"] = [["input", "avr", "DVD"]]
+    before = json.loads(json.dumps(project))
+    assert project_devices.inputs_from_commands(project) == []
+    assert project == before
 
 
 def test_a_device_with_inputs_of_its_own_is_left_as_it_is():
@@ -72,3 +91,9 @@ def test_a_build_makes_the_input_without_changing_the_callers_project(tmp_path):
     assert project == before
     assert any(line.startswith("NOTE: 'AVR-235': InputDvd") for line in lines)
     assert not any("has no input" in line for line in lines)
+
+
+def test_a_device_from_a_database_without_input_names_keeps_its_commands_names():
+    from afterglow import corpus_provider
+    assert corpus_provider._inputs({"InputHdmi1", "InputDvd", "VolumeUp"}) == [
+        ["InputDvd", "InputDvd"], ["InputHdmi1", "InputHdmi1"]]

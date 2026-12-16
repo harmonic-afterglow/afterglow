@@ -780,10 +780,8 @@ def _power(names: set[str]) -> dict:
 
 
 def _inputs(names: set[str]) -> list[list[str]]:
-    out = []
-    for name in sorted(names):
-        if not name.casefold().startswith("input"):
-            continue
-        label = re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", name[5:]).strip() or name
-        out.append([label, name])
-    return out
+    """A source that lists no inputs: each `Input...` command is one, named as the
+    command is (`InputHdmi1`) - a name made up from it ("Hdmi 1") is one nobody chose,
+    and matches Logitech's own name for the input in only about a quarter of cases."""
+    return [[name, name] for name in sorted(names)
+            if name.casefold().startswith("input")]

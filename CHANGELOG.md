@@ -93,6 +93,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Inputs keep their command's own name.** A command picked as an activity's input
+  became an input called something made up from it ("InputHdmi1" became "HDMI 1"), as
+  did the inputs of a device added from an IR database that lists none, and the One's
+  and 800's Help asked with that made-up name. They are now called as the command is.
+  Names an earlier version gave are kept as they are.
+
 - **Add Command: a command typed out in full can be added.** OK stayed grey until the
   command was picked from the list or Return was pressed.
 

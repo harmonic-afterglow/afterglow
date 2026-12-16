@@ -1567,12 +1567,8 @@ def test_a_device_page_shows_what_no_key_sends_and_a_device_all_on_keys_keeps_it
     assert shown[1] == [[]]
 
 
-def test_the_remote_assistant_asks_after_an_input_by_the_name_a_person_reads():
-    from afterglow.project_devices import input_label
-
-    assert [input_label(name) for name in (
-        "InputHdmi1", "InputTv", "InputComponent", "InputVideo2", "HDMI 1", "Netflix")] == [
-        "HDMI 1", "TV", "Component", "Video 2", "HDMI 1", "Netflix"]
+def test_the_remote_assistant_asks_after_an_input_by_the_inputs_own_name():
+    # the input's name as the project holds it: nothing made up from its command
     tv = {"id": "tv", "label": "TV", "signals": {"PowerOn": _nec(4, 1), "PowerOff": _nec(4, 2),
                                                  "InputHdmi1": _nec(4, 3)},
           "power_on_cmd": "PowerOn", "power_off_cmd": "PowerOff",
@@ -1588,9 +1584,8 @@ def test_the_remote_assistant_asks_after_an_input_by_the_name_a_person_reads():
     drawn = {item["text"] for screen in ui_index.screen_slots(image)
              for slot in screen["slots"]
              for item in labels.screen_text(image, slot["program_offset"], text)}
-    # "Is the TV set to the HDMI 1 input?", as Logitech's Help asks
-    assert any(line.endswith("set to the HDMI 1") for line in drawn)
-    assert not any("set to" in line and "InputHdmi1" in line for line in drawn)
+    assert any(line.endswith("set to the InputHdmi1") for line in drawn)
+    assert not any("set to" in line and "HDMI 1" in line for line in drawn)
 
 
 def test_an_activity_button_draws_its_icon_under_its_label():
