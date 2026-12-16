@@ -69,3 +69,17 @@ def test_a_project_without_pictures_gets_no_empty_list_of_them(qapp_or_skip):
     tab.project["assets"] = []                    # one it had stays
     ActivitiesTab._keep_assets(tab, SimpleNamespace(_assets=[]))
     assert tab.project["assets"] == []
+
+
+@pytest.mark.parametrize("flags_last", (True, False))
+def test_an_1100_activitys_properties_keep_their_order(flags_last, qapp_or_skip):
+    # the screens page once wrote its flags after the other properties, and the next OK
+    # wrote them in the properties editor's order: six lines moved, once
+    project = projects.project_for("harmony-1100")
+    flags = {"ControlGroup_Transport": "True", "ControlGroup_Numbers": "True",
+             "ControlGroup_GameController": "False", "ControlGroup_Discs": "False"}
+    own = {"PowerOffUnusedDevices": "True"}
+    project["activities"][0]["properties"] = {**own, **flags} if flags_last \
+        else {**flags, **own}
+    before = json.dumps(project["activities"][0], indent=2)
+    assert json.dumps(_ok(project, 0), indent=2) == before
