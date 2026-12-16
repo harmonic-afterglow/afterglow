@@ -21,7 +21,7 @@ from .activity_buttons import know_project_pictures, know_project_settings
 from .icons import pixmap as type_pixmap
 from .constants import user_folder
 from .device_wizard import DeviceEditor, DeviceWizard
-from .rf_routing import rf_label, rf_set
+from .rf_routing import rf_get, rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep
 from .sections import _scrolled
@@ -29,6 +29,13 @@ from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
 from ..project_devices import ROLE_NAMES
+
+
+def saved_text(project) -> str:
+    """The project as its file would say it: an editor's OK that leaves this the same
+    changed nothing, and marks nothing unsaved."""
+    import json
+    return json.dumps(project, indent=2, default=str)
 
 
 def project_remote(project):
@@ -288,6 +295,7 @@ class DevicesTab(QWidget):
             self.templates, self, existing=spec, project=self.project,
             source_preferences=self.source_preferences)
         if wiz.exec() and wiz.result_spec:
+            before = saved_text(self.project)
             # a flash that finished while the editor was open retired the device's
             # one-time "new" flag; the editor's copy must not bring it back (#31)
             if was_new and NEW_DEVICE_PROPERTY not in (spec.get("properties") or {}):
@@ -316,9 +324,14 @@ class DevicesTab(QWidget):
                 ours["id"], wiz.removed_inputs())
             project_devices.rename_inputs(ours, wiz.input_renames(),
                                           self.project.get("activities") or [])
-            rf_set(self.project, wiz.result_spec.get("id"), wiz.rf_token())
+            # routing as it was writes nothing: a project with none would gain
+            # settings "rf": "front" on every OK
+            did = wiz.result_spec.get("id")
+            if (wiz.rf_token() or "remote") != rf_get(self.project, did):
+                rf_set(self.project, did, wiz.rf_token())
             self.refresh()
-            self.changed.emit()
+            if saved_text(self.project) != before:
+                self.changed.emit()
         wiz.deleteLater()
 
     def duplicate_device(self, idx):
@@ -640,12 +653,14 @@ class ActivitiesTab(QWidget):
                                 activities=self.project["activities"])
         before = self.project["activities"][idx]
         if editor.exec() and editor.result_spec:
+            text = saved_text(self.project)
             self._keep_assets(editor, before)
             self.project["activities"][idx] = editor.result_spec
             one_activity_a_button(self.project["activities"], editor.result_spec)
             project_devices.inputs_from_commands(self.project)
             self.refresh()
-            self.changed.emit()
+            if saved_text(self.project) != text:
+                self.changed.emit()
         editor.deleteLater()
 
     def duplicate_activity(self, idx):
@@ -678,9 +693,9 @@ class ActivitiesTab(QWidget):
         dialog = LayoutDialog(activity, self.project["devices"], kind,
                               remote=project_remote(self.project), parent=self)
         if dialog.exec():
-            before = activity.get("layouts")
+            before = saved_text(self.project)
             dialog.apply(activity)
-            if activity.get("layouts") != before:
+            if saved_text(self.project) != before:
                 self.refresh()
                 self.changed.emit()
         dialog.deleteLater()
