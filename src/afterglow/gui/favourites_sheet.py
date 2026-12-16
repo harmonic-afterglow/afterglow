@@ -57,6 +57,25 @@ class _Hint(Quiet):
         return False
 
 
+class _Said(_Hint):
+    """A line wrapped in the width it is given and as tall as its text there, which it
+    sets itself: asking the layout height for width made the editor's whole page
+    height-for-width, and its scroll area grew a scroll bar."""
+
+    def setText(self, text: str):                         # noqa: N802 - Qt's name
+        super().setText(text)
+        self._fit()
+
+    def resizeEvent(self, event):                         # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        height = QLabel.heightForWidth(self, max(1, self.width())) if self.text() else 0
+        if height != self.height() or height != self.minimumHeight():
+            self.setFixedHeight(max(0, height))
+
+
 class FavouritesSheet(QWizardPage):
     """The favourites of `existing` (its image_buttons, and channels in the older form)
     on the remote's pages, with the confirm key after the digits. As the activity
@@ -145,6 +164,13 @@ class FavouritesSheet(QWizardPage):
         # wrapped line asked for its height and the page grew a scroll bar mid-drag
         self.under.setFixedHeight(self.fields.sizeHint().height())
         layout.addWidget(self.under)
+        # the duplicate and the cut, whole: the point of the row, never cut to "BB..."
+        self.said = _Said()
+        self.said.setWordWrap(True)
+        self.said.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.said.setMinimumWidth(1)
+        self.said.hide()
+        layout.addWidget(self.said)
         # one line cut to the room, whole in its tooltip: a wrapped label asks for a
         # height for its width, and the 1100's screen tab grew a scroll bar
         self.untested = Elided(quiet=True)
@@ -177,11 +203,14 @@ class FavouritesSheet(QWizardPage):
         row = QHBoxLayout(box)
         row.setContentsMargins(8, 6, 8, 6)
         # the logo itself is the way to change it: a new picture, or none
+        # the style's own button with its menu part beside the picture, never on it:
+        # a corner arrow over the logo went unseen, in dark nearly invisible
         self.logo = QToolButton()
-        self.logo.setFixedSize(LOGO_SHOWN[0] + 8, LOGO_SHOWN[1] + 8)
         self.logo.setIconSize(QSize(*LOGO_SHOWN))
         self.logo.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.logo.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.logo.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.logo.setAutoRaise(False)
+        self.logo.clicked.connect(self.logo.showMenu)
         self.logo.setToolTip("Its logo: choose another picture, or none")
         self.logo.setAccessibleName("Logo")
         menu = QMenu(self.logo)
@@ -190,6 +219,8 @@ class FavouritesSheet(QWizardPage):
         self.no_logo = menu.addAction("No logo - show the label")
         self.no_logo.triggered.connect(self._drop_logo)
         self.logo.setMenu(menu)
+        self.logo.setFixedSize(self.logo.sizeHint().expandedTo(
+            QSize(0, LOGO_SHOWN[1] + 8)))
         self.logo.setVisible(self.logos)
         row.addWidget(self.logo)
         self.change_btn = QToolButton()
@@ -216,20 +247,25 @@ class FavouritesSheet(QWizardPage):
         row.addWidget(self.tunes)
         self.does = Elided(quiet=True)
         row.addWidget(self.does, 2)
-        # its place, and the other favourite on its number: cut to the room, whole in
-        # its tooltip, so a long note never widens the page
+        # its place; what there is to say about it is the line under the row, whole
         self.place = Elided(quiet=True)
         row.addWidget(self.place, 2)
+        # a list the remote scrolls goes up and down; pages of tiles read across
+        down = self.sheet.scrolls
         self.earlier_btn = QToolButton()
-        self.earlier_btn.setIcon(symbol("arrow_back"))
-        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
-        self.earlier_btn.setAccessibleName("Move earlier")
+        self.earlier_btn.setIcon(symbol("arrow_upward" if down else "arrow_back"))
+        self.earlier_btn.setToolTip(
+            f"Move it up ({modifier('ctrl')}+Up)" if down else
+            f"Move it a place earlier ({modifier('ctrl')}+Left)")
+        self.earlier_btn.setAccessibleName("Move up" if down else "Move earlier")
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         row.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
-        self.later_btn.setIcon(symbol("arrow_forward"))
-        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
-        self.later_btn.setAccessibleName("Move later")
+        self.later_btn.setIcon(symbol("arrow_downward" if down else "arrow_forward"))
+        self.later_btn.setToolTip(
+            f"Move it down ({modifier('ctrl')}+Down)" if down else
+            f"Move it a place later ({modifier('ctrl')}+Right)")
+        self.later_btn.setAccessibleName("Move down" if down else "Move later")
         self.later_btn.clicked.connect(lambda: self._step(1))
         row.addWidget(self.later_btn)
         self.remove_btn = QToolButton()
@@ -354,6 +390,8 @@ class FavouritesSheet(QWizardPage):
         self.fields.setEnabled(entry is not None)
         for widget in self.fields.findChildren(QWidget):
             widget.setEnabled(True)       # the lead's pick leaves only its words on
+        self.said.setText("")
+        self.said.hide()
         lead = entry is None and index == -1 and self._offset() and self.sheet.current == 0
         # the lead has nothing to edit: its fields make way for why it stays
         for widget in (self.change_btn, self.label_label, self.label):
@@ -396,17 +434,18 @@ class FavouritesSheet(QWizardPage):
             does = favourite_does(kind, payload)
             # the first letter only: the command's own name stays as it is
             self.does.setText("" if channel else does[:1].upper() + does[1:])
-            where = self.sheet.where(index + self._offset())
             other = self.duplicate_of(entry)
-            also = ""
+            said = []
             if other is not None:
-                also = " - %s also tunes to %s, %s" % (
+                said.append("%s also tunes to %s, %s." % (
                     self.entries[other][0], payload,
-                    self.sheet.where(other + self._offset()))
+                    self.sheet.where(other + self._offset())))
             cut = self.cut(entry)
             if cut:
-                also += " - the remote shows \"%s\"" % " ".join(cut)
-            self.place.setText(f"{where}{also}")
+                said.append("The remote shows \"%s\"." % " ".join(cut))
+            self.place.setText(self.sheet.where(index + self._offset()))
+            self.said.setText(" ".join(said))
+            self.said.setVisible(bool(said))
             picture = self.picture(image)
             self.logo.setIcon(QIcon(picture) if picture is not None else QIcon())
             self.logo.setText("" if picture is not None else

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
+from ..qt.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
 from ..qt.QtGui import QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from ..qt.QtWidgets import (QApplication, QSizePolicy, QStyle, QStyleOptionFocusRect,
                              QToolTip, QWidget)
@@ -154,6 +154,17 @@ class ScreenPicture(QWidget):
         right = [(self.side_rect(slot), ("slot", slot)) for slot in self.right]
         middle = [cell for cell in self._cells() if cell[1][0] != "free"]
         return left + middle + right
+
+    def menu_point(self, slot: str, width: int):
+        """Where a place's menu opens, in screen coordinates: beside the place, never
+        over its name - right of it, or left of it for the right-hand bar."""
+        rect = next((r for r, what in self._targets() if what == ("slot", slot)), None)
+        if rect is None:
+            return QCursor.pos()
+        rect = rect.toAlignedRect()
+        if slot in self.right:
+            return self.mapToGlobal(rect.topLeft()) - QPoint(width + GAP, 0)
+        return self.mapToGlobal(rect.topRight()) + QPoint(GAP, 0)
 
     def target_at(self, point) -> tuple | None:
         for rect, what in self._targets():
