@@ -70,6 +70,9 @@ class CommandPicker(QDialog):
 
         self.dev_combo.currentIndexChanged.connect(self._dev_changed)
         self.cmd_combo.currentIndexChanged.connect(self._ready)
+        # a command typed out in full is chosen, as one picked from the list is: OK
+        # stayed grey until it was picked, or Return pressed
+        self.cmd_combo.lineEdit().textEdited.connect(self._ready)
         if preset is not None:
             self.dev_combo.select_data(preset[0])
         elif device is not None:
@@ -98,10 +101,22 @@ class CommandPicker(QDialog):
         self.cmd_combo.lineEdit().setPlaceholderText("choose a command (type to filter)")
         self._ready()
 
+    def _chosen(self):
+        """The command whose name is exactly what the command box holds - picked from the
+        list or typed out in full - or None: a part of a name, or another case, is not
+        one."""
+        text = self.cmd_combo.lineEdit().text()
+        index = self.cmd_combo.findText(
+            text, Qt.MatchFlag.MatchExactly | Qt.MatchFlag.MatchCaseSensitive) if text else -1
+        return self.cmd_combo.itemData(index) if index >= 0 else None
+
     def _ready(self, *_):
-        self.ok.setEnabled(bool(self.cmd_combo.currentData()))
+        self.ok.setEnabled(bool(self._chosen()))
 
     def accept(self):
+        typed = self._chosen()
+        if typed and typed != self.cmd_combo.currentData():
+            self.cmd_combo.select_data(typed)
         if self.dev_combo.currentData() and self.cmd_combo.currentData():
             self.result_cmd = (self.dev_combo.currentData(), self.cmd_combo.currentData(),
                                self.mod_combo.currentData())

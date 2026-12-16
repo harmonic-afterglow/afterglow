@@ -39,6 +39,10 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
      "a command on a hard key comes back named after the key (\"0\" -> Number0, "
      "Mute -> VolumeMute): the file keeps the key, not the command's own name"),
+    (("harmony-550", "harmony-555"), ("Watch TV/layout sound", "Watch a Movie in the Living Room/layout sound",
+               "Listen to Music/layout sound"),
+     "the same rename seen through the Sound layout: its Mute key sends the receiver's "
+     "Mute, which comes back as VolumeMute"),
     # Help asks after every input an activity sets, by its own name, and that name comes
     # back; one no activity sets is asked after nowhere, and keeps its command's name
     (SMALL_GSPM, ("AV Receiver/inputs",),
@@ -112,6 +116,11 @@ def facts(project: dict) -> dict[str, object]:
     out: dict[str, object] = {}
     devices = project.get("devices") or []
     names = {str(d.get("id")): d.get("label") for d in devices}
+    from afterglow import activity_layouts, remotes
+    try:
+        layouts = remotes.for_project(project).activity_layouts
+    except Exception:          # a project naming no remote this build knows
+        layouts = False
     for device in devices:
         at = device.get("label")
         out[f"{at}/type"] = device.get("type")
@@ -155,6 +164,15 @@ def facts(project: dict) -> dict[str, object]:
             (entry[0], entry[1], str(entry[2])) for entry in activity.get("image_buttons") or [])
         for key, steps in (activity.get("hard_macros") or {}).items():
             out[f"{at}/key {key}"] = _steps(steps, names)
+        if layouts:
+            # the Sound and Picture layouts as the remote gets them (defaults resolved):
+            # the device each turns the keys over to, what its keys send, its buttons
+            for kind, layout in activity_layouts.resolve(activity, devices).items():
+                out[f"{at}/layout {kind}"] = (
+                    names.get(str(layout.get("device"))),
+                    tuple(sorted((key, _steps(steps, names)) for key, steps in
+                                 (layout.get("hard_macros") or {}).items())),
+                    tuple(_button(b, names) for b in layout.get("soft_buttons") or [] if b))
     for key, value in (project.get("settings") or {}).items():
         if key not in ("out_file", "remote"):
             out[f"Settings/{key}"] = value
