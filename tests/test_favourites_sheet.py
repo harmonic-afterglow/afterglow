@@ -86,7 +86,9 @@ def test_a_name_the_650_cuts_is_marked_before_the_build(qapp_or_skip):
     assert page.describe(page.entries[1])[1].startswith("cut - 102")
     assert page.describe(page.entries[0])[1] == "101"
     page.sheet.set_current(2)
-    assert 'the remote shows "Discov..' in page.place.full_text()
+    # the note is its own line, whole; the row says only the place
+    assert 'The remote shows "Discov..' in page.said.text() and not page.said.isHidden()
+    assert page.place.full_text() == "page 1, place 3"
 
 
 def test_two_favourites_on_one_number_are_marked_on_both(qapp_or_skip):
@@ -97,7 +99,9 @@ def test_two_favourites_on_one_number_are_marked_on_both(qapp_or_skip):
     assert page.describe(page.entries[1])[1] == "101 - also p1"
     assert page.describe(page.entries[2])[1] == "103"
     page.sheet.set_current(1)
-    assert "BBC One also tunes to 101, page 1, place 1" in page.place.full_text()
+    assert "BBC One also tunes to 101, page 1, place 1." in page.said.text()
+    page.sheet.set_current(2)
+    assert page.said.isHidden()
 
 
 def test_a_logo_can_be_taken_away_and_the_label_shows_again(qapp_or_skip):
@@ -223,6 +227,9 @@ def test_a_list_that_scrolls_is_one_column_with_no_pages(qapp_or_skip):
     page = _scrolling(_channels(7))
     sheet = page.sheet
     assert sheet.scrolls and sheet.pages() == 1 and sheet.laid_grid() == (1, 8)
+    # a column moves up and down
+    assert page.earlier_btn.accessibleName() == "Move up"
+    assert page.later_btn.accessibleName() == "Move down"
     assert sheet.heading(0) == "About 3 in view - the list scrolls one at a time"
     xs = {sheet.canvas.place_rect(i).x() for i in range(7)}
     ys = [sheet.canvas.place_rect(i).y() for i in range(7)]

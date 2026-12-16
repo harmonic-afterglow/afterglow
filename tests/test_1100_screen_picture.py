@@ -151,7 +151,7 @@ def test_the_corner_s_tab_is_named_after_what_it_shows(page):
     page.show_screen("Discs", True)
     assert page.tabs.tabText(index) == "Top right: Discs"
     page.show_screen("Discs", False)
-    assert page.tabs.tabText(index) == "Top right"
+    assert page.tabs.tabText(index) == "Top right: Nothing"        # as its Shows reads
     assert not page._pictures[corner].isVisibleTo(page)
 
 

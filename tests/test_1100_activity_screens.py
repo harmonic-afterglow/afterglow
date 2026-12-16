@@ -387,3 +387,58 @@ def test_the_editor_does_not_offer_to_hide_the_number_pad(qapp_or_skip):
         from afterglow.qt.QtWidgets import QApplication
         page.deleteLater()
         QApplication.processEvents()
+
+
+def test_a_corner_showing_nothing_says_so_and_where_the_activity_now_opens(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_screens import ActivityTabsPage
+    from afterglow.qt.QtWidgets import QApplication
+    page = ActivityTabsPage([_device("2", ["Play"])],
+                            {"type": "VirtualGeneric", "control": "2",
+                             "properties": {"ActivityStartPage": "Transport"}},
+                            remote=remotes.get("harmony-1100"))
+    try:
+        corner = page._tab_of["Transport"]["corner"]
+        index = page._index_of(corner)
+        assert page.start.currentData() == "Transport"
+        assert page.tabs.tabText(index) == "Top left: Transport"
+        shows = page._shows[corner]
+        shows.setCurrentIndex(shows.findData(None))
+        # the tab follows Shows, and the move of Opens on is said, naming where
+        assert page.tabs.tabText(index) == "Top left: Nothing"
+        assert page.start.currentData() != "Transport"
+        hint = page._hints[corner].text()
+        assert "opened on Transport" in hint and page.start.currentText() in hint
+        shows.setCurrentIndex(shows.findData("Transport"))
+        assert page.tabs.tabText(index) == "Top left: Transport"
+        assert "opened on" not in page._hints[corner].text()
+    finally:
+        page.deleteLater()
+        QApplication.processEvents()
+
+
+def test_a_place_s_menu_is_headed_in_every_style(qapp_or_skip, monkeypatch):
+    from afterglow import remotes
+    from afterglow.gui.activity_screens import ActivityTabsPage
+    from afterglow.qt.QtWidgets import QApplication, QLabel, QMenu, QWidgetAction
+    page = ActivityTabsPage([_device("2", ["Play"])],
+                            {"type": "VirtualGeneric", "control": "2"},
+                            remote=remotes.get("harmony-1100"))
+    seen = {}
+
+    def exec_(menu, point=None):
+        seen["actions"] = menu.actions()
+        seen["point"] = point
+        return None
+    monkeypatch.setattr(QMenu, "exec", exec_)
+    try:
+        page._place_menu(page._tab_of["Transport"]["corner"], "Play")
+        first = seen["actions"][0]
+        # a label of its own, not a section title the Windows styles leave out
+        assert isinstance(first, QWidgetAction) and not first.isEnabled()
+        assert isinstance(first.defaultWidget(), QLabel)
+        assert "Play" in first.defaultWidget().text()
+        assert seen["actions"][1].isSeparator()
+    finally:
+        page.deleteLater()
+        QApplication.processEvents()
