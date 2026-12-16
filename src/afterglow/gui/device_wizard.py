@@ -2339,6 +2339,20 @@ class DeviceEditor(SectionDialog):
         """The inputs this device came with and no longer has."""
         return self.page_inputs.removed()
 
+    def _keys_defaulted(self) -> int:
+        """How many keys this Save leaves with no steps - every step they had sent a
+        command or input it removes - so they go back to their defaults. Worked out on
+        a copy; a key set to do nothing before is not one of them."""
+        from .. import project_references as refs
+        project = copy.deepcopy(self.project or {})
+        did = self._existing.get("id")
+        count = 0
+        for kind, names in ((refs.COMMAND, self.removed_commands()),
+                            (refs.INPUT, self.removed_inputs())):
+            if names:
+                count += refs.remove(project, kind, did, names).defaulted
+        return count
+
     def _uses_elsewhere(self, kind, names) -> dict[str, list[str]]:
         """{name: [where]} for the commands or inputs ``names`` the project's activities
         use."""
@@ -2382,11 +2396,16 @@ class DeviceEditor(SectionDialog):
                                                             ("inputs", inputs)) if found)
                 title = f"Some removed {what} are in use"
                 intro = f"These {what} are removed, and the project still uses them:"
+            defaulted = self._keys_defaulted()
+            back = (f" {defaulted} key{'s' if defaulted != 1 else ''} "
+                    f"{'go' if defaulted != 1 else 'goes'} back to "
+                    f"{'their defaults' if defaulted != 1 else 'its default'}."
+                    if defaulted else "")
             answer = QMessageBox.warning(
                 self, title,
                 f"{intro}\n\n{listed}\n\nSaving takes each of them out of the places "
                 "listed: a step or a favourite goes, a screen button leaves its place "
-                "empty.\n\nSave anyway?",
+                f"empty.{back}\n\nSave anyway?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:

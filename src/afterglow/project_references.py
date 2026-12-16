@@ -553,6 +553,12 @@ def rename(project: dict, kind: str, device, renames: dict) -> int:
     return len(moving)
 
 
+class Removed(list):
+    """The references a removal took out, and ``defaulted``: how many keys it left with
+    no steps, which went back to their defaults."""
+    defaulted = 0
+
+
 def remove(project: dict, kind: str, device, names=None) -> list[Reference]:
     """Take out every use of the commands or inputs ``names`` of ``device`` (or, for
     ``kind`` DEVICE, of the device), each by the rule of its place. The references
@@ -566,28 +572,104 @@ def remove(project: dict, kind: str, device, names=None) -> list[Reference]:
             continue
         gone.append(ref)
     # Last first: a list entry taken out does not move one still to be taken.
+    before = empties(project)
     for ref in reversed(gone):
         ref.drop()
-    tidy(project)
+    gone = Removed(gone)
+    gone.defaulted = tidy(project, before)
     return gone
 
 
-def tidy(project: dict) -> None:
-    """What a removal leaves empty goes: a macro button with no steps leaves its place
-    empty, a key with no steps keeps the activity's own, a favourite or a screen-page
-    button with no steps goes, and so do empty places after the last button."""
+class Empty:
+    """What was already empty before a removal - a key set to do nothing, a macro with
+    no steps, empty places after the last button, a layout with nothing in it: someone's
+    choice, which `tidy` leaves as it is. Taken with `empties` before anything goes."""
+
+    def __init__(self, empty=(), lists=(), trailing=None):
+        # the objects themselves, not only their ids: one freed could hand its id on
+        self.held = [*empty, *lists]
+        self.ids = {id(thing) for thing in empty}
+        self.trailing = dict(trailing or {})
+
+
+def _trailing(listed) -> int:
+    count = 0
+    for entry in reversed(listed):
+        if entry is not None:
+            break
+        count += 1
+    return count
+
+
+def empties(project: dict) -> Empty:
+    """Everything in ``project`` that is empty now, for `tidy` to leave alone."""
+    held, lists, trailing = [], [], {}
+
+    def macros(keys):
+        for steps in (keys or {}).values():
+            if isinstance(steps, list) and not steps:
+                held.append(steps)
+
+    def buttons(listed):
+        if not isinstance(listed, list):
+            return
+        lists.append(listed)
+        trailing[id(listed)] = _trailing(listed)
+        for b in listed:
+            if isinstance(b, dict) and isinstance(b.get("macro"), list) and not b["macro"]:
+                held.append(b["macro"])
+
+    for activity in project.get("activities") or []:
+        buttons(activity.get("soft_buttons"))
+        macros(activity.get("hard_macros"))
+        for group in activity.get("screen_groups") or []:
+            if isinstance(group, list) and len(group) > 1 and isinstance(group[1], list):
+                buttons(group[1])
+        for f in activity.get("image_buttons") or []:
+            if isinstance(f, (list, tuple)) and len(f) > 2 and f[1] == "macro" \
+                    and isinstance(f[2], list) and not f[2]:
+                held.append(f[2])
+        layouts = activity.get("layouts")
+        if isinstance(layouts, dict):
+            if not layouts:
+                held.append(layouts)
+            for layout in layouts.values():
+                if isinstance(layout, dict):
+                    macros(layout.get("hard_macros"))
+                    buttons(layout.get("soft_buttons"))
+    return Empty(held, lists, trailing)
+
+
+def tidy(project: dict, before: Empty | None = None) -> int:
+    """What a removal left empty goes: a macro button with no steps leaves its place
+    empty, a key with no steps keeps the activity's own (or a layout's, its default), a
+    favourite or a screen-page button with no steps goes, and so do the empty places
+    after the last button it leaves. What was empty before the removal (``before``,
+    from `empties`) is someone's choice and stays: a layout key set to do nothing was
+    given its default back by every removal anywhere in the project. Without ``before``
+    everything empty counts as left by the removal. Returns how many keys went back to
+    their defaults."""
+    kept = before or Empty()
+    defaulted = 0
+
+    def emptied(value) -> bool:
+        return not value and id(value) not in kept.ids
+
     def buttons(listed):
         if not isinstance(listed, list):
             return listed
         out = [None if isinstance(b, dict) and b.get("macro") is not None
-               and not b["macro"] else b for b in listed]
-        while out and out[-1] is None:
+               and emptied(b["macro"]) else b for b in listed]
+        floor = kept.trailing.get(id(listed), 0) if before is not None else 0
+        while out and out[-1] is None and _trailing(out) > floor:
             out.pop()
         return out
 
     def keys(macros):
-        for slot in [slot for slot, steps in (macros or {}).items() if not steps]:
+        nonlocal defaulted
+        for slot in [slot for slot, steps in (macros or {}).items() if emptied(steps)]:
             del macros[slot]
+            defaulted += 1
 
     for activity in project.get("activities") or []:
         if "soft_buttons" in activity:
@@ -596,12 +678,13 @@ def tidy(project: dict) -> None:
         for group in activity.get("screen_groups") or []:
             if isinstance(group, list) and len(group) > 1 and isinstance(group[1], list):
                 group[1] = [b for b in group[1] if not (
-                    isinstance(b, dict) and b.get("macro") is not None and not b["macro"])]
+                    isinstance(b, dict) and b.get("macro") is not None
+                    and emptied(b["macro"]))]
         if activity.get("image_buttons"):
             activity["image_buttons"] = [
                 f for f in activity["image_buttons"]
                 if not (isinstance(f, (list, tuple)) and len(f) > 2 and f[1] == "macro"
-                        and not f[2])]
+                        and emptied(f[2]))]
         layouts = activity.get("layouts")
         if isinstance(layouts, dict):
             for layout in layouts.values():
@@ -609,5 +692,6 @@ def tidy(project: dict) -> None:
                     keys(layout.get("hard_macros"))
                     if "soft_buttons" in layout:
                         layout["soft_buttons"] = buttons(layout["soft_buttons"])
-            if not layouts:
+            if emptied(layouts):
                 del activity["layouts"]
+    return defaulted

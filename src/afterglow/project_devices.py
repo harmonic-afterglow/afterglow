@@ -522,9 +522,10 @@ def remove_device(project: dict, device_id) -> list[str]:
     favourites = {id(a): len(a.get("image_buttons") or [])
                   for a in project.get("activities") or []}
     gone = [ref for ref in refs.walk(project) if ref.device == ours]
+    before = refs.empties(project)
     for ref in reversed(gone):
         ref.drop()
-    refs.tidy(project)
+    refs.tidy(project, before)
     lines = []
     for activity in project.get("activities") or []:
         mine = [ref for ref in gone if ref.holder is activity]
