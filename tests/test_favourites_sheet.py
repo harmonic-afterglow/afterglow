@@ -188,3 +188,77 @@ def test_a_names_only_remote_with_its_own_grid_needs_only_its_profile(qapp_or_sk
     with pytest.raises(ValueError, match="interface.favourites"):
         remotes._check_interface("x", dict(interface, favourites={"grid": [0, 4]}),
                                  profile.preferences)
+
+
+def _scrolling_profile():
+    """A made-up profile shaped like the 688 family's (which lives on its own branch): one
+    profile for several skins, favourites a names-only list that scrolls one at a time,
+    about 3 in view, at most 254, and on one skin a line about where they sit."""
+    profile = remotes.get("harmony-900")
+    interface = dict(profile.interface, favourite_logos=False, favourites={
+        "grid": [1, 3], "scrolls": True, "limit": 254,
+        "notes": {"50": "On this model the favourites follow the screen buttons on the "
+                        "activity's page."}})
+    remotes._check_interface("x", interface, profile.preferences)
+    return dataclasses.replace(profile, interface=interface)
+
+
+def _scrolling(favourites, skin=None):
+    from afterglow.gui import activity_buttons
+    from afterglow.gui.favourites_sheet import FavouritesPage
+    activity_buttons.know_project_settings({"skin": skin} if skin else {})
+    try:
+        return FavouritesPage(DEVICES, {"label": "Watch TV", "control": "tv",
+                                        "image_buttons": favourites},
+                              remote=_scrolling_profile())
+    finally:
+        activity_buttons.know_project_settings({})
+
+
+def _channels(n):
+    return [[f"Channel {k}", "channel", str(100 + k), ""] for k in range(n)]
+
+
+def test_a_list_that_scrolls_is_one_column_with_no_pages(qapp_or_skip):
+    page = _scrolling(_channels(7))
+    sheet = page.sheet
+    assert sheet.scrolls and sheet.pages() == 1 and sheet.laid_grid() == (1, 8)
+    assert sheet.heading(0) == "About 3 in view - the list scrolls one at a time"
+    xs = {sheet.canvas.place_rect(i).x() for i in range(7)}
+    ys = [sheet.canvas.place_rect(i).y() for i in range(7)]
+    assert len(xs) == 1 and ys == sorted(ys) and len(set(ys)) == 7
+    assert "page" not in page.summary.text()          # "Watch TV - 7 favourites"
+    sheet.set_current(5)
+    assert page.place.full_text() == "place 6"
+    assert "page" not in sheet.describe_place(5)
+    assert not page.logos and sheet.fixed == 0
+    sheet.moved.emit(5, 0)                             # a drag still reorders
+    assert page.get_buttons()[0][0] == "Channel 5"
+
+
+def test_a_limit_stops_add_and_says_so(qapp_or_skip):
+    page = _scrolling(_channels(253))
+    assert page.add_btn.isEnabled() and page.untested.isHidden()
+    page._set(_channels(254))
+    assert not page.add_btn.isEnabled()
+    assert page.untested.full_text() == \
+        "The remote holds at most 254 favourites on an activity."
+    page._set(_channels(256))                          # from an import: said, not cut
+    assert page.untested.full_text().endswith("- remove 2.")
+    assert len(page.get_buttons()) == 256
+
+
+def test_a_model_s_own_line_shows_on_that_model_only(qapp_or_skip):
+    assert _scrolling(_channels(2), skin=10).note.isHidden()
+    page = _scrolling(_channels(2), skin=50)
+    assert not page.note.isHidden()
+    assert "follow the screen buttons" in page.note.full_text()
+
+
+def test_the_scrolling_keys_must_say_what_they_mean():
+    profile = remotes.get("harmony-900")
+    for bad in ({"scrolls": "yes"}, {"limit": -1}, {"notes": {"x": "text"}},
+                {"notes": {"50": 3}}):
+        with pytest.raises(ValueError, match="interface.favourites"):
+            remotes._check_interface("x", dict(profile.interface, favourites=bad),
+                                     profile.preferences)

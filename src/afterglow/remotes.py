@@ -151,18 +151,25 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                          "button an activity's screen opens its favourites with")
     favourites = interface.get("favourites", {})
     grid = favourites.get("grid", [1, 1]) if isinstance(favourites, dict) else None
-    counts = [favourites.get(key, 0) for key in ("seen", "logitech")] \
+    counts = [favourites.get(key, 0) for key in ("seen", "logitech", "limit")] \
         if isinstance(favourites, dict) else [None]
+    notes = favourites.get("notes", {}) if isinstance(favourites, dict) else None
     if not (isinstance(favourites, dict) and isinstance(favourites.get("lead", ""), str)
             and isinstance(grid, list) and len(grid) == 2
             and all(isinstance(n, int) and n > 0 for n in grid)
-            and all(isinstance(n, int) and n >= 0 for n in counts)):
+            and all(isinstance(n, int) and n >= 0 for n in counts)
+            and isinstance(favourites.get("scrolls", False), bool)
+            and isinstance(notes, dict) and all(
+                isinstance(k, str) and k.isdigit() and isinstance(v, str)
+                for k, v in notes.items())):
         raise ValueError(f"{profile_id}: interface.favourites says how the remote shows "
                          "favourites: \"lead\" is the label of a button its build puts "
                          "first on their screen, \"grid\" [columns, rows] a page of them "
                          "where it is not the activity screen's, \"seen\" the most one "
                          "activity has in a real Logitech file we hold, \"logitech\" the "
-                         "most Logitech's software let one have")
+                         "most Logitech's software let one have, \"limit\" the most the "
+                         "remote holds, \"scrolls\" true for a list that scrolls one at "
+                         "a time, \"notes\" a line per skin (\"50\": text)")
     for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
@@ -423,6 +430,25 @@ class RemoteProfile:
         remote (its product catalogue's MaxFavoriteChannels) - its rule, not the remote's:
         a build may hold more."""
         return (self.interface.get("favourites") or {}).get("logitech") or None
+
+    @property
+    def favourites_limit(self) -> int | None:
+        """The most favourites the remote holds on an activity - a measured limit of its
+        format (the 688's 254), unlike `favourites_seen` - or None."""
+        return (self.interface.get("favourites") or {}).get("limit") or None
+
+    @property
+    def favourites_scroll(self) -> bool:
+        """True where the favourites are a list the remote scrolls one place at a time,
+        `favourites_grid`'s rows in view, rather than pages that turn."""
+        return bool((self.interface.get("favourites") or {}).get("scrolls"))
+
+    def favourites_note(self, skin) -> str | None:
+        """A line under the favourites for one skin of a profile that covers several -
+        where favourites sit on that model - or None."""
+        if skin is None:
+            return None
+        return ((self.interface.get("favourites") or {}).get("notes") or {}).get(str(skin))
 
     @property
     def favourite_logo_size(self) -> tuple[int, int] | None:

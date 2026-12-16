@@ -29,7 +29,7 @@ from ..qt.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPush
                              QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
                              QWidget, QWizardPage)
 
-from .activity_buttons import FavouriteDialog, _describe, _find_image
+from .activity_buttons import PROJECT_SETTINGS, FavouriteDialog, _describe, _find_image
 from .drag_rows import moved_list
 from .ui_helpers import FilterCombo
 from .screen_sheet import Elided, Quiet, ScreenSheet, modifier
@@ -91,6 +91,7 @@ class FavouritesSheet(QWizardPage):
         # past the most Logitech's software allowed, or where it gave no number the most
         # any real file of this remote has: said under the sheet, never blocked
         self._logitech = remote.favourites_logitech if remote is not None else None
+        self._limit = remote.favourites_limit if remote is not None else None
         self._seen = remote.favourites_seen if remote is not None else None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -120,6 +121,7 @@ class FavouritesSheet(QWizardPage):
         # tab that flattened the tiles to strips with tiny logos, so there the sheet's
         # own rule sizes them
         self.sheet.in_view = IN_VIEW if page else None
+        self.sheet.scrolls = bool(remote is not None and remote.favourites_scroll)
         self.sheet.setAccessibleName("Favourites pages")
         self.sheet.current_changed.connect(lambda index: self._picked(index - self._offset()))
         self.sheet.moved.connect(lambda one, other: self._moved(one - self._offset(),
@@ -147,6 +149,12 @@ class FavouritesSheet(QWizardPage):
         # height for its width, and the 1100's screen tab grew a scroll bar
         self.untested = Elided(quiet=True)
         self.untested.hide()
+        # what this model of the remote does with them, where one profile covers models
+        # that differ (the 670 has no Media key: they follow the activity's buttons)
+        note = remote.favourites_note(PROJECT_SETTINGS.get("skin")) if remote else None
+        self.note = Elided(note or "", quiet=True)
+        self.note.setVisible(bool(note))
+        layout.addWidget(self.note)
         layout.addWidget(self.untested)
 
         # Many receivers need the channel number confirmed with OK. Without this the
@@ -250,7 +258,8 @@ class FavouritesSheet(QWizardPage):
         does = favourite_does(kind, payload)
         other = self.duplicate_of(entry)
         if other is not None:
-            does += f" - also p{self.sheet.place_of(other + self._offset())[0]}"
+            page, place = self.sheet.place_of(other + self._offset())
+            does += f" - also {place}" if self.sheet.scrolls else f" - also p{page}"
         if self.cut(entry):
             does = f"cut - {does}"        # first, so the caption's own cut never hides it
         return str(label), does, self.picture(image)
@@ -310,17 +319,23 @@ class FavouritesSheet(QWizardPage):
         self._measure_timer.start()
         count, pages = len(self.entries), self.pages()
         self._untested(count)
+        self.add_btn.setEnabled(not self._limit or count < self._limit)
         name = f"<b>{self._name}</b> - " if self._name else ""
-        self.summary.setText(
-            f"{name}{count} favourite{'s' * (count != 1)}, {pages} page{'s' * (pages != 1)}"
-            if count else f"{name}no favourites yet")
+        paged = "" if self.sheet.scrolls else f", {pages} page{'s' * (pages != 1)}"
+        self.summary.setText(f"{name}{count} favourite{'s' * (count != 1)}{paged}"
+                             if count else f"{name}no favourites yet")
 
     def _untested(self, count: int):
         """One quiet line, never a block, past what is known: more favourite channels
         than Logitech's software allowed (its number counts channels, not commands),
         or more favourites than one activity has in any real file of this remote."""
         channels = sum(1 for entry in self.entries if entry[1] == "channel")
-        if self._logitech and channels > self._logitech:
+        if self._limit and count >= self._limit:
+            # the remote's own limit, a measured fact: Add stops there
+            over = count - self._limit
+            text = (f"The remote holds at most {self._limit} favourites on an activity"
+                    + (f" - remove {over}." if over else "."))
+        elif self._logitech and channels > self._logitech:
             text = (f"More favourite channels than Logitech's software allowed on this "
                     f"remote ({self._logitech}) - not tested on the remote.")
         elif self._seen == 0 and count:
@@ -381,17 +396,17 @@ class FavouritesSheet(QWizardPage):
             does = favourite_does(kind, payload)
             # the first letter only: the command's own name stays as it is
             self.does.setText("" if channel else does[:1].upper() + does[1:])
-            page, place = self.sheet.place_of(index + self._offset())
+            where = self.sheet.where(index + self._offset())
             other = self.duplicate_of(entry)
             also = ""
             if other is not None:
-                also = " - %s also tunes to %s, page %d, place %d" % (
+                also = " - %s also tunes to %s, %s" % (
                     self.entries[other][0], payload,
-                    *self.sheet.place_of(other + self._offset()))
+                    self.sheet.where(other + self._offset()))
             cut = self.cut(entry)
             if cut:
                 also += " - the remote shows \"%s\"" % " ".join(cut)
-            self.place.setText(f"page {page}, place {place}{also}")
+            self.place.setText(f"{where}{also}")
             picture = self.picture(image)
             self.logo.setIcon(QIcon(picture) if picture is not None else QIcon())
             self.logo.setText("" if picture is not None else

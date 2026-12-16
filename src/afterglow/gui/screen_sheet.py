@@ -48,6 +48,7 @@ from .icons import pixmap as glyph_pixmap
 SPACING, PAD, HEAD, PAGE_GAP_X, PAGE_GAP_Y = 6, 8, 18, 8, 10
 TILE_MIN = (96, 50)
 TILE_MAX = (200, 110)
+LIST_ROW = (360, TILE_MIN[1])   # a row of a list the remote scrolls, at its widest
 ASPECT_MAX = 0.9          # a tile is at most this tall for its width
 ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
 SCROLL_EDGE = 24          # how near the top or bottom edge a drag scrolls the sheet
@@ -546,7 +547,7 @@ class SheetCanvas(QWidget):
 
     # - geometry ----------------------------------------------------------------
     def block_size(self) -> tuple[float, float]:
-        columns, rows = self.sheet.grid
+        columns, rows = self.sheet.laid_grid()
         return (columns * self.tile[0] + (columns - 1) * SPACING + 2 * PAD,
                 HEAD + rows * self.tile[1] + (rows - 1) * SPACING + 2 * PAD)
 
@@ -556,7 +557,7 @@ class SheetCanvas(QWidget):
                       (page // self.per_row) * (height + PAGE_GAP_Y), width, height)
 
     def place_rect(self, index: int) -> QRectF:
-        columns, _rows = self.sheet.grid
+        columns, _rows = self.sheet.laid_grid()
         page, slot = divmod(index, self.sheet.per_page)
         block = self.page_rect(page)
         return QRectF(block.x() + PAD + (slot % columns) * (self.tile[0] + SPACING),
@@ -572,8 +573,14 @@ class SheetCanvas(QWidget):
 
     def lay_out(self, width: int, height: int):
         """Size the tiles for a viewport of `width` x `height` (`grow`)."""
-        tile_w, tile_h, per_row = grow(width, height, self.sheet.grid, self.sheet.pages(),
-                                       visible=self.sheet.in_view)
+        if self.sheet.scrolls:
+            # a list the remote scrolls: its rows as it shows them, one wide short row
+            # each, every one in one column - the heading says how many are in view
+            tile_w, tile_h, per_row = int(min(width - 2 * PAD - 2, LIST_ROW[0])), \
+                LIST_ROW[1], 1
+        else:
+            tile_w, tile_h, per_row = grow(width, height, self.sheet.grid,
+                                           self.sheet.pages(), visible=self.sheet.in_view)
         self.tile, self.per_row = (tile_w, tile_h), per_row
         block_w, block_h = self.block_size()
         lines = math.ceil(self.sheet.pages() / per_row)
@@ -602,7 +609,7 @@ class SheetCanvas(QWidget):
             painter.setPen(colour["page_text"])
             painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                             f"Page {page + 1}")
+                             self.sheet.heading(page))
             for slot in range(self.sheet.per_page):
                 index = page * self.sheet.per_page + slot
                 self._tile(painter, index, colour, small)
@@ -855,6 +862,9 @@ class ScreenSheet(QScrollArea):
         self.fixed = 0                     # leading places the remote puts there itself
         self.noun = "buttons"              # what the hint calls the tiles after a drop
         self.in_view = None                # pages tiles are sized to keep in view; all
+        # a list the remote scrolls one place at a time (the 688's Media list): one
+        # column of every place, `grid`'s rows in view, no pages
+        self.scrolls = False
         self.drag = None
         self.held = None                   # the HeldTile window, made at the first drag
         self._scroller = QTimer(self)
@@ -864,7 +874,25 @@ class ScreenSheet(QScrollArea):
     # - what is shown -----------------------------------------------------------
     @property
     def per_page(self) -> int:
+        if self.scrolls:                   # every place, and one for the next at the end
+            return len(self.entries) + 1
         return self.grid[0] * self.grid[1]
+
+    def laid_grid(self) -> tuple[int, int]:
+        """The grid a page is drawn in: the remote's, or a scrolling list's one column
+        of every place."""
+        return (1, self.per_page) if self.scrolls else self.grid
+
+    def heading(self, page: int) -> str:
+        if self.scrolls:
+            rows = self.grid[1]
+            return f"About {rows} in view - the list scrolls one at a time"
+        return f"Page {page + 1}"
+
+    def where(self, index: int) -> str:
+        """"page 2, place 3", or a scrolling list's "place 7"."""
+        page, place = self.place_of(index)
+        return f"place {place}" if self.scrolls else f"page {page}, place {place}"
 
     def pages(self) -> int:
         return max(1, -(-len(self.entries) // self.per_page))
@@ -905,13 +933,13 @@ class ScreenSheet(QScrollArea):
         """The picked place in words, for a screen reader and the fields row."""
         if not 0 <= index < len(self.entries):
             return ""
-        page, place = self.place_of(index)
+        where = self.where(index)
         entry = self.entries[index]
         if entry is None:
-            return f"Empty place, page {page}, place {place}"
+            return f"Empty place, {where}"
         text, caption, _icon = self.describe(entry)
         sends = f", sends {caption}" if caption else ""
-        return f"Button {text or caption}{sends}, page {page}, place {place}"
+        return f"Button {text or caption}{sends}, {where}"
 
     def _announce(self):
         self.canvas.setAccessibleName(self.describe_place(self.current) or "Screen pages")
@@ -1103,7 +1131,8 @@ class ScreenSheet(QScrollArea):
         page = self.place_of(index)[0]
         before = self._name(self.entries[index])
         where = ""
-        if drag["source"] is None or self.place_of(drag["source"])[0] != page:
+        if not self.scrolls and (drag["source"] is None
+                                 or self.place_of(drag["source"])[0] != page):
             where = f"on page {page}, "
         return (f"Drop here: {what} {goes} {where}before {before}; {before} and the "
                 f"{self.noun} after it move {places} on.")
