@@ -26,11 +26,16 @@ from .. import activity_layouts, backends
 from .activity_buttons import ScreenButtonDialog
 from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
                             same_name)
-from .screen_sheet import Elided, Quiet, ScreenSheet, modifier, roomy
+from .screen_sheet import (Elided, OwnDrag, Quiet, ScreenSheet, modifier, press_kinds,
+                           roomy)
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
 LEAD = object()                                 # the favourites' own button, drawn first
+
+
+class _Commands(OwnDrag, QTreeWidget):
+    """The devices and their commands, dragged onto the sheet by its own tracking."""
 
 
 def as_entry(entry):
@@ -101,7 +106,7 @@ class ActivityScreenPage(QWizardPage):
         side.addWidget(self.find)
         # each device's name, bold and with the tree's own expander, over its commands;
         # a selected command's row is drawn from the left edge (_PageMark)
-        self.commands = QTreeWidget()
+        self.commands = _Commands()
         self.commands.setHeaderHidden(True)
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -532,8 +537,7 @@ class ActivityScreenPage(QWizardPage):
 
     def _list_drag(self, event) -> bool:
         kind = event.type()
-        if kind == QEvent.Type.MouseButtonPress and \
-                event.button() == Qt.MouseButton.LeftButton:
+        if kind in press_kinds() and event.button() == Qt.MouseButton.LeftButton:
             item = self.commands.itemAt(event.position().toPoint())
             self._list_press = (event.position(), item) \
                 if item is not None and item.data(0, COMMAND_ROLE) else None

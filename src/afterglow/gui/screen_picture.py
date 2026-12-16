@@ -57,7 +57,7 @@ class ScreenPicture(QWidget):
         self.drag = None
         self.held = None
         self._press = None
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumSize(420, 240)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -85,13 +85,22 @@ class ScreenPicture(QWidget):
 
     # - geometry ------------------------------------------------------------------
     def sizeHint(self):
-        return QSize(640, 330)
-
-    def hasHeightForWidth(self):                         # noqa: N802 - Qt's name
-        return True
+        # as short as it may be: it grows into the room the page has (Expanding), and
+        # a taller wish, asked as the page's height for its width by the editor's scroll
+        # area, made the page scroll rather than let the picture give way
+        return QSize(640, self.minimumHeight())
 
     def heightForWidth(self, width):                     # noqa: N802 - Qt's name
+        """The height the picture is drawn at for ``width``, at most: it takes less
+        where the page has less room. Asked of the layout as height for width, it
+        pushed the words under it out of the editor at its opening size on the Mac."""
         return max(240, min(420, int(width * 0.52)))
+
+    def resizeEvent(self, event):                         # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        tallest = self.heightForWidth(self.width())
+        if self.maximumHeight() != tallest:
+            self.setMaximumHeight(tallest)
 
     def _frame(self) -> QRectF:
         height = min(self.height(), self.heightForWidth(self.width()))

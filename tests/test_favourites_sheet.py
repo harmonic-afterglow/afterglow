@@ -87,8 +87,8 @@ def test_a_name_the_650_cuts_is_marked_before_the_build(qapp_or_skip):
     assert page.describe(page.entries[0])[1] == "101"
     page.sheet.set_current(2)
     # the note is its own line, whole; the row says only the place
+    assert page.said.text().startswith("Page 1, place 3 - ")
     assert 'The remote shows "Discov..' in page.said.text() and not page.said.isHidden()
-    assert page.place.full_text() == "page 1, place 3"
 
 
 def test_two_favourites_on_one_number_are_marked_on_both(qapp_or_skip):
@@ -101,7 +101,7 @@ def test_two_favourites_on_one_number_are_marked_on_both(qapp_or_skip):
     page.sheet.set_current(1)
     assert "BBC One also tunes to 101, page 1, place 1." in page.said.text()
     page.sheet.set_current(2)
-    assert page.said.isHidden()
+    assert page.said.text() == "Page 1, place 3"
 
 
 def test_a_logo_can_be_taken_away_and_the_label_shows_again(qapp_or_skip):
@@ -140,7 +140,7 @@ def test_picking_the_650s_commands_button_says_why_it_cannot_move(qapp_or_skip):
     page = _sheet("harmony-650", [["BBC One", "channel", "101", ""]], qapp_or_skip)
     page.sheet.set_current(0)
     assert page.current() == -1
-    assert "Commands" in page.place.full_text() and "cannot move" in page.place.full_text()
+    assert "Commands" in page.said.text() and "cannot move" in page.said.text()
     assert not page.label.isEnabled() and not page.remove_btn.isEnabled()
     page.sheet.set_current(1)                       # and a favourite's fields come back
     assert page.label.isEnabled() and page.remove_btn.isEnabled()
@@ -236,7 +236,7 @@ def test_a_list_that_scrolls_is_one_column_with_no_pages(qapp_or_skip):
     assert len(xs) == 1 and ys == sorted(ys) and len(set(ys)) == 7
     assert "page" not in page.summary.text()          # "Watch TV - 7 favourites"
     sheet.set_current(5)
-    assert page.place.full_text() == "place 6"
+    assert page.said.text() == "Place 6"
     assert "page" not in sheet.describe_place(5)
     assert not page.logos and sheet.fixed == 0
     sheet.moved.emit(5, 0)                             # a drag still reorders
@@ -269,3 +269,90 @@ def test_the_scrolling_keys_must_say_what_they_mean():
         with pytest.raises(ValueError, match="interface.favourites"):
             remotes._check_interface("x", dict(profile.interface, favourites=bad),
                                      profile.preferences)
+
+
+TYPED = "Dave and the very long channel name +1"
+
+
+def _typing_page(qapp_or_skip):
+    """The One's favourites, shown, Dave picked and its label taking the keys: the One's
+    build cuts a long name, so its note line comes up mid-word."""
+    from afterglow.qt.QtWidgets import QApplication
+    page = _sheet("harmony-one", [["BBC One", "channel", "101", ""],
+                                  ["Dave", "channel", "107", ""]], qapp_or_skip)
+    page.resize(900, 520)
+    page.show()
+    page.activateWindow()
+    QApplication.processEvents()
+    page.sheet.set_current(1)
+    page.label.setFocus()
+    QApplication.processEvents()
+    return page
+
+
+def test_a_label_typed_through_its_cut_stays_whole_in_the_label(qapp_or_skip):
+    """Mac pass 4 saw a long label typed fast split between Label and Tunes to once.
+    Typed key by key, with the build's measure (250 ms after a key) running mid-word -
+    the cut note coming up - every key stays in the label, the number is untouched
+    and nothing under the pointer moves."""
+    from afterglow.qt.QtCore import Qt
+    from afterglow.qt.QtTest import QTest
+    page = _typing_page(qapp_or_skip)
+    row_y = page.fields.mapTo(page, page.fields.rect().topLeft()).y()
+    tiles = page.sheet.height()
+    page.label.selectAll()
+    for at, key in enumerate(TYPED):
+        QTest.keyClick(page.label, key)
+        # a pause the measure runs in, at the point the name starts being cut and later
+        QTest.qWait(320 if at in (14, 24, 30) else 5)
+        assert page.focusWidget() is page.label, (at, page.focusWidget())
+        assert page.fields.mapTo(page, page.fields.rect().topLeft()).y() == row_y
+        assert page.sheet.height() == tiles
+    QTest.qWait(320)
+    assert page.label.text() == TYPED and page.tunes.text() == "107"
+    assert page.get_buttons()[1] == (TYPED, "channel", "107", "")
+    assert 'The remote shows "' in page.said.text()
+    assert page.fields.mapTo(page, page.fields.rect().topLeft()).y() == row_y
+    page.label.setCursorPosition(4)               # and typed mid-label it stays there
+    QTest.keyClicks(page.label, "XY")
+    QTest.qWait(320)
+    assert page.label.text() == "DaveXY" + TYPED[4:] and page.label.cursorPosition() == 6
+    QTest.keyClick(page.label, Qt.Key.Key_End)
+    page.close()
+
+
+def test_the_line_under_the_row_keeps_its_room_when_a_note_comes_or_goes(qapp_or_skip):
+    page = _sheet("harmony-900", [["BBC One", "channel", "101", ""],
+                                  ["BBC Two", "channel", "102", ""],
+                                  ["ITV", "channel", "103", ""]], qapp_or_skip)
+    page.resize(900, 520)
+    page.show()
+    page.sheet.set_current(2)
+    alone = page.said.height()
+    assert page.said.text() == "Page 1, place 3" and alone > 0
+    page.sheet.set_current(1)
+    page.tunes.setText("101")
+    page._number_edited("101")                    # BBC Two now tunes to 101 too
+    assert "BBC One also tunes to 101" in page.said.text()
+    assert page.said.height() == alone            # a line was kept for it
+    page.sheet.set_current(2)
+    assert page.said.height() == alone
+    page.close()
+
+
+def test_the_logo_s_menu_has_a_button_of_its_own(qapp_or_skip, monkeypatch):
+    from afterglow.qt.QtWidgets import QMenu
+    shown = []
+    monkeypatch.setattr(QMenu, "exec", lambda menu, *a: shown.append(menu) or None)
+    page = _sheet("harmony-900", [["BBC One", "channel", "101", "bbc.png"]], qapp_or_skip)
+    page.sheet.set_current(0)
+    assert page.logo.menu() is None              # no style arrow drawn on the logo
+    assert page.logo_arrow.isVisibleTo(page) and not page.logo_arrow.icon().isNull()
+    assert page.logo_arrow.iconSize() == page.change_btn.iconSize()
+    page.logo_arrow.click()
+    page.logo.click()
+    assert shown == [page.logo_menu, page.logo_menu]
+    assert [a.text() for a in page.logo_menu.actions()] == [
+        "Choose a picture...", "No logo - show the label"]
+    names = _sheet("harmony-650", [["BBC One", "channel", "101", ""]], qapp_or_skip)
+    assert not names.logo_arrow.isVisibleTo(names)

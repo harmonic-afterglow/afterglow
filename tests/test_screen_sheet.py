@@ -556,3 +556,100 @@ def test_every_section_dialog_opens_and_shows_each_section(qapp_or_skip):
     # every dialog built on the base is one of the three above
     assert {cls.__name__ for cls in SectionDialog.__subclasses__()} <= {
         "LayoutDialog", "ActivityEditor", "DeviceEditor"}
+
+
+def test_the_bar_after_a_page_s_last_tile_stays_on_that_page(qapp_or_skip):
+    """Mac pass 4: over the right half of a full page's last tile the bar was drawn at
+    the next page's start - with pages one under another, scrolled out of view."""
+    from afterglow.gui.screen_sheet import ScreenSheet
+    sheet = ScreenSheet((3, 2))
+    sheet.gaps = False
+    sheet.resize(420, 300)                       # pages one under another
+    sheet.set_entries([["C%d" % n, "C%d" % n] for n in range(14)], current=0)
+    sheet.show()
+    sheet.begin_drag(sheet.entries[0], source=0)
+    last = sheet.canvas.place_rect(5)            # page 1's last place
+    assert sheet._target(QPointF(last.right() - 4, last.center().y()), alt=False) == \
+        ("insert", 6)
+    line = sheet.canvas.landing_line(6, sheet.drag["after"])
+    assert sheet.canvas.page_rect(0).contains(line.center())
+    assert line.x1() > last.right() and line.dx() == 0
+    # on the left half of page 2's first tile it is at that tile, on page 2
+    first = sheet.canvas.place_rect(6)
+    sheet._target(QPointF(first.left() + 4, first.center().y()), alt=False)
+    assert sheet.canvas.page_rect(1).contains(
+        sheet.canvas.landing_line(6, sheet.drag["after"]).center())
+    sheet.cancel_drag()
+    sheet.close()
+
+
+def test_a_list_s_rows_take_the_width_and_its_bar_lies_between_rows(qapp_or_skip):
+    from afterglow.gui.screen_sheet import TILE_MAX, ScreenSheet
+    sheet = ScreenSheet((1, 3))
+    sheet.scrolls = True
+    sheet.resize(700, 300)
+    sheet.set_entries([["C%d" % n, "C%d" % n] for n in range(8)], current=0)
+    sheet.show()
+    row = sheet.canvas.place_rect(2)
+    assert row.width() > sheet.viewport().width() * 0.9      # not two-thirds of it
+    sheet.begin_drag(sheet.entries[0], source=0)
+    # the lower half of a row is after it, whatever the side
+    target = sheet._target(QPointF(row.left() + 4, row.bottom() - 4), alt=False)
+    assert target == ("insert", 3) and sheet.drag["after"] is True
+    line = sheet.canvas.landing_line(3, True)
+    assert line.dy() == 0 and line.dx() > row.width()        # across the row
+    assert row.bottom() < line.y1() < sheet.canvas.place_rect(3).top()
+    # what is held is a tile, not the whole row hung past the dialog
+    assert sheet.canvas.held_size()[0] == TILE_MAX[0]
+    sheet.cancel_drag()
+    sheet.close()
+
+
+def _double_click_then_drag(view, point, sheet):
+    """Press, let go, press again at once - the second comes as a double-click - and
+    drag: what the Mac did in pass 4."""
+    from afterglow.qt.QtCore import QEvent, QPointF, Qt
+    from afterglow.qt.QtGui import QMouseEvent
+    from afterglow.qt.QtWidgets import QApplication
+    viewport = view.viewport()
+
+    def send(kind, at, buttons):
+        at = QPointF(at)
+        event = QMouseEvent(kind, at, viewport.mapToGlobal(at), Qt.MouseButton.LeftButton,
+                            buttons, Qt.KeyboardModifier.NoModifier)
+        QApplication.sendEvent(viewport, event)
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+    send(QEvent.Type.MouseButtonPress, point, left)
+    send(QEvent.Type.MouseButtonRelease, point, none)
+    send(QEvent.Type.MouseButtonDblClick, point, left)
+    away = QPointF(point) + QPointF(QApplication.startDragDistance() + 8, 0)
+    send(QEvent.Type.MouseMove, away, left)
+    held = sheet.drag is not None
+    sheet.cancel_drag()
+    send(QEvent.Type.MouseButtonRelease, away, none)
+    return held
+
+
+def test_a_double_click_and_a_drag_is_the_sheet_s_own_drag(qapp_or_skip):
+    """The second press of a double-click came as its own event kind, and the drag
+    after it was Qt's: its picture of the row, no bar, no hint."""
+    from afterglow import remotes
+    from afterglow.gui.activity_sheet import ActivityScreenPage
+    from afterglow.gui.device_screen import DeviceScreenPage
+    from afterglow.gui.screen_sheet import OwnDrag
+    page = ActivityScreenPage(DEVICES, {"soft_buttons": []},
+                              remote=remotes.get("harmony-900"))
+    page.set_participating(["1", "2"])
+    page.show()
+    item = page.commands.topLevelItem(0).child(0)
+    point = page.commands.visualItemRect(item).center()
+    assert _double_click_then_drag(page.commands, point, page.sheet)
+    page.close()
+    device = DeviceScreenPage({"screen_buttons": []}, lambda: _rows("A", "B"))
+    device.show()
+    point = device.commands.visualItemRect(device.commands.item(1)).center()
+    assert _double_click_then_drag(device.commands, point, device.sheet)
+    device.close()
+    # and Qt's own drag never starts from either list
+    for commands in (page.commands, device.commands):
+        assert isinstance(commands, OwnDrag) and commands.startDrag(None) is None

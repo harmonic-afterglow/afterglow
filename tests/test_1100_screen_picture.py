@@ -172,7 +172,7 @@ def test_favourites_are_edited_moved_and_removed_on_the_sheet(page):
     assert favourites.tunes.text() == "202"
     sheet.moved.emit(1, 7)                         # across to page 2
     assert favourites.get_buttons()[7][0] == "Two" and sheet.current == 7
-    assert favourites.place.full_text() == "page 2, place 2"
+    assert favourites.said.text() == "Page 2, place 2"
     sheet.set_current(8)
     assert not favourites.does.isHidden() and favourites.tunes.isHidden()
     assert favourites.does.full_text() == "Sends Guide"
@@ -231,3 +231,60 @@ def test_the_keyboard_walks_the_places_and_enter_clicks_one(page):
     assert picture.place_names()[picture.focus] != ("slot", "SideBarLeft1")
     QTest.keyClick(picture, Qt.Key.Key_Return)
     assert clicked and not clicked[0].startswith("SideBarLeft")
+
+
+def test_the_picture_gives_way_to_the_words_under_it(qapp_or_skip):
+    """Mac pass 4: at the editor's opening size the line under the Favourites picture
+    was cut - in the editor's scroll area the picture took its full proportions as its
+    height for the width, and the page scrolled."""
+    from afterglow import remotes
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.qt.QtWidgets import QApplication, QScrollArea
+    editor = ActivityEditor([TV], existing=copy.deepcopy(WATCH),
+                            remote=remotes.get("harmony-1100"))
+    editor.show()
+    editor.show_section("screen_buttons")
+    page = editor.p3b
+    corner = _corner(page, "Favorites")
+    page.tabs.setCurrentIndex(page._index_of(corner))
+    holder = editor.stack.currentWidget()
+    assert isinstance(holder, QScrollArea)
+    picture, hint = page._pictures[corner], page._hints[corner]
+    for height in (640, 600):                    # the usual size, then shorter
+        editor.resize(900, height)
+        for _ in range(3):
+            QApplication.processEvents()
+        assert holder.verticalScrollBar().maximum() == 0, height
+        bottom = hint.mapTo(holder.viewport(), hint.rect().bottomLeft()).y()
+        assert bottom <= holder.viewport().height(), (height, bottom)
+        assert picture.height() <= picture.heightForWidth(picture.width())
+    editor.close()
+
+
+def test_the_1100_s_screens_ask_the_editor_for_room(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.gui.sections import _opening_size
+    editor = ActivityEditor([TV], existing=copy.deepcopy(WATCH),
+                            remote=remotes.get("harmony-1100"))
+    asked = [_opening_size(editor.stack.widget(i)) for i in range(editor.stack.count())]
+    wanted = [size for size in asked if size is not None]
+    assert len(wanted) == 1 and wanted[0] == editor.p3b.opening_size()
+    editor.show()
+    from afterglow.qt.QtWidgets import QApplication
+    QApplication.processEvents()
+    room = editor.screen().availableGeometry()
+    frame = editor.frameGeometry().size() - editor.size()
+    # as big as it asks, where the screen has the room for it
+    assert editor.stack.width() >= wanted[0].width() or \
+        editor.width() == room.width() - frame.width()
+    assert editor.stack.height() >= wanted[0].height() or \
+        editor.height() == room.height() - frame.height()
+    editor.close()
+    # an editor with no such page opens as before
+    other = ActivityEditor([TV], existing={"id": "1", "label": "TV", "control": "2"},
+                           remote=remotes.get("harmony-900"))
+    other.show()
+    QApplication.processEvents()
+    assert other.width() <= 900 + 1 or other.width() == room.width() - frame.width()
+    other.close()

@@ -29,7 +29,7 @@ from ..qt.QtGui import QCursor, QKeySequence, QShortcut
 from ..qt.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton,
                              QStackedWidget, QStyle, QTabWidget, QVBoxLayout, QWidget,
                              QWidgetAction, QWizardPage)
-from ..qt.QtCore import Qt
+from ..qt.QtCore import QSize, Qt
 
 from .activity_buttons import ScreenButtonDialog
 from .activity_sheet import ActivityScreenPage
@@ -183,6 +183,13 @@ class ActivityTabsPage(QWizardPage):
     def _corner_name(self, corner) -> str:
         return (self.model.get("corners") or {}).get(str(corner)) or f"Corner {corner}"
 
+    def opening_size(self) -> QSize:
+        """The room this section asks the editor to open with (SectionDialog): the
+        buttons sheet's commands, its fields row and a corner's picture with the words
+        under it. At the editors' usual size the fields row read "Button - page 1,..."
+        and the picture's last line was cut on the Mac."""
+        return QSize(860, 620)
+
     def _corner_title(self, corner) -> str:
         """A corner's tab, as its Shows choice reads: "Top left: Transport", or
         "Top left: Nothing" while it shows nothing."""
@@ -277,7 +284,9 @@ class ActivityTabsPage(QWizardPage):
             lambda one, other, c=corner: self.swap_slots(self._group(c), one, other))
         picture.middle_clicked.connect(lambda index, c=corner: self.open_middle(c, index))
         self._pictures[corner] = picture
-        column.addWidget(picture)
+        # the picture takes the room there is, up to its own proportions, and the
+        # words under it stay in view
+        column.addWidget(picture, 1)
         under = QHBoxLayout()
         hint = Quiet()
         hint.setWordWrap(True)
