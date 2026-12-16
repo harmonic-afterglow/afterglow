@@ -72,16 +72,27 @@ def test_editing_nothing_changes_nothing(qapp_or_skip, configs_1100, unpacked):
     from afterglow import remotes
     from afterglow.gui.activity_wizard import ActivityEditor
     profile = remotes.get("harmony-1100")
-    project = _imported(configs_1100[0], unpacked)
-    older = {"id": "9", "label": "Old", "type": "VirtualGeneric",
-             "soft_buttons": [["Go", project["devices"][0]["id"], "PowerOn"], None]}
-    for act in project["activities"] + [older]:
-        spec = ActivityEditor(project["devices"], existing=copy.deepcopy(act),
-                              remote=profile)._collect()
-        for key in ("screen_groups", "soft_buttons"):
-            assert spec.get(key) == act.get(key), (act["label"], key)
-        for name, value in (act.get("properties") or {}).items():
-            assert spec["properties"].get(name) == value, (act["label"], name)
+    for config in configs_1100:
+        project = _imported(config, unpacked)
+        older = {"id": "9", "label": "Old", "type": "VirtualGeneric",
+                 "soft_buttons": [["Go", project["devices"][0]["id"], "PowerOn"], None]}
+        for act in project["activities"] + [older]:
+            editor = ActivityEditor(project["devices"], existing=copy.deepcopy(act),
+                                    remote=profile)
+            # every screen's middle opened as a sheet and closed again, as an owner
+            # looking round would
+            page = editor.p3b
+            for corner in list(page._stacks):
+                page.open_middle(corner)
+                page.close_middle(corner)
+            spec = editor._collect()
+            for key in ("screen_groups", "soft_buttons"):
+                assert spec.get(key) == act.get(key), (config.name, act["label"], key)
+            assert [list(entry) for entry in spec.get("image_buttons") or []] == [
+                list(entry) for entry in act.get("image_buttons") or []], act["label"]
+            assert spec.get("channel_confirm") == act.get("channel_confirm"), act["label"]
+            for name, value in (act.get("properties") or {}).items():
+                assert spec["properties"].get(name) == value, (act["label"], name)
 
 
 def test_a_place_set_on_a_tab_is_what_the_remote_is_given(qapp_or_skip, configs_1100,
@@ -154,16 +165,21 @@ def test_the_editor_shows_the_defaults_and_can_empty_or_restore_a_place(qapp_or_
     page = ActivityTabsPage([tv, _device("3", ["Play"])],
                             {"type": "VirtualGeneric", "control": "2"},
                             remote=remotes.get("harmony-1100"))
-    play = next(b for b in page._slots if b.group == "Transport" and b.slot == "Play")
-    assert play.text() == "Play\n(Play)"
+    def face():
+        return page.face("Transport", "Play")
+
+    # the place's name, and what it sends only where that is another name
+    assert face() == ("Play", "", None, False)
     page.set_slot("Transport", "Play", {"blank": True})
-    assert play.text() == "Play\n(nothing)" and not play.isFlat()   # bordered: still settable
+    assert face() == ("Play", "", None, True)            # dimmed, as the remote dims it
+    assert page.tip("Transport", "Play") == "Play: nothing; the remote dims it"
     page.set_slot("Transport", "Play", {"device": "3", "command": "Play"})
-    assert play.text() == "Play\n3: Play"
+    assert face() == ("Play", "3: Play", None, False)
     page.set_slot("Transport", "Play", None)
-    assert play.text() == "Play\n(Play)" and "TV: Play" in play.toolTip()
+    assert face() == ("Play", "", None, False)
+    assert "TV: Play" in page.tip("Transport", "Play")
     page.set_main_device("3")
-    assert "3: Play" in play.toolTip()
+    assert "3: Play" in page.tip("Transport", "Play")
     spec = {}
     page.set_slot("Transport", "Pause", {"blank": True})
     page.apply(spec)
@@ -313,7 +329,7 @@ def test_the_1100_edits_favourites_on_its_top_right_screen(qapp_or_skip):
     page = editor.p3b
     assert page.top_right.currentData() == "Favorites"
     assert page._favourites_warning.text() == ""
-    page.favourites._add_row("News", "command", ("2", "Guide"), None)
+    page.favourites._set(page.favourites.get_buttons() + [("News", "command", ("2", "Guide"), None)])
     spec = editor._collect()
     assert [entry[0] for entry in spec["image_buttons"]] == ["BBC", "News"]
     page.show_screen("Discs", True)
@@ -359,9 +375,12 @@ def test_the_editor_does_not_offer_to_hide_the_number_pad(qapp_or_skip):
                              "properties": {"ControlGroup_Numbers": "False"}},
                             remote=remotes.get("harmony-1100"))
     try:
-        box = page._shown["Numbers"]
-        assert box.isChecked() and not box.isEnabled()
-        assert page._shown["Transport"].isEnabled(), "Transport stays the owner's choice"
+        numbers, transport = (page._shows[page._tab_of[name]["corner"]]
+                              for name in ("Numbers", "Transport"))
+        assert numbers.currentData() == "Numbers" and not numbers.isEnabled()
+        assert numbers.findData(None) < 0, "no Nothing to choose"
+        assert transport.isEnabled(), "Transport stays the owner's choice"
+        assert transport.findData(None) >= 0
     finally:
         # Gone before Qt is: a parentless page left for the end of the session was
         # torn down after the application and crashed the run.

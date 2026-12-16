@@ -331,6 +331,7 @@ def test_the_layouts_dialog_draws_its_buttons_on_the_sheet(qapp_or_skip):
     activity = {"label": "TV", "power_on_devices": ["1"], "layouts": {}}
     dialog = LayoutDialog(activity, DEVICES, "sound")
     assert isinstance(dialog.buttons, ActivityScreenPage)
+    assert dialog.save_cancel is not dialog.buttons
     dialog.close()
 
 
@@ -509,3 +510,49 @@ def test_a_fields_label_is_elided_never_on_a_dash(qapp_or_skip):
         assert not shown.rstrip("….").rstrip().endswith("-"), shown
         if shown != "Macro, 1 step - Living Room TV - PowerOff":
             assert label.toolTip() == "Macro, 1 step - Living Room TV - PowerOff"
+
+
+def _opened_through_every_section(dialog):
+    """Show `dialog` for real - its show event runs - and bring up each section, as an
+    owner clicking down the list would; any exception in a slot fails the test."""
+    import sys
+
+    from afterglow.qt.QtWidgets import QApplication
+    raised = []
+    old_hook = sys.excepthook
+    sys.excepthook = lambda *info: raised.append(info[1])
+    try:
+        dialog.show()
+        QApplication.processEvents()
+        for name in dialog.section_names():
+            dialog.show_section(name)
+            QApplication.processEvents()
+    finally:
+        sys.excepthook = old_hook
+        dialog.close()
+        dialog.deleteLater()
+        QApplication.processEvents()
+    assert not raised, raised
+
+
+# found on develop after 5d73ddc: the layouts dialog's page named `buttons` hid the Save
+# and Cancel box the dialog's show event puts last in the Tab order
+def test_every_section_dialog_opens_and_shows_each_section(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_layouts_dialog import LayoutDialog
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.sections import SectionDialog
+    activity = {"label": "TV", "power_on_devices": ["1"], "layouts": {}}
+    for kind in ("sound", "picture"):
+        _opened_through_every_section(LayoutDialog(activity, DEVICES, kind))
+    for remote in ("harmony-900", "harmony-1100", "harmony-650"):
+        _opened_through_every_section(ActivityEditor(
+            DEVICES, existing={"id": "7", "label": "TV", "control": "1"},
+            remote=remotes.get(remote)))
+    _opened_through_every_section(DeviceEditor(
+        [], existing={"id": "1", "label": "TV", "type": "Television",
+                      "commands": DEVICES[0]["commands"]}))
+    # every dialog built on the base is one of the three above
+    assert {cls.__name__ for cls in SectionDialog.__subclasses__()} <= {
+        "LayoutDialog", "ActivityEditor", "DeviceEditor"}

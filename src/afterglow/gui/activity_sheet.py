@@ -11,12 +11,12 @@ On a remote that opens the activity's favourites with a button of its own (the 6
 "Favorite Channels"), that button is drawn first while there are favourites, and nothing
 goes before it.
 
-The 1100's four screens keep their own editor (activity_screens), whose Buttons tab is
-still the list (activity_buttons.ScreenButtonsPage).
+The 1100's four screens have their own editor (activity_screens): its Buttons screen
+opens this page as the screen's middle.
 """
 from __future__ import annotations
 
-from ..qt.QtCore import QEvent, Qt
+from ..qt.QtCore import QEvent, Qt, QTimer
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                              QSizePolicy, QStackedWidget, QToolButton, QTreeWidget,
@@ -61,6 +61,13 @@ class ActivityScreenPage(QWizardPage):
         self.layouts, self.kind = layout if layout else (None, None)
         kind = activity_layouts.TITLES.get(self.kind)
         self.icons = remote is None or remote.screen_icons
+        self.remote = remote
+        self._cuts: dict = {}             # text: its lines, where the build cuts it
+        self._measured = None
+        self._measure_timer = QTimer(self)
+        self._measure_timer.setSingleShot(True)
+        self._measure_timer.setInterval(250)
+        self._measure_timer.timeout.connect(self._measure)
         self.setTitle(f"{kind} screen buttons" if kind else "Screen buttons")
         self.setSubTitle(
             f"The buttons on the screen while {kind} is pressed in this activity. "
@@ -226,7 +233,30 @@ class ActivityScreenPage(QWizardPage):
         text = str(entry.get("label") or "")
         what = sends(entry)
         icon = entry.get("icon") if self.icons else None
-        return text, ("" if same_name(text, what) else what), icon
+        caption = "" if same_name(text, what) else what
+        if text in self._cuts:
+            # the build cuts it, and an import can bring back only the cut text
+            caption = f"cut - {caption}" if caption else "cut"
+        return text, caption, icon
+
+    def _measure(self):
+        """Ask the remote's build how it draws the activity's own buttons, and mark the
+        ones it cuts (backends.drawn_labels): only where the build draws them - the 5xx."""
+        if self.remote is None or self.layouts is not None:
+            return
+        from .activity_buttons import PROJECT_SETTINGS
+        labels = [None if entry is None else str(entry.get("label") or "")
+                  for entry in self._entries]
+        key = (tuple(labels), tuple(sorted(PROJECT_SETTINGS.items(), key=str)))
+        if key == self._measured:
+            return
+        self._measured = key
+        drawn = backends.drawn_labels(self.remote, {"settings": dict(PROJECT_SETTINGS)},
+                                      "activity_buttons", labels) or []
+        self._cuts = {label: shown["lines"] for label, shown in zip(labels, drawn)
+                      if label and shown and shown["cut"]}
+        self.sheet.canvas.update()
+        self._picked(self.sheet.current)
 
     def _device_name(self, device_id) -> str:
         return next((str(d.get("label") or "?") for d in self.devices
@@ -310,6 +340,7 @@ class ActivityScreenPage(QWizardPage):
                              f"{'s' if pages != 1 else ''}")
         self._mark_used()
         self._picked(self.sheet.current)
+        self._measure_timer.start()
         if self.layouts is not None and not self._storing \
                 and self.layouts.layout(self.kind) is not None:
             self._storing = True
@@ -325,7 +356,9 @@ class ActivityScreenPage(QWizardPage):
         if here:
             page, place = self.sheet.place_of(index + self._offset())
             what = "Empty place" if entry is None else "Button"
-            self.place.setText(f"<b>{what}</b> - page {page}, place {place}")
+            cut = self._cuts.get(str(entry.get("label") or "")) if entry else None
+            shown = (" - the remote shows \"%s\"" % " ".join(cut)) if cut else ""
+            self.place.setText(f"<b>{what}</b> - page {page}, place {place}{shown}")
         elif index == -1 and self._lead:
             self.place.setText("<b>Favourites' button</b> - the remote puts it first")
         else:
@@ -530,16 +563,15 @@ class ActivityScreenPage(QWizardPage):
         return False
 
     # - The favourites' button, the devices taking part, a layout ---------------------
-    def follow_favourites(self, model, label: str) -> None:
-        """Draw ``label`` first while ``model`` - the favourites page's list - has rows."""
-        self._favourites_model, self._favourites_label = model, label
-        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset):
-            signal.connect(self._favourites_changed)
+    def follow_favourites(self, favourites, label: str) -> None:
+        """Draw ``label`` first while ``favourites`` - the favourites page - has any."""
+        self._favourites, self._favourites_label = favourites, label
+        favourites.changed.connect(self._favourites_changed)
         self._favourites_changed()
 
     def _favourites_changed(self, *_args) -> None:
         self.show_favourites_button(
-            self._favourites_label if self._favourites_model.rowCount() else None)
+            self._favourites_label if self._favourites.get_buttons() else None)
 
     def show_favourites_button(self, label: str | None):
         current = self._current()

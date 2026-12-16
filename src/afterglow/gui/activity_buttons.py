@@ -535,197 +535,12 @@ class _ButtonTable(QTableWidget):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
 
 
-class FavouritesPage(QWizardPage):
-    """Favourites: logos that tune to something, with their pages drawn as the remote
-    shows them - six a page, in the grid of the activity's own buttons on every remote
-    that has favourites (the 900's app-main.swf, the One's generator, the 1100's
-    favorite-group-1.swf), filled in order with no gaps."""
-
-    def __init__(self, devices, existing, parent=None, remote=None):
-        super().__init__(parent)
-        self.devices = devices
-        # a remote whose favourites are labels only (the 650's and 700's) is offered no
-        # logo to pick: Logitech never gave them one
-        self.logos = remote is None or remote.favourite_logos
-        self.logo_size = remote.favourite_logo_size if remote is not None else None
-        self.setTitle("Favourites")
-        self.setSubTitle(
-            "Channel logos for the touchscreen. Each one tunes to a channel, sends a "
-            "command, or runs a macro." if self.logos else
-            "Favourite channels, by name. Each one tunes to a channel, sends a command, "
-            "or runs a macro.")
-        layout = QVBoxLayout(self)
-
-        self.table = _ButtonTable(["Logo", "Label", "Does"], pictures=self.logos)
-        body = QHBoxLayout()
-        body.addWidget(self.table, 1)
-        grid = remote.screen_grid("activity") if remote is not None else None
-        self.preview = ScreenPreview(*(grid or (2, 3)),
-                                     title=(existing or {}).get("label") or "")
-        # labels behind a button of the activity's screen are no page of logos to draw
-        self.preview.setVisible(grid is not None and self.logos)
-        self.preview.picked.connect(self.table.selectRow)
-        self.table.currentCellChanged.connect(lambda row, *_rest: self.preview.select(row))
-        body.addWidget(self.preview, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(body, 1)
-        self.dragger = RowDragger(self.table, self._moved)
-
-        row = QHBoxLayout()
-        add = QPushButton("Add favourite...")
-        add.clicked.connect(self._add)
-        edit = QPushButton("Edit...")
-        edit.clicked.connect(self._edit)
-        remove = QPushButton("Remove")
-        remove.clicked.connect(self._remove)
-        for button in (add, edit, remove):
-            row.addWidget(button)
-        row.addStretch()
-        layout.addLayout(row)
-        self.table.itemDoubleClicked.connect(lambda *_: self._edit())
-
-        # Many receivers need the channel number confirmed with OK. Without this the
-        # favourite types the digits and sits there.
-        confirm_row = QHBoxLayout()
-        confirm_row.addWidget(QLabel("Press after the digits:"))
-        self.confirm = FilterCombo()
-        self.confirm.setToolTip(
-            "The key that confirms a channel number on the control device - often "
-            "Select or OK. Leave blank if it tunes as soon as the digits are entered.")
-        confirm_row.addWidget(self.confirm, 1)
-        layout.addLayout(confirm_row)
-        self._control = existing.get("control")
-        self._load_confirm_choices(existing.get("channel_confirm"), self._control)
-
-        for entry in existing.get("image_buttons", []):
-            self._add_row(*entry)
-        for station, number, image in existing.get("channels", []):
-            self._add_row(station, "channel", number, image)
-        for signal in (self.table.model().rowsInserted, self.table.model().rowsRemoved):
-            signal.connect(lambda *_: self._show())
-        self._show()
-
-    def _show(self):
-        """Draw the pages as the list has them: each logo, or its label without one."""
-        self.preview.set_buttons([
-            (label, None, _find_image(image) if image and self.logos else None)
-            for label, _kind, _payload, image in self.get_buttons()])
-
-    def _load_confirm_choices(self, current, control=None):
-        """The confirm key's choices: the commands of the activity's control device,
-        which is where every build sends it once its digits are dialled - before one is
-        chosen, every device's. A key already chosen that the control device lacks stays
-        listed, marked, rather than quietly changing to another."""
-        devices = [d for d in self.devices if d.get("id") == control] or (
-            [] if control else self.devices)
-        names = {c[0] for d in devices for c in d.get("commands", [])}
-        likely = [n for n in ("Select", "OK", "Enter", "NumberEnter") if n in names]
-        rest = sorted(names - set(likely))
-        missing = [(f"{current} (not on the control device)", current)] if (
-            current and control and current not in names) else []
-        self.confirm.set_items([("(none)", None)] + [(n, n) for n in likely + rest]
-                               + missing)
-        if current:
-            self.confirm.select_data(current)
-
-    def set_main_device(self, device_id):
-        """The activity's control device, as its Devices page now says: the confirm key
-        is offered from its commands."""
-        if device_id == getattr(self, "_control", None):
-            return
-        self._control = device_id
-        self._load_confirm_choices(self.confirm.currentData(), device_id)
-
-    def _add_row(self, label, kind, payload, image):
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-        preview = _Preview(PREVIEW - 8)
-        if image:
-            found = _find_image(image)
-            if found:
-                preview.show_file(found)
-            else:
-                preview.setText(Path(str(image)).stem[:6])
-        self.table.setCellWidget(row, 0, preview)
-        self.table.setItem(row, 1, QTableWidgetItem(str(label)))
-        self.table.setItem(row, 2, QTableWidgetItem(_describe(kind, payload)))
-        self.table.item(row, 1).setData(Qt.ItemDataRole.UserRole,
-                                        (label, kind, payload, image))
-        if hasattr(self, "preview"):
-            self._show()
-
-    def set_participating(self, ids):
-        self._participating = list(ids or [])
-
-    def _add(self):
-        dialog = FavouriteDialog(self.devices, self,
-                                 participating=getattr(self, "_participating", None),
-                                 logos=self.logos, logo_size=self.logo_size)
-        if dialog.exec() and dialog.result_data:
-            self._add_row(*dialog.result_data)
-            if dialog.image_path:
-                self._remember_asset(dialog.image_path)
-
-    def _remember_asset(self, path):
-        self.setProperty("assets", (self.property("assets") or []) + [path])
-
-    def _edit(self):
-        """Change a favourite that is already in the list.
-
-        Without this the only way to correct a typo or swap a logo was to delete the
-        row and build it again from nothing.
-        """
-        row = self.table.currentRow()
-        if row < 0:
-            return
-        label, kind, payload, image = self.table.item(row, 1).data(
-            Qt.ItemDataRole.UserRole)
-        dialog = FavouriteDialog(
-            self.devices, self,
-            existing={"label": label, "kind": kind, "payload": payload, "image": image},
-            participating=getattr(self, "_participating", None), logos=self.logos,
-            logo_size=self.logo_size)
-        if dialog.exec() and dialog.result_data:
-            # In its place: it used to go to the end of the list.
-            entries = self.get_buttons()
-            entries[row] = tuple(dialog.result_data)
-            self._set_rows(entries, row)
-            if dialog.image_path:
-                self._remember_asset(dialog.image_path)
-
-    def _set_rows(self, entries, select=None):
-        self.table.setRowCount(0)
-        for entry in entries:
-            self._add_row(*entry)
-        if select is not None:
-            self.table.selectRow(select)
-
-    def _moved(self, from_row, to_row):
-        """Favourites appear on the remote in this order."""
-        self._set_rows(moved_list(self.get_buttons(), from_row, to_row), to_row)
-
-    def _remove(self):
-        row = self.table.currentRow()
-        if row >= 0:
-            self.table.removeRow(row)
-
-    def get_buttons(self):
-        return [self.table.item(r, 1).data(Qt.ItemDataRole.UserRole)
-                for r in range(self.table.rowCount())
-                if self.table.item(r, 1) is not None]
-
-    def get_confirm(self):
-        return self.confirm.currentData()
-
-    def get_assets(self):
-        return list(self.property("assets") or [])
-
-
 class ScreenButtonsPage(QWizardPage):
     """The labelled buttons the activity puts on the touchscreen, in order - a gap is a
     place the remote leaves empty - with the page drawn as the remote shows it.
 
-    Only the 1100's Buttons screen (activity_screens) still uses this list; every other
-    remote's activity page, and the layouts dialog, draw the pages themselves
+    No editor uses this list any more: every remote's activity page, the 1100's Buttons
+    screen and the layouts dialog draw the pages themselves
     (activity_sheet.ActivityScreenPage)."""
 
     def __init__(self, devices, existing, parent=None, remote=None, layout=None):
@@ -967,6 +782,17 @@ def _describe(kind, payload):
 # configuration's logos live in Logos/Imported/<file>/, found by the project's assets,
 # not by their bare names. Set by the Activities tab before it opens an editor.
 _PROJECT_PICTURES: dict[str, str] = {}
+
+
+# the open project's settings - its theme, its language - for what measures text as a
+# build draws it (backends.drawn_labels); set with the pictures, below
+PROJECT_SETTINGS: dict = {}
+
+
+def know_project_settings(settings) -> None:
+    """Tell the editors the open project's settings, for measuring its labels."""
+    PROJECT_SETTINGS.clear()
+    PROJECT_SETTINGS.update(dict(settings or {}))
 
 
 def know_project_pictures(assets) -> None:

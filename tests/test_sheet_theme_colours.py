@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 GUI = Path(__file__).resolve().parents[1] / "src" / "afterglow" / "gui"
-FILES = ("screen_sheet.py", "device_screen.py", "activity_sheet.py", "symbols.py")
+FILES = ("screen_sheet.py", "device_screen.py", "activity_sheet.py", "symbols.py",
+         "screen_picture.py", "favourites_sheet.py", "activity_screens.py")
 LITERAL = re.compile(r"""["']#[0-9a-fA-F]{3,8}["']|QColor\(|GlobalColor\.(?!transparent)"""
                      r"""|(?<![.\w])rgba?\(|color\s*:\s*\w|setAlpha|\.lighter\(|\.darker\(""")
 
@@ -213,7 +214,7 @@ def test_a_long_line_never_widens_the_page(qapp_or_skip):
     editor.resize(900, 640)
     editor.show()
     screen = editor.p3b
-    editor.p3._add_row("TVP1", "channel", "1", "")
+    editor.p3._set([("TVP1", "channel", "1", "")])
     editor.list.setCurrentRow(next(i for i in range(editor.list.count())
                                    if editor.list.item(i).text().strip() == "Screen buttons"))
     QApplication.processEvents()
@@ -245,9 +246,9 @@ def test_buttons_come_last_in_the_tab_order_and_the_page_holder_is_no_stop(qapp_
     dialog.show()
     assert all(area.focusPolicy() == Qt.FocusPolicy.NoFocus
                for area in dialog.stack.findChildren(QScrollArea))
-    save = dialog.buttons.buttons()[0]
+    save = dialog.save_cancel.buttons()[0]
     assert field.nextInFocusChain() is save or field.nextInFocusChain() in \
-        dialog.buttons.buttons()
+        dialog.save_cancel.buttons()
     dialog.close()
 
 

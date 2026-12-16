@@ -15,7 +15,7 @@ def _offered(page):
 
 
 def test_the_confirm_key_is_offered_from_the_control_device(qapp_or_skip):
-    from afterglow.gui.activity_buttons import FavouritesPage
+    from afterglow.gui.favourites_sheet import FavouritesPage
     page = FavouritesPage(_devices(), {"control": "box"})
     assert set(_offered(page)) == {None, "Power", "OK", "Guide"}
     page.set_main_device("tv")
@@ -23,7 +23,7 @@ def test_the_confirm_key_is_offered_from_the_control_device(qapp_or_skip):
 
 
 def test_a_chosen_key_the_control_device_lacks_stays_chosen_and_marked(qapp_or_skip):
-    from afterglow.gui.activity_buttons import FavouritesPage
+    from afterglow.gui.favourites_sheet import FavouritesPage
     page = FavouritesPage(_devices(), {"control": "box", "channel_confirm": "Select"})
     assert page.get_confirm() == "Select"
     assert "not on the control device" in page.confirm.currentText()

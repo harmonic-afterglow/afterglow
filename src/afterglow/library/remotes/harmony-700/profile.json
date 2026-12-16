@@ -279,6 +279,10 @@
     "type_icons": false,
     "favourite_logos": false,
     "favourites_button": "Favorite Channels",
+    "favourites": {"seen": 10, "logitech": 23, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole. logitech: MaxFavoriteChannels in Logitech's product catalogue (afterglow-research/myharmony-products/2026-11-16) - its software's rule, counting channels.", 
+      "lead": "Commands",
+      "_lead": "The build lays an activity's favourites out as its button pages, 2 x 2, with this button first, back to the activity's buttons (backends/harmony_650/compose.py; favourites.commands in its catalogue)."
+    },
     "screen_icons": false,
     "screen_grid": {"device": [2, 2], "activity": [2, 2]},
     "activity_buttons": [

@@ -1,0 +1,572 @@
+"""An activity's favourites as a sheet: every page at once, as the remote lays them out
+(`ScreenSheet`) - logos where the remote shows them, names where it shows names - and
+under it the picked one's own fields in one row: its logo, its label, the number it
+tunes to, its place, Move and Remove.
+
+It replaced a list beside a one-page preview whose arrows turned the preview and left
+the list where it was (issue #43). Every remote with favourites edits them here: the
+activity editor's Favourites section, and on the 1100 the middle of its top-right
+screen, which Edit the favourites... opens (activity_screens).
+
+What the remote decides comes from its profile, never from here: its grid, whether it
+draws logos and at what size, and a button its build puts first on the favourites'
+own screen (the 650's "Commands", `interface.favourites.lead`). Where the remote's
+build cuts a name to fit, the tile says so before the build, by the build's own
+measurement (`backends.drawn_labels`).
+
+A favourite is (label, kind, payload, picture): kind "channel" tunes to the number in
+payload, "command" sends (device, command), "macro" runs its steps. The remote fills
+the pages in order with no gaps, so a drop never leaves one.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from ..qt.QtCore import QSize, Qt, QTimer, pyqtSignal
+from ..qt.QtGui import QIcon, QPixmap
+from ..qt.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+                             QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
+                             QWidget, QWizardPage)
+
+from .activity_buttons import PROJECT_SETTINGS, FavouriteDialog, _describe, _find_image
+from .drag_rows import moved_list
+from .ui_helpers import FilterCombo
+from .screen_sheet import Elided, Quiet, ScreenSheet, modifier
+from .symbols import icon as symbol
+
+NUMBER = re.compile(r"\d+([.-]\d+)?")
+LOGO_SHOWN = (64, 36)                 # the picked one's logo in its fields row
+IN_VIEW = 2                           # pages the tiles are sized to keep in view (R2.3)
+LEAD = object()                       # a button the remote's build puts first
+
+
+def favourite_does(kind, payload) -> str:
+    """Under a favourite's label: the number it tunes to, or what it sends."""
+    if kind == "channel":
+        return str(payload)
+    return _describe(kind, payload)
+
+
+class _Hint(Quiet):
+    """The line under the sheet while a tile is held: wrapped in the fields' own room,
+    asking the layout for none - a wrapped label's height for its width reached the
+    editor's scroll area, which grew a scroll bar mid-drag."""
+
+    def hasHeightForWidth(self):                         # noqa: N802 - Qt's name
+        return False
+
+
+class FavouritesSheet(QWizardPage):
+    """The favourites of `existing` (its image_buttons, and channels in the older form)
+    on the remote's pages, with the confirm key after the digits. As the activity
+    editor's own section (`page`) it heads itself with the activity's name and count and
+    Add favourite...; inside the 1100's screen the screen's header holds them."""
+
+    changed = pyqtSignal()
+
+    def __init__(self, devices, existing, parent=None, remote=None, page: bool = True):
+        super().__init__(parent)
+        self.devices = devices
+        self.logos = remote is None or remote.favourite_logos
+        self.logo_size = remote.favourite_logo_size if remote is not None else None
+        self.remote = remote
+        self._lead = remote.favourites_lead if remote is not None else None
+        self._cuts: dict = {}             # label: its lines, where the build cuts it
+        self._measured = None
+        self._measure_timer = QTimer(self)
+        self._measure_timer.setSingleShot(True)
+        self._measure_timer.setInterval(250)
+        self._measure_timer.timeout.connect(self._measure)
+        self._name = (existing or {}).get("label") or ""
+        self._participating = None
+        self._assets: list = []
+        self._pictures: dict = {}
+        existing = existing or {}
+        self.entries = [tuple(entry) for entry in existing.get("image_buttons") or []]
+        self.entries += [(station, "channel", number, image)
+                         for station, number, image in existing.get("channels") or []]
+        grid = (remote is not None and (remote.favourites_grid
+                                        or remote.screen_grid("activity"))) or (3, 2)
+        # past the most Logitech's software allowed, or where it gave no number the most
+        # any real file of this remote has: said under the sheet, never blocked
+        self._logitech = remote.favourites_logitech if remote is not None else None
+        self._limit = remote.favourites_limit if remote is not None else None
+        self._seen = remote.favourites_seen if remote is not None else None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        self.add_btn = QPushButton(symbol("add"), "Add favourite...")
+        self.add_btn.setToolTip(
+            ("A logo" if self.logos else "A name") + " that tunes to a channel, sends a "
+            "command or runs a macro - after the picked one.")
+        self.add_btn.clicked.connect(self._add)
+        self.summary = QLabel()
+        if page:
+            self.setTitle("Favourites")
+            self.setSubTitle(
+                "Channel logos for the touchscreen. Each one tunes to a channel, sends a "
+                "command, or runs a macro." if self.logos else
+                "Favourite channels, by name. Each one tunes to a channel, sends a "
+                "command, or runs a macro.")
+            head = QHBoxLayout()
+            head.addWidget(self.summary, 1)
+            head.addWidget(self.add_btn)
+            layout.addLayout(head)
+
+        self.sheet = ScreenSheet(grid, self.describe)
+        self.sheet.gaps = False           # the remote fills its pages with no gaps
+        self.sheet.noun = "favourites"
+        # two pages in view where the section has the room; inside the 1100's screen
+        # tab that flattened the tiles to strips with tiny logos, so there the sheet's
+        # own rule sizes them
+        self.sheet.in_view = IN_VIEW if page else None
+        self.sheet.scrolls = bool(remote is not None and remote.favourites_scroll)
+        self.sheet.setAccessibleName("Favourites pages")
+        self.sheet.current_changed.connect(lambda index: self._picked(index - self._offset()))
+        self.sheet.moved.connect(lambda one, other: self._moved(one - self._offset(),
+                                                                other - self._offset()))
+        self.sheet.exchanged.connect(lambda one, other: self._exchanged(
+            one - self._offset(), other - self._offset()))
+        self.sheet.remove_requested.connect(lambda _index: self._remove())
+        self.sheet.edit_requested.connect(lambda _index: self._edit())
+        self.sheet.hint.connect(self._hint)
+        layout.addWidget(self.sheet, 1)
+
+        self.under = QStackedWidget()
+        self.fields = self._fields()
+        self.under.addWidget(self.fields)
+        self.hint = _Hint()
+        self.hint.setWordWrap(True)
+        self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.hint.setMinimumSize(1, 1)
+        self.under.addWidget(self.hint)
+        # the hint takes the fields' own room while a tile is held, never more: a
+        # wrapped line asked for its height and the page grew a scroll bar mid-drag
+        self.under.setFixedHeight(self.fields.sizeHint().height())
+        layout.addWidget(self.under)
+        # one line cut to the room, whole in its tooltip: a wrapped label asks for a
+        # height for its width, and the 1100's screen tab grew a scroll bar
+        self.untested = Elided(quiet=True)
+        self.untested.hide()
+        # what this model of the remote does with them, where one profile covers models
+        # that differ (the 670 has no Media key: they follow the activity's buttons)
+        note = remote.favourites_note(PROJECT_SETTINGS.get("skin")) if remote else None
+        self.note = Elided(note or "", quiet=True)
+        self.note.setVisible(bool(note))
+        layout.addWidget(self.note)
+        layout.addWidget(self.untested)
+
+        # Many receivers need the channel number confirmed with OK. Without this the
+        # favourite types the digits and sits there.
+        confirm_row = QHBoxLayout()
+        confirm_row.addWidget(QLabel("Press after the digits:"))
+        self.confirm = FilterCombo()
+        self.confirm.setToolTip(
+            "The key that confirms a channel number on the control device - often "
+            "Select or OK. Leave blank if it tunes as soon as the digits are entered.")
+        confirm_row.addWidget(self.confirm, 1)
+        layout.addLayout(confirm_row)
+        self._control = existing.get("control")
+        self._load_confirm_choices(existing.get("channel_confirm"), self._control)
+        self._show(0 if self.entries else -1)
+
+    def _fields(self) -> QFrame:
+        box = QFrame()
+        box.setFrameShape(QFrame.Shape.StyledPanel)
+        row = QHBoxLayout(box)
+        row.setContentsMargins(8, 6, 8, 6)
+        # the logo itself is the way to change it: a new picture, or none
+        self.logo = QToolButton()
+        self.logo.setFixedSize(LOGO_SHOWN[0] + 8, LOGO_SHOWN[1] + 8)
+        self.logo.setIconSize(QSize(*LOGO_SHOWN))
+        self.logo.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.logo.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.logo.setToolTip("Its logo: choose another picture, or none")
+        self.logo.setAccessibleName("Logo")
+        menu = QMenu(self.logo)
+        self.choose_logo = menu.addAction("Choose a picture...")
+        self.choose_logo.triggered.connect(self._edit)
+        self.no_logo = menu.addAction("No logo - show the label")
+        self.no_logo.triggered.connect(self._drop_logo)
+        self.logo.setMenu(menu)
+        self.logo.setVisible(self.logos)
+        row.addWidget(self.logo)
+        self.change_btn = QToolButton()
+        self.change_btn.setIcon(symbol("edit"))
+        self.change_btn.setToolTip("Change its logo and what it does (Enter)"
+                                   if self.logos else "Change what it does (Enter)")
+        self.change_btn.setAccessibleName("Change")
+        self.change_btn.clicked.connect(self._edit)
+        row.addWidget(self.change_btn)
+        self.label_label = QLabel("Label:")
+        row.addWidget(self.label_label)
+        self.label = QLineEdit()
+        self.label.textEdited.connect(self._label_edited)
+        self.label.returnPressed.connect(self.sheet.setFocus)
+        row.addWidget(self.label, 3)
+        self.tunes_label = QLabel("Tunes to:")
+        row.addWidget(self.tunes_label)
+        self.tunes = QLineEdit()
+        self.tunes.setMaximumWidth(self.tunes.fontMetrics().horizontalAdvance("0000000") + 16)
+        self.tunes.setToolTip("The channel's number, in digits - 101, for example.")
+        self.tunes.textEdited.connect(self._number_edited)
+        self.tunes.editingFinished.connect(self._number_done)
+        self.tunes.returnPressed.connect(self.sheet.setFocus)
+        row.addWidget(self.tunes)
+        self.does = Elided(quiet=True)
+        row.addWidget(self.does, 2)
+        # its place, and the other favourite on its number: cut to the room, whole in
+        # its tooltip, so a long note never widens the page
+        self.place = Elided(quiet=True)
+        row.addWidget(self.place, 2)
+        self.earlier_btn = QToolButton()
+        self.earlier_btn.setIcon(symbol("arrow_back"))
+        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
+        self.earlier_btn.setAccessibleName("Move earlier")
+        self.earlier_btn.clicked.connect(lambda: self._step(-1))
+        row.addWidget(self.earlier_btn)
+        self.later_btn = QToolButton()
+        self.later_btn.setIcon(symbol("arrow_forward"))
+        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
+        self.later_btn.setAccessibleName("Move later")
+        self.later_btn.clicked.connect(lambda: self._step(1))
+        row.addWidget(self.later_btn)
+        self.remove_btn = QToolButton()
+        self.remove_btn.setIcon(symbol("delete"))
+        self.remove_btn.setToolTip("Remove it (Delete)")
+        self.remove_btn.setAccessibleName("Remove")
+        self.remove_btn.clicked.connect(self._remove)
+        row.addWidget(self.remove_btn)
+        return box
+
+    # - What is shown -------------------------------------------------------------
+    def picture(self, image) -> QPixmap | None:
+        """A favourite's logo, or None where it has none or it is not found."""
+        if not image or not self.logos:
+            return None
+        if image not in self._pictures:
+            found = _find_image(image)
+            picture = QPixmap(str(found)) if found else QPixmap()
+            self._pictures[image] = picture if not picture.isNull() else None
+        return self._pictures[image]
+
+    def describe(self, entry) -> tuple:
+        if entry is LEAD:
+            return str(self._lead), "", None
+        label, kind, payload, image = entry
+        does = favourite_does(kind, payload)
+        other = self.duplicate_of(entry)
+        if other is not None:
+            page, place = self.sheet.place_of(other + self._offset())
+            does += f" - also {place}" if self.sheet.scrolls else f" - also p{page}"
+        if self.cut(entry):
+            does = f"cut - {does}"        # first, so the caption's own cut never hides it
+        return str(label), does, self.picture(image)
+
+    def cut(self, entry) -> list | None:
+        """The lines the remote's build draws ``entry``'s label in, where it cuts it."""
+        label, _kind, _payload, image = entry
+        if self.picture(image) is not None and self.logos:
+            return None                   # a logo is drawn alone, its label not at all
+        return self._cuts.get(str(label))
+
+    def _measure(self):
+        """Ask the remote's build how it draws the labels shown as text, and mark the
+        ones it cuts (backends.drawn_labels): only for a remote whose build draws them."""
+        if self.remote is None:
+            return
+        from .. import backends
+        from .activity_buttons import PROJECT_SETTINGS
+        labels = [None if self.picture(image) is not None and self.logos else str(label)
+                  for label, _kind, _payload, image in self.entries]
+        key = (tuple(labels), tuple(sorted(PROJECT_SETTINGS.items(), key=str)))
+        if key == self._measured:
+            return
+        self._measured = key
+        drawn = backends.drawn_labels(self.remote, {"settings": dict(PROJECT_SETTINGS)},
+                                      "favourites", labels) or []
+        self._cuts = {label: shown["lines"] for label, shown in zip(labels, drawn)
+                      if label and shown and shown["cut"]}
+        self.sheet.canvas.update()
+        self._picked(self.current())
+
+    def duplicate_of(self, entry) -> int | None:
+        """Another favourite tuning to the same number, the first found, or None."""
+        label, kind, payload, _image = entry
+        if kind != "channel":
+            return None
+        return next((index for index, other in enumerate(self.entries)
+                     if other is not entry and other[1] == "channel"
+                     and str(other[2]) == str(payload)), None)
+
+    def pages(self) -> int:
+        return self.sheet.pages()
+
+    def _offset(self) -> int:
+        """1 where the build puts its own button first (the 650's "Commands"), which
+        it does only while there are favourites."""
+        return 1 if self._lead and self.entries else 0
+
+    def _show(self, current: int | None = None):
+        """The sheet as the list has it now, `current` picked (an index of the list)."""
+        lead = [LEAD] if self._offset() else []
+        self.sheet.fixed = len(lead)
+        self.sheet.set_entries(lead + self.entries,
+                               None if current is None else
+                               (current + len(lead) if current >= 0 else -1))
+        self._picked(self.sheet.current - self._offset())
+        self._measure_timer.start()
+        count, pages = len(self.entries), self.pages()
+        self._untested(count)
+        self.add_btn.setEnabled(not self._limit or count < self._limit)
+        name = f"<b>{self._name}</b> - " if self._name else ""
+        paged = "" if self.sheet.scrolls else f", {pages} page{'s' * (pages != 1)}"
+        self.summary.setText(f"{name}{count} favourite{'s' * (count != 1)}{paged}"
+                             if count else f"{name}no favourites yet")
+
+    def _untested(self, count: int):
+        """One quiet line, never a block, past what is known: more favourite channels
+        than Logitech's software allowed (its number counts channels, not commands),
+        or more favourites than one activity has in any real file of this remote."""
+        channels = sum(1 for entry in self.entries if entry[1] == "channel")
+        if self._limit and count >= self._limit:
+            # the remote's own limit, a measured fact: Add stops there
+            over = count - self._limit
+            text = (f"The remote holds at most {self._limit} favourites on an activity"
+                    + (f" - remove {over}." if over else "."))
+        elif self._logitech and channels > self._logitech:
+            text = (f"More favourite channels than Logitech's software allowed on this "
+                    f"remote ({self._logitech}) - not tested on the remote.")
+        elif self._seen == 0 and count:
+            text = ("No Logitech file we have seen for this remote has favourites - not "
+                    "tested on the remote.")
+        elif self._seen and count > self._seen:
+            text = ("More favourites than any Logitech file we have seen for this remote "
+                    "- not tested on the remote.")
+        else:
+            text = ""
+        self.untested.setText(text)
+        self.untested.setVisible(bool(text))
+
+    def _picked(self, index: int):
+        entry = self.entries[index] if 0 <= index < len(self.entries) else None
+        self.fields.setEnabled(entry is not None)
+        for widget in self.fields.findChildren(QWidget):
+            widget.setEnabled(True)       # the lead's pick leaves only its words on
+        lead = entry is None and index == -1 and self._offset() and self.sheet.current == 0
+        # the lead has nothing to edit: its fields make way for why it stays
+        for widget in (self.change_btn, self.label_label, self.label):
+            widget.setVisible(not lead)
+        self.logo.setVisible(self.logos and not lead)
+        for field in (self.label, self.tunes):
+            field.blockSignals(True)
+        if lead:
+            # the lead: the build puts it there to go back to the activity's buttons
+            self.fields.setEnabled(True)
+            for widget in self.fields.findChildren(QWidget):
+                widget.setEnabled(widget is self.place)
+            self.label.clear()
+            self.tunes.clear()
+            self.tunes_label.hide()
+            self.tunes.hide()
+            self.does.hide()
+            self.place.setText(f"<b>{self._lead}</b> - the remote puts it first, back to "
+                               "the activity's buttons; it cannot move")
+            self.logo.setIcon(QIcon())
+            self.logo.setText("")
+        elif entry is None:
+            self.label.clear()
+            self.tunes.clear()
+            self.does.setText("")
+            self.place.setText("")
+            self.logo.setText("")
+            self.tunes_label.show()
+            self.tunes.show()
+            self.does.hide()
+            self.logo.setIcon(QIcon())
+        else:
+            label, kind, payload, image = entry
+            self.label.setText(str(label))
+            channel = kind == "channel"
+            self.tunes_label.setVisible(channel)
+            self.tunes.setVisible(channel)
+            self.does.setVisible(not channel)
+            self.tunes.setText(str(payload) if channel else "")
+            does = favourite_does(kind, payload)
+            # the first letter only: the command's own name stays as it is
+            self.does.setText("" if channel else does[:1].upper() + does[1:])
+            where = self.sheet.where(index + self._offset())
+            other = self.duplicate_of(entry)
+            also = ""
+            if other is not None:
+                also = " - %s also tunes to %s, %s" % (
+                    self.entries[other][0], payload,
+                    self.sheet.where(other + self._offset()))
+            cut = self.cut(entry)
+            if cut:
+                also += " - the remote shows \"%s\"" % " ".join(cut)
+            self.place.setText(f"{where}{also}")
+            picture = self.picture(image)
+            self.logo.setIcon(QIcon(picture) if picture is not None else QIcon())
+            self.logo.setText("" if picture is not None else
+                              (Path(str(image)).stem[:8] if image else "No logo"))
+            self.logo.setToolButtonStyle(
+                Qt.ToolButtonStyle.ToolButtonIconOnly if picture is not None
+                else Qt.ToolButtonStyle.ToolButtonTextOnly)
+            self.no_logo.setEnabled(bool(image))
+            self.earlier_btn.setEnabled(index > 0)
+            self.later_btn.setEnabled(index < len(self.entries) - 1)
+        for field in (self.label, self.tunes):
+            field.blockSignals(False)
+
+    def _hint(self, text: str):
+        self.hint.setText(text)
+        self.under.setCurrentWidget(self.hint if text else self.fields)
+
+    # - Changes ----------------------------------------------------------------------
+    def current(self) -> int:
+        """The picked favourite, an index of the list (the sheet's, less a lead)."""
+        return self.sheet.current - self._offset()
+
+    def _set(self, entries: list, current: int | None = None):
+        self.entries = [tuple(entry) for entry in entries]
+        self._show(current)
+        self.sheet.show_current()         # one added on page 3 is in sight
+        self.changed.emit()
+
+    def _replace(self, index: int, entry: tuple):
+        """One favourite changed in place, the fields left as they are being typed."""
+        self.entries[index] = tuple(entry)
+        lead = [LEAD] if self._offset() else []
+        self.sheet.set_entries(lead + self.entries, index + len(lead))
+        self._measure_timer.start()
+        self.changed.emit()
+
+    def _label_edited(self, text: str):
+        index = self.current()
+        if 0 <= index < len(self.entries):
+            _label, kind, payload, image = self.entries[index]
+            self._replace(index, (text, kind, payload, image))
+
+    def _number_edited(self, text: str):
+        """A number in digits goes in as it is typed; anything else waits for one."""
+        index = self.current()
+        text = text.strip()
+        if 0 <= index < len(self.entries) and NUMBER.fullmatch(text):
+            label, kind, _payload, image = self.entries[index]
+            self._replace(index, (label, kind, text, image))
+            self._picked(index)
+
+    def _number_done(self):
+        """Left with no number in digits: it shows the number it still tunes to."""
+        index = self.current()
+        if 0 <= index < len(self.entries) and not NUMBER.fullmatch(self.tunes.text().strip()):
+            self.tunes.setText(str(self.entries[index][2]))
+
+    def _drop_logo(self):
+        """No logo: the remote shows the favourite's label instead."""
+        index = self.current()
+        if 0 <= index < len(self.entries):
+            label, kind, payload, _image = self.entries[index]
+            self._set([*self.entries[:index], (label, kind, payload, ""),
+                       *self.entries[index + 1:]], index)
+
+    def _step(self, step: int):
+        index = self.current()
+        target = index + step
+        if 0 <= index < len(self.entries) and 0 <= target < len(self.entries):
+            self._moved(index, target)
+
+    def _moved(self, one: int, other: int):
+        """Favourites appear on the remote in this order."""
+        self._set(moved_list(self.entries, one, other), other)
+
+    def _exchanged(self, one: int, other: int):
+        entries = list(self.entries)
+        if 0 <= other < len(entries):
+            entries[one], entries[other] = entries[other], entries[one]
+            self._set(entries, other)
+
+    def _remove(self):
+        index = self.current()
+        if 0 <= index < len(self.entries):
+            entries = list(self.entries)
+            del entries[index]
+            self._set(entries, min(index, len(entries) - 1))
+
+    def _dialog(self, existing=None) -> FavouriteDialog:
+        return FavouriteDialog(self.devices, self, existing=existing,
+                               participating=self._participating, logos=self.logos,
+                               logo_size=self.logo_size)
+
+    def _add(self):
+        dialog = self._dialog()
+        if dialog.exec() and dialog.result_data:
+            at = self.current() + 1 if self.current() >= 0 else len(self.entries)
+            entries = list(self.entries)
+            entries.insert(at, tuple(dialog.result_data))
+            self._remember(dialog)
+            self._set(entries, at)
+        self.sheet.setFocus()
+
+    def _edit(self):
+        """Change the picked favourite, in its place."""
+        index = self.current()
+        if not 0 <= index < len(self.entries):
+            return
+        label, kind, payload, image = self.entries[index]
+        dialog = self._dialog({"label": label, "kind": kind, "payload": payload,
+                               "image": image})
+        if dialog.exec() and dialog.result_data:
+            entries = list(self.entries)
+            entries[index] = tuple(dialog.result_data)
+            self._remember(dialog)
+            self._set(entries, index)
+        self.sheet.setFocus()
+
+    def _remember(self, dialog):
+        if dialog.image_path:
+            self._assets.append(dialog.image_path)
+            self._pictures.pop(Path(str(dialog.image_path)).name, None)
+
+    # - The confirm key -------------------------------------------------------------
+    def _load_confirm_choices(self, current, control=None):
+        """The confirm key's choices: the commands of the activity's control device,
+        which is where every build sends it once its digits are dialled - before one is
+        chosen, every device's. A key already chosen that the control device lacks stays
+        listed, marked, rather than quietly changing to another."""
+        devices = [d for d in self.devices if d.get("id") == control] or (
+            [] if control else self.devices)
+        names = {c[0] for d in devices for c in d.get("commands", [])}
+        likely = [n for n in ("Select", "OK", "Enter", "NumberEnter") if n in names]
+        rest = sorted(names - set(likely))
+        missing = [(f"{current} (not on the control device)", current)] if (
+            current and control and current not in names) else []
+        self.confirm.set_items([("(none)", None)] + [(n, n) for n in likely + rest]
+                               + missing)
+        if current:
+            self.confirm.select_data(current)
+
+    # - The calls the activity editors make ----------------------------------------
+    def set_main_device(self, device_id):
+        if device_id == self._control:
+            return
+        self._control = device_id
+        self._load_confirm_choices(self.confirm.currentData(), device_id)
+
+    def set_participating(self, ids):
+        self._participating = list(ids or [])
+
+    def get_buttons(self) -> list:
+        return [tuple(entry) for entry in self.entries]
+
+    def get_confirm(self):
+        return self.confirm.currentData()
+
+    def get_assets(self) -> list:
+        return list(self._assets)
+
+
+# the activity editors' name for it
+FavouritesPage = FavouritesSheet

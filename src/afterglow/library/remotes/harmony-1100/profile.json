@@ -955,6 +955,7 @@
     }
   },
   "interface": {
+    "favourites": {"seen": 0, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole."},
     "_comment": "No RF blasters: the 1100's infrared path has no RF port (IRQueue.lua). Languages are the 900's until the 1100's own are read.",
     "tabs": [
       "devices",

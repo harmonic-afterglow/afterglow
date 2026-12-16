@@ -48,6 +48,7 @@ from .icons import pixmap as glyph_pixmap
 SPACING, PAD, HEAD, PAGE_GAP_X, PAGE_GAP_Y = 6, 8, 18, 8, 10
 TILE_MIN = (96, 50)
 TILE_MAX = (200, 110)
+LIST_ROW = (360, TILE_MIN[1])   # a row of a list the remote scrolls, at its widest
 ASPECT_MAX = 0.9          # a tile is at most this tall for its width
 ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
 SCROLL_EDGE = 24          # how near the top or bottom edge a drag scrolls the sheet
@@ -410,6 +411,81 @@ def accent_pen(painter: QPainter, colour: dict, behind: QColor, width: float,
     return pens
 
 
+def paint_face(painter: QPainter, rect: QRectF, face: tuple, colour: dict, font: QFont,
+               small: QFont, picked: bool = False, *, quiet: bool = False,
+               icon_caption: bool = False):
+    """A tile's face - (text, caption, icon) - inside `rect`: the sheet's tiles and the
+    1100's screen picture share it. `icon` is one of the remote's glyphs by name, or a
+    picture (a favourite's logo); with `icon_caption` the text goes small under the icon,
+    as a side bar of the 1100 puts it, never over it. `quiet` draws the text as a place
+    the remote dims."""
+    text, caption, icon = face
+    inner = rect.adjusted(6, 4, -6, -4)
+    metrics = QFontMetrics(font)
+    small_metrics = QFontMetrics(small)
+    text_role = "picked_text" if picked else ("caption" if quiet else "text")
+    picture = None
+    if isinstance(icon, QPixmap):
+        picture = icon if not icon.isNull() else None
+    elif icon:
+        picture = glyph_pixmap(icon, 64)
+        picture = picture if not picture.isNull() else None
+    caption_lines = 1
+    if picture is not None and icon_caption and text:
+        # a side bar's text goes small under its icon, on two lines where it needs them
+        caption, text = text, ""
+        caption_lines = 2 if small_metrics.horizontalAdvance(caption) > inner.width() \
+            and inner.height() >= 24 + 2 * small_metrics.height() else 1
+    captions = fit_lines(small_metrics, caption, int(inner.width()), caption_lines) \
+        if caption else []
+    caption_h = small_metrics.height() * len(captions)
+    lines = []
+    if picture is not None:
+        logo = isinstance(icon, QPixmap)
+        line_count = 0
+        if text:
+            spare = inner.height() - caption_h - 24
+            line_count = 2 if logo and spare >= 3 * metrics.height() else 1
+        room = inner.height() - caption_h - line_count * metrics.height()
+        if logo:
+            fitted = picture.scaled(int(inner.width()), int(max(12, room - 2)),
+                                    Qt.AspectRatioMode.KeepAspectRatio,
+                                    Qt.TransformationMode.SmoothTransformation)
+        else:
+            side = int(max(12, min(room, inner.width(), 48)))
+            fitted = picture.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
+                                    Qt.TransformationMode.SmoothTransformation)
+        if text:
+            lines = fit_lines(metrics, text, int(inner.width()), line_count)
+        block = fitted.height() + len(lines) * metrics.height() + caption_h
+        top = inner.top() + max(0.0, (inner.height() - block) / 2)
+        painter.drawPixmap(int(inner.center().x() - fitted.width() / 2), int(top), fitted)
+        top += fitted.height()
+    else:
+        room = max(1, int((inner.height() - caption_h) // metrics.height()))
+        lines = fit_lines(metrics, text, int(inner.width()), min(3, room)) if text else []
+        top = inner.top() + (inner.height() - caption_h - len(lines) * metrics.height()) / 2
+    painter.setFont(font)
+    painter.setPen(colour[text_role])
+    for number, line in enumerate(lines):
+        painter.drawText(QRectF(inner.left(), top + number * metrics.height(),
+                                inner.width(), metrics.height()),
+                         Qt.AlignmentFlag.AlignCenter, line)
+    if captions:
+        painter.setFont(small)
+        painter.setPen(colour["picked_text" if picked else "caption"])
+        below = top + len(lines) * metrics.height() if picture is not None else \
+            inner.bottom() - caption_h
+        below = min(below, inner.bottom() - caption_h)
+        for number, line in enumerate(captions):
+            if len(captions) == 1:
+                line = small_metrics.elidedText(caption, Qt.TextElideMode.ElideRight,
+                                                int(inner.width()))
+            painter.drawText(QRectF(inner.left(), below + number * small_metrics.height(),
+                                    inner.width(), small_metrics.height()),
+                             Qt.AlignmentFlag.AlignCenter, line)
+
+
 class HeldTile(QWidget):
     """The tile being dragged, in a window of its own that follows the pointer: drawn
     inside the sheet it was cut at a page's edge (Mac) and at the sheet's (Windows), and
@@ -471,7 +547,7 @@ class SheetCanvas(QWidget):
 
     # - geometry ----------------------------------------------------------------
     def block_size(self) -> tuple[float, float]:
-        columns, rows = self.sheet.grid
+        columns, rows = self.sheet.laid_grid()
         return (columns * self.tile[0] + (columns - 1) * SPACING + 2 * PAD,
                 HEAD + rows * self.tile[1] + (rows - 1) * SPACING + 2 * PAD)
 
@@ -481,7 +557,7 @@ class SheetCanvas(QWidget):
                       (page // self.per_row) * (height + PAGE_GAP_Y), width, height)
 
     def place_rect(self, index: int) -> QRectF:
-        columns, _rows = self.sheet.grid
+        columns, _rows = self.sheet.laid_grid()
         page, slot = divmod(index, self.sheet.per_page)
         block = self.page_rect(page)
         return QRectF(block.x() + PAD + (slot % columns) * (self.tile[0] + SPACING),
@@ -497,7 +573,14 @@ class SheetCanvas(QWidget):
 
     def lay_out(self, width: int, height: int):
         """Size the tiles for a viewport of `width` x `height` (`grow`)."""
-        tile_w, tile_h, per_row = grow(width, height, self.sheet.grid, self.sheet.pages())
+        if self.sheet.scrolls:
+            # a list the remote scrolls: its rows as it shows them, one wide short row
+            # each, every one in one column - the heading says how many are in view
+            tile_w, tile_h, per_row = int(min(width - 2 * PAD - 2, LIST_ROW[0])), \
+                LIST_ROW[1], 1
+        else:
+            tile_w, tile_h, per_row = grow(width, height, self.sheet.grid,
+                                           self.sheet.pages(), visible=self.sheet.in_view)
         self.tile, self.per_row = (tile_w, tile_h), per_row
         block_w, block_h = self.block_size()
         lines = math.ceil(self.sheet.pages() / per_row)
@@ -526,7 +609,7 @@ class SheetCanvas(QWidget):
             painter.setPen(colour["page_text"])
             painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                             f"Page {page + 1}")
+                             self.sheet.heading(page))
             for slot in range(self.sheet.per_page):
                 index = page * self.sheet.per_page + slot
                 self._tile(painter, index, colour, small)
@@ -677,45 +760,8 @@ class SheetCanvas(QWidget):
 
     def _face(self, painter: QPainter, rect: QRectF, entry, colour: dict, small: QFont,
               picked: bool = False):
-        text, caption, icon = self.sheet.describe(entry)
-        inner = rect.adjusted(6, 4, -6, -4)
-        metrics = QFontMetrics(self.font())
-        small_metrics = QFontMetrics(small)
-        caption_h = small_metrics.height() if caption else 0
-        top = inner.top()
-        if icon:
-            picture = glyph_pixmap(icon, 64)
-            if not picture.isNull():
-                room = inner.height() - caption_h - (metrics.height() if text else 0)
-                side = int(max(12, min(room, inner.width(), 48)))
-                picture = picture.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio,
-                                         Qt.TransformationMode.SmoothTransformation)
-                block = side + (metrics.height() if text else 0) + caption_h
-                top = inner.top() + (inner.height() - block) / 2
-                painter.drawPixmap(int(inner.center().x() - picture.width() / 2), int(top),
-                                   picture)
-                top += side
-                lines = [metrics.elidedText(text, Qt.TextElideMode.ElideRight,
-                                            int(inner.width()))] if text else []
-            else:
-                icon = None
-        if not icon:
-            room = max(1, int((inner.height() - caption_h) // metrics.height()))
-            lines = fit_lines(metrics, text, int(inner.width()), min(3, room)) if text else []
-            top = inner.top() + (inner.height() - caption_h - len(lines) * metrics.height()) / 2
-        painter.setFont(self.font())
-        painter.setPen(colour["picked_text" if picked else "text"])
-        for number, line in enumerate(lines):
-            painter.drawText(QRectF(inner.left(), top + number * metrics.height(),
-                                    inner.width(), metrics.height()),
-                             Qt.AlignmentFlag.AlignCenter, line)
-        if caption:
-            painter.setFont(small)
-            painter.setPen(colour["picked_text" if picked else "caption"])
-            painter.drawText(QRectF(inner.left(), inner.bottom() - caption_h, inner.width(),
-                                    caption_h), Qt.AlignmentFlag.AlignCenter,
-                             small_metrics.elidedText(caption, Qt.TextElideMode.ElideRight,
-                                                      int(inner.width())))
+        paint_face(painter, rect, self.sheet.describe(entry), colour, self.font(), small,
+                   picked)
 
     # - input -------------------------------------------------------------------
     def mousePressEvent(self, event):
@@ -814,6 +860,11 @@ class ScreenSheet(QScrollArea):
         self.setAccessibleName("Screen pages")
         self.gaps = True                   # whether a drop may fill an empty place
         self.fixed = 0                     # leading places the remote puts there itself
+        self.noun = "buttons"              # what the hint calls the tiles after a drop
+        self.in_view = None                # pages tiles are sized to keep in view; all
+        # a list the remote scrolls one place at a time (the 688's Media list): one
+        # column of every place, `grid`'s rows in view, no pages
+        self.scrolls = False
         self.drag = None
         self.held = None                   # the HeldTile window, made at the first drag
         self._scroller = QTimer(self)
@@ -823,7 +874,25 @@ class ScreenSheet(QScrollArea):
     # - what is shown -----------------------------------------------------------
     @property
     def per_page(self) -> int:
+        if self.scrolls:                   # every place, and one for the next at the end
+            return len(self.entries) + 1
         return self.grid[0] * self.grid[1]
+
+    def laid_grid(self) -> tuple[int, int]:
+        """The grid a page is drawn in: the remote's, or a scrolling list's one column
+        of every place."""
+        return (1, self.per_page) if self.scrolls else self.grid
+
+    def heading(self, page: int) -> str:
+        if self.scrolls:
+            rows = self.grid[1]
+            return f"About {rows} in view - the list scrolls one at a time"
+        return f"Page {page + 1}"
+
+    def where(self, index: int) -> str:
+        """"page 2, place 3", or a scrolling list's "place 7"."""
+        page, place = self.place_of(index)
+        return f"place {place}" if self.scrolls else f"page {page}, place {place}"
 
     def pages(self) -> int:
         return max(1, -(-len(self.entries) // self.per_page))
@@ -849,24 +918,28 @@ class ScreenSheet(QScrollArea):
             return
         self.current = index
         self.canvas.update()
-        if index >= 0:
-            rect = self.canvas.place_rect(index)
-            self.ensureVisible(int(rect.center().x()), int(rect.center().y()),
-                               int(rect.width() / 2) + 4, int(rect.height() / 2) + HEAD)
+        self.show_current()
         self._announce()
         self.current_changed.emit(index)
+
+    def show_current(self):
+        """Scroll the picked place into view."""
+        if self.current >= 0:
+            rect = self.canvas.place_rect(self.current)
+            self.ensureVisible(int(rect.center().x()), int(rect.center().y()),
+                               int(rect.width() / 2) + 4, int(rect.height() / 2) + HEAD)
 
     def describe_place(self, index: int) -> str:
         """The picked place in words, for a screen reader and the fields row."""
         if not 0 <= index < len(self.entries):
             return ""
-        page, place = self.place_of(index)
+        where = self.where(index)
         entry = self.entries[index]
         if entry is None:
-            return f"Empty place, page {page}, place {place}"
+            return f"Empty place, {where}"
         text, caption, _icon = self.describe(entry)
         sends = f", sends {caption}" if caption else ""
-        return f"Button {text or caption}{sends}, page {page}, place {place}"
+        return f"Button {text or caption}{sends}, {where}"
 
     def _announce(self):
         self.canvas.setAccessibleName(self.describe_place(self.current) or "Screen pages")
@@ -1058,10 +1131,11 @@ class ScreenSheet(QScrollArea):
         page = self.place_of(index)[0]
         before = self._name(self.entries[index])
         where = ""
-        if drag["source"] is None or self.place_of(drag["source"])[0] != page:
+        if not self.scrolls and (drag["source"] is None
+                                 or self.place_of(drag["source"])[0] != page):
             where = f"on page {page}, "
-        return (f"Drop here: {what} {goes} {where}before {before}; {before} and the buttons "
-                f"after it move {places} on.")
+        return (f"Drop here: {what} {goes} {where}before {before}; {before} and the "
+                f"{self.noun} after it move {places} on.")
 
     def _scroll_tick(self):
         """Scroll while a drag is held near the top or bottom edge."""

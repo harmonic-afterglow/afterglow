@@ -11,7 +11,7 @@ from ..qt.QtCore import Qt, QSize, pyqtSignal
 
 from .macro import MacroEditorWidget, StartupEditor
 from .project import (drop_retired_fields)
-from .activity_buttons import FavouritesPage
+from .favourites_sheet import FavouritesPage
 from .activity_sheet import ActivityScreenPage
 from .ui_helpers import (FilterCombo, icon_button)
 
@@ -185,7 +185,7 @@ def link_favourites_button(favourites, screen, profile) -> None:
     label = getattr(profile, "favourites_button", None)
     if not label or not hasattr(screen, "follow_favourites"):
         return
-    screen.follow_favourites(favourites.table.model(), label)
+    screen.follow_favourites(favourites, label)
 
 
 def button_holders(activities, editing=None) -> dict:
