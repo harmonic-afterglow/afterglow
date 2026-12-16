@@ -72,6 +72,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Add Command: a command typed out in full can be added.** OK stayed grey until the
+  command was picked from the list or Return was pressed.
+
 - **Harmony 550/555: an activity with a long name keeps its Sound and Picture layouts on
   import.** When the remote's menu had cut an activity's name ("Watch a Movie in t.."),
   reading the configuration lost both its layouts.
