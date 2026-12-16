@@ -70,3 +70,11 @@ def is_own_command(key: str, command: str) -> bool:
            "VolumeMute": ("Mute",), "NumberEnter": ("Enter",)}
     return (command == key or command in own.get(key, ())
             or command in KEY_STAND_INS.get(key, ()))
+
+
+def off_device_page(command: str, bound) -> bool:
+    """Whether a device page not arranged yet leaves ``command`` off, as the 5xx's build
+    does (`devices.lowered_devices`, "hidden"): a key it is on is the key it is for -
+    VolumeUp on VolumeUp, 1 on Number1. The editor's Screen page shows the same page
+    with it (`RemoteProfile.device_page_rule`)."""
+    return any(is_own_command(key, command) for key in bound)

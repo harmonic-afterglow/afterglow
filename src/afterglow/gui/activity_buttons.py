@@ -722,7 +722,11 @@ class FavouritesPage(QWizardPage):
 
 class ScreenButtonsPage(QWizardPage):
     """The labelled buttons the activity puts on the touchscreen, in order - a gap is a
-    place the remote leaves empty - with the page drawn as the remote shows it."""
+    place the remote leaves empty - with the page drawn as the remote shows it.
+
+    Only the 1100's Buttons screen (activity_screens) still uses this list; every other
+    remote's activity page, and the layouts dialog, draw the pages themselves
+    (activity_sheet.ActivityScreenPage)."""
 
     def __init__(self, devices, existing, parent=None, remote=None, layout=None):
         super().__init__(parent)

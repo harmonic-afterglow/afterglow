@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 
 from ..qt.QtCore import QByteArray, QRect, QRectF, QSize, Qt
-from ..qt.QtGui import QGuiApplication, QIcon, QIconEngine, QPainter, QPalette, QPixmap
+from ..qt.QtGui import QColor, QGuiApplication, QIcon, QIconEngine, QPainter, QPalette, QPixmap
 from ..qt.QtSvg import QSvgRenderer
 
 from .. import paths
@@ -24,9 +24,15 @@ def _source(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def svg(name: str, colour: str) -> bytes:
-    """The icon as SVG, filled with ``colour``."""
-    return _source(name).replace("<svg ", f'<svg fill="{colour}" ', 1).encode()
+def svg(name: str, colour) -> bytes:
+    """The icon as SVG, filled with ``colour`` - a name, or a QColor whose alpha becomes
+    the fill's opacity."""
+    opacity = ""
+    if isinstance(colour, QColor):
+        if colour.alpha() < 255:
+            opacity = f' fill-opacity="{colour.alphaF():.3f}"'
+        colour = colour.name()
+    return _source(name).replace("<svg ", f'<svg fill="{colour}"{opacity} ', 1).encode()
 
 
 class _SymbolEngine(QIconEngine):
@@ -38,10 +44,24 @@ class _SymbolEngine(QIconEngine):
         self.name = name
         self.role = role
 
-    def _colour(self, mode) -> str:
-        group = (QPalette.ColorGroup.Disabled if mode == QIcon.Mode.Disabled
-                 else QPalette.ColorGroup.Active)
-        return QGuiApplication.palette().color(group, self.role).name()
+    def _colour(self, mode) -> QColor:
+        """The role's colour for the icon's state, as the theme gives it. A disabled one
+        keeps its alpha - the Mac's disabled text is black at a quarter strength, and as
+        a bare name it was black, so a disabled icon stayed black beside its greyed
+        label. Where a theme gives the same colour for both states, the next role that
+        differs: the Disabled group's text, then PlaceholderText, then Mid."""
+        palette = QGuiApplication.palette()
+        off = QPalette.ColorGroup.Disabled
+        active = palette.color(QPalette.ColorGroup.Active, self.role)
+        if mode != QIcon.Mode.Disabled:
+            return active
+        for group, role in ((off, self.role), (off, QPalette.ColorRole.Text),
+                            (off, QPalette.ColorRole.PlaceholderText),
+                            (off, QPalette.ColorRole.Mid)):
+            colour = palette.color(group, role)
+            if colour.rgba() != active.rgba():
+                return colour
+        return colour
 
     def paint(self, painter: QPainter, rect: QRect, mode, state):
         renderer = QSvgRenderer(QByteArray(svg(self.name, self._colour(mode))))
