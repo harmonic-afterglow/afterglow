@@ -90,6 +90,23 @@ class SectionDialog(QDialog):
         if self.list.currentItem() is None:
             self.list.setCurrentItem(item)
 
+    def _buttons_last(self):
+        """Save and Cancel last in the Tab order, after the open page: they were made
+        before the pages, and with Full Keyboard Access sat in the middle."""
+        last, widget = None, self.list
+        for _ in range(2000):
+            widget = widget.nextInFocusChain()
+            if widget is self.list:
+                break
+            if self.stack.isAncestorOf(widget) and \
+                    widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+                last = widget
+        if last is None:
+            return
+        for button in self.buttons.buttons():
+            QWidget.setTabOrder(last, button)
+            last = button
+
     def section_names(self) -> list[str]:
         return list(self._names)
 
@@ -106,6 +123,7 @@ class SectionDialog(QDialog):
         every page fits and the screen is big enough (Linux, Windows) nothing changes.
         """
         super().showEvent(event)
+        self._buttons_last()
         if getattr(self, "_fitted", False):
             return
         self._fitted = True
@@ -175,6 +193,8 @@ def _scrolled(widget: QWidget) -> QWidget:
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+    # a holder, not a control: it was an invisible Tab stop (Mac, Full Keyboard Access)
+    scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     scroll.setWidget(widget)
     if sys.platform == "darwin":
         # macOS overlay scroll bars stay hidden until one scrolls, even set to always

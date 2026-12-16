@@ -26,7 +26,7 @@ from .. import activity_layouts, backends
 from .activity_buttons import ScreenButtonDialog
 from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
                             same_name)
-from .screen_sheet import Quiet, ScreenSheet, modifier
+from .screen_sheet import Quiet, ScreenSheet, roomy, modifier
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
@@ -42,12 +42,11 @@ def as_entry(entry):
 
 
 def sends(entry: dict) -> str:
-    """What a button sends, short: its command, or a macro's one command, or its steps."""
+    """What a button does, short, under its text: its command, or a macro's steps - a
+    one-step macro too, saved as a macro and shown as one."""
     macro = entry.get("macro")
-    if macro and len(macro) == 1 and macro[0][0] == "command" and len(macro[0]) >= 3:
-        return str(macro[0][2])
     if macro:
-        return f"{len(macro)} steps"
+        return f"{len(macro)} step{'s' if len(macro) != 1 else ''}"
     return str(entry.get("command") or "")
 
 
@@ -93,7 +92,11 @@ class ActivityScreenPage(QWizardPage):
         self.find.textChanged.connect(self._filter)
         self.find.installEventFilter(self)
         side.addWidget(self.find)
+        # a grouped list: each device's name in bold over its commands, no indent - an
+        # indent's branch area stayed grey beside a selected row on the Mac
         self.commands = QTreeWidget()
+        self.commands.setIndentation(0)
+        self.commands.setRootIsDecorated(False)
         self.commands.setHeaderHidden(True)
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -131,6 +134,7 @@ class ActivityScreenPage(QWizardPage):
         right = QVBoxLayout()
         head = QHBoxLayout()
         self.summary = QLabel()
+        roomy(self.summary)
         head.addWidget(self.summary, 1)
         self.more_btn = QPushButton(symbol("menu"), "More")
         more = QMenu(self.more_btn)
@@ -178,6 +182,7 @@ class ActivityScreenPage(QWizardPage):
         grid = QGridLayout(box)
         grid.setContentsMargins(8, 6, 8, 6)
         self.place = QLabel()
+        roomy(self.place)
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()
@@ -205,6 +210,7 @@ class ActivityScreenPage(QWizardPage):
         self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
         self.does = Quiet()
+        roomy(self.does)
         grid.addWidget(self.does, 1, 2)
         self.change_btn = QPushButton(symbol("edit"), "Change...")
         self.change_btn.setToolTip("What it does" + (", and its icon" if self.icons else ""))
@@ -240,6 +246,9 @@ class ActivityScreenPage(QWizardPage):
                 continue
             top = QTreeWidgetItem([str(device.get("label") or device.get("id"))])
             top.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            bold = top.font(0)
+            bold.setBold(True)
+            top.setFont(0, bold)
             names = sorted({str(row[0]) for row in device.get("commands") or [] if row},
                            key=natural)
             for name in names:
@@ -251,18 +260,23 @@ class ActivityScreenPage(QWizardPage):
         self._mark_used()
 
     def _mark_used(self):
-        where = {}
+        # an activity may hold two buttons for one command (each with its own text), as
+        # the remotes' own configurations do: every page it is on is marked
+        where: dict = {}
         for index, entry in enumerate(self._entries):
             if entry is not None and entry.get("command"):
                 key = (str(entry.get("device")), str(entry["command"]))
-                where.setdefault(key, self.sheet.place_of(index + self._offset())[0])
+                page = self.sheet.place_of(index + self._offset())[0]
+                if page not in where.setdefault(key, []):
+                    where[key].append(page)
         for top in range(self.commands.topLevelItemCount()):
             parent = self.commands.topLevelItem(top)
             for row in range(parent.childCount()):
                 item = parent.child(row)
                 device, name = item.data(0, COMMAND_ROLE)
-                page = where.get((str(device), name))
-                item.setData(0, PAGE_ROLE, f"page {page}" if page else None)
+                pages = where.get((str(device), name))
+                item.setData(0, PAGE_ROLE, ("page " if len(pages) == 1 else "pages ")
+                             + ", ".join(str(page) for page in pages) if pages else None)
 
     def _filter(self, text: str):
         text = text.strip().casefold()
@@ -317,7 +331,7 @@ class ActivityScreenPage(QWizardPage):
             what = "Empty place" if entry is None else "Button"
             self.place.setText(f"<b>{what}</b> - page {page}, place {place}")
         elif index == -1 and self._lead:
-            self.place.setText("<b>The favourites' button</b> - the remote puts it first")
+            self.place.setText("<b>Favourites' button</b> - the remote puts it first")
         else:
             self.place.setText("<b>No button picked</b>")
         for widget in (self.text, self.text_label, self.change_btn):
@@ -331,8 +345,11 @@ class ActivityScreenPage(QWizardPage):
         if entry is None:
             self.does.setText("")
         elif entry.get("macro"):
-            self.does.setText(f"Runs {sends(entry)}" if " steps" in sends(entry)
-                              else f"Sends {sends(entry)}")
+            macro = entry["macro"]
+            one = macro[0] if len(macro) == 1 and macro[0][0] == "command" and \
+                len(macro[0]) >= 3 else None
+            self.does.setText(f"Macro, 1 step - {self._device_name(one[1])} - {one[2]}"
+                              if one else f"Macro, {sends(entry)}")
         else:
             self.does.setText(f"{self._device_name(entry.get('device'))} - "
                               f"{entry.get('command')}")

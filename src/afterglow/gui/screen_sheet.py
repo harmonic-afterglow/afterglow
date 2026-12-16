@@ -155,7 +155,9 @@ def fit_lines(metrics: QFontMetrics, text: str, width: int, lines: int) -> list[
     return out
 
 
-TEXT_CONTRAST, LINE_CONTRAST = 4.5, 3.0      # WCAG 1.4.3 text, 1.4.11 outlines
+TEXT_CONTRAST = 4.5       # WCAG 1.4.3: primary text and the picked tile
+QUIET_CONTRAST = 1.5       # quiet text and outlines: the theme's own, unless nearly gone
+STEP_CONTRAST = 1.04       # a page panel visibly different from its tiles
 
 
 def _luminance(colour: QColor) -> float:
@@ -193,51 +195,77 @@ def pick(palette: QPalette, group, choices, backs, needed: float) -> QColor:
     return colour
 
 
+def _differs(palette: QPalette, group, choices, from_colour: QColor) -> QColor:
+    """The first of ``choices`` that is a visible step from ``from_colour``, else the
+    first: a page must differ from its tiles where a theme's Window equals its Base (the
+    Mac in light mode, Window = Base = Button = white); where no role does (a two-colour
+    high-contrast theme) the outlines alone show the pages."""
+    ink = palette.color(group, QPalette.ColorRole.WindowText)
+    for choice in choices:
+        colour = palette.color(group, choice)
+        # a step from the tile, and still a ground for the window's text ("Page 1")
+        if contrast(colour, from_colour) >= STEP_CONTRAST and \
+                contrast(ink, colour) >= TEXT_CONTRAST:
+            return colour
+    return palette.color(group, choices[0])
+
+
 def colours(palette: QPalette, enabled: bool = True) -> dict:
     """What the sheet paints, each a role of the widget's own palette, in its Disabled
-    group while the sheet is disabled:
-    - behind the pages Base, a page Window, a tile Base with Text on it - a tile reads as
-      a card in the theme's own list colours, and Button is the same as Window in most
-      themes, so a tile would vanish on its page;
-    - outlines Mid, else Dark, Shadow or the text colour, the first that stands 3:1;
-    - quiet text (captions, "Page 1", "empty place") PlaceholderText, else the Disabled
-      group's text, else the text itself, the first that stands 4.5:1;
-    - the picked tile Highlight with HighlightedText, as a selected row (else Text,
-      WindowText or Base, the first that stands 4.5:1 on Highlight, else Base with
-      Text); its frame
-      Highlight, or the page's text where Highlight is too close to Window;
-    - the landing bar and swap outline Accent (Qt 6.6 on), else Highlight, else the text.
+    group while the sheet is disabled. Nothing is mixed; the only judgement is which of
+    a few roles to take:
+    - behind the pages Base; a tile Base with Text on it (a card in the theme's own list
+      colours); a page the first of Window, AlternateBase, Midlight, Button, Mid that
+      differs visibly from Base, else Window (outlines alone then show the pages);
+    - quiet text (captions, "Page 1", "empty place", rows already on the screen and
+      their "page N") the theme's own quiet role, PlaceholderText, else the Disabled
+      group's text, as it is - the system draws its own placeholder text that way, under
+      4.5:1 - refused only where nearly invisible (1.5:1), then the next role;
+    - outlines Mid, else the Disabled group's text, Dark, Shadow, the same way;
+    - primary text Text on Base, as the theme pairs them;
+    - the picked tile Highlight with HighlightedText, else Text, WindowText or Base on
+      Highlight, the first that reads 4.5:1, else Base with Text and a heavier frame;
+      its frame Accent, else Highlight, else the window text;
+    - the landing bar and swap outline Accent (Qt 6.6 on), else Highlight, else text;
+      outlines, like quiet text, refused only where nearly invisible (1.5:1).
     """
     role = QPalette.ColorRole
     group = QPalette.ColorGroup.Active if enabled else QPalette.ColorGroup.Disabled
     off = QPalette.ColorGroup.Disabled
-    window, base = palette.color(group, role.Window), palette.color(group, role.Base)
+    base = palette.color(group, role.Base)
+    # macOS light: Window, Base, AlternateBase, Midlight, Button and Light are all
+    # white there, and Mid is the only role a step from the tile
+    page = _differs(palette, group, (role.Window, role.AlternateBase, role.Midlight,
+                                     role.Button, role.Mid), base)
     accent = getattr(role, "Accent", role.Highlight)
-    outline = (role.Mid, role.Dark, role.Shadow)
     highlight = palette.color(group, role.Highlight)
     # Fusion's own white on its blue is 3.7:1: the next role that reads on Highlight;
     # where none does (Fusion dark's #2a82da), the picked tile is Base with Text, and
-    # the frame in Highlight alone marks it
+    # the frame alone marks it
     picked, picked_text = highlight, pick(
         palette, group, (role.HighlightedText, role.Text, role.WindowText, role.Base),
         [highlight], TEXT_CONTRAST)
     if contrast(picked_text, picked) < TEXT_CONTRAST:
         picked, picked_text = base, palette.color(group, role.Text)
     return {
-        "back": base, "page": window, "tile": base,
+        "back": base, "page": page, "tile": base,
         "text": palette.color(group, role.Text),
         "page_text": pick(palette, group, (role.PlaceholderText, (off, role.WindowText),
-                                           role.WindowText), [window], TEXT_CONTRAST),
+                                           (off, role.Text), role.WindowText),
+                          [page], QUIET_CONTRAST),
         "caption": pick(palette, group, (role.PlaceholderText, (off, role.Text), role.Text),
-                        [base], TEXT_CONTRAST),
-        "border": pick(palette, group, (*outline, role.Text), [base, window], LINE_CONTRAST),
-        "free": pick(palette, group, (*outline, role.WindowText), [window], LINE_CONTRAST),
+                        [base], QUIET_CONTRAST),
+        # a tile's edge against the tile itself: its fill already parts it from the page
+        "border": pick(palette, group, (role.Mid, (off, role.Text), role.Dark, role.Shadow,
+                                        role.Text), [base], QUIET_CONTRAST),
+        "free": pick(palette, group, (role.Mid, (off, role.WindowText), role.Dark,
+                                      role.Shadow, role.WindowText), [page], QUIET_CONTRAST),
         "picked": picked, "picked_text": picked_text,
         "picked_fill": picked is highlight,
-        "frame": pick(palette, group, (role.Highlight, role.WindowText), [window],
-                      LINE_CONTRAST),
+        "frame": pick(palette, group, (accent, role.Highlight, role.WindowText), [page],
+                      QUIET_CONTRAST),
         "mark": pick(palette, group, (accent, role.Highlight, role.WindowText, role.Text),
-                     [window, base], LINE_CONTRAST),
+                     [page, base], QUIET_CONTRAST),
     }
 
 
@@ -246,22 +274,33 @@ def pairs(colour: dict) -> list:
     the four-theme test measures."""
     c = colour
     return [("tile text", c["text"], c["tile"], TEXT_CONTRAST),
-            ("tile caption", c["caption"], c["tile"], TEXT_CONTRAST),
-            ("page title", c["page_text"], c["page"], TEXT_CONTRAST),
-            ("empty place", c["page_text"], c["page"], TEXT_CONTRAST),
+            ("tile caption", c["caption"], c["tile"], QUIET_CONTRAST),
+            ("page title", c["page_text"], c["page"], QUIET_CONTRAST),
+            ("empty place", c["page_text"], c["page"], QUIET_CONTRAST),
             ("picked text", c["picked_text"], c["picked"], TEXT_CONTRAST),
-            ("tile edge", c["border"], c["page"], LINE_CONTRAST),
-            ("free place", c["free"], c["page"], LINE_CONTRAST),
-            ("picked frame", c["frame"], c["page"], LINE_CONTRAST),
-            ("landing bar", c["mark"], c["page"], LINE_CONTRAST),
-            ("swap outline", c["mark"], c["tile"], LINE_CONTRAST),
-            ("held tile edge", c["mark"], c["tile"], LINE_CONTRAST)]
+            ("tile edge", c["border"], c["tile"], QUIET_CONTRAST),
+            ("free place", c["free"], c["page"], QUIET_CONTRAST),
+            ("picked frame", c["frame"], c["page"], QUIET_CONTRAST),
+            ("landing bar", c["mark"], c["page"], QUIET_CONTRAST),
+            ("swap outline", c["mark"], c["tile"], QUIET_CONTRAST),
+            ("held tile edge", c["mark"], c["tile"], QUIET_CONTRAST)]
+
+
+def roomy(label: QLabel) -> QLabel:
+    """A one-line label that takes the width it is given and never asks for more: its
+    text cut at the page's edge, the whole of it in the tooltip. A long line had widened
+    the page past the dialog, with a horizontal scroll bar and More, Remove and
+    Change... cut off."""
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    label.setMinimumWidth(0)
+    label.setTextFormat(Qt.TextFormat.AutoText)
+    return label
 
 
 class Quiet(QLabel):
-    """A secondary line - a note, the hint, a count - in the quietest of the theme's own
-    text roles that still reads 4.5:1 on the window, chosen again whenever the theme
-    changes: "color: gray" was one grey on every theme."""
+    """A secondary line - a note, the hint, a count - in the theme's own quiet text
+    (PlaceholderText) as it is, unless nearly invisible on the window; chosen again
+    whenever the theme changes: "color: gray" was one grey on every theme."""
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(text, parent)
@@ -272,7 +311,7 @@ class Quiet(QLabel):
         window = palette.color(QPalette.ColorRole.Window)
         placeholder = palette.color(QPalette.ColorRole.PlaceholderText)
         role = (QPalette.ColorRole.PlaceholderText
-                if contrast(placeholder, window) >= TEXT_CONTRAST
+                if contrast(placeholder, window) >= QUIET_CONTRAST
                 else QPalette.ColorRole.WindowText)
         if role != self.foregroundRole():      # setting it sends a palette change
             self.setForegroundRole(role)
@@ -299,7 +338,7 @@ class HeldTile(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.picture = QPixmap()
 
-    def show_at(self, picture: QPixmap, global_point, shape=None):
+    def show_at(self, picture: QPixmap, global_point, shape=None, above=False):
         if picture is not self.picture:
             self.picture = picture
             self.resize(picture.deviceIndependentSize().toSize())
@@ -308,8 +347,12 @@ class HeldTile(QWidget):
             if shape is not None:
                 self.setMask(shape)
         # the tile sits 10 px below and right of the pointer (its picture's margin), so
-        # the landing bar at the pointer stays in sight
-        self.move(global_point.toPoint())
+        # the landing bar at the pointer stays in sight; near the sheet's bottom edge it
+        # goes above the pointer, off the hint line under the sheet
+        point = global_point.toPoint()
+        if above:
+            point.setY(point.y() - self.height() + 8)
+        self.move(point)
         if not self.isVisible():
             self.show()
         self.raise_()
@@ -411,7 +454,8 @@ class SheetCanvas(QWidget):
             last = len(self.sheet.entries) - 1
             columns = self.sheet.grid[0]
             after = drag.get("after") and index > 0
-            if index > last or (after and (index - 1) % columns == columns - 1):
+            same_page = index > 0 and index % self.sheet.per_page != 0
+            if index > last or (after and same_page and (index - 1) % columns == columns - 1):
                 # after the tile before it: the end of its row, where the pointer is,
                 # not the start of the next row
                 rect = self.place_rect(max(min(index, last + 1) - 1, 0))
@@ -607,7 +651,7 @@ class SheetCanvas(QWidget):
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
-        if self.sheet.current < 0 and self.sheet.entries:
+        if self.sheet.current < 0 and self.sheet.entries and self.sheet.drag is None:
             self.sheet.set_current(0)
         self.update()
 
@@ -783,7 +827,10 @@ class ScreenSheet(QScrollArea):
         if self.held is None:
             self.held = HeldTile()
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
-        self.canvas.setFocus()
+        if source is not None:
+            # a tile's drag takes the keys (Escape, Alt); one from a list leaves them
+            # with the list and the pick as it was, until the drop
+            self.canvas.setFocus()
         self._scroller.start()
         self.canvas.update()
 
@@ -803,7 +850,9 @@ class ScreenSheet(QScrollArea):
         drag["point"] = QPointF(point) if inside else None
         alt = bool(QGuiApplication.queryKeyboardModifiers() & Qt.KeyboardModifier.AltModifier)
         drag["target"] = self._target(QPointF(point), alt) if inside else None
-        self.held.show_at(drag["picture"], drag["global"], drag["shape"])
+        bottom = self.viewport().mapToGlobal(self.viewport().rect().bottomLeft()).y()
+        above = drag["global"].y() + self.canvas.tile[1] + 14 > bottom
+        self.held.show_at(drag["picture"], drag["global"], drag["shape"], above)
         self.hint.emit(self._hint(drag["target"]))
         self.canvas.update()
 

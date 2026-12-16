@@ -23,7 +23,7 @@ import re
 from typing import Callable
 
 from ..qt.QtCore import QEvent, QRect, QSize, Qt
-from ..qt.QtGui import QPainter
+from ..qt.QtGui import QPainter, QPalette, QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QSizePolicy,
                              QListWidgetItem, QMenu, QPushButton, QStyle,
@@ -31,7 +31,8 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QVBoxLayout, QWidget, QWizardPage)
 
 from .. import backends, project_devices
-from .screen_sheet import Quiet, ScreenSheet, colours, modifier
+from .screen_sheet import (TEXT_CONTRAST, Quiet, ScreenSheet, colours, modifier, pick,
+                           roomy)
 from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
@@ -58,9 +59,10 @@ def describe(entry) -> tuple:
 
 class _PageMark(QStyledItemDelegate):
     """A command's row: its name, and the page its button is on, small, at the right.
-    A selected row is drawn in the palette's highlight with its highlighted text,
-    greyed or not, on every style: the Windows 11 style's pale selection under white
-    text had made a greyed, selected command unreadable."""
+    The style draws the row, selection included - the Windows 11 style's pale rounded
+    one, the Mac's accent - and the text takes the theme's text role that reads on
+    what the style drew there: its white HighlightedText on the Windows 11 pale grey had
+    made a greyed, selected command unreadable."""
 
     def paint(self, painter: QPainter, option, index):
         mark = index.data(PAGE_ROLE)
@@ -71,15 +73,12 @@ class _PageMark(QStyledItemDelegate):
         style = widget.style() if widget is not None else QApplication.style()
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         palette = option.palette
-        quiet = colours(palette, bool(option.state & QStyle.StateFlag.State_Enabled))
-        # a selected row as the sheet's picked tile; where no text reads on the theme's
-        # Highlight the row keeps the theme's own pair - a row has no frame to show it
-        fill, ink = ((quiet["picked"], quiet["picked_text"]) if quiet["picked_fill"] else
-                     (palette.highlight().color(), palette.highlightedText().color()))
+        enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
+        quiet = colours(palette, enabled)
+        ink = None
         if selected:
-            painter.fillRect(option.rect, fill)
-        else:
-            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
+            ink = self._ink(style, row, widget, palette)
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
         metrics = option.fontMetrics
         room = metrics.horizontalAdvance(mark) + 10 if mark else 0
         # inside the text's own margin, where the style draws an item's text
@@ -100,6 +99,26 @@ class _PageMark(QStyledItemDelegate):
                              Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                              mark)
         painter.restore()
+
+    @staticmethod
+    def _ink(style, row, widget, palette):
+        """The text role for a selected row: HighlightedText, else Text or WindowText,
+        the first that reads 4.5:1 on the selection as this style draws it (sampled
+        from a picture of the row, since a style may paint its own colour)."""
+        size = row.rect.size()
+        picture = QPixmap(max(1, size.width()), max(1, size.height()))
+        picture.fill(palette.color(QPalette.ColorRole.Base))
+        painter = QPainter(picture)
+        sample = QStyleOptionViewItem(row)
+        sample.rect = QRect(0, 0, size.width(), size.height())
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, sample, painter, widget)
+        painter.end()
+        ground = picture.toImage().pixelColor(size.width() * 3 // 4, size.height() // 2)
+        role = QPalette.ColorRole
+        group = (QPalette.ColorGroup.Active if row.state & QStyle.StateFlag.State_Enabled
+                 else QPalette.ColorGroup.Disabled)
+        return pick(palette, group, (role.HighlightedText, role.Text, role.WindowText),
+                    [ground], TEXT_CONTRAST)
 
 
 class WholeRows(QWidget):
@@ -129,10 +148,18 @@ class WholeRows(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         frame = 2 * self.view.frameWidth()
-        self.rows = max(3, (self.height() - frame) // self.row_height())
+        self.rows = self.whole_rows()
         self.view.setGeometry(0, 0, self.width(), self.rows * self.row_height() + frame)
         if self.resized is not None:
             self.resized()
+
+    def whole_rows(self) -> int:
+        """Whole rows that fit in this holder, from its own height and the row height
+        now - the list's sizes lag behind while a layout settles."""
+        if self.height() <= 0:
+            return 0
+        frame = 2 * self.view.frameWidth()
+        return max(3, (self.height() - frame) // self.row_height())
 
     rows = 0
     resized = None                   # called after each resize: the owner's count note
@@ -141,7 +168,9 @@ class WholeRows(QWidget):
 def count_note(label: QLabel, holder: WholeRows, shown: int, what: str = "commands"):
     """Under a list too long for its room, how much of it is in view: macOS hides its
     scroll bars until one scrolls, and a user saw no sign that there was more."""
-    room = holder.rows
+    # whole rows in view now, measured each time: kept from the last resize it once read
+    # 12 and then 13 of the same rows
+    room = holder.whole_rows()
     label.setVisible(bool(room) and shown > room)
     label.setText(f"{room} of {shown} - scroll for more")
     label.setToolTip(f"{room} of {shown} {what} in view")
@@ -221,6 +250,7 @@ class DeviceScreenPage(QWizardPage):
         right = QVBoxLayout()
         head = QHBoxLayout()
         self.summary = QLabel()
+        roomy(self.summary)
         head.addWidget(self.summary, 1)
         self.fold_btn = QPushButton()
         self.fold_btn.setCheckable(True)
@@ -278,6 +308,7 @@ class DeviceScreenPage(QWizardPage):
         grid = QGridLayout(box)
         grid.setContentsMargins(8, 6, 8, 6)
         self.place = QLabel()
+        roomy(self.place)
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()
@@ -362,6 +393,7 @@ class DeviceScreenPage(QWizardPage):
         """Draw the page and everything that follows it."""
         self.sheet.set_entries(self._entries, current)
         self._mark_used()
+        self._rest_state()
         buttons = sum(1 for entry in self._entries if entry is not None)
         pages = self.sheet.pages()
         self.summary.setText(f"<b>On the screen</b> - {buttons} button"
@@ -520,14 +552,29 @@ class DeviceScreenPage(QWizardPage):
     def _rest(self):
         """What has no button yet, at the end of the page. A command on a physical key
         (row[4]) has a place already: a tester's Xbox 360 got its digits a second time."""
-        used = {entry[0] for entry in self._entries if entry is not None}
-        rest = [[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
-                for row in self._rows() if row and row[0] and str(row[0]) not in used
-                and not (len(row) > 4 and row[4])]
+        rest = self._missing()
         if not rest:
             return
         self._entries += rest
         self._changed(self.sheet.current)
+
+    def _missing(self) -> list:
+        used = {entry[0] for entry in self._entries if entry is not None}
+        return [[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
+                for row in self._rows() if row and row[0] and str(row[0]) not in used
+                and not (len(row) > 4 and row[4])]
+
+    def _rest_state(self):
+        """Add the missing commands, off - and saying why - when there are none: on a
+        900 TV every other command is on a key, and the entry added nothing, silently."""
+        missing = len(self._missing())
+        self.rest_action.setEnabled(bool(missing))
+        self.rest_action.setText(f"Add the {missing} missing command"
+                                 f"{'s' if missing != 1 else ''}" if missing else
+                                 "Add the missing commands")
+        self.rest_action.setToolTip(
+            "A button for each command that has none yet and is on no key, at the end."
+            if missing else "Nothing to add: every command has a button or a key.")
 
     def _clear(self):
         self._entries = []

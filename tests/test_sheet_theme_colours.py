@@ -34,6 +34,7 @@ def _palette(window, window_text, base, text, highlight, highlighted_text, mid, 
                          (role.Highlight, highlight),
                          (role.HighlightedText, highlighted_text), (role.Mid, mid),
                          (role.Dark, dark), (role.Shadow, dark),
+                         (role.Light, button or window), (role.Midlight, button or window),
                          (role.PlaceholderText, placeholder)):
         palette.setColor(which, QColor(value))
     if hasattr(role, "Accent"):
@@ -56,21 +57,67 @@ def themes():
     }
 
 
+PALETTES = Path(__file__).resolve().parent / "data" / "palettes"
+
+
+def real_themes():
+    """The palettes Qt reports on a real Mac and a real Windows 11, light and dark,
+    dumped there with dump-palette.py (Active, Inactive and Disabled groups)."""
+    import json
+
+    from afterglow.qt.QtGui import QColor, QPalette
+    out = {}
+    for path in sorted(PALETTES.glob("*.json")):
+        dump = json.loads(path.read_text(encoding="utf-8"))
+        palette = QPalette()
+        for group_name, roles in dump["groups"].items():
+            group = getattr(QPalette.ColorGroup, group_name)
+            for role_name, value in roles.items():
+                role = getattr(QPalette.ColorRole, role_name, None)
+                if role is not None:
+                    palette.setColor(group, role, QColor(value))
+        out[path.stem] = palette
+    return out
+
+
+def test_the_real_mac_and_windows_palettes_are_here():
+    names = {path.stem for path in PALETTES.glob("*.json")}
+    assert {"macos-light", "macos-dark", "win11-light", "win11-dark"} <= names, names
+
+
+def test_quiet_things_stay_quiet_and_pages_show_on_real_themes(qapp_or_skip):
+    """What the Mac pass found broken in light mode at 84c0dd6: every chooser fell back
+    to Text, so rows already on the screen were not greyed, page panels vanished
+    (Window = Base) and tile edges were black."""
+    from afterglow.gui.screen_sheet import colours, contrast, seen
+    for name, palette in {**themes(), **real_themes()}.items():
+        c = colours(palette)
+        if name == "high-contrast":          # black and yellow: no grey, no second ground
+            continue
+        caption = seen(c["caption"], c["tile"])
+        assert caption.rgb() != c["text"].rgb(), (name, "rows on the screen not quieter")
+        assert contrast(c["page"], c["tile"]) >= 1.04, (name, "page panel = tile")
+        assert seen(c["border"], c["page"]).rgb() != seen(c["text"], c["page"]).rgb(), \
+            (name, "tile edges are the text colour")
+        assert seen(c["page_text"], c["page"]).rgb() != seen(c["text"], c["page"]).rgb(), \
+            (name, "page titles are the text colour")
+
+
 def test_every_pair_the_sheet_draws_reads_under_four_themes(qapp_or_skip):
     from afterglow.gui.screen_sheet import colours, contrast, pairs
-    for name, palette in themes().items():
+    for name, palette in {**themes(), **real_themes()}.items():
         for what, fore, back, needed in pairs(colours(palette)):
             assert contrast(fore, back) >= needed, (name, what, fore.name(),
                                                     back.name(), contrast(fore, back))
 
 
-def test_the_list_s_quiet_rows_and_marks_read_under_four_themes(qapp_or_skip):
+def test_the_list_s_quiet_rows_and_marks_never_vanish(qapp_or_skip):
     from afterglow.qt.QtGui import QPalette
-    from afterglow.gui.screen_sheet import TEXT_CONTRAST, colours, contrast
-    for name, palette in themes().items():
+    from afterglow.gui.screen_sheet import QUIET_CONTRAST, colours, contrast
+    for name, palette in {**themes(), **real_themes()}.items():
         colour = colours(palette)
         base = palette.color(QPalette.ColorRole.Base)
-        assert contrast(colour["caption"], base) >= TEXT_CONTRAST, name
+        assert contrast(colour["caption"], base) >= QUIET_CONTRAST, name
 
 
 def test_a_theme_change_repaints_in_the_new_colours(qapp_or_skip):
@@ -99,7 +146,7 @@ def test_theme_shots(qapp_or_skip):
             ("Guide", "InputComponent1", "Menu", "Mute", "PowerOff", "PowerOn", "Exit",
              "Info", "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown")]
     try:
-        for name, palette in themes().items():
+        for name, palette in {**themes(), **real_themes()}.items():
             app.setPalette(palette)
             page = DeviceScreenPage({"screen_buttons": [["PowerOn", "On"], ["Guide", "Guide"],
                                                         None, ["InputComponent1",
@@ -115,3 +162,68 @@ def test_theme_shots(qapp_or_skip):
             page.close()
     finally:
         app.setPalette(saved)
+
+
+def test_a_long_line_never_widens_the_page(qapp_or_skip):
+    """The 650's favourites' button, picked, and the longest drop hint had widened the
+    page past the dialog: a horizontal scroll bar, More, Remove and Change... cut off.
+    GUI strings ship in English only, so the longest hint is English with long names."""
+    from afterglow.qt.QtWidgets import QApplication, QScrollArea
+    from afterglow.gui.activity_wizard import ActivityEditor
+    devices = [{"id": "1", "label": "Living Room Television Set", "commands": [
+        [name, name, "", "", None] for name in
+        ("InputComponentVideoNumberOne", "SubtitleLanguageSelection", "Guide")]}]
+    activity = {"id": "9", "label": "Watch TV", "type": "VirtualGeneric", "display": "1",
+                "control": "1", "roles": {}, "image_buttons": [], "soft_buttons": [
+                    {"label": "SubtitleLanguageSelection", "device": "1",
+                     "command": "SubtitleLanguageSelection"}],
+                "favourites": [{"label": "TVP1", "channel": "1"}],
+                "hard_macros": {}, "enter": [], "leave": [], "properties": {}}
+    editor = ActivityEditor(devices, existing=activity, remote="harmony-650")
+    editor.resize(900, 640)
+    editor.show()
+    screen = editor.p3b
+    editor.p3._add_row("TVP1", "channel", "1", "")
+    editor.list.setCurrentRow(next(i for i in range(editor.list.count())
+                                   if editor.list.item(i).text().strip() == "Screen buttons"))
+    QApplication.processEvents()
+    holder = next(w for w in editor.stack.currentWidget().findChildren(QScrollArea)) \
+        if not isinstance(editor.stack.currentWidget(), QScrollArea) \
+        else editor.stack.currentWidget()
+
+    def wide():
+        QApplication.processEvents()
+        return holder.horizontalScrollBar().maximum() > 0
+    screen.sheet.set_current(0)                      # the favourites' button
+    assert "Favourites" in screen.place.text() and not wide()
+    screen.commands.setCurrentItem(screen.commands.topLevelItem(0).child(0))
+    screen.sheet.begin_drag(screen._picked_commands()[0], count=3)
+    screen.sheet.drag["target"] = ("insert", 1)
+    screen._hint(screen.sheet._hint(("insert", 1)))
+    assert screen.hint.text() and not wide()
+    screen.sheet.cancel_drag()
+    editor.close()
+
+
+def test_buttons_come_last_in_the_tab_order_and_the_page_holder_is_no_stop(qapp_or_skip):
+    from afterglow.qt.QtCore import Qt
+    from afterglow.qt.QtWidgets import QLineEdit, QScrollArea
+    from afterglow.gui.sections import SectionDialog
+    dialog = SectionDialog("Test")
+    field = QLineEdit()
+    dialog.add_section("one", "One", field)
+    dialog.show()
+    assert all(area.focusPolicy() == Qt.FocusPolicy.NoFocus
+               for area in dialog.stack.findChildren(QScrollArea))
+    save = dialog.buttons.buttons()[0]
+    assert field.nextInFocusChain() is save or field.nextInFocusChain() in \
+        dialog.buttons.buttons()
+    dialog.close()
+
+
+def test_a_one_step_macro_is_shown_as_a_macro():
+    from afterglow.gui.activity_sheet import sends
+    assert sends({"label": "Lights Off", "macro": [["command", "tv", "PowerOff"]]}) == \
+        "1 step"
+    assert sends({"label": "Movie", "macro": [["command", "tv", "Menu"]] * 3}) == "3 steps"
+    assert sends({"label": "Guide", "device": "tv", "command": "Guide"}) == "Guide"

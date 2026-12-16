@@ -431,3 +431,67 @@ def test_a_long_list_says_how_much_of_it_is_in_view(qapp_or_skip):
     page.find.setText("C7")
     assert not page.count.isVisible()                 # 11 match, all in view
     page.close()
+
+
+# found on the Windows pass at 725193d
+def test_add_the_missing_commands_is_off_when_there_are_none(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = [["PowerOn", "PowerOn", "", "", None], ["Guide", "Guide", "", "", ["Guide"]]]
+    page = DeviceScreenPage({"screen_buttons": [["PowerOn", "On"]]}, lambda: rows)
+    assert not page.rest_action.isEnabled()              # Guide is on its key
+    assert "Nothing to add" in page.rest_action.toolTip()
+    page._clear()
+    assert page.rest_action.isEnabled() and page.rest_action.text() == \
+        "Add the 1 missing command"
+
+
+def test_a_drag_from_the_list_leaves_the_pick_alone(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows("A", "B", "C")
+    page = DeviceScreenPage({"screen_buttons": [["A", "A"], ["B", "B"]]}, lambda: rows)
+    page.show()
+    page.sheet.set_current(-1)
+    page.sheet.begin_drag(["C", "C"])
+    assert page.sheet.current == -1
+    page.sheet.cancel_drag()
+    assert page.sheet.current == -1
+    page.close()
+
+
+def test_an_activity_marks_every_page_a_command_is_on(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_sheet import ActivityScreenPage
+    info = {"label": "Info", "device": "1", "command": "Menu"}
+    page = ActivityScreenPage(DEVICES, {"soft_buttons": [info] + [None] * 5 +
+                                        [{**info, "label": "More info"}]},
+                              remote=remotes.get("harmony-900"))
+    menu = page.commands.topLevelItem(0).child(1)
+    assert menu.data(0, PAGE_ROLE) == "pages 1, 2"
+
+
+def test_the_count_reads_the_same_each_time(qapp_or_skip):
+    from afterglow.gui.device_screen import DeviceScreenPage
+    rows = _rows(*[f"C{n}" for n in range(60)])
+    page = DeviceScreenPage({"screen_buttons": []}, lambda: rows)
+    page.resize(673, 532)
+    page.show()
+    first = page.count.text()
+    page._count()
+    page._filter("")
+    assert page.count.text() == first
+    page.close()
+
+
+def test_a_selected_row_s_text_reads_on_what_the_style_drew(qapp_or_skip):
+    from afterglow.qt.QtCore import QRect
+    from afterglow.qt.QtWidgets import QListWidget, QStyle, QStyleOptionViewItem
+    from afterglow.gui.device_screen import _PageMark
+    from afterglow.gui.screen_sheet import contrast
+    view = QListWidget()
+    view.addItem("Guide")
+    row = QStyleOptionViewItem()
+    row.initFrom(view)
+    row.rect = QRect(0, 0, 180, 18)
+    row.state |= QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_Enabled
+    ink = _PageMark._ink(view.style(), row, view, view.palette())
+    assert contrast(ink, view.palette().highlight().color()) >= 3.0
