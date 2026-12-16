@@ -245,9 +245,9 @@ def test_buttons_come_last_in_the_tab_order_and_the_page_holder_is_no_stop(qapp_
     dialog.show()
     assert all(area.focusPolicy() == Qt.FocusPolicy.NoFocus
                for area in dialog.stack.findChildren(QScrollArea))
-    save = dialog.buttons.buttons()[0]
+    save = dialog.save_cancel.buttons()[0]
     assert field.nextInFocusChain() is save or field.nextInFocusChain() in \
-        dialog.buttons.buttons()
+        dialog.save_cancel.buttons()
     dialog.close()
 
 

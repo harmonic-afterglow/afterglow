@@ -62,11 +62,11 @@ class SectionDialog(QDialog):
         body.addWidget(self.stack, 1)
         self.list.currentItemChanged.connect(self._chosen)
 
-        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save |
-                                        QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        outer.addWidget(self.buttons)
+        self.save_cancel = QDialogButtonBox(QDialogButtonBox.StandardButton.Save |
+                                            QDialogButtonBox.StandardButton.Cancel)
+        self.save_cancel.accepted.connect(self.accept)
+        self.save_cancel.rejected.connect(self.reject)
+        outer.addWidget(self.save_cancel)
 
     def add_section(self, name: str, label: str, widget: QWidget, *, seldom=False):
         """Add a section. `seldom` lists it under "Usually left as they are"."""
@@ -103,7 +103,7 @@ class SectionDialog(QDialog):
                 last = widget
         if last is None:
             return
-        for button in self.buttons.buttons():
+        for button in self.save_cancel.buttons():
             QWidget.setTabOrder(last, button)
             last = button
 
