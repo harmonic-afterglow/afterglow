@@ -588,6 +588,9 @@ class ActivitiesTab(QWidget):
         import hashlib
         import shutil
         from pathlib import Path
+        # a project with no pictures says nothing about them: OK in an editor that
+        # added none left it an empty list it did not have
+        had = "assets" in self.project
         assets = self.project.setdefault("assets", [])
         known = {a.get("name"): a for a in assets}
 
@@ -615,6 +618,8 @@ class ActivitiesTab(QWidget):
             known[unique] = {"source": str(target), "name": unique}
             assets.append(known[unique])
             self._rename_new_logo(dialog, before, name, unique)
+        if not had and not assets:
+            del self.project["assets"]
 
     @staticmethod
     def _rename_new_logo(dialog, before, name, unique):

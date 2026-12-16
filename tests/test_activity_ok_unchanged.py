@@ -30,8 +30,9 @@ def _ok(project, index):
 def test_ok_with_nothing_changed_writes_nothing(remote, qapp_or_skip):
     project = projects.project_for(remote)
     for index, activity in enumerate(project["activities"]):
-        before = json.loads(json.dumps(activity))
-        assert json.loads(json.dumps(_ok(project, index))) == before, activity["id"]
+        before = json.dumps(activity, indent=2)
+        # as the project file has it: the same text, keys in the same order
+        assert json.dumps(_ok(project, index), indent=2) == before, activity["id"]
 
 
 def test_the_devices_left_alone_keep_their_order(qapp_or_skip):
@@ -56,3 +57,15 @@ def test_an_empty_key_the_activity_had_stays(qapp_or_skip):
     from afterglow.gui.activity_wizard import as_loaded
     loaded = {"roles": {}, "leave": []}
     assert as_loaded({"roles": {}, "leave": [], "hard_macros": {}}, loaded) == loaded
+
+
+def test_a_project_without_pictures_gets_no_empty_list_of_them(qapp_or_skip):
+    from types import SimpleNamespace
+
+    from afterglow.gui.tabs import ActivitiesTab
+    tab = SimpleNamespace(project={"devices": [], "activities": []})
+    ActivitiesTab._keep_assets(tab, SimpleNamespace(_assets=[]))
+    assert "assets" not in tab.project
+    tab.project["assets"] = []                    # one it had stays
+    ActivitiesTab._keep_assets(tab, SimpleNamespace(_assets=[]))
+    assert tab.project["assets"] == []

@@ -895,7 +895,7 @@ def as_loaded(spec: dict, loaded: dict) -> dict:
     """``spec`` as the editor collected it, saying what was loaded wherever it says the
     same: OK with nothing changed leaves the activity as it was. An empty key the
     activity did not have is not written, the devices it leaves as they are keep their
-    order, and its screen buttons the form they were saved in."""
+    order, its screen buttons the form they were saved in, and its keys their order."""
     loaded = loaded or {}
     for key in _EMPTY_UNLESS_SAID:
         if key not in loaded and key in spec and spec[key] in (None, [], {}):
@@ -909,7 +909,9 @@ def as_loaded(spec: dict, loaded: dict) -> dict:
             and spec["soft_buttons"] != loaded["soft_buttons"] \
             and activity_layouts.same_buttons(spec["soft_buttons"], loaded["soft_buttons"]):
         spec["soft_buttons"] = copy.deepcopy(loaded["soft_buttons"])
-    return spec
+    # and in the order it was saved in, a key it did not have after them
+    order = [key for key in loaded if key in spec] + [key for key in spec if key not in loaded]
+    return {key: spec[key] for key in order}
 
 
 # The editor's sections, in the order they are listed, by the names a profile's
