@@ -265,7 +265,12 @@ keys.
 
 Its Media key shows Logitech's favourite channels (screen type 10, configuration.md);
 Afterglow reads them as the activity's channel favourites, and on every remote with Media
-builds an activity's favorites as such a list.
+builds an activity's favorites as such a list. The activity editor's Favourites page shows
+them as that list: names only, one column, about 3 in view, at most 254 (the most rows a
+list holds, less its heading). On the 670 and 620 the page says they follow the screen
+buttons; read back from Afterglow's own configuration, the page's last items that only
+dial a channel on the control device are its channel favourites again (one dialled with
+a confirm key or a prefix comes back as a screen button, building the same).
 
 ### The 620's keys
 
@@ -305,8 +310,8 @@ a DVD or LaserDisc one, Play Video to a VCR, Media Center video or game one.
   0), each input it uses, and every other device with power commands to off - the
   handlers send what changes, a device's power-on waiting its delay - then runs its own
   steps. A device always on is never switched.
-- **Its page**, type 6: its name, then its on-screen commands, then - the 688 having no
-  favourites - each favourite by its name, a channel sending the control device's
+- **Its page**, type 6: its name, then its on-screen commands, then - on the 670 and
+  620, which have no Media key - each favourite by its name, a channel sending the control device's
   digits as its numeric block says, and the key that finishes them. Its key table sends, for
   each key, the volume device's command for Volume Up, Down and Mute, and the control
   device's for every other key it has a command on, or the key's own steps where the

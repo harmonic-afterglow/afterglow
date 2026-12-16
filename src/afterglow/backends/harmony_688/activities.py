@@ -168,8 +168,8 @@ def _leave(activity, specs, devices, index_of, where, skipped) -> tuple | None:
 
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:
-    """An activity's favourites, which the 688 has no screen of, as more of its page's
-    items after its screen buttons, each by its name; a logo is left out. A channel is
+    """An activity's favourites on a model without Media (the 670, the 620), as more of
+    its page's items after its screen buttons, each by its name; a logo is left out. A channel is
     dialled on the control device as the 900's software dials it (_dial)."""
     entries = list(activity.get("image_buttons") or [])
     entries += [[station, "channel", number, image]

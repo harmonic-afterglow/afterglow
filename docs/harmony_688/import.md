@@ -77,7 +77,9 @@ not taken: Logitech's timings (568 µs for NEC's 562) would change what the remo
   when no other key is routed); a key either sends
   what that routing would (`bound_keys`) or is a macro of its own (`hard_macros`).
 - **Rows.** The page's rows: a single command as a screen button, and from the first
-  sequence on, favourites.
+  sequence on, favourites. In Afterglow's own configurations every row is a screen
+  button, except on the 670 and 620: there the last rows that only dial a channel on the
+  control device are channel favourites, as the build put them after the buttons.
 - **Sound and Picture.** The pages the Sound and Picture keys show: the keys that differ
   from the activity's, and the rows, kept only where they differ from what the layout
   would be by default (`activity_layouts`), for the device that leaves least to keep.

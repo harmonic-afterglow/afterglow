@@ -286,17 +286,18 @@ def test_media_lists_an_activitys_favorites_on_a_remote_with_the_key(keypad):
         # and it reads back as the channels it was built from, building the same again
         read, notes = importing.read_project(built, keypad)
         assert notes == []
-        assert read["activities"][0]["image_buttons"] == [["One", "channel", "11"],
-                                                          ["Two", "channel", "12"]]
+        assert read["activities"][0]["image_buttons"] == [["One", "channel", "11", None],
+                                                          ["Two", "channel", "12", None]]
         assert generate.platform(BUILT, read["devices"], activities=read["activities"],
                                  keypad=keypad) == built
     if keypad.media is None:
-        # on the page they are its buttons, and come back as buttons there, building
-        # the same again
+        # on the page they follow its buttons, and come back as the channels they were,
+        # building the same again
         read, notes = importing.read_project(built, keypad)
-        assert notes == [] and "image_buttons" not in read["activities"][0]
-        assert [b["label"] for b in read["activities"][0]["soft_buttons"]
-                if isinstance(b, dict)] == ["One", "Two"]
+        assert notes == []
+        assert read["activities"][0]["image_buttons"] == [["One", "channel", "11", None],
+                                                          ["Two", "channel", "12", None]]
+        assert not [b for b in read["activities"][0]["soft_buttons"] if isinstance(b, dict)]
         assert generate.platform(BUILT, read["devices"], activities=read["activities"],
                                  keypad=keypad) == built
 
@@ -317,7 +318,8 @@ def test_favorites_with_no_room_to_remember_are_listed_all_the_same():
     lists = [s for s in config.screens if s.kind == generate.FAVORITES]
     assert len(lists) == 30
     read, _notes = importing.read_project(built, keys.H688)
-    assert all(a["image_buttons"] == [["One", "channel", "11"], ["Two", "channel", "12"]]
+    assert all(a["image_buttons"] == [["One", "channel", "11", None],
+                                      ["Two", "channel", "12", None]]
                for a in read["activities"])
 
 

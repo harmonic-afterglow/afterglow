@@ -54,7 +54,7 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "Mute, which comes back as VolumeMute"),
     # Help asks after every input an activity sets, by its own name, and that name comes
     # back; one no activity sets is asked after nowhere, and keeps its command's name
-    (SMALL_GSPM, ("AV Receiver/inputs",),
+    ((*SMALL_GSPM, *ARCH_7), ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
     ((*SMALL_GSPM, *ARCH_7), ("*/power_off_devices",),
      "not stored: these remotes switch off every device an activity neither switches on "

@@ -11,7 +11,7 @@ import pytest
 import projects
 
 REMOTES = ("harmony-900", "harmony-1100", "harmony-one", "harmony-650", "harmony-555",
-           "harmony-515", "harmony-800")
+           "harmony-515", "harmony-800", "harmony-688")
 
 
 def _ok(project, index):

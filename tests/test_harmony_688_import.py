@@ -80,8 +80,8 @@ def test_a_command_on_a_key_is_named_by_the_key_map_picture_that_says_what_it_se
 
 def test_an_input_is_named_as_the_activitys_help_asks_after_it(read_back):
     tv, amp = read_back["devices"]
-    # an input no activity asks after is named from its command
-    assert tv["inputs"] == [["HDMI 1", "InputHdmi1"], ["Tv", "InputTv"]]
+    # an input no activity asks after is named as its command is
+    assert tv["inputs"] == [["InputHdmi1", "InputHdmi1"], ["Tv", "InputTv"]]
     assert amp["inputs"] == [["Cd", "InputCd"], ["Dvd", "InputDvd"]]
     # neither has a type, so both have Sound and Picture pages, as a build gives them
     assert "layouts" not in amp and "layouts" not in tv
@@ -96,7 +96,7 @@ def test_an_activity_comes_back_with_its_devices_inputs_keys_buttons_and_layouts
     assert watch["hard_macros"] == {"NumberEnter": [["command", "1", "Sleep"]]}
     assert watch["soft_buttons"] == [["Sleep", "1", "Sleep"]]
     assert watch["image_buttons"] == [["BNT 1", "macro", [["command", "1", "2"],
-                                                          ["command", "1", "6"]]]]
+                                                          ["command", "1", "6"]], None]]
     assert watch["layouts"]["sound"]["hard_macros"] == {"Select": [["command", "2", "Mute"]]}
     assert listen["enter"] == [["input", "2", "Cd"], ["delay", "2", 1500],
                                ["command", "2", "VolumeUp"]]
@@ -177,8 +177,8 @@ def test_a_659s_media_list_reads_as_channel_favourites_and_builds_back():
     keys are its own, a recorder's activity on Watch a Movie."""
     read, _notes = importing.read_project(payload(H659[0]), keys.H659)
     by_name = {activity["label"]: activity for activity in read["activities"]}
-    assert by_name["Watch TV"]["image_buttons"] == [["CBC", "channel", "4"],
-                                                   ["TVO", "channel", "24"]]
+    assert by_name["Watch TV"]["image_buttons"] == [["CBC", "channel", "4", None],
+                                                   ["TVO", "channel", "24", None]]
     assert by_name["Watch TV"]["type"] == "VirtualTelevisionN"
     assert by_name["Watch PVR"]["type"] == "VirtualPvr"
     assert by_name["Listen to Radio"]["type"] == "VirtualMusicServer"
@@ -241,8 +241,8 @@ def test_a_sub_channel_favourite_reads_back_as_its_channel(keypad):
         generate.platform(BUILT, [tv, receiver()], activities=[activity], keypad=keypad),
         keypad)
     assert notes == []
-    assert read["activities"][0]["image_buttons"] == [["PBS", "channel", "9.1"],
-                                                      ["NBC", "channel", "4"]]
+    assert read["activities"][0]["image_buttons"] == [["PBS", "channel", "9.1", None],
+                                                      ["NBC", "channel", "4", None]]
 
 
 def test_a_device_page_arranged_on_its_screen_page_builds_and_reads_back_as_arranged():

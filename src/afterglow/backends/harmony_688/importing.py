@@ -26,7 +26,7 @@ import dataclasses
 import re
 from collections import Counter
 
-from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal, project_devices
+from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal
 from . import bmbm, catalogue, generate, infrared, keys, reading
 
 SCHEMA = "afterglow-project-device/1"
@@ -481,7 +481,7 @@ class Importer:
                 command = name_of(sends[0][2], f"Input {value + 1}")
                 gaps.append(sends[0][3])
                 said = self._input_names().get((selector.number, value))
-                inputs.append([said or project_devices.input_label(command), command])
+                inputs.append([said or command, command])
             if inputs:
                 device["inputs"] = inputs
                 self.input_variable[selector.number] = (device["id"], inputs)
@@ -701,9 +701,9 @@ class Importer:
         return afterglow_built(self.config.payload) is True
 
     @staticmethod
-    def _sub_channel(steps: list, by_id: dict) -> str | None:
-        """The sub-channel a favourite dials, "9.1": one device's digits with a "." or "-"
-        between them, which a build sends as the device's command of that name."""
+    def _dialled(steps: list, by_id: dict) -> str | None:
+        """What `steps` key in, when they are one device's commands only: each the digit
+        its Number key gives it, else its own name ("9", "."), all joined - or None."""
         if not steps or any(step[0] != "command" for step in steps) \
                 or len({step[1] for step in steps}) != 1:
             return None
@@ -714,8 +714,29 @@ class Importer:
             for slot in slots:
                 if isinstance(slot, str) and slot.startswith("Number") and slot[6:].isdigit():
                     digit.setdefault(row[0], slot[6:])
-        said = "".join(digit.get(step[2]) or step[2] for step in steps)
-        return said if re.fullmatch(r"\d+([.-]\d+)+", said) else None
+        return "".join(digit.get(step[2]) or step[2] for step in steps)
+
+    @classmethod
+    def _sub_channel(cls, steps: list, by_id: dict) -> str | None:
+        """The sub-channel a favourite dials, "9.1": one device's digits with a "." or "-"
+        between them, which a build sends as the device's command of that name."""
+        said = cls._dialled(steps, by_id)
+        return said if said and re.fullmatch(r"\d+([.-]\d+)+", said) else None
+
+    def _channels_after_buttons(self, soft: list, control, by_id: dict) -> list:
+        """On a model without Media (the 670, the 620) a build puts an activity's
+        favourites after its screen buttons (activities.py): the page's last items that
+        only dial a channel on the control device come back as its channel favourites,
+        taken off `soft`. The build is the same either way; one dialling with a confirm
+        key or a prefix stays a screen button."""
+        favourites = []
+        while soft and isinstance(soft[-1], dict):
+            steps = soft[-1]["macro"]
+            said = self._dialled(steps, by_id) if steps[0][1] == control else None
+            if not said or not re.fullmatch(r"\d+([.-]\d+)*", said):
+                break
+            favourites.insert(0, [soft.pop()["label"], "channel", said, None])
+        return favourites
 
     def _channel(self, item: reading.Item) -> str | None:
         """The channel an item dials and does nothing else: a 659's favourite (its list of
@@ -759,10 +780,10 @@ class Importer:
             steps = self._project_steps(self.program.steps(item.instruction), devices)
             channel = self._sub_channel(steps, by_id) if steps else self._channel(item)
             if channel and steps and item.label:
-                favourites.append([item.label, "channel", channel])
+                favourites.append([item.label, "channel", channel, None])
                 continue
             if channel and item.label:
-                favourites.append([item.label, "channel", channel])
+                favourites.append([item.label, "channel", channel, None])
             if not steps or not item.label:
                 continue
             if stay and not (len(steps) == 1 and steps[0][0] == "command"):
@@ -770,9 +791,9 @@ class Importer:
             elif len(steps) == 1 and steps[0][0] == "command" and (stay or not favourites):
                 soft.append([item.label, steps[0][1], steps[0][2]])
             elif len(steps) == 1 and steps[0][0] == "command":
-                favourites.append([item.label, "command", steps[0][1:]])
+                favourites.append([item.label, "command", steps[0][1:], None])
             else:
-                favourites.append([item.label, "macro", steps])
+                favourites.append([item.label, "macro", steps, None])
         # favourites Media lists (type 10, the 659's and a generated configuration's) are
         # all its items; else, in Logitech's for the 688, 676 and 670, they are the
         # page's from the first that is no single command
@@ -793,16 +814,18 @@ class Importer:
                                       else self._channel(item))
                 if channel and steps:
                     if item.label:
-                        favourites.append([item.label, "channel", channel])
+                        favourites.append([item.label, "channel", channel, None])
                     continue
                 if channel and item.label:
-                    favourites.append([item.label, "channel", channel])
+                    favourites.append([item.label, "channel", channel, None])
                 if not steps or not item.label:
                     continue
                 if len(steps) == 1 and steps[0][0] == "command":
-                    favourites.append([item.label, "command", steps[0][1:]])
+                    favourites.append([item.label, "command", steps[0][1:], None])
                 else:
-                    favourites.append([item.label, "macro", steps])
+                    favourites.append([item.label, "macro", steps, None])
+        if stay and media is None and not favourites:
+            favourites = self._channels_after_buttons(soft, control, by_id)
         activity["soft_buttons"] = soft
         if favourites:
             activity["image_buttons"] = favourites

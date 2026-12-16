@@ -262,7 +262,7 @@
   },
   "properties": {},
   "interface": {
-    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. No Favourites page yet: favourites come from an import or a project made elsewhere, and Media lists them. Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it.",
+    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. Favourites: a names-only list Media opens on the 688, 676 and 659, scrolled one place at a time, about 3 in view; the build stores each name whole and the firmware draws it, so no build measures cuts. The format holds 254 on an activity (MOST_ROWS - 1). The 670 and 620 have no Media key: there the build puts the favourites after the screen buttons on the activity's page (backends/harmony_688/activities.py). Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it.",
     "tabs": [
       "devices",
       "activities",
@@ -279,11 +279,21 @@
     ],
     "type_icons": false,
     "favourite_logos": false,
+    "favourites": {
+      "grid": [1, 3],
+      "scrolls": true,
+      "limit": 254,
+      "notes": {
+        "50": "On this model the favourites follow the screen buttons on the activity's page - it has no Media key.",
+        "58": "On this model the favourites follow the screen buttons on the activity's page - it has no Media key."
+      }
+    },
     "screen_icons": false,
     "activity_layouts": true,
     "activity_pages": [
       "identity",
       "roles",
+      "favourites",
       "screen_buttons",
       "hard_buttons",
       "startup",

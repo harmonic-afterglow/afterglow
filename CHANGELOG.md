@@ -14,7 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lists, and Help asking whether each device is on and on the right input.
   - The keys beside the screen hold an activity's screen buttons; on the 688, 676 and
     659 the Media key lists its favourites, as the 659's own software listed its
-    favourite channels.
+    favourite channels. They are edited on the activity's Favourites page, a list of
+    names as the remote scrolls it; on the 670 and 620 they follow the screen buttons.
   - A device's page is arranged on its Screen page: which commands it lists, in what
     order, under what text. A configuration reads back with its pages as they were.
   - Sound and Picture layouts for each activity, each edited in a window of its own.
