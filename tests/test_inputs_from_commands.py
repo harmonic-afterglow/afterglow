@@ -91,3 +91,9 @@ def test_a_build_makes_the_input_without_changing_the_callers_project(tmp_path):
     assert project == before
     assert any(line.startswith("NOTE: 'AVR-235': InputDvd") for line in lines)
     assert not any("has no input" in line for line in lines)
+
+
+def test_a_device_from_a_database_without_input_names_keeps_its_commands_names():
+    from afterglow import corpus_provider
+    assert corpus_provider._inputs({"InputHdmi1", "InputDvd", "VolumeUp"}) == [
+        ["InputDvd", "InputDvd"], ["InputHdmi1", "InputHdmi1"]]
