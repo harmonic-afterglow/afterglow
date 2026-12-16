@@ -93,6 +93,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Saving an activity you did not change no longer marks the project unsaved.** Save in
+  the activity editor, or in a Sound or Picture layout, left the title's star and
+  "Unsaved changes" even when nothing had changed.
+
 - **Inputs keep their command's own name.** A command picked as an activity's input
   became an input called something made up from it ("InputHdmi1" became "HDMI 1"), as
   did the inputs of a device added from an IR database that lists none, and the One's
