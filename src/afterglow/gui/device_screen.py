@@ -32,8 +32,8 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QWidget, QWizardPage)
 
 from .. import backends, project_devices
-from .screen_sheet import (TEXT_CONTRAST, Elided, Quiet, ScreenSheet, colours, modifier,
-                           pick, roomy)
+from .screen_sheet import (TEXT_CONTRAST, Elided, OwnDrag, Quiet, ScreenSheet, colours,
+                           modifier, pick, press_kinds, roomy)
 from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
@@ -185,6 +185,10 @@ def count_note(label: QLabel, holder: WholeRows, shown: int, what: str = "comman
     label.setToolTip(f"{room} of {shown} {what} in view")
 
 
+class _Commands(OwnDrag, QListWidget):
+    """The device's commands, dragged onto the sheet by its own tracking."""
+
+
 class DeviceScreenPage(QWizardPage):
     """Arrange the buttons on a device's page. `rows` gives the device's command rows as
     the Commands page has them now - `[name, label, ...]` - so a command added or renamed
@@ -225,7 +229,7 @@ class DeviceScreenPage(QWizardPage):
         self.find.textChanged.connect(self._filter)
         self.find.installEventFilter(self)
         side.addWidget(self.find)
-        self.commands = QListWidget()
+        self.commands = _Commands()
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # a press on a command already picked keeps the others picked until the mouse is
@@ -666,8 +670,7 @@ class DeviceScreenPage(QWizardPage):
         """A command dragged out of the list onto the sheet: the main way to add one,
         to the very place it should go."""
         kind = event.type()
-        if kind == QEvent.Type.MouseButtonPress and \
-                event.button() == Qt.MouseButton.LeftButton:
+        if kind in press_kinds() and event.button() == Qt.MouseButton.LeftButton:
             item = self.commands.itemAt(event.position().toPoint())
             self._list_press = (event.position(), item) if item is not None else None
             return False

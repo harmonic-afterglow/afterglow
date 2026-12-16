@@ -8,4 +8,4 @@ taken unchanged. They are licensed under the **Apache License 2.0**; its text is
 (`gui/symbols.py`).
 
 Files: add, arrow_back, arrow_downward, arrow_forward, arrow_upward, chevron_left,
-chevron_right, content_copy, delete, drag_indicator, edit, menu, search, warning.
+chevron_right, content_copy, delete, drag_indicator, edit, expand_more, menu, search, warning.

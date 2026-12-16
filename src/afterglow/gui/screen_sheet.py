@@ -36,7 +36,7 @@ import re
 import sys
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from ..qt.QtCore import QEvent, QLineF, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
                         QPainterPath, QPalette, QPen, QPixmap, QRegion)
 from ..qt.QtWidgets import (QApplication, QFrame, QLabel, QScrollArea, QSizePolicy, QStyle,
@@ -48,7 +48,7 @@ from .icons import pixmap as glyph_pixmap
 SPACING, PAD, HEAD, PAGE_GAP_X, PAGE_GAP_Y = 6, 8, 18, 8, 10
 TILE_MIN = (96, 50)
 TILE_MAX = (200, 110)
-LIST_ROW = (360, TILE_MIN[1])   # a row of a list the remote scrolls, at its widest
+LIST_ROW_HEIGHT = TILE_MIN[1]   # a row of a list the remote scrolls
 ASPECT_MAX = 0.9          # a tile is at most this tall for its width
 ASPECT_LOW = 0.6          # flatter than this, a tile reads as narrower than it is
 SCROLL_EDGE = 24          # how near the top or bottom edge a drag scrolls the sheet
@@ -325,6 +325,23 @@ def roomy(label: QLabel) -> QLabel:
     return label
 
 
+class OwnDrag:
+    """For a list of commands the sheet takes drags from (a QListWidget or QTreeWidget
+    first in the bases). Qt's drag is on only so a press on a picked row keeps the other
+    picked rows until the mouse is let go; the drag itself is the sheet's own tracking
+    (`begin_drag`), never QDrag: a double-click and a drag had carried Qt's own picture
+    of the row, with no landing bar and no hint."""
+
+    def startDrag(self, _actions):                          # noqa: N802 - Qt's name
+        return
+
+
+def press_kinds() -> tuple:
+    """The events that start a press: the second press of a double-click comes as its
+    own kind, and a drag right after it was left to Qt."""
+    return (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick)
+
+
 class Quiet(QLabel):
     """A secondary line - a note, the hint, a count - in the theme's own quiet text
     (PlaceholderText) as it is, unless nearly invisible on the window; chosen again
@@ -574,10 +591,11 @@ class SheetCanvas(QWidget):
     def lay_out(self, width: int, height: int):
         """Size the tiles for a viewport of `width` x `height` (`grow`)."""
         if self.sheet.scrolls:
-            # a list the remote scrolls: its rows as it shows them, one wide short row
-            # each, every one in one column - the heading says how many are in view
-            tile_w, tile_h, per_row = int(min(width - 2 * PAD - 2, LIST_ROW[0])), \
-                LIST_ROW[1], 1
+            # a list the remote scrolls: one short row per place across the sheet's
+            # width, every one in one column - the heading says how many are in view;
+            # held to a list's width, it had left a third of the sheet empty
+            tile_w, tile_h, per_row = int(max(width - 2 * PAD - 2, TILE_MIN[0])), \
+                LIST_ROW_HEIGHT, 1
         else:
             tile_w, tile_h, per_row = grow(width, height, self.sheet.grid,
                                            self.sheet.pages(), visible=self.sheet.in_view)
@@ -626,25 +644,20 @@ class SheetCanvas(QWidget):
         painter.save()
         kind, index = target
         if kind == "insert":
-            last = len(self.sheet.entries) - 1
-            columns = self.sheet.grid[0]
-            after = drag.get("after") and index > 0
-            same_page = index > 0 and index % self.sheet.per_page != 0
-            if index > last or (after and same_page and (index - 1) % columns == columns - 1):
-                # after the tile before it: the end of its row, where the pointer is,
-                # not the start of the next row
-                rect = self.place_rect(max(min(index, last + 1) - 1, 0))
-                x = rect.right() + SPACING / 2 if last >= 0 else rect.left()
-            else:
-                rect = self.place_rect(index)
-                x = rect.left() - SPACING / 2
+            line = self.landing_line(index, drag.get("after"))
             faint = contrast(colour["mark"], colour["page"]) < QUIET_CONTRAST
             painter.setPen(QPen(colour["hairline"], 1) if faint else Qt.PenStyle.NoPen)
             painter.setBrush(colour["mark"])
             path = QPainterPath()
-            path.addRoundedRect(QRectF(x - 3, rect.top() - 3, 6, rect.height() + 6), 3, 3)
-            path.addEllipse(QPointF(x, rect.top() - 4), 5, 5)
-            path.addEllipse(QPointF(x, rect.bottom() + 4), 5, 5)
+            one, other = line.p1(), line.p2()
+            if line.dy() == 0:            # a list of rows: across them, between two
+                path.addRoundedRect(QRectF(one.x(), one.y() - 3, line.dx(), 6), 3, 3)
+                ends = (one - QPointF(1, 0), other + QPointF(1, 0))
+            else:
+                path.addRoundedRect(QRectF(one.x() - 3, one.y(), 6, line.dy()), 3, 3)
+                ends = (one - QPointF(0, 1), other + QPointF(0, 1))
+            for end in ends:
+                path.addEllipse(end, 5, 5)
             painter.drawPath(path.simplified())
         else:
             rect = self.place_rect(index)
@@ -656,10 +669,36 @@ class SheetCanvas(QWidget):
                 painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
         painter.restore()
 
+    def landing_line(self, index: int, after: bool = False) -> QLineF:
+        """The landing bar for a drop before ``index``: down the edge of a tile on a
+        page, across the edge of a row in a list. With ``after`` the pointer is over the
+        tile before it, and the bar is at that tile's far edge, where the pointer is -
+        the start of the next row or page had been out of view when that page was
+        scrolled away."""
+        last = len(self.sheet.entries) - 1
+        if index > last or (after and index > 0):
+            rect = self.place_rect(max(min(index, last + 1) - 1, 0))
+            end = last >= 0
+        else:
+            rect = self.place_rect(index)
+            end = False
+        if self.sheet.scrolls:
+            y = rect.bottom() + SPACING / 2 if end else rect.top() - SPACING / 2
+            return QLineF(rect.left() - 3, y, rect.right() + 3, y)
+        x = rect.right() + SPACING / 2 if end else rect.left() - SPACING / 2
+        return QLineF(x, rect.top() - 3, x, rect.bottom() + 3)
+
+    def held_size(self) -> tuple:
+        """The held tile's size: a tile's own, and a list's row no wider than a big
+        tile - as wide as the list, it hung far past the dialog beside the pointer."""
+        if self.sheet.scrolls:
+            return min(self.tile[0], TILE_MAX[0]), self.tile[1]
+        return self.tile
+
     def held_shape(self, count: int) -> QRegion:
         """The held tile's outline, and its count badge's: the HeldTile window's mask."""
         x, y = 10, 10
-        width, height = (int(v) for v in self.tile)
+        width, height = (int(v) for v in self.held_size())
         shape = QRegion(x, y, width + 2, height + 2, QRegion.RegionType.Rectangle)
         corner = 3                                     # trim the rounded corners a little
         for cx, cy in ((x, y), (x + width + 2 - corner, y), (x, y + height + 2 - corner),
@@ -677,13 +716,14 @@ class SheetCanvas(QWidget):
         small.setPointSizeF(max(6.0, self.font().pointSizeF() * 0.85))
         ratio = self.devicePixelRatioF()
         margin = 14
-        width, height = self.tile[0] + 2 * margin, self.tile[1] + 2 * margin
+        tile = self.held_size()
+        width, height = tile[0] + 2 * margin, tile[1] + 2 * margin
         picture = QPixmap(round(width * ratio), round(height * ratio))
         picture.setDevicePixelRatio(ratio)
         picture.fill(Qt.GlobalColor.transparent)
         painter = QPainter(picture)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = QRectF(margin - 4, margin - 4, *self.tile)
+        rect = QRectF(margin - 4, margin - 4, *tile)
         painter.setBrush(colour["tile"])
         for pen in accent_pen(painter, colour, colour["tile"], 2):
             painter.setPen(pen)
@@ -1091,7 +1131,9 @@ class ScreenSheet(QScrollArea):
             target = ("swap", index)
         else:
             rect = self.canvas.place_rect(index)
-            drag["after"] = point.x() >= rect.center().x()
+            # a list's rows stack: the lower half of one is after it
+            drag["after"] = (point.y() >= rect.center().y() if self.scrolls
+                             else point.x() >= rect.center().x())
             target = ("insert", index + 1 if drag["after"] else index)
         if source is not None and target[0] == "insert" and target[1] in (source, source + 1):
             return None
