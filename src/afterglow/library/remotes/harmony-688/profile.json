@@ -17,7 +17,8 @@
       "0.6.0",
       "3.0.0"
     ],
-    "software_type": 0
+    "software_type": 0,
+    "safe_mode_software_type": 3
   },
   "payload": "blob",
   "backend": "harmony-688",
