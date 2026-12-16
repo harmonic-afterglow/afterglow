@@ -1,0 +1,130 @@
+"""Favourites on the sheet for every remote that has them (favourites_sheet), and the
+build's own word on a name it will cut (backends.drawn_labels)."""
+from __future__ import annotations
+
+import pytest
+
+from afterglow import backends, remotes
+
+LONG = "Discovery Science Channel HD"
+
+
+def _project(remote: str) -> dict:
+    import projects
+    return projects.project_for(remote)
+
+
+@pytest.mark.parametrize("remote, kind, cut", [
+    ("harmony-650", "favourites", True), ("harmony-700", "favourites", True),
+    ("harmony-800", "favourites", True), ("harmony-one", "favourites", False),
+    ("harmony-555", "activity_buttons", True)])
+def test_a_build_that_draws_a_name_says_whether_it_cuts_it(remote, kind, cut):
+    drawn = backends.drawn_labels(remotes.get(remote), _project(remote), kind,
+                                  ["BBC One", LONG, None])
+    assert drawn[0] == {"lines": ["BBC One"], "cut": False}
+    assert drawn[1]["cut"] is cut
+    assert drawn[2] is None
+
+
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
+def test_a_remote_whose_firmware_sets_the_text_is_not_measured(remote):
+    """The 900's and 1100's own Flash draws a favourite's name: no build can tell."""
+    assert backends.drawn_labels(remotes.get(remote), _project(remote), "favourites",
+                                 [LONG]) is None
+
+
+def test_a_cut_is_any_character_left_out_not_a_line_break():
+    assert not backends.cut_label("InputComponent1", ["Input", "Component1"])
+    assert not backends.cut_label("InputBlu-ray", ["InputBlu-", "ray"])
+    assert backends.cut_label(LONG, ["Discovery", "Science Channel"])
+    assert backends.cut_label(LONG, ["Discov..", "Channe.."])
+
+
+def test_the_650s_lead_comes_from_its_profile():
+    assert remotes.get("harmony-650").favourites_lead == "Commands"
+    assert remotes.get("harmony-700").favourites_lead == "Commands"
+    assert remotes.get("harmony-900").favourites_lead is None
+
+
+def test_a_profile_s_favourites_must_say_what_it_means():
+    profile = remotes.get("harmony-650")
+    interface = dict(profile.interface, favourites={"lead": 3})
+    with pytest.raises(ValueError, match="interface.favourites"):
+        remotes._check_interface("x", interface, {})
+
+
+DEVICES = [{"id": "tv", "label": "TV", "commands": [["Select"], ["Guide"]]}]
+
+
+def _sheet(remote, favourites, qapp):
+    from afterglow.gui.favourites_sheet import FavouritesPage
+    return FavouritesPage(DEVICES, {"label": "Watch TV", "control": "tv",
+                                    "image_buttons": favourites},
+                          remote=remotes.get(remote) if remote else None)
+
+
+def test_the_650_puts_its_commands_button_first_and_nothing_before_it(qapp_or_skip):
+    page = _sheet("harmony-650", [["BBC One", "channel", "101", ""],
+                                  [LONG, "channel", "102", ""]], qapp_or_skip)
+    shown = [page.describe(entry)[0] for entry in page.sheet.entries]
+    assert shown == ["Commands", "BBC One", LONG]
+    assert page.sheet.fixed == 1
+    page.sheet.set_current(2)
+    assert page.current() == 1 and page.label.text() == LONG
+    page.sheet.moved.emit(2, 1)
+    assert [entry[0] for entry in page.get_buttons()] == [LONG, "BBC One"]
+    page._set([])
+    assert page.sheet.entries == []                 # no favourites, no Commands either
+
+
+def test_a_name_the_650_cuts_is_marked_before_the_build(qapp_or_skip):
+    page = _sheet("harmony-650", [["BBC One", "channel", "101", ""],
+                                  [LONG, "channel", "102", ""]], qapp_or_skip)
+    page._measure()
+    assert page.describe(page.entries[1])[1].startswith("cut - 102")
+    assert page.describe(page.entries[0])[1] == "101"
+    page.sheet.set_current(2)
+    assert 'the remote shows "Discov..' in page.place.full_text()
+
+
+def test_two_favourites_on_one_number_are_marked_on_both(qapp_or_skip):
+    page = _sheet("harmony-900", [["BBC One", "channel", "101", ""],
+                                  ["BBC One HD", "channel", "101", ""],
+                                  ["ITV", "channel", "103", ""]], qapp_or_skip)
+    assert page.describe(page.entries[0])[1] == "101 - also p1"
+    assert page.describe(page.entries[1])[1] == "101 - also p1"
+    assert page.describe(page.entries[2])[1] == "103"
+    page.sheet.set_current(1)
+    assert "BBC One also tunes to 101, page 1, place 1" in page.place.full_text()
+
+
+def test_a_logo_can_be_taken_away_and_the_label_shows_again(qapp_or_skip):
+    page = _sheet("harmony-900", [["BBC One", "channel", "101", "bbc.png"]], qapp_or_skip)
+    page.sheet.set_current(0)
+    assert page.no_logo.isEnabled()
+    page._drop_logo()
+    assert page.get_buttons() == [("BBC One", "channel", "101", "")]
+    assert not page.no_logo.isEnabled()
+
+
+def test_the_activity_editor_s_favourites_section_is_the_sheet(qapp_or_skip):
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.gui.favourites_sheet import FavouritesSheet
+    for remote in ("harmony-900", "harmony-one", "harmony-800", "harmony-650"):
+        editor = ActivityEditor(DEVICES, existing={
+            "id": "1", "label": "TV", "control": "tv",
+            "image_buttons": [["BBC One", "channel", "101", ""]]}, remote=remote)
+        assert isinstance(editor.p3, FavouritesSheet)
+        assert editor.p3.sheet.in_view == 2
+        assert editor._collect()["image_buttons"] == [("BBC One", "channel", "101", "")]
+
+
+def test_a_5xx_button_the_build_cuts_is_marked(qapp_or_skip):
+    from afterglow.gui.activity_sheet import ActivityScreenPage
+    page = ActivityScreenPage(DEVICES, {"soft_buttons": [
+        {"label": "Guide", "device": "tv", "command": "Guide"},
+        {"label": "Watch a Movie in the Living Room", "device": "tv",
+         "command": "Select"}]}, remote=remotes.get("harmony-555"))
+    page._measure()
+    assert page._describe(page._entries[0]) == ("Guide", "", None)
+    assert page._describe(page._entries[1])[1] == "cut - Select"

@@ -247,11 +247,11 @@ def test_every_add_button_in_the_activity_pages_survives_a_press(qapp_or_skip,
     """Press every "add" button once. They open a modal, so the dialog is stubbed to
     decline - what is being tested is that the handler runs at all."""
     from afterglow.qt.QtWidgets import QDialog
-    from afterglow.gui import activity_buttons, activity_wizard
+    from afterglow.gui import activity_buttons, activity_wizard, favourites_sheet
     monkeypatch.setattr(QDialog, "exec", lambda self: 0)
 
     devices = project_devices()
-    pages = [activity_buttons.FavouritesPage(devices, {}),
+    pages = [favourites_sheet.FavouritesPage(devices, {}),
              activity_buttons.ScreenButtonsPage(devices, {}),
              activity_wizard.ActivityMacrosPage(devices, {})]
     for page in pages:

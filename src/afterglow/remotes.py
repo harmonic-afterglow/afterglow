@@ -149,6 +149,11 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
     if not isinstance(interface.get("favourites_button", ""), str):
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
+    favourites = interface.get("favourites", {})
+    if not (isinstance(favourites, dict) and isinstance(favourites.get("lead", ""), str)):
+        raise ValueError(f"{profile_id}: interface.favourites says how the remote shows "
+                         "favourites: \"lead\" is the label of a button its build puts "
+                         "first on their screen")
     for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
@@ -382,6 +387,12 @@ class RemoteProfile:
         configuration Logitech built for them has one, so a logo would be Afterglow's
         invention, and their favourites are labels."""
         return bool(self.interface.get("favourite_logos", True))
+
+    @property
+    def favourites_lead(self) -> str | None:
+        """A button the remote's build puts first on an activity's favourites screen - the
+        650's and 700's "Commands", back to the activity's buttons - or None."""
+        return (self.interface.get("favourites") or {}).get("lead") or None
 
     @property
     def favourite_logo_size(self) -> tuple[int, int] | None:

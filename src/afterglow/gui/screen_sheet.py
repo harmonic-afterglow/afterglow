@@ -572,7 +572,8 @@ class SheetCanvas(QWidget):
 
     def lay_out(self, width: int, height: int):
         """Size the tiles for a viewport of `width` x `height` (`grow`)."""
-        tile_w, tile_h, per_row = grow(width, height, self.sheet.grid, self.sheet.pages())
+        tile_w, tile_h, per_row = grow(width, height, self.sheet.grid, self.sheet.pages(),
+                                       visible=self.sheet.in_view)
         self.tile, self.per_row = (tile_w, tile_h), per_row
         block_w, block_h = self.block_size()
         lines = math.ceil(self.sheet.pages() / per_row)
@@ -853,6 +854,7 @@ class ScreenSheet(QScrollArea):
         self.gaps = True                   # whether a drop may fill an empty place
         self.fixed = 0                     # leading places the remote puts there itself
         self.noun = "buttons"              # what the hint calls the tiles after a drop
+        self.in_view = None                # pages tiles are sized to keep in view; all
         self.drag = None
         self.held = None                   # the HeldTile window, made at the first drag
         self._scroller = QTimer(self)
@@ -888,12 +890,16 @@ class ScreenSheet(QScrollArea):
             return
         self.current = index
         self.canvas.update()
-        if index >= 0:
-            rect = self.canvas.place_rect(index)
-            self.ensureVisible(int(rect.center().x()), int(rect.center().y()),
-                               int(rect.width() / 2) + 4, int(rect.height() / 2) + HEAD)
+        self.show_current()
         self._announce()
         self.current_changed.emit(index)
+
+    def show_current(self):
+        """Scroll the picked place into view."""
+        if self.current >= 0:
+            rect = self.canvas.place_rect(self.current)
+            self.ensureVisible(int(rect.center().x()), int(rect.center().y()),
+                               int(rect.width() / 2) + 4, int(rect.height() / 2) + HEAD)
 
     def describe_place(self, index: int) -> str:
         """The picked place in words, for a screen reader and the fields row."""

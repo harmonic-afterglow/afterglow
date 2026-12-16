@@ -172,13 +172,14 @@ def test_favourites_are_edited_moved_and_removed_on_the_sheet(page):
     assert favourites.tunes.text() == "202"
     sheet.moved.emit(1, 7)                         # across to page 2
     assert favourites.get_buttons()[7][0] == "Two" and sheet.current == 7
-    assert favourites.place.text() == "page 2, place 2"
+    assert favourites.place.full_text() == "page 2, place 2"
     sheet.set_current(8)
     assert not favourites.does.isHidden() and favourites.tunes.isHidden()
     assert favourites.does.full_text() == "Sends Guide"
     favourites._remove()
     assert len(favourites.get_buttons()) == 8 and sheet.current == 7
     assert sheet.noun == "favourites" and sheet.gaps is False
+    assert sheet.in_view is None          # the screen tab's sheet sizes tiles its own way
 
 
 def test_the_page_of_buttons_is_edited_on_the_sheet_and_kept_by_position(page):

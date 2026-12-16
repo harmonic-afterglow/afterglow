@@ -19,6 +19,7 @@ import struct
 import tempfile
 
 from ... import activity_layouts, ezhex, payloads, themes
+from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import command_index, font_index, gspm, importing, inventory, keys, labels
 from .generate import LAYOUTS
@@ -178,6 +179,53 @@ def import_project(source, profile, context) -> ImportResult:
             "native_payload_bytes": len(payload),
         },
     )
+
+
+def drawn_labels(project, profile, kind, labels, context) -> list | None:
+    """An activity's screen buttons as a build draws them (backends.drawn_labels): each
+    in its corner's one or two lines in the theme's typeface, cut with ".." where it
+    still does not fit (generate.Image.corner_lines). An import reads back only the cut
+    text, so the editor marks such a button before it is built. A 5xx has no
+    favourites."""
+    if kind != "activity_buttons":
+        return None
+    from . import artwork, generate, typeface
+
+    directory = context.find_scaffold(profile.id, context.root)
+    if directory is None:
+        return None
+    directory = Path(directory)
+    derived = directory / generate.DERIVED_FILE
+    if derived.is_file():
+        directory = directory.parent / generate.load_json(
+            directory, generate.DERIVED_FILE, generate.DERIVED_SCHEMA)["from"]
+    settings = dict(project.get("settings") or {}, remote=profile.id)
+    art = artwork.Art(directory, themes.build_folder(settings, profile.id, context))
+    face = typeface.load(str(art.face_directory()))
+    if art.face_directory() != directory:
+        face.marks = {}
+    measure = _Measure(face)
+    out = []
+    for place, label in enumerate(labels):
+        if not label:
+            out.append(None)
+            continue
+        lines = measure.corner_lines(str(label), right=place % 2 == 1, spaced_words=True)
+        out.append({"lines": lines, "cut": cut_label(label, lines)})
+    return out
+
+
+class _Measure:
+    """The build's own text fitting (generate.Image.fit, corner_lines) over a typeface,
+    without the rest of an image."""
+
+    def __init__(self, face):
+        self.face = face
+
+    from .generate import Image as _Image
+    fit = _Image.fit
+    corner_lines = _Image.corner_lines
+    del _Image
 
 
 def build_project(project, profile, context) -> BuildResult:

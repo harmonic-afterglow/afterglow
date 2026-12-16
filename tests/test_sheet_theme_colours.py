@@ -214,7 +214,7 @@ def test_a_long_line_never_widens_the_page(qapp_or_skip):
     editor.resize(900, 640)
     editor.show()
     screen = editor.p3b
-    editor.p3._add_row("TVP1", "channel", "1", "")
+    editor.p3._set([("TVP1", "channel", "1", "")])
     editor.list.setCurrentRow(next(i for i in range(editor.list.count())
                                    if editor.list.item(i).text().strip() == "Screen buttons"))
     QApplication.processEvents()

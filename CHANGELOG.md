@@ -48,7 +48,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - the 5xx and 800 device pages now show what the build puts on the remote;
   - the 1100's four activity screens are each a picture of the screen: click a place to
     change it and drag a side-bar place onto another to swap them; Edit the favourites...
-    and Edit the buttons... open their every page as above.
+    and Edit the buttons... open their every page as above;
+  - Favourites are on the same sheet, every page at once in the remote's own grid, logos
+    where the remote shows them: drag one to another page, change its label, number or
+    logo in the row under the pages; a number two favourites share is marked on both,
+    and where the remote's own build will cut a name - a favourite's on the One, 800,
+    650 and 700, a 5xx screen button's - the tile says so before you build.
 
 - **Error messages say what happened, whether anything changed, and what to do next** -
   opening a project, building, and talking to the remote - with the technical part under

@@ -206,7 +206,8 @@ class ActivityTabsPage(QWizardPage):
         self._misc_start = self._misc.get_buttons()
 
     def _make_favourites(self):
-        self.favourites = FavouritesSheet(self.devices, self._existing, remote=self.remote)
+        self.favourites = FavouritesSheet(self.devices, self._existing, remote=self.remote,
+                                          page=False)
         self.favourites.changed.connect(self._favourites_changed)
 
     def _favourites_changed(self):
