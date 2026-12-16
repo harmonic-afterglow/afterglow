@@ -150,10 +150,19 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
     favourites = interface.get("favourites", {})
-    if not (isinstance(favourites, dict) and isinstance(favourites.get("lead", ""), str)):
+    grid = favourites.get("grid", [1, 1]) if isinstance(favourites, dict) else None
+    counts = [favourites.get(key, 0) for key in ("seen", "logitech")] \
+        if isinstance(favourites, dict) else [None]
+    if not (isinstance(favourites, dict) and isinstance(favourites.get("lead", ""), str)
+            and isinstance(grid, list) and len(grid) == 2
+            and all(isinstance(n, int) and n > 0 for n in grid)
+            and all(isinstance(n, int) and n >= 0 for n in counts)):
         raise ValueError(f"{profile_id}: interface.favourites says how the remote shows "
                          "favourites: \"lead\" is the label of a button its build puts "
-                         "first on their screen")
+                         "first on their screen, \"grid\" [columns, rows] a page of them "
+                         "where it is not the activity screen's, \"seen\" the most one "
+                         "activity has in a real Logitech file we hold, \"logitech\" the "
+                         "most Logitech's software let one have")
     for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
@@ -393,6 +402,27 @@ class RemoteProfile:
         """A button the remote's build puts first on an activity's favourites screen - the
         650's and 700's "Commands", back to the activity's buttons - or None."""
         return (self.interface.get("favourites") or {}).get("lead") or None
+
+    @property
+    def favourites_grid(self) -> tuple[int, int] | None:
+        """[columns, rows] of a page of favourites where the remote lays them out apart
+        from its activity screen; None where they share its grid."""
+        grid = (self.interface.get("favourites") or {}).get("grid")
+        return tuple(grid) if grid else None
+
+    @property
+    def favourites_seen(self) -> int | None:
+        """The most favourites one activity has in any real Logitech file we hold for
+        this remote - not a limit: past it nobody has seen the remote cope. 0 where no
+        real file of it has any; None where we hold no real file of it to count."""
+        return (self.interface.get("favourites") or {}).get("seen")
+
+    @property
+    def favourites_logitech(self) -> int | None:
+        """The most favourite channels Logitech's software let an activity have on this
+        remote (its product catalogue's MaxFavoriteChannels) - its rule, not the remote's:
+        a build may hold more."""
+        return (self.interface.get("favourites") or {}).get("logitech") or None
 
     @property
     def favourite_logo_size(self) -> tuple[int, int] | None:

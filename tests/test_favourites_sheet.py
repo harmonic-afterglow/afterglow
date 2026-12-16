@@ -2,6 +2,8 @@
 build's own word on a name it will cut (backends.drawn_labels)."""
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from afterglow import backends, remotes
@@ -128,3 +130,61 @@ def test_a_5xx_button_the_build_cuts_is_marked(qapp_or_skip):
     page._measure()
     assert page._describe(page._entries[0]) == ("Guide", "", None)
     assert page._describe(page._entries[1])[1] == "cut - Select"
+
+
+def test_picking_the_650s_commands_button_says_why_it_cannot_move(qapp_or_skip):
+    page = _sheet("harmony-650", [["BBC One", "channel", "101", ""]], qapp_or_skip)
+    page.sheet.set_current(0)
+    assert page.current() == -1
+    assert "Commands" in page.place.full_text() and "cannot move" in page.place.full_text()
+    assert not page.label.isEnabled() and not page.remove_btn.isEnabled()
+    page.sheet.set_current(1)                       # and a favourite's fields come back
+    assert page.label.isEnabled() and page.remove_btn.isEnabled()
+
+
+@pytest.mark.parametrize("remote, logitech", [
+    ("harmony-900", None), ("harmony-1100", None), ("harmony-one", 24),
+    ("harmony-800", 24), ("harmony-650", 23), ("harmony-700", 23)])
+def test_more_favourites_than_known_is_said_not_blocked(remote, logitech, qapp_or_skip):
+    profile = remotes.get(remote)
+    assert profile.favourites_logitech == logitech
+    assert logitech or profile.favourites_seen is not None, "a count is in the profile"
+    beyond = min(n for n in (logitech, profile.favourites_seen) if n is not None)
+    favourites = [[f"Fav {n}", "channel", str(100 + n), ""] for n in range(beyond + 1)]
+    page = _sheet(remote, favourites[:beyond], qapp_or_skip)
+    assert page.untested.isHidden()
+    page._set(favourites)
+    assert not page.untested.isHidden()
+    text = page.untested.full_text()
+    assert "not tested on the remote" in text
+    assert (f"({logitech})" in text) if beyond == logitech else ("file we have seen" in text)
+    assert ("has favourites" in text) == (beyond == 0)
+    assert page.add_btn.isEnabled() and len(page.get_buttons()) == beyond + 1
+
+
+def test_logitech_s_number_counts_channels_not_commands(qapp_or_skip):
+    """A real 600 file has 26 on one activity's favourites pages, 11 of them channels:
+    within the 23 channels Logitech's software allowed, so no line."""
+    favourites = [[f"Ch {n}", "channel", str(n), ""] for n in range(11)] + \
+                 [[f"Cmd {n}", "command", ["tv", "Guide"], ""] for n in range(15)]
+    page = _sheet("harmony-650", favourites, qapp_or_skip)
+    assert page.untested.isHidden()
+
+
+def test_a_names_only_remote_with_its_own_grid_needs_only_its_profile(qapp_or_skip):
+    """The 650 path is the model: what a remote's favourites look like comes from its
+    profile - logos or names, a lead or none, their own page grid - never its id."""
+    profile = remotes.get("harmony-900")
+    interface = dict(profile.interface, favourite_logos=False,
+                     favourites={"grid": [1, 4]})
+    remotes._check_interface("x", interface, profile.preferences)
+    names_only = dataclasses.replace(profile, interface=interface)
+    from afterglow.gui.favourites_sheet import FavouritesPage
+    page = FavouritesPage(DEVICES, {"label": "Watch TV", "control": "tv",
+                                    "image_buttons": [["BBC One", "channel", "101", ""]] * 5},
+                          remote=names_only)
+    assert page.sheet.grid == (1, 4) and page.pages() == 2
+    assert not page.logos and page.sheet.fixed == 0
+    with pytest.raises(ValueError, match="interface.favourites"):
+        remotes._check_interface("x", dict(interface, favourites={"grid": [0, 4]}),
+                                 profile.preferences)

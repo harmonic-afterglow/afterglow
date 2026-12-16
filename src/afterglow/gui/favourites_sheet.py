@@ -27,7 +27,7 @@ from ..qt.QtCore import QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import QIcon, QPixmap
 from ..qt.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                              QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
-                             QWizardPage)
+                             QWidget, QWizardPage)
 
 from .activity_buttons import FavouriteDialog, _describe, _find_image
 from .drag_rows import moved_list
@@ -86,7 +86,12 @@ class FavouritesSheet(QWizardPage):
         self.entries = [tuple(entry) for entry in existing.get("image_buttons") or []]
         self.entries += [(station, "channel", number, image)
                          for station, number, image in existing.get("channels") or []]
-        grid = (remote.screen_grid("activity") if remote is not None else None) or (3, 2)
+        grid = (remote is not None and (remote.favourites_grid
+                                        or remote.screen_grid("activity"))) or (3, 2)
+        # past the most Logitech's software allowed, or where it gave no number the most
+        # any real file of this remote has: said under the sheet, never blocked
+        self._logitech = remote.favourites_logitech if remote is not None else None
+        self._seen = remote.favourites_seen if remote is not None else None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -138,6 +143,11 @@ class FavouritesSheet(QWizardPage):
         # wrapped line asked for its height and the page grew a scroll bar mid-drag
         self.under.setFixedHeight(self.fields.sizeHint().height())
         layout.addWidget(self.under)
+        # one line cut to the room, whole in its tooltip: a wrapped label asks for a
+        # height for its width, and the 1100's screen tab grew a scroll bar
+        self.untested = Elided(quiet=True)
+        self.untested.hide()
+        layout.addWidget(self.untested)
 
         # Many receivers need the channel number confirmed with OK. Without this the
         # favourite types the digits and sits there.
@@ -181,7 +191,8 @@ class FavouritesSheet(QWizardPage):
         self.change_btn.setAccessibleName("Change")
         self.change_btn.clicked.connect(self._edit)
         row.addWidget(self.change_btn)
-        row.addWidget(QLabel("Label:"))
+        self.label_label = QLabel("Label:")
+        row.addWidget(self.label_label)
         self.label = QLineEdit()
         self.label.textEdited.connect(self._label_edited)
         self.label.returnPressed.connect(self.sheet.setFocus)
@@ -298,17 +309,58 @@ class FavouritesSheet(QWizardPage):
         self._picked(self.sheet.current - self._offset())
         self._measure_timer.start()
         count, pages = len(self.entries), self.pages()
+        self._untested(count)
         name = f"<b>{self._name}</b> - " if self._name else ""
         self.summary.setText(
             f"{name}{count} favourite{'s' * (count != 1)}, {pages} page{'s' * (pages != 1)}"
             if count else f"{name}no favourites yet")
 
+    def _untested(self, count: int):
+        """One quiet line, never a block, past what is known: more favourite channels
+        than Logitech's software allowed (its number counts channels, not commands),
+        or more favourites than one activity has in any real file of this remote."""
+        channels = sum(1 for entry in self.entries if entry[1] == "channel")
+        if self._logitech and channels > self._logitech:
+            text = (f"More favourite channels than Logitech's software allowed on this "
+                    f"remote ({self._logitech}) - not tested on the remote.")
+        elif self._seen == 0 and count:
+            text = ("No Logitech file we have seen for this remote has favourites - not "
+                    "tested on the remote.")
+        elif self._seen and count > self._seen:
+            text = ("More favourites than any Logitech file we have seen for this remote "
+                    "- not tested on the remote.")
+        else:
+            text = ""
+        self.untested.setText(text)
+        self.untested.setVisible(bool(text))
+
     def _picked(self, index: int):
         entry = self.entries[index] if 0 <= index < len(self.entries) else None
         self.fields.setEnabled(entry is not None)
+        for widget in self.fields.findChildren(QWidget):
+            widget.setEnabled(True)       # the lead's pick leaves only its words on
+        lead = entry is None and index == -1 and self._offset() and self.sheet.current == 0
+        # the lead has nothing to edit: its fields make way for why it stays
+        for widget in (self.change_btn, self.label_label, self.label):
+            widget.setVisible(not lead)
+        self.logo.setVisible(self.logos and not lead)
         for field in (self.label, self.tunes):
             field.blockSignals(True)
-        if entry is None:
+        if lead:
+            # the lead: the build puts it there to go back to the activity's buttons
+            self.fields.setEnabled(True)
+            for widget in self.fields.findChildren(QWidget):
+                widget.setEnabled(widget is self.place)
+            self.label.clear()
+            self.tunes.clear()
+            self.tunes_label.hide()
+            self.tunes.hide()
+            self.does.hide()
+            self.place.setText(f"<b>{self._lead}</b> - the remote puts it first, back to "
+                               "the activity's buttons; it cannot move")
+            self.logo.setIcon(QIcon())
+            self.logo.setText("")
+        elif entry is None:
             self.label.clear()
             self.tunes.clear()
             self.does.setText("")
