@@ -38,7 +38,7 @@ from typing import Callable
 
 from ..qt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
-                        QPalette, QPen, QPixmap, QRegion)
+                        QPainterPath, QPalette, QPen, QPixmap, QRegion)
 from ..qt.QtWidgets import (QApplication, QFrame, QLabel, QScrollArea, QSizePolicy, QStyle,
                              QStyleOptionFocusRect, QWidget)
 
@@ -157,7 +157,8 @@ def fit_lines(metrics: QFontMetrics, text: str, width: int, lines: int) -> list[
 
 TEXT_CONTRAST = 4.5       # WCAG 1.4.3: primary text and the picked tile
 QUIET_CONTRAST = 1.5       # quiet text and outlines: the theme's own, unless nearly gone
-STEP_CONTRAST = 1.04       # a page panel visibly different from its tiles
+PANEL_STEP, PANEL_MOST = 1.06, 1.6   # a page panel's step from its tiles: faint, not heavy
+EDGE_STEP = 1.15           # a tile's edge apart from both the tile and the panel
 
 
 def _luminance(colour: QColor) -> float:
@@ -182,6 +183,23 @@ def contrast(one: QColor, other: QColor) -> float:
     return (light + 0.05) / (dark + 0.05)
 
 
+def _name(group, choice) -> str:
+    chosen_group, role = choice if isinstance(choice, tuple) else (group, choice)
+    prefix = "Disabled " if chosen_group == QPalette.ColorGroup.Disabled and \
+        group != QPalette.ColorGroup.Disabled else ""
+    return prefix + role.name
+
+
+def pick_named(palette: QPalette, group, choices, backs, needed: float) -> tuple:
+    """`pick`, and the name of the role it took: for the notes' tables."""
+    for choice in choices:
+        chosen_group, role = choice if isinstance(choice, tuple) else (group, choice)
+        colour = palette.color(chosen_group, role)
+        if all(contrast(colour, back) >= needed for back in backs):
+            return colour, _name(group, choice)
+    return colour, _name(group, choices[-1])
+
+
 def pick(palette: QPalette, group, choices, backs, needed: float) -> QColor:
     """The first of ``choices`` - palette roles, or (group, role) - that stands
     ``needed`` : 1 against every one of ``backs``; else the last. Only ever a role of the
@@ -195,19 +213,20 @@ def pick(palette: QPalette, group, choices, backs, needed: float) -> QColor:
     return colour
 
 
-def _differs(palette: QPalette, group, choices, from_colour: QColor) -> QColor:
-    """The first of ``choices`` that is a visible step from ``from_colour``, else the
-    first: a page must differ from its tiles where a theme's Window equals its Base (the
-    Mac in light mode, Window = Base = Button = white); where no role does (a two-colour
-    high-contrast theme) the outlines alone show the pages."""
-    ink = palette.color(group, QPalette.ColorRole.WindowText)
-    for choice in choices:
+def _panel(palette: QPalette, group, base: QColor):
+    """(page panel, outlined): the lightest step from the tile the theme offers - the
+    first of AlternateBase, Midlight, Window, Button whose step from Base is between
+    PANEL_STEP (faint, as the approved mock-up) and PANEL_MOST, and that still carries
+    WindowText. Where no role does (macOS light: all of them white, and Mid a heavy
+    1.9:1), the page is Window, drawn as an outline instead of a fill."""
+    role = QPalette.ColorRole
+    ink = palette.color(group, role.WindowText)
+    for choice in (role.AlternateBase, role.Midlight, role.Window, role.Button):
         colour = palette.color(group, choice)
-        # a step from the tile, and still a ground for the window's text ("Page 1")
-        if contrast(colour, from_colour) >= STEP_CONTRAST and \
-                contrast(ink, colour) >= TEXT_CONTRAST:
-            return colour
-    return palette.color(group, choices[0])
+        step = contrast(colour, base)
+        if PANEL_STEP <= step <= PANEL_MOST and contrast(ink, colour) >= TEXT_CONTRAST:
+            return colour, False, choice.name
+    return palette.color(group, role.Window), True, "Window, outlined"
 
 
 def colours(palette: QPalette, enabled: bool = True) -> dict:
@@ -215,57 +234,68 @@ def colours(palette: QPalette, enabled: bool = True) -> dict:
     group while the sheet is disabled. Nothing is mixed; the only judgement is which of
     a few roles to take:
     - behind the pages Base; a tile Base with Text on it (a card in the theme's own list
-      colours); a page the first of Window, AlternateBase, Midlight, Button, Mid that
-      differs visibly from Base, else Window (outlines alone then show the pages);
+      colours); a page panel as `_panel` chooses, or an outlined page where the theme
+      offers no faint step;
     - quiet text (captions, "Page 1", "empty place", rows already on the screen and
       their "page N") the theme's own quiet role, PlaceholderText, else the Disabled
       group's text, as it is - the system draws its own placeholder text that way, under
       4.5:1 - refused only where nearly invisible (1.5:1), then the next role;
-    - outlines Mid, else the Disabled group's text, Dark, Shadow, the same way;
+    - tile edges Mid, else the Disabled text, Dark, Shadow: apart from tile and panel;
+    - free-place outlines Mid, else the Disabled text, Dark, Shadow (1.5:1 floor);
     - primary text Text on Base, as the theme pairs them;
     - the picked tile Highlight with HighlightedText, else Text, WindowText or Base on
       Highlight, the first that reads 4.5:1, else Base with Text and a heavier frame;
-      its frame Accent, else Highlight, else the window text;
-    - the landing bar and swap outline Accent (Qt 6.6 on), else Highlight, else text;
-      outlines, like quiet text, refused only where nearly invisible (1.5:1).
+      its frame the accent;
+    - the landing bar, swap outline and held tile's edge the accent (Accent from Qt 6.6,
+      else Highlight) whatever its contrast, made visible by their shape and, where the
+      accent is under 1.5:1 against what is behind it, a hairline in Text.
     """
     role = QPalette.ColorRole
     group = QPalette.ColorGroup.Active if enabled else QPalette.ColorGroup.Disabled
     off = QPalette.ColorGroup.Disabled
     base = palette.color(group, role.Base)
-    # macOS light: Window, Base, AlternateBase, Midlight, Button and Light are all
-    # white there, and Mid is the only role a step from the tile
-    page = _differs(palette, group, (role.Window, role.AlternateBase, role.Midlight,
-                                     role.Button, role.Mid), base)
+    page, outlined, page_role = _panel(palette, group, base)
     accent = getattr(role, "Accent", role.Highlight)
     highlight = palette.color(group, role.Highlight)
     # Fusion's own white on its blue is 3.7:1: the next role that reads on Highlight;
     # where none does (Fusion dark's #2a82da), the picked tile is Base with Text, and
     # the frame alone marks it
-    picked, picked_text = highlight, pick(
+    picked, picked_role = highlight, "Highlight"
+    picked_text, picked_text_role = pick_named(
         palette, group, (role.HighlightedText, role.Text, role.WindowText, role.Base),
         [highlight], TEXT_CONTRAST)
     if contrast(picked_text, picked) < TEXT_CONTRAST:
-        picked, picked_text = base, palette.color(group, role.Text)
+        picked, picked_role = base, "Base"
+        picked_text, picked_text_role = palette.color(group, role.Text), "Text"
+    page_text, page_text_role = pick_named(
+        palette, group, (role.PlaceholderText, (off, role.WindowText), (off, role.Text),
+                         role.WindowText), [page], QUIET_CONTRAST)
+    caption, caption_role = pick_named(
+        palette, group, (role.PlaceholderText, (off, role.Text), role.Text), [base],
+        QUIET_CONTRAST)
+    # a tile's edge apart from both the tile and the panel it sits on (the Disabled
+    # text before Dark: macOS dark reports Dark as a bright #bfbfbf)
+    border, border_role = pick_named(
+        palette, group, (role.Mid, (off, role.Text), role.Dark, role.Shadow, role.Text),
+        [base, page], EDGE_STEP)
+    free, free_role = pick_named(
+        palette, group, (role.Mid, (off, role.WindowText), role.Dark, role.Shadow,
+                         role.WindowText), [page], QUIET_CONTRAST)
+    accent_role = "Accent" if hasattr(role, "Accent") else "Highlight"
     return {
-        "back": base, "page": page, "tile": base,
+        "roles": {"page": page_role, "tile": "Base", "text": "Text",
+                  "page_text": page_text_role, "caption": caption_role,
+                  "border": border_role, "free": free_role, "picked": picked_role,
+                  "picked_text": picked_text_role, "mark": accent_role},
+        "back": base, "page": page, "tile": base, "outlined": outlined,
         "text": palette.color(group, role.Text),
-        "page_text": pick(palette, group, (role.PlaceholderText, (off, role.WindowText),
-                                           (off, role.Text), role.WindowText),
-                          [page], QUIET_CONTRAST),
-        "caption": pick(palette, group, (role.PlaceholderText, (off, role.Text), role.Text),
-                        [base], QUIET_CONTRAST),
-        # a tile's edge against the tile itself: its fill already parts it from the page
-        "border": pick(palette, group, (role.Mid, (off, role.Text), role.Dark, role.Shadow,
-                                        role.Text), [base], QUIET_CONTRAST),
-        "free": pick(palette, group, (role.Mid, (off, role.WindowText), role.Dark,
-                                      role.Shadow, role.WindowText), [page], QUIET_CONTRAST),
+        "page_text": page_text, "caption": caption, "border": border, "free": free,
         "picked": picked, "picked_text": picked_text,
         "picked_fill": picked is highlight,
-        "frame": pick(palette, group, (accent, role.Highlight, role.WindowText), [page],
-                      QUIET_CONTRAST),
-        "mark": pick(palette, group, (accent, role.Highlight, role.WindowText, role.Text),
-                     [page, base], QUIET_CONTRAST),
+        # the user's accent, whatever its contrast: shape and a hairline in Text where
+        # it nearly vanishes make it seen, never black in its place
+        "frame": palette.color(group, accent), "mark": palette.color(group, accent),
+        "hairline": palette.color(group, role.Text),
     }
 
 
@@ -280,10 +310,7 @@ def pairs(colour: dict) -> list:
             ("picked text", c["picked_text"], c["picked"], TEXT_CONTRAST),
             ("tile edge", c["border"], c["tile"], QUIET_CONTRAST),
             ("free place", c["free"], c["page"], QUIET_CONTRAST),
-            ("picked frame", c["frame"], c["page"], QUIET_CONTRAST),
-            ("landing bar", c["mark"], c["page"], QUIET_CONTRAST),
-            ("swap outline", c["mark"], c["tile"], QUIET_CONTRAST),
-            ("held tile edge", c["mark"], c["tile"], QUIET_CONTRAST)]
+            ]
 
 
 def roomy(label: QLabel) -> QLabel:
@@ -307,6 +334,8 @@ class Quiet(QLabel):
         self._choose()
 
     def _choose(self):
+        if not getattr(self, "_quiet", True):        # an Elided label that is not quiet
+            return
         palette = self.palette()
         window = palette.color(QPalette.ColorRole.Window)
         placeholder = palette.color(QPalette.ColorRole.PlaceholderText)
@@ -321,6 +350,64 @@ class Quiet(QLabel):
         if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
                             QEvent.Type.ApplicationPaletteChange):
             self._choose()
+
+
+class Elided(Quiet):
+    """A one-line label - "<b>Button</b> - page 1, place 2" - cut to the width it has
+    with the platform's ellipsis, never mid-word after a dash, the whole of it in the
+    tooltip. Clipped, it had read "Favourites' button - the remote p"."""
+
+    def __init__(self, text: str = "", parent=None, quiet: bool = False):
+        self._quiet = quiet
+        super().__init__("", parent)
+        roomy(self)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        self._full = ""
+        self.setText(text)
+
+    def setText(self, text: str):                           # noqa: N802 - Qt's name
+        self._full = text
+        self._fit()
+
+    def full_text(self) -> str:
+        return self._full
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self):
+        match = re.match(r"<b>(.*?)</b>(.*)", self._full, re.S)
+        bold, rest = (match.group(1), match.group(2)) if match else ("", self._full)
+        heavy = QFont(self.font())
+        heavy.setBold(True)
+        room = max(0, self.contentsRect().width() - 2)
+        bold_w = QFontMetrics(heavy).horizontalAdvance(bold)
+        metrics = self.fontMetrics()
+        cut = False
+        if bold_w > room:
+            bold = QFontMetrics(heavy).elidedText(bold, Qt.TextElideMode.ElideRight, room)
+            rest, cut = "", True
+        elif metrics.horizontalAdvance(rest) > room - bold_w:
+            short = metrics.elidedText(rest, Qt.TextElideMode.ElideRight, room - bold_w)
+            # never end on the separator: "Macro, 1 step -..." reads as cut mid-thought
+            body = short[:-1].rstrip(" -") if short else ""
+            rest = (body + short[-1:]) if body.strip() else ""
+            cut = True
+        shown = (f"<b>{bold}</b>" if bold else "") + rest
+        super().setText(shown)
+        plain = re.sub(r"<[^>]+>", "", self._full)
+        self.setToolTip(plain if cut else "")
+
+
+def accent_pen(painter: QPainter, colour: dict, behind: QColor, width: float,
+               style=Qt.PenStyle.SolidLine):
+    """Stroke the current path in the accent; under it, a hairline in Text where the
+    accent nearly vanishes on ``behind`` (an orange accent on a light panel)."""
+    pens = [QPen(colour["mark"], width, style)]
+    if contrast(colour["mark"], behind) < QUIET_CONTRAST:
+        pens.insert(0, QPen(colour["hairline"], width + 2, style))
+    return pens
 
 
 class HeldTile(QWidget):
@@ -427,9 +514,14 @@ class SheetCanvas(QWidget):
         small.setPointSizeF(max(6.0, self.font().pointSizeF() * 0.85))
         for page in range(self.sheet.pages()):
             block = self.page_rect(page)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(colour["page"])
-            painter.drawRoundedRect(block, 9, 9)
+            if colour["outlined"]:
+                painter.setPen(QPen(colour["border"], 1))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(block.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9)
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(colour["page"])
+                painter.drawRoundedRect(block, 9, 9)
             painter.setFont(small)
             painter.setPen(colour["page_text"])
             painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
@@ -463,18 +555,22 @@ class SheetCanvas(QWidget):
             else:
                 rect = self.place_rect(index)
                 x = rect.left() - SPACING / 2
-            painter.setPen(Qt.PenStyle.NoPen)
+            faint = contrast(colour["mark"], colour["page"]) < QUIET_CONTRAST
+            painter.setPen(QPen(colour["hairline"], 1) if faint else Qt.PenStyle.NoPen)
             painter.setBrush(colour["mark"])
-            painter.drawRoundedRect(QRectF(x - 2, rect.top() - 3, 4, rect.height() + 6), 2, 2)
-            painter.drawEllipse(QPointF(x, rect.top() - 4), 4, 4)
-            painter.drawEllipse(QPointF(x, rect.bottom() + 4), 4, 4)
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(x - 3, rect.top() - 3, 6, rect.height() + 6), 3, 3)
+            path.addEllipse(QPointF(x, rect.top() - 4), 5, 5)
+            path.addEllipse(QPointF(x, rect.bottom() + 4), 5, 5)
+            painter.drawPath(path.simplified())
         else:
             rect = self.place_rect(index)
-            painter.setPen(QPen(colour["mark"], 3, Qt.PenStyle.DashLine))
             # a tile to swap with keeps its face, only framed - its text had vanished
             # under a fill; an empty place is only framed too
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
+            for pen in accent_pen(painter, colour, colour["tile"], 3, Qt.PenStyle.DashLine):
+                painter.setPen(pen)
+                painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
         painter.restore()
 
     def held_shape(self, count: int) -> QRegion:
@@ -506,8 +602,9 @@ class SheetCanvas(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(margin - 4, margin - 4, *self.tile)
         painter.setBrush(colour["tile"])
-        painter.setPen(QPen(colour["mark"], 1.5))
-        painter.drawRoundedRect(rect, 6, 6)
+        for pen in accent_pen(painter, colour, colour["tile"], 2):
+            painter.setPen(pen)
+            painter.drawRoundedRect(rect, 6, 6)
         if entry is None:
             font = QFont(small)
             font.setItalic(True)
@@ -559,9 +656,14 @@ class SheetCanvas(QWidget):
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
         else:
             painter.setBrush(colour["picked"] if picked else colour["tile"])
-            painter.setPen(QPen(colour["frame"], 2 if colour["picked_fill"] else 3)
-                           if picked else QPen(colour["border"], 1))
-            painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
+            if picked:
+                for pen in accent_pen(painter, colour, colour["page"],
+                                      2 if colour["picked_fill"] else 3):
+                    painter.setPen(pen)
+                    painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
+            else:
+                painter.setPen(QPen(colour["border"], 1))
+                painter.drawRoundedRect(rect.adjusted(1.5, 1.5, -1.5, -1.5), 6, 6)
             self._face(painter, rect, entry, colour, small, picked)
         if picked and self.hasFocus():
             # the style's own focus frame

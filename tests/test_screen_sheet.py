@@ -495,3 +495,17 @@ def test_a_selected_row_s_text_reads_on_what_the_style_drew(qapp_or_skip):
     row.state |= QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_Enabled
     ink = _PageMark._ink(view.style(), row, view, view.palette())
     assert contrast(ink, view.palette().highlight().color()) >= 3.0
+
+
+def test_a_fields_label_is_elided_never_on_a_dash(qapp_or_skip):
+    from afterglow.gui.screen_sheet import Elided
+    label = Elided()
+    label.setText("<b>Macro, 1 step</b> - Living Room TV - PowerOff")
+    label.resize(10_000, 20)
+    assert label.toolTip() == ""
+    for width in range(60, 400, 7):
+        label.resize(width, 20)
+        shown = label.text().replace("<b>", "").replace("</b>", "")
+        assert not shown.rstrip("….").rstrip().endswith("-"), shown
+        if shown != "Macro, 1 step - Living Room TV - PowerOff":
+            assert label.toolTip() == "Macro, 1 step - Living Room TV - PowerOff"

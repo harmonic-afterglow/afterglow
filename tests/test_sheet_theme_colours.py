@@ -96,7 +96,12 @@ def test_quiet_things_stay_quiet_and_pages_show_on_real_themes(qapp_or_skip):
             continue
         caption = seen(c["caption"], c["tile"])
         assert caption.rgb() != c["text"].rgb(), (name, "rows on the screen not quieter")
-        assert contrast(c["page"], c["tile"]) >= 1.04, (name, "page panel = tile")
+        if c["outlined"]:                    # no faint role: the page is an outline
+            assert contrast(c["border"], c["page"]) >= 1.15, (name, "page outline unseen")
+        else:
+            assert 1.06 <= contrast(c["page"], c["tile"]) <= 1.6, (name, "page panel step")
+        assert min(contrast(c["border"], c["tile"]), contrast(c["border"], c["page"])) \
+            >= 1.15, (name, "tile edge lost in the tile or the panel")
         assert seen(c["border"], c["page"]).rgb() != seen(c["text"], c["page"]).rgb(), \
             (name, "tile edges are the text colour")
         assert seen(c["page_text"], c["page"]).rgb() != seen(c["text"], c["page"]).rgb(), \
@@ -145,8 +150,13 @@ def test_theme_shots(qapp_or_skip):
     rows = [[name, name, "", "", None] for name in
             ("Guide", "InputComponent1", "Menu", "Mute", "PowerOff", "PowerOn", "Exit",
              "Info", "VolumeUp", "VolumeDown", "ChannelUp", "ChannelDown")]
+    from afterglow.qt.QtGui import QColor, QPalette
+    orange = QPalette(real_themes()["macos-light"])
+    orange.setColor(getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight),
+                    QColor("#f7821b"))
     try:
-        for name, palette in {**themes(), **real_themes()}.items():
+        for name, palette in {**themes(), **real_themes(),
+                              "macos-light-orange-accent": orange}.items():
             app.setPalette(palette)
             page = DeviceScreenPage({"screen_buttons": [["PowerOn", "On"], ["Guide", "Guide"],
                                                         None, ["InputComponent1",
@@ -157,9 +167,29 @@ def test_theme_shots(qapp_or_skip):
             page.show()
             page.sheet.set_current(0)
             page.commands.setCurrentRow(1)
+            # a drag held before InputComponent1: the landing bar in the accent
+            page.sheet.begin_drag(page.sheet.entries[4], source=4)
+            page.sheet.drag["target"] = ("insert", 3)
+            page.sheet.canvas.update()
             app.processEvents()
             page.grab().save(str(Path(SHOTS) / f"{name}.png"))
+            page.sheet.cancel_drag()
             page.close()
+            # the activity page: the device tree, a selected command, a one-step macro
+            from afterglow import remotes
+            from afterglow.gui.activity_sheet import ActivityScreenPage
+            devices = [{"id": "tv", "label": "Living Room TV", "commands": rows}]
+            activity = ActivityScreenPage(devices, {"soft_buttons": [
+                {"label": "Guide", "device": "tv", "command": "Guide"},
+                {"label": "Lights Off", "macro": [["command", "tv", "PowerOff"]]}]},
+                remote=remotes.get("harmony-900"))
+            activity.resize(680, 440)
+            activity.show()
+            activity.sheet.set_current(1)
+            activity.commands.setCurrentItem(activity.commands.topLevelItem(0).child(3))
+            app.processEvents()
+            activity.grab().save(str(Path(SHOTS) / f"{name}-activity.png"))
+            activity.close()
     finally:
         app.setPalette(saved)
 
@@ -227,3 +257,14 @@ def test_a_one_step_macro_is_shown_as_a_macro():
         "1 step"
     assert sends({"label": "Movie", "macro": [["command", "tv", "Menu"]] * 3}) == "3 steps"
     assert sends({"label": "Guide", "device": "tv", "command": "Guide"}) == "Guide"
+
+
+def test_the_accent_is_never_replaced(qapp_or_skip):
+    """An orange accent stands about 3:1 on white: it fell back to black at aefa787."""
+    from afterglow.qt.QtGui import QColor, QPalette
+    from afterglow.gui.screen_sheet import colours
+    palette = real_themes()["macos-light"]
+    accent = getattr(QPalette.ColorRole, "Accent", QPalette.ColorRole.Highlight)
+    palette.setColor(accent, QColor("#f7821b"))
+    c = colours(palette)
+    assert c["mark"].name() == "#f7821b" and c["frame"].name() == "#f7821b"

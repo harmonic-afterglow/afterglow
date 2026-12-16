@@ -23,16 +23,17 @@ import re
 from typing import Callable
 
 from ..qt.QtCore import QEvent, QRect, QSize, Qt
-from ..qt.QtGui import QPainter, QPalette, QPixmap
+from ..qt.QtGui import QFontMetrics, QPainter, QPalette, QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
-                             QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QSizePolicy,
-                             QListWidgetItem, QMenu, QPushButton, QStyle,
-                             QStyledItemDelegate, QStyleOptionViewItem, QStackedWidget, QToolButton,
-                             QVBoxLayout, QWidget, QWizardPage)
+                             QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QListWidgetItem, QMenu, QPushButton, QSizePolicy,
+                             QStackedWidget, QStyle, QStyleOptionViewItem,
+                             QStyledItemDelegate, QToolButton, QTreeView, QVBoxLayout,
+                             QWidget, QWizardPage)
 
 from .. import backends, project_devices
-from .screen_sheet import (TEXT_CONTRAST, Quiet, ScreenSheet, colours, modifier, pick,
-                           roomy)
+from .screen_sheet import (TEXT_CONTRAST, Elided, Quiet, ScreenSheet, colours, modifier,
+                           pick, roomy)
 from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
@@ -78,14 +79,22 @@ class _PageMark(QStyledItemDelegate):
         ink = None
         if selected:
             ink = self._ink(style, row, widget, palette)
-        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, row, painter, widget)
-        metrics = option.fontMetrics
+        ground = QStyleOptionViewItem(row)
+        if isinstance(widget, QTreeView) and index.parent().isValid():
+            # a command under its device: its row, selection included, runs from the
+            # left edge over the indent, as the platform's own trees draw a selected
+            # row (the indent stayed grey beside a blue row); a command row has no
+            # expander there to cover
+            ground.rect = QRect(0, row.rect.top(), row.rect.right() + 1, row.rect.height())
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, ground, painter, widget)
+        metrics = QFontMetrics(row.font)           # the item's own font: a bold device
         room = metrics.horizontalAdvance(mark) + 10 if mark else 0
         # inside the text's own margin, where the style draws an item's text
         margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, widget) + 1
         area = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, row,
                                     widget).adjusted(margin, 0, -margin, 0)
         painter.save()
+        painter.setFont(row.font)
         # a command already on the screen (it has a page mark) is in the quiet text role
         # of colours(), both chosen from the theme's own roles
         painter.setPen(ink if selected else
@@ -307,8 +316,7 @@ class DeviceScreenPage(QWizardPage):
         box.setFrameShape(QFrame.Shape.StyledPanel)
         grid = QGridLayout(box)
         grid.setContentsMargins(8, 6, 8, 6)
-        self.place = QLabel()
-        roomy(self.place)
+        self.place = Elided()
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()

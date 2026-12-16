@@ -26,7 +26,7 @@ from .. import activity_layouts, backends
 from .activity_buttons import ScreenButtonDialog
 from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
                             same_name)
-from .screen_sheet import Quiet, ScreenSheet, roomy, modifier
+from .screen_sheet import Elided, Quiet, ScreenSheet, modifier, roomy
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
@@ -92,11 +92,9 @@ class ActivityScreenPage(QWizardPage):
         self.find.textChanged.connect(self._filter)
         self.find.installEventFilter(self)
         side.addWidget(self.find)
-        # a grouped list: each device's name in bold over its commands, no indent - an
-        # indent's branch area stayed grey beside a selected row on the Mac
+        # each device's name, bold and with the tree's own expander, over its commands;
+        # a selected command's row is drawn from the left edge (_PageMark)
         self.commands = QTreeWidget()
-        self.commands.setIndentation(0)
-        self.commands.setRootIsDecorated(False)
         self.commands.setHeaderHidden(True)
         self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -181,8 +179,7 @@ class ActivityScreenPage(QWizardPage):
         box.setFrameShape(QFrame.Shape.StyledPanel)
         grid = QGridLayout(box)
         grid.setContentsMargins(8, 6, 8, 6)
-        self.place = QLabel()
-        roomy(self.place)
+        self.place = Elided()
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()
@@ -209,8 +206,7 @@ class ActivityScreenPage(QWizardPage):
         self.text.textEdited.connect(self._text_edited)
         self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
-        self.does = Quiet()
-        roomy(self.does)
+        self.does = Elided(quiet=True)
         grid.addWidget(self.does, 1, 2)
         self.change_btn = QPushButton(symbol("edit"), "Change...")
         self.change_btn.setToolTip("What it does" + (", and its icon" if self.icons else ""))
