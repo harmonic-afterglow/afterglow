@@ -141,25 +141,6 @@ def is_portable(device: dict) -> bool:
     return True
 
 
-# Abbreviations an input's command spells as a word ("InputHdmi1"), as Logitech's
-# input names write them ("HDMI 1").
-_INPUT_WORDS = {word.casefold(): word for word in (
-    "AV", "TV", "HDMI", "DVI", "VGA", "USB", "PC", "RGB", "CD", "DVD", "VCR", "FM", "AM",
-    "AUX", "DTV", "ATV", "BD", "LAN", "DVR", "SAT", "CBL", "MD", "DAB", "HD", "SD", "S")}
-
-
-def input_label(name: str) -> str:
-    """An input as a person reads it: a command name like `InputHdmi1` becomes `HDMI 1`
-    and `InputComponent` `Component`; anything else - `HDMI 1`, `Netflix` - is already
-    one, and stays as it is."""
-    match = re.fullmatch(r"Input([A-Z][A-Za-z]*?)(\d*)", name or "")
-    if not match:
-        return name
-    words = re.findall(r"[A-Z][a-z]*", match[1])
-    spelled = " ".join(_INPUT_WORDS.get(word.casefold(), word) for word in words)
-    return f"{spelled} {match[2]}".strip() if match[2] else spelled
-
-
 def input_names(device: dict) -> list[str]:
     """The inputs a device can be switched to, in order, however it reaches them.
 
@@ -186,9 +167,11 @@ def inputs_from_commands(project: dict) -> list[str]:
 
     The input picker offers such a device's commands instead, and every remote's build
     skipped what was picked there ("'AVR-235' has no input 'InputDvd'"): the activity
-    never switched. Each becomes an input sent by that command, under the name a person
-    reads (`InputDvd` is "DVD"), and the steps say that name. A device with inputs of
-    its own - listed, stepped through or read off a remote - is left as it is.
+    never switched. Each becomes an input sent by that command, named as the command is
+    (`InputDvd`): Logitech's software showed a command's own name, and a name made up
+    from it ("DVD") was one nobody chose. A device with inputs of its own - listed,
+    stepped through or read off a remote - is left as it is; a step naming one of its
+    inputs by that input's command says the input's own name.
     """
     by_id = {device.get("id"): device for device in project.get("devices") or []}
     added = []
@@ -205,11 +188,10 @@ def inputs_from_commands(project: dict) -> list[str]:
         commands = {row[0] for row in device.get("commands") or [] if row}
         if input_names(device) or name not in commands | set(device.get("signals") or {}):
             return name
-        label = input_label(name)
-        device["inputs"] = [*inputs, [label, name]]
-        added.append(f"{device.get('label', device_id)!r}: {name} is now its input "
-                     f"{label!r}")
-        return label
+        device["inputs"] = [*inputs, [name, name]]
+        added.append(f"{device.get('label', device_id)!r}: {name} is now one of its "
+                     f"inputs")
+        return name
 
     def walk(node):
         if isinstance(node, dict):
