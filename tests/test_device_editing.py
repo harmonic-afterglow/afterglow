@@ -213,3 +213,47 @@ def test_a_model_s_inter_key_delay_is_kept_when_it_is_added(templates):
     assert (timing.inter_key.value(), timing.pre_sil.value(), timing.hold_sil.value(),
             timing.hold_key.value()) == (800, 1200, 60, 120)
     assert wizard._collect()["press_interkey"] == 800
+
+
+def test_a_timing_longer_than_the_box_offers_survives_a_save(qapp_or_skip):
+    """An imported device can carry a longer wait than the editor's box offers - a
+    projector's 45 s warm-up. Saving the device for any other reason must not cut it to
+    the box's maximum."""
+    from afterglow.gui.device_wizard import TimingPage
+    long = {"power_delay": 45000, "press_interkey": 2500, "inter_device_delay": 40000,
+            "input_delay": 31000}
+    values = TimingPage(dict(long), fields=None).values()
+    for key, value in long.items():
+        assert values[key] == value, key
+
+
+def test_the_650s_pause_between_digits_shows_what_its_build_waits(qapp_or_skip):
+    """A 650 device that names no pause is built with every send's own gate, a tenth of
+    a second - MyHarmony's 100 ms, which 109 of the 183 devices in Logitech's 37 files
+    of this family hold. The editor showed 500 ms, and a save wrote 500 into the device.
+    It shows 100, and a device that named none still names none after a save."""
+    from afterglow import remotes
+    from afterglow.gui.device_wizard import TimingPage
+    profile = remotes.get("harmony-650")
+    page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
+    assert page.inter_key.value() == 100
+    assert "press_interkey" not in page.values()
+    page.inter_key.setValue(300)
+    assert page.values()["press_interkey"] == 300
+    kept = TimingPage({"press_interkey": 0}, fields=profile.timing_fields,
+                      defaults=profile.timing_defaults)
+    assert kept.values()["press_interkey"] == 0
+
+
+def test_a_remote_whose_build_waits_500_still_shows_500(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.device_wizard import TimingPage
+    profile = remotes.get("harmony-one")
+    page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
+    assert page.inter_key.value() == 500
+    assert page.values()["press_interkey"] == 500       # saved as it always was
+
+
+def test_the_700_shares_the_650s_pause_default(qapp_or_skip):
+    from afterglow import remotes
+    assert remotes.get("harmony-700").timing_defaults == {"press_interkey": 100}

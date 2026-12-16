@@ -27,7 +27,6 @@ FIVE_XX = ("harmony-515", "harmony-520", "harmony-525", "harmony-550", "harmony-
            "harmony-xbox360")
 GSPM = ("harmony-one", "harmony-650", "harmony-700", "harmony-800", *FIVE_XX)
 
-ONE_650_700 = ("harmony-one", "harmony-650", "harmony-700")
 SMALL_GSPM = ("harmony-one", "harmony-650", "harmony-700", *FIVE_XX)   # all but the 800
 ARCH_7 = ("harmony-688",)
 
@@ -49,10 +48,13 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
     (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
      "a command on a hard key comes back named after the key (\"0\" -> Number0, "
      "Mute -> VolumeMute): the file keeps the key, not the command's own name"),
-    (ONE_650_700, ("*/inputs", "*/enter", "*/leave"),
-     "inputs come back named after the command that selects them (\"HDMI 1\" -> "
-     "InputHdmi1), and the activities' input steps with them, on the way in and out"),
-    (FIVE_XX, ("AV Receiver/inputs",),
+    (("harmony-550", "harmony-555"), ("Watch TV/layout sound", "Watch a Movie in the Living Room/layout sound",
+               "Listen to Music/layout sound"),
+     "the same rename seen through the Sound layout: its Mute key sends the receiver's "
+     "Mute, which comes back as VolumeMute"),
+    # Help asks after every input an activity sets, by its own name, and that name comes
+    # back; one no activity sets is asked after nowhere, and keeps its command's name
+    (SMALL_GSPM, ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
     ((*SMALL_GSPM, *ARCH_7), ("*/power_off_devices",),
      "not stored: these remotes switch off every device an activity neither switches on "
@@ -123,6 +125,11 @@ def facts(project: dict) -> dict[str, object]:
     out: dict[str, object] = {}
     devices = project.get("devices") or []
     names = {str(d.get("id")): d.get("label") for d in devices}
+    from afterglow import activity_layouts, remotes
+    try:
+        layouts = remotes.for_project(project).activity_layouts
+    except Exception:          # a project naming no remote this build knows
+        layouts = False
     for device in devices:
         at = device.get("label")
         out[f"{at}/type"] = device.get("type")
@@ -166,6 +173,15 @@ def facts(project: dict) -> dict[str, object]:
             (entry[0], entry[1], str(entry[2])) for entry in activity.get("image_buttons") or [])
         for key, steps in (activity.get("hard_macros") or {}).items():
             out[f"{at}/key {key}"] = _steps(steps, names)
+        if layouts:
+            # the Sound and Picture layouts as the remote gets them (defaults resolved):
+            # the device each turns the keys over to, what its keys send, its buttons
+            for kind, layout in activity_layouts.resolve(activity, devices).items():
+                out[f"{at}/layout {kind}"] = (
+                    names.get(str(layout.get("device"))),
+                    tuple(sorted((key, _steps(steps, names)) for key, steps in
+                                 (layout.get("hard_macros") or {}).items())),
+                    tuple(_button(b, names) for b in layout.get("soft_buttons") or [] if b))
     for key, value in (project.get("settings") or {}).items():
         if key not in ("out_file", "remote"):
             out[f"Settings/{key}"] = value

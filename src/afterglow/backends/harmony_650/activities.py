@@ -23,6 +23,10 @@ VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
 DIGITS = {str(n): f"Number{n}" for n in range(10)}
 
 
+# What every send waits before the same device's next send: its `7C dd01`, one tenth.
+SEND_GATE_MS = 100
+
+
 def plan(project: dict, devices: list[dict]) -> dict:
     """``{"activities": [...], "all_off": {...}, "skipped": [...]}`` for ``project``,
     whose devices were lowered as ``devices`` (generate.lowered_devices), in order."""
@@ -156,7 +160,10 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
                     raise ValueError(f"{here} dials {payload} on "
                                      f"{devices[target]['label']!r}, which has no {digit} key")
                 steps.append(("send", target, _command(devices, target, name, here)))
-                if interkey:
+                # every send already waits a tenth of a second before the device's next
+                # (its `7C dd01`), MyHarmony's 100 ms: only a longer pause is written,
+                # and Logitech's own favourites have no wait between digits
+                if interkey > SEND_GATE_MS:
                     steps.append(("wait", target, interkey))
             if confirm:
                 steps.append(("send", target, _command(devices, target, confirm, here)))

@@ -27,10 +27,11 @@ def test_a_profile_says_true_or_false_about_logos():
 @pytest.mark.parametrize("remote, logos", [("harmony-650", False), ("harmony-one", True)])
 def test_the_favourites_page_offers_a_logo_only_where_the_remote_has_them(
         qapp_or_skip, remote, logos):
-    from afterglow.gui.activity_buttons import FavouriteDialog, FavouritesPage
+    from afterglow.gui.activity_buttons import FavouriteDialog
+    from afterglow.gui.favourites_sheet import FavouritesPage
     page = FavouritesPage(_devices(), {"image_buttons": [["BBC One", "channel", "1", ""]]},
                           remote=remotes.get(remote))
-    assert page.table.isColumnHidden(0) is not logos
+    assert page.logo.isVisibleTo(page) is logos
     assert page.get_buttons() == [("BBC One", "channel", "1", "")]
     dialog = FavouriteDialog(_devices(), logos=logos)
     assert dialog.preview.isVisibleTo(dialog) is logos
@@ -59,16 +60,18 @@ def test_the_screen_preview_puts_favorite_channels_first_while_there_are_favouri
     from afterglow.gui.activity_wizard import ActivityEditor
     editor = ActivityEditor(_devices(), existing=_activity(), remote="harmony-650")
     screen, favourites = editor.p3b, editor.p3
-    assert screen.table.isColumnHidden(0)
-    assert screen.preview.isVisibleTo(screen)
-    assert [b and b[0] for b in screen.preview.buttons] == ["Media", "Guide"]
-    favourites._add_row("TVP1", "channel", "1", "")
-    assert [b and b[0] for b in screen.preview.buttons] == [
-        "Favorite Channels", "Media", "Guide"]
-    screen.preview.picked.emit(2)                 # Guide, the list's second row
-    assert screen.table.currentRow() == 1
-    favourites.table.removeRow(0)
-    assert [b and b[0] for b in screen.preview.buttons] == ["Media", "Guide"]
+
+    def drawn():
+        return [entry and screen._describe(entry)[0] for entry in screen.sheet.entries]
+    assert screen.icons is False                  # its corners draw text alone
+    assert drawn() == ["Media", "Guide"]
+    favourites._set([("TVP1", "channel", "1", "")])
+    assert drawn() == ["Favorite Channels", "Media", "Guide"]
+    assert screen.sheet.fixed == 1                # nothing goes before it
+    screen.sheet.set_current(2)                   # Guide, the page's second button
+    assert screen._current() == 1 and screen.text.text() == "Guide"
+    favourites._set([])
+    assert drawn() == ["Media", "Guide"]
 
 
 def test_the_650s_picture_leaves_its_screen_out(qapp_or_skip):

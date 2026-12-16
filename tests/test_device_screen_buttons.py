@@ -170,15 +170,16 @@ def test_the_screen_page_arranges_a_device_s_buttons(qapp_or_skip):
     page.apply(spec)
     assert "screen_buttons" not in spec
 
-    page.table.selectRow(0)
+    page.sheet.set_current(0)
     # Guide, which has no label of its own (the list is by name, to be found)
     assert [page.commands.item(i).text() for i in range(page.commands.count())] == [
         "Guide", "Menu", "PowerOn"]
     page.commands.setCurrentRow(0)
-    page._add()
-    page._add_gap()
+    page._add()                             # after the picked button
+    page._add_gap()                         # after the one just added
     page._moved(3, 0)                       # Menu to the front
-    page.table.item(1, 0).setText("Power")
+    page.sheet.set_current(1)
+    page._text_edited("Power")
     page.apply(spec)
     assert spec["screen_buttons"] == [["Menu", "Menu"], ["PowerOn", "Power"],
                                       ["Guide", "Guide"], None]
@@ -196,20 +197,19 @@ def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(
         qapp_or_skip):
     """A tester cleared a full page down to the buttons they wanted: the other way round
     is to start from a few and add the rest - what has no button yet, at the end."""
-    from afterglow.qt.QtCore import Qt
-    from afterglow.gui.device_screen import DeviceScreenPage
+    from afterglow.gui.device_screen import PAGE_ROLE, DeviceScreenPage
     rows = [["PowerOn", "On", "", "", None], ["Guide", "", "", "", None],
             ["Menu", "Menu", "", "", None]]
     page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
 
-    def grey():
+    def grey():                     # drawn quieter: the rows with a page mark
         return [page.commands.item(i).text() for i in range(page.commands.count())
-                if page.commands.item(i).foreground().color() == Qt.GlobalColor.gray]
+                if page.commands.item(i).data(PAGE_ROLE)]
     assert grey() == ["Menu"]
-    page.rest_btn.click()
+    page.rest_action.trigger()
     assert page.entries() == [["Menu", "Menu"], ["PowerOn", "On"], ["Guide", "Guide"]]
     assert grey() == ["Guide", "Menu", "PowerOn"]
-    page.rest_btn.click()                   # nothing left to add
+    page.rest_action.trigger()              # nothing left to add
     assert len(page.entries()) == 3
 
 
@@ -220,11 +220,8 @@ def test_the_rest_leaves_out_the_commands_a_key_sends_already(qapp_or_skip):
     rows = [["Menu", "Menu", "", "", None], ["1", "", "", "", "1"],
             ["2", "", "", "", ["2", "Info"]], ["Guide", "", "", "", None]]
     page = DeviceScreenPage({"screen_buttons": [["Menu", "Menu"]]}, lambda: rows)
-    page.rest_btn.click()
+    page.rest_action.trigger()
     assert page.entries() == [["Menu", "Menu"], ["Guide", "Guide"]]
-    # Every command still means every one
-    page.every_btn.click()
-    assert [entry[0] for entry in page.entries()] == ["Menu", "1", "2", "Guide"]
 
 
 def test_the_screen_page_keeps_an_imported_page_and_its_icons(qapp_or_skip):
@@ -394,3 +391,53 @@ def test_the_activity_screen_buttons_page_keeps_gaps(qapp_or_skip):
     assert page.get_buttons()[:2] == [None, {"label": "Menu", "device": "tv",
                                              "command": "Menu"}]
     assert len(page._entries()) == 4 and page.preview.buttons[2:] == [None, None]
+
+
+# W5-D2: a 650 or 700 project's device page, not arranged yet, as the editor shows it and
+# as the build lays it out. Logitech's pages leave off a command any key sends, but Return
+# and Home (98.1% of the 3,237 key-bound commands in 24 real 650-family payloads; the 63
+# others are scattered over 14 households, by no key, place or type). The build did so
+# since a9af5dd; the editor showed every labelled command.
+KEYED = [["PowerOn", "PowerOn", "", "", None], ["Display", "Display", "", "", ["Info"]],
+         ["Return", "Return", "", "", ["Exit"]], ["Netflix", "Netflix", "", "", None],
+         ["Menu", "Menu", "", "", ["Menu"]], ["Setup", "Setup", "", "", ["Menu"]]]
+
+
+def test_a_650_device_page_shows_what_its_build_lays_out():
+    from afterglow import remotes
+    rule = remotes.get("harmony-650").device_page_rule
+    page = [entry[0] for entry in project_devices.screen_buttons({"commands": KEYED}, rule)]
+    # Display is sent from Info, Menu from Menu: off. Return stays; Setup names Menu too,
+    # but the key sends Menu, so Setup has no key and stays on the page.
+    assert page == ["PowerOn", "Return", "Netflix", "Setup"]
+    assert remotes.get("harmony-700").device_page_rule is rule
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-555", "harmony-800"])
+def test_the_editor_preview_is_the_built_page(qapp_or_skip, tmp_path, remote):
+    """A device not arranged yet: the editor shows the page the build writes. The 5xx and
+    800 builds left a key's own command off (VolumeUp, Play, the digits) while the
+    editor showed it."""
+    import json
+    from pathlib import Path
+
+    import projects
+    from afterglow import importer, remotes
+    from afterglow.build_service import ConfigBuildService
+    from afterglow.gui.device_screen import DeviceScreenPage
+    project = projects.project_for(remote)
+    for device in project["devices"]:
+        device.pop("screen_buttons", None)
+    profile = remotes.get(remote)
+    out = tmp_path / "x.ezhex"
+    project["settings"]["out_file"] = str(out)
+    with contextlib.redirect_stdout(io.StringIO()):
+        ConfigBuildService(Path(__file__).resolve().parents[1], lambda _m: None).build(
+            json.loads(json.dumps(project)))
+        back = importer.import_file(out).project["devices"]
+    for device, built_device in zip(project["devices"], back):
+        preview = DeviceScreenPage(device, lambda d=device: d["commands"], remote=profile)
+        shown = [entry[0] for entry in preview.entries() if entry]
+        built = [entry[0] for entry in project_devices.screen_buttons(
+            built_device, profile.device_page_rule) if entry]
+        assert shown == built, device["label"]

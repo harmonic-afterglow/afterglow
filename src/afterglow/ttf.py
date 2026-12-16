@@ -12,15 +12,38 @@ Nothing here knows about any remote; a backend decides the size and colours.
 """
 from __future__ import annotations
 
+import functools
 import struct
 
 SAMPLES = 4          # samples per pixel along each axis when measuring coverage
+# A font is a file a person picks, so it may be damaged or made to hurt. No real font maps
+# more characters than Unicode has, nor needs this many component glyphs in one outline;
+# past either, it is refused rather than left to run for hours.
+MOST_CHARACTERS = 0x110000
+MOST_PARTS = 4096
+
+
+def _damage_said(method):
+    """A damaged font's reads end in struct, index or overflow errors that name nothing.
+    Say them as the ValueError every caller already reports, naming the font."""
+    @functools.wraps(method)
+    def checked(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except (struct.error, IndexError, OverflowError, RecursionError) as exc:
+            raise ValueError(f"{self.label}this font is damaged ({exc})") from exc
+    return checked
 
 
 class TrueType:
     """One TrueType font: which glyph draws a character, how wide it is, its outline."""
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, name: str = ""):
+        self.label = f"{name}: " if name else ""
+        self._read(data)
+
+    @_damage_said
+    def _read(self, data: bytes) -> None:
         if len(data) < 12:
             raise ValueError("this is too short to be a TrueType font")
         tag = data[:4]
@@ -64,6 +87,13 @@ class TrueType:
             raise ValueError("this font maps no Unicode characters")
         _rank, at, form = chosen
         out = {}
+        budget = [MOST_CHARACTERS]
+
+        def spend(count: int) -> None:
+            budget[0] -= max(count, 0)
+            if budget[0] < 0:
+                raise ValueError(f"{self.label}this font maps more characters than "
+                                 "Unicode has, so it is damaged")
         if form == 4:
             segments = struct.unpack_from(">H", self.data, at + 6)[0] // 2
             ends = at + 14
@@ -75,6 +105,7 @@ class TrueType:
                 first = struct.unpack_from(">H", self.data, starts + 2 * index)[0]
                 delta = struct.unpack_from(">h", self.data, deltas + 2 * index)[0]
                 offset = struct.unpack_from(">H", self.data, ranges + 2 * index)[0]
+                spend(end + 1 - first)
                 for code in range(first, end + 1):
                     if code == 0xFFFF:
                         continue
@@ -88,8 +119,11 @@ class TrueType:
                         out[code] = glyph
         else:
             groups = struct.unpack_from(">I", self.data, at + 12)[0]
+            if at + 16 + 12 * groups > len(self.data):
+                raise ValueError(f"{self.label}this font's character map runs past its end")
             for index in range(groups):
                 first, last, glyph = struct.unpack_from(">III", self.data, at + 16 + 12 * index)
+                spend(min(last, 0x10FFFF) + 1 - first)
                 for code in range(first, min(last, 0x10FFFF) + 1):
                     out[code] = glyph + code - first
         return out
@@ -108,12 +142,14 @@ class TrueType:
     def glyph(self, char: str) -> int | None:
         return self.characters.get(ord(char))
 
+    @_damage_said
     def advance(self, glyph: int) -> int:
         """The glyph's advance width in font units."""
         at = self.tables["hmtx"][0]
         index = min(glyph, self.metric_count - 1)
         return struct.unpack_from(">H", self.data, at + 4 * index)[0]
 
+    @_damage_said
     def cap_height(self) -> int:
         """The height of a capital in font units: OS/2's own figure, else the top of H."""
         if "OS/2" in self.tables:
@@ -130,14 +166,16 @@ class TrueType:
                 return max(y for _x, y in points)
         return round(self.ascent * 0.7)
 
-    def contours(self, glyph: int, depth: int = 0) -> list[list[tuple[float, float]]]:
+    @_damage_said
+    def contours(self, glyph: int, depth: int = 0, parts=None) -> list[list[tuple[float, float]]]:
         """The glyph's outline as closed polygons in font units, curves flattened."""
+        parts = [MOST_PARTS] if parts is None else parts
         at, length = self._location(glyph)
         if length == 0 or depth > 8:
             return []
         count = struct.unpack_from(">h", self.data, at)[0]
         if count < 0:
-            return self._composite(at + 10, depth)
+            return self._composite(at + 10, depth, parts)
         ends = struct.unpack_from(f">{count}H", self.data, at + 10)
         total = ends[-1] + 1 if count else 0
         cursor = at + 10 + 2 * count
@@ -175,9 +213,13 @@ class TrueType:
             values.append(value)
         return values, cursor
 
-    def _composite(self, cursor: int, depth: int) -> list[list[tuple[float, float]]]:
+    def _composite(self, cursor: int, depth: int, parts) -> list[list[tuple[float, float]]]:
         out = []
         while True:
+            parts[0] -= 1
+            if parts[0] < 0:
+                raise ValueError(f"{self.label}a glyph in this font is made of more than "
+                                 f"{MOST_PARTS} parts, so it is damaged")
             flags, glyph = struct.unpack_from(">HH", self.data, cursor)
             cursor += 4
             if flags & 1:
@@ -198,7 +240,7 @@ class TrueType:
             elif flags & 0x80:
                 a, b, c, d = (v / 16384 for v in struct.unpack_from(">hhhh", self.data, cursor))
                 cursor += 8
-            for contour in self.contours(glyph, depth + 1):
+            for contour in self.contours(glyph, depth + 1, parts):
                 out.append([(a * x + c * y + dx, b * x + d * y + dy) for x, y in contour])
             if not flags & 0x20:
                 return out

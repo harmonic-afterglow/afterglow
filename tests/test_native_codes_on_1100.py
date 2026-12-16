@@ -168,3 +168,39 @@ def test_the_1100_ends_a_press_with_a_keyboard_release(tmp_path):
     _carrier, ((press, hold),) = ssir_sequence._renders(signal, {"test-key-up": definition})
     assert press == [2795, -270, 606, -74500, 2795, -270, 303, -40_000]
     assert hold == [2795, -270, 606, -74500]
+
+
+def test_an_earlier_version_opened_is_never_written_over(qapp_or_skip, tmp_path, monkeypatch):
+    """Show Earlier Versions opens a backup as this project's, unsaved. Opening converts
+    old commands as any opening does, but the backup file itself must stay as it was:
+    it was rewritten in place, so the earlier version was lost."""
+    from afterglow import project_backups
+    from afterglow.qt import QtWidgets
+    from afterglow.qt.QtCore import QSettings
+    from afterglow.gui import app
+    monkeypatch.setattr(project_backups.paths, "user_folder",
+                        lambda kind: tmp_path / "Backups" if kind == "backups" else tmp_path)
+    QSettings("Afterglow", "Afterglow").remove(app.LAST_PROJECT_KEY)
+    window = app.MainWindow()
+    current = tmp_path / "living-room.json"
+    window._write_project(current)
+    window._project_path = str(current)
+    earlier = json.loads(current.read_text())
+    earlier["settings"]["remote"] = "harmony-1100"
+    earlier["devices"] = [_device(OK=_native(XBOX_360_OK))]
+    backup = tmp_path / "Backups" / "living-room-earlier.json"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_text(json.dumps(earlier))
+    before = backup.read_bytes()
+    monkeypatch.setattr(project_backups, "history", lambda _path: [backup])
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileName",
+                        staticmethod(lambda *a, **k: (str(backup), "")))
+    monkeypatch.setattr(window, "_keep_or_discard_changes", lambda: True)
+    try:
+        window.show_backups()
+        assert backup.read_bytes() == before, "the earlier version was rewritten"
+        assert window._project_path == str(current)
+        assert window._dirty
+        assert window.project["devices"][0]["signals"]["OK"]["kind"] == "protocol"
+    finally:
+        QSettings("Afterglow", "Afterglow").remove(app.LAST_PROJECT_KEY)

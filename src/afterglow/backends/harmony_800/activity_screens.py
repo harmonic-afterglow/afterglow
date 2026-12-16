@@ -9,7 +9,6 @@ Format reference: docs/harmony_one/activities.md
 
 from __future__ import annotations
 
-from ...project_devices import input_label
 
 from . import activity_index, keypad, keys, structures
 from .catalogue import ENGLISH
@@ -311,7 +310,7 @@ class Flow:
         if asked[0] == "ensure-on":
             return words("assistant.ensure-on", device=device["label"])
         return words("assistant.ensure-input", device=device["label"],
-                     input=input_label(device["inputs"]["values"][asked[2]]))
+                     input=device["inputs"]["values"][asked[2]])
 
     def _question(self, asked) -> tuple[tuple, tuple, list]:
         """What Help asks about one thing - the question, and again once fixed, each in
@@ -326,7 +325,7 @@ class Flow:
             return (words("assistant.is-off", device=device["label"]),
                     words("assistant.now-off", device=device["label"]),
                     actions.direct_power([asked[1]], False, toggles=True))
-        name = input_label(device["inputs"]["values"][asked[2]])
+        name = device["inputs"]["values"][asked[2]]
         return (words("assistant.input", device=device["label"], input=name),
                 words("assistant.now-input", device=device["label"], input=name),
                 actions.input_fix(asked[1], asked[2]))

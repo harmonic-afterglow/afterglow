@@ -34,20 +34,24 @@ def test_a_device_is_the_one_whose_name_help_broke_over_lines():
     assert not help_inputs._same("TV", "TV OLD")
 
 
-def test_only_an_input_known_by_its_number_takes_the_name():
+def test_an_input_known_by_its_number_or_its_command_takes_the_name():
+    """An input named after its command was a stand-in too, and kept it where Help says
+    what the owner called it (decided 12-15: "HDMI 1" came back as InputHdmi1)."""
     devices = [
         {"input_cycle": {"values": ["Input 1", "Input 2", "Input 3"]}},
-        {"inputs": [["Input 1"], ["InputHdmi1", "InputHdmi1"], ["Input 3"]],
+        {"inputs": [["Input 1"], ["InputHdmi1", "InputHdmi1 (press)"], ["Input 3"],
+                    ["Blu-ray", "InputBluray"]],
          "online_inputs": ["Input 3"]},
     ]
     help_inputs.apply(devices, {(0, 1): "HDMl 2", (1, 1): "HDMI 1", (1, 2): "Netflix",
-                                (1, 0): "Netflix"})
+                                (1, 0): "Netflix", (1, 3): "BD"})
     # "HDMl": the font draws l and I alike
     assert devices[0]["input_cycle"]["values"] == ["Input 1", "HDMI 2", "Input 3"]
-    # named after its command, it keeps that; a name taken already is not given twice;
-    # an app input stays one under its new name
-    assert [entry[0] for entry in devices[1]["inputs"]] == ["Input 1", "InputHdmi1",
-                                                            "Netflix"]
+    # named after its command (its press-only copy), it takes Help's name; a name taken
+    # already is not given twice; one the owner named keeps it; an app input stays one
+    # under its new name
+    assert [entry[0] for entry in devices[1]["inputs"]] == ["Input 1", "HDMI 1",
+                                                            "Netflix", "Blu-ray"]
     assert devices[1]["online_inputs"] == ["Netflix"]
 
 

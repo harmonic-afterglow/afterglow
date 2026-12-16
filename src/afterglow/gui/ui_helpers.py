@@ -282,7 +282,7 @@ class FilterCombo(QComboBox):
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.setCompleter(completer)
-        self.lineEdit().setPlaceholderText("type to filter…")
+        self.lineEdit().setPlaceholderText("type to filter...")
 
     def set_items(self, items):
         """`items` is [(text, data)] or [(text, data, icon)]."""

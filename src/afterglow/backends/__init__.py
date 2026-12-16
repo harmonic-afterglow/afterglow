@@ -13,6 +13,7 @@ into an actual extension point while keeping the core free of third-party depend
 """
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from importlib import import_module
 from .contracts import BuildContext as BuildContext
@@ -114,6 +115,37 @@ def counted_by_building(profile, project) -> list:
                 lambda: for_profile(profile).build_project(project, profile, context))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def drawn_labels(profile, project, kind: str, labels: list) -> list | None:
+    """How `profile`'s remote's build would draw each of ``labels`` - an activity's
+    "favourites" or its "activity_buttons", in their places' order, None where nothing
+    is drawn (a favourite shown by its logo, a gap) - measured by the backend's own
+    build in the project's font or theme: a list of ``{"lines": [...], "cut": bool}``,
+    or None per label. None for a backend that does not draw these itself: a remote whose
+    own firmware sets the text (the 900, the 1100) cuts it where no build can tell.
+    The editors mark a tile whose name will be cut (favourites_sheet, activity_sheet)."""
+    found = getattr(for_profile(profile), "drawn_labels", None)
+    if not callable(found):
+        return None
+    from .. import paths, themes
+    from ..build_service import find_scaffold
+    context = BuildContext(root=paths.root(), log=lambda _message: None,
+                           find_scaffold=find_scaffold, find_theme=themes.path)
+    try:
+        return found(project, profile, kind, list(labels), context)
+    except Exception:                       # an unbuildable project: no marks, not a stop
+        import logging
+        logging.getLogger(__name__).info("drawn_labels: not measured", exc_info=True)
+        return None
+
+
+def cut_label(label: str, lines: list) -> bool:
+    """Whether ``lines``, as a build drew ``label``, leave any of it out: the same
+    characters, spaces and the hyphens of a break aside, or it was cut."""
+    def bare(text):
+        return re.sub(r"[\s\-\u00ad]", "", text)
+    return bare("".join(lines)) != bare(str(label))
 
 
 def screen_gaps(profile) -> bool:

@@ -56,6 +56,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Screen buttons are arranged on the remote's own pages.** A device's Screen page, an
+  activity's Screen buttons and the Sound and Picture layouts now draw every page at once,
+  as the remote lays them out, in place of a list beside a one-page preview:
+  - drag a button to the exact place it should go, within a page or to another one; drop
+    it on an empty place to fill it, or hold Alt (Option on a Mac) to swap two buttons;
+  - drag commands from the list beside the pages, one or several at once; the list marks
+    the page each command's button is on;
+  - the picked button's text and command sit under the pages, with Move and Remove, and
+    the keyboard does all of it too;
+  - the 5xx and 800 device pages now show what the build puts on the remote;
+  - the 1100's four activity screens are each a picture of the screen: click a place to
+    change it and drag a side-bar place onto another to swap them; Edit the favourites...
+    and Edit the buttons... open their every page as above;
+  - Favourites are on the same sheet, every page at once in the remote's own grid, logos
+    where the remote shows them: drag one to another page, change its label, number or
+    logo in the row under the pages; a number two favourites share is marked on both,
+    and where the remote's own build will cut a name - a favourite's on the One, 800,
+    650 and 700, a 5xx screen button's - the tile says so before you build; past the
+    favourites Logitech's software allowed, or any real file of the remote held, a quiet
+    line under the pages says the remote was not tested with so many.
+
 - **Error messages say what happened, whether anything changed, and what to do next** -
   opening a project, building, and talking to the remote - with the technical part under
   Show Details.
@@ -91,6 +112,129 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Inputs keep their command's own name.** A command picked as an activity's input
+  became an input called something made up from it ("InputHdmi1" became "HDMI 1"), as
+  did the inputs of a device added from an IR database that lists none, and the One's
+  and 800's Help asked with that made-up name. They are now called as the command is.
+  Names an earlier version gave are kept as they are.
+
+- **Add Command: a command typed out in full can be added.** OK stayed grey until the
+  command was picked from the list or Return was pressed.
+
+- **Harmony 550/555: an activity with a long name keeps its Sound and Picture layouts on
+  import.** When the remote's menu had cut an activity's name ("Watch a Movie in t.."),
+  reading the configuration lost both its layouts.
+
+- **Harmony One, 600/650/665/700: the device page editor shows the page the remote
+  gets.** Until a device's page is arranged, the editor listed every labelled command,
+  where the remote leaves off any command a key sends (but Return and Home). It now
+  leaves them off too.
+
+- **Harmony One, 600/650/665/700: inputs come back under their own names.** Reading a
+  configuration named an input after the command that selects it ("HDMI 1" came back
+  as InputHdmi1), and an activity's input steps with it. Every input an activity sets
+  now comes back as the remote's Help names it; one no activity sets keeps its
+  command's name, the only name the remote holds for it.
+
+- **Harmony 5xx: a device's pause between commands is kept as Logitech keeps it.** Digits
+  a Number step or a favourite sends, and an activity's power, input and Help sends, now
+  lead with the device's pause, as Logitech's own 5xx files do. Number steps ignored the
+  pause, favourites kept it only above 100 ms, and a configuration read from the remote
+  lost it on rebuild (a 495 ms gap between a radio favourite's digits came back as 245 ms).
+
+- **Harmony 600/650/665/700: the pause between digits shows what the remote waits.** The
+  editor showed 500 ms for a device that names no pause, where the remote waits the
+  100 ms every send waits, and saving the device wrote the 500 ms into it. It now shows
+  100 ms, and a device that named no pause still names none after a save. A device read
+  from the remote with a 100 ms pause now comes back with it, where it came back with
+  none.
+
+- **Editing a device no longer opens the online device catalogues.** Every Edit and
+  Duplicate Device downloaded their indexes for the Change model section, a wait on
+  every edit and an error with no network. They now open when that section is first
+  shown, and a catalogue that cannot be reached is said there.
+
+- **Harmony 800: an opaque favourite logo fills its button.** A logo of other
+  proportions than the button's box left a strip of the button's own colour down one
+  side. It is now filled with the logo's edge colour, as on the Harmony One.
+
+- **Opening an earlier version leaves the backup file as it was.** When an earlier
+  version held commands that opening updates, the backup itself was rewritten, so that
+  earlier version was lost. It is now opened unsaved, and only Save writes it, over the
+  current project.
+
+- **Harmony 5xx: a device added from the catalogue keeps its type.** The 5xx has no
+  device types, and a device added there was saved with none, so after changing the
+  project to another remote it had no type.
+
+- **A Flipper .ir file with two commands of the same name brings in both.** Only the
+  last one was kept, without a word, while the count said both. The later ones are now
+  numbered, as copied commands are: "Power (2)".
+
+- **A command copied from another device brings its protocol.** Copy from... took the
+  code but not the definition of a protocol only the source device carried (a typed
+  or Flipper code, or one from Logitech's database), so the copy stopped building once
+  the source device was deleted.
+
+- **"Press after the digits" offers the commands of the activity's control device.**
+  Favourites dial on the control device, but the list offered every device's commands,
+  and picking one only another device has made the flash fail. A key already chosen
+  that the control device lacks is kept and marked.
+
+- **The Favourites editor shows the logos of an imported Harmony 900/1100
+  configuration.** Their rows showed the logo's file name and the preview showed only
+  labels, because the editor did not look where the import keeps those pictures.
+
+- **Saving a device to the library keeps the key that confirms a channel number.** A
+  device whose number keys end with a confirm key (Enter, OK) lost it when saved to the
+  library from a project.
+
+- **Harmony 900/1100: a favourite that sends its one command for a set time keeps the
+  time on import.** A favourite pressing one command for a time, as a device needing a
+  long press has, came back from Read from Remote or Import without the time.
+
+- **Harmony 5xx: waits are rounded to the nearest tenth of a second, and a short one is
+  kept.** A 250 ms wait was built as 200 ms and 350 ms as 400 ms, and a wait under 50 ms
+  was left out. Waits now round half up, and any wait is at least a tenth of a second.
+
+- **Harmony 600/650/665/700: a wait before the next device longer than 2 seconds is
+  reported.** These remotes wait at most 2 seconds there, and a longer wait was built
+  as 2 seconds without a word. The Flash log now says so.
+
+- **Saving a device keeps a wait longer than its timing box offers.** An imported
+  device whose power-on wait or other delay was longer than the box's maximum - a
+  projector's 45-second warm-up - was saved with the maximum instead, even when the
+  save was for something else.
+
+- **"First flash only" works for Harmony 900 projects from before remotes were named.**
+  Such a project names no remote, and the welcome was built into every flash of it as
+  if "Every flash" had been chosen. It is now judged as the 900's.
+
+- **A damaged font is named instead of ending the build with an internal error.** A
+  font chosen for a remote's text that was cut short or malformed stopped the build with
+  a bare Python error, and one could keep it busy for hours. It is now refused with the
+  font's name and what is wrong with it.
+
+- **Harmony 900/1100: a configuration with a very short IR protocol block imports.** A
+  protocol block shorter than 32 bytes stopped the whole import with an internal error.
+  It is now read without its leader, and one too short to read at all is left out with
+  a note, as other unusable blocks already were.
+
+- **A damaged or oversized Harmony 800 file is refused with a reason.** Opening or
+  flashing a zip that looks like an 800 configuration could crash with a raw zip error,
+  or unpack a hostile file of any size into memory. Each part is now size-checked and a
+  damaged one is named.
+
+- **Windows: a shared project can no longer name a picture outside its own folder.** A
+  picture named like `D:logo.png` or with backslashes in a shared `.afterglow` file was
+  written where that name pointed. Only the bare file name is kept now, and a build
+  refuses a picture name that is not one.
+
+- **Linux: the USB link helpers are checked again by root before they run.** The copy
+  run with your password sits in a folder your own programs can write to, and it was
+  checked only before the password prompt. Root now copies it to a folder of its own,
+  checks it there, and runs only that copy.
 
 - **Switching a remote to direct access on Windows 7 no longer leaves a folder behind.**
   Each switch left a small folder holding the driver description in the temporary

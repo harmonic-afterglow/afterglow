@@ -17,6 +17,7 @@ from . import log_style
 from .project import (mark_device_new, new_device_ids)
 
 from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_button
+from .activity_buttons import know_project_pictures, know_project_settings
 from .icons import pixmap as type_pixmap
 from .constants import user_folder
 from .device_wizard import DeviceEditor, DeviceWizard
@@ -562,6 +563,8 @@ class ActivitiesTab(QWidget):
             QMessageBox.information(self, "No Devices",
                                     "Add at least one device before creating an activity.")
             return
+        know_project_pictures(self.project.get("assets"))
+        know_project_settings(self.project.get("settings"))
         wiz = ActivityWizard(devs, self,
                              taken_ids=[a.get("id") for a in self.project["activities"]],
                              remote=project_remote(self.project),
@@ -585,6 +588,9 @@ class ActivitiesTab(QWidget):
         import hashlib
         import shutil
         from pathlib import Path
+        # a project with no pictures says nothing about them: OK in an editor that
+        # added none left it an empty list it did not have
+        had = "assets" in self.project
         assets = self.project.setdefault("assets", [])
         known = {a.get("name"): a for a in assets}
 
@@ -612,6 +618,8 @@ class ActivitiesTab(QWidget):
             known[unique] = {"source": str(target), "name": unique}
             assets.append(known[unique])
             self._rename_new_logo(dialog, before, name, unique)
+        if not had and not assets:
+            del self.project["assets"]
 
     @staticmethod
     def _rename_new_logo(dialog, before, name, unique):
@@ -624,6 +632,8 @@ class ActivitiesTab(QWidget):
                 spec["image_buttons"][at] = [*entry[:3], unique, *entry[4:]]
 
     def edit_activity(self, idx):
+        know_project_pictures(self.project.get("assets"))
+        know_project_settings(self.project.get("settings"))
         editor = ActivityEditor(self.project["devices"], self,
                                 existing=self.project["activities"][idx],
                                 remote=project_remote(self.project),
@@ -646,6 +656,8 @@ class ActivitiesTab(QWidget):
         original = activities[idx]
         copy = project_devices.activity_copy(
             activities, original, _new_act_id([a.get("id") for a in activities]))
+        know_project_pictures(self.project.get("assets"))
+        know_project_settings(self.project.get("settings"))
         editor = ActivityEditor(self.project["devices"], self, existing=copy,
                                 remote=project_remote(self.project), activities=activities)
         editor.setWindowTitle("Duplicate Activity")
@@ -783,7 +795,7 @@ class SettingsTab(QWidget):
         self.blaster_label = QLabel()
         self.blaster_label.setWordWrap(True)
         blaster_row.addWidget(self.blaster_label, 1)
-        self.add_blaster_btn = QPushButton("Add blaster…")
+        self.add_blaster_btn = QPushButton("Add blaster...")
         self.add_blaster_btn.setToolTip(
             "Pair a wireless blaster base with the remote, then read its address back")
         self.add_blaster_btn.clicked.connect(self._add_blaster)

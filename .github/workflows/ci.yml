@@ -4,8 +4,8 @@ name: CI
 # Most documentation is inert, but some is not: `tests/test_docs.py` asserts the format
 # documents exist, that every `docs/*.md` citation in the package resolves, and that the
 # README still shows the mark; `test_platform_support.py` reads `pyproject.toml`. So
-# `README.md`, `docs/`, `assets/` and `pyproject.toml` are NOT ignored - editing them can
-# genuinely fail the build.
+# `README.md`, `docs/`, `assets/`, `.gitignore` (test_platform_support asks git what it
+# ignores) and `pyproject.toml` are NOT ignored - editing them can genuinely fail the build.
 #
 # Before adding a path here, check nothing under `tests/` reads it.
 on:
@@ -14,24 +14,18 @@ on:
     # Linux 3.11 and 3.14 legs (the floor and the newest), the rest on main and on PRs.
     branches: [main, develop]
     paths-ignore:
-      - "README.md"
       - "CHANGELOG.md"
       - "release-notes/**"
       - "CONTRIBUTING.md"
       - "AGENTS.md"
       - "LICENSE"
-      - ".gitignore"
-      - "docs/**"
   pull_request:
     paths-ignore:
-      - "README.md"
       - "CHANGELOG.md"
       - "release-notes/**"
       - "CONTRIBUTING.md"
       - "AGENTS.md"
       - "LICENSE"
-      - ".gitignore"
-      - "docs/**"
   workflow_dispatch:
 
 # One run per branch. Pushing three times in a minute should test the last commit, not
@@ -91,8 +85,18 @@ jobs:
                                   libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
                                   libxcb-shape0 libxcb-xinerama0
 
+      # Each platform's legs test the PyQt6 its bundle ships (bundle.yml, build-bundle.sh)
+      # - a Qt bug no test ran against must not reach a release - and the Linux floor
+      # leg the newest PyQt6, so a break coming with the next Qt shows before a pin
+      # moves. Change a bundle's pin and its line here together (test_qt_pins checks).
       - name: Install
-        run: python -m pip install --upgrade pip && pip install -e ".[dev,gui]"
+        shell: bash
+        env:
+          QT_PIN: ${{ runner.os == 'macOS' && 'PyQt6==6.11.0 PyQt6-Qt6==6.11.2'
+                      || runner.os == 'Windows' && 'PyQt6==6.12.1 PyQt6-Qt6==6.12.1'
+                      || matrix.python-version != '3.11' && 'PyQt6==6.7.1 PyQt6-Qt6==6.7.3'
+                      || '' }}
+        run: python -m pip install --upgrade pip && pip install -e ".[dev,gui]" $QT_PIN
 
       # Real-config tests skip when their private fixtures are absent, which is the
       # normal state here: no configuration, dump or firmware image is ever committed.

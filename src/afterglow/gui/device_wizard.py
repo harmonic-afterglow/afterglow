@@ -60,7 +60,8 @@ class DeviceWizard(StepWizard):
                                           others=(project or {}).get("devices"))
         self.page_inputs   = DeviceInputsPage(self._existing, self._command_names)
         self.page_timing   = TimingPage(self._existing,
-                                        fields=self.profile.timing_fields)
+                                        fields=self.profile.timing_fields,
+                                        defaults=self.profile.timing_defaults)
         self.page_props    = PropertiesPage("device", self._existing.get("properties"),
                                     kind=self._existing.get("type"), remote=self.profile)
 
@@ -150,7 +151,7 @@ class DeviceWizard(StepWizard):
             "schema":            "afterglow-project-device/1",
             "id":                ident.id_edit.text().strip() or _new_id(self._taken_ids),
             "label":             ident.label_edit.text().strip() or "Unnamed Device",
-            "type":              ident.type_combo.currentData() or ident.type_combo.currentText(),
+            "type":              ident.chosen_type(),
             "mfr":               ident.mfr_edit.text().strip(),
             "model":             ident.model_edit.text().strip(),
             **cmds.power_fields(),
@@ -164,6 +165,7 @@ class DeviceWizard(StepWizard):
         self.page_inputs.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
+        _attach_copied(spec, cmds._copied_definitions)
         from .. import device_json, project_devices
         # a model from a library an older build saved may still carry typed text
         device_json.integer_parameters(spec)
@@ -224,6 +226,7 @@ class SearchPage(QWizardPage):
             source_preferences = SourcePreferences()
         self._sources = source_preferences
 
+        self._shown_once = False
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
@@ -287,7 +290,7 @@ class SearchPage(QWizardPage):
         self._mfr_label = bold("Manufacturer")
         layout.addWidget(self._mfr_label)
         self._mfr_box = _SuggestBox(
-            "e.g. Samsung, Yamaha, Eurolan…",
+            "e.g. Samsung, Yamaha, Eurolan...",
             none_found="No manufacturer called \"{}\" in this source.")
         self._mfr_box.set_choices(sorted(self._repo_index.keys()))
         self._mfr_box.item_chosen.connect(self._on_mfr_chosen)
@@ -361,6 +364,15 @@ class SearchPage(QWizardPage):
             self._model_box.setText(existing["model"])
         self._on_search_type_changed()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if (not self._shown_once and self.search_type.currentData() == "all"
+                and any(getattr(self._sources, key, False) for key in
+                        ("logitech_online", "flipper_irdb_online", "irdb_online"))):
+            self._shown_once = True
+            self._on_search_type_changed()
+        self._shown_once = True
+
     def _set_chosen(self, chosen):
         """Record whether a device is selected, and let the wizard re-check Next."""
         self._chosen = chosen
@@ -431,6 +443,11 @@ class SearchPage(QWizardPage):
             self._repo_index = self._merged_repo_index()
             self._mfr_box.set_choices(sorted(self._repo_index.keys()))
             self._refresh_model_choices(self._mfr_box.text())
+            if self._source_errors:            # a source that failed is said, not dropped
+                self._status_lbl.setText(" ".join(dict.fromkeys(self._source_errors.values())))
+                self._status_lbl.setStyleSheet(
+                    log_style.text_colour("error", self._status_lbl))
+                self._status_lbl.setVisible(True)
         elif not learning:
             self._archive = None
             self._repo_index = self._local_repo_index
@@ -472,7 +489,12 @@ class SearchPage(QWizardPage):
                 have.extend(t for t in templates
                             if str(t.get("model", "")).casefold() not in known)
 
-        self._open_online_catalogs()
+        # Only once the page is on screen: the editor builds this page for every Edit
+        # and Duplicate, where it is the Change model section few open, and opening the
+        # catalogues downloads their indexes - a wait on every edit, and an error
+        # offline, for a page nobody looked at. showEvent opens them on first sight.
+        if self.isVisible():
+            self._open_online_catalogs()
         for mode_key, cat in self._online_catalogs.items():
             try:
                 for entry in cat.manufacturers(limit=100_000):
@@ -948,6 +970,14 @@ class IdentityPage(QWizardPage):
                 "No blaster is paired. Pair one on the Remote Settings tab, or import "
                 "a configuration that already has one.")
 
+    def chosen_type(self) -> str:
+        """The device's type: as chosen, on a remote that has types. A remote with none
+        (a 5xx) shows no box, and its empty one must not erase the type the device or
+        its catalogue entry has - which the 900 and the others use after Change Remote."""
+        if self._types:
+            return self.type_combo.currentData() or self.type_combo.currentText()
+        return (self._existing or {}).get("type") or self.type_combo.currentText()
+
     def apply_template(self, t, keep_name: bool = False):
         """Called by DeviceWizard when SearchPage fires template_selected. `keep_name`:
         Change model in the editor, where the page says the device keeps its name - it
@@ -1070,6 +1100,7 @@ class CommandsPage(QWizardPage):
         self._signals = dict((existing or {}).get("signals") or {})
         self._learned = {}                  # code key -> a code brought in here
         self._next_key = 0
+        self._copied_definitions: dict = {}
         self._definitions = dict((existing or {}).get("portable_protocol_definitions")
                                  or {})
         self.setTitle("Commands")
@@ -1114,7 +1145,7 @@ class CommandsPage(QWizardPage):
         btn_row = QHBoxLayout()
         self.add_btn    = QPushButton("Add Command")
         self.remove_btn = QPushButton("Remove")
-        self.learn_btn  = QPushButton("Learn from remote…")
+        self.learn_btn  = QPushButton("Learn from remote...")
         self.learn_btn.setToolTip(
             "Point the original remote at the Harmony and press a key. Needs "
             "libconcord and a connected remote.")
@@ -1720,7 +1751,7 @@ class CommandsPage(QWizardPage):
             from .problem_box import report
             report(self, "A Flipper .ir file", error, "open", path)
             return
-        usable = [entry for entry in commands if entry["signal"] is not None]
+        usable = _distinct_names([entry for entry in commands if entry["signal"] is not None])
         left_out = [entry for entry in commands if entry["signal"] is None]
         if not usable:
             QMessageBox.warning(self, "A Flipper .ir file",
@@ -1807,7 +1838,9 @@ class CommandsPage(QWizardPage):
                 if signal is None:
                     continue
                 child = QTreeWidgetItem([name])
-                child.setData(0, Qt.ItemDataRole.UserRole, (name, signal))
+                definition = (device.get("portable_protocol_definitions") or {}).get(
+                    signal.get("protocol") or "")
+                child.setData(0, Qt.ItemDataRole.UserRole, (name, signal, definition))
                 parent.addChild(child)
             if parent.childCount():
                 tree.addTopLevelItem(parent)
@@ -1825,10 +1858,16 @@ class CommandsPage(QWizardPage):
                             for item in tree.selectedItems()])
 
     def copy_commands(self, picked):
-        """Add each ``(name, signal)``, renamed when this device has the name already."""
+        """Add each ``(name, signal)`` or ``(name, signal, definition)``, renamed when
+        this device has the name already. The definition of a protocol the source device
+        carries travels with the code: without it the copy builds only while that
+        device is still in the project."""
         import copy
         taken = {name for name, *_rest in self.get_commands()}
-        for name, signal in picked or []:
+        for name, signal, *definition in picked or []:
+            protocol = signal.get("protocol")
+            if definition and definition[0] and protocol:
+                self._copied_definitions.setdefault(protocol, copy.deepcopy(definition[0]))
             new, number = name, 2
             while new in taken:
                 new, number = f"{name} ({number})", number + 1
@@ -1921,7 +1960,7 @@ TIMING_HELP = {
 
 
 class TimingPage(QWizardPage):
-    def __init__(self, existing, parent=None, fields=None):
+    def __init__(self, existing, parent=None, fields=None, defaults=None):
         super().__init__(parent)
         self.setTitle("Timing")
         # What is handed back: the fields this remote's builder uses, and whatever the
@@ -1950,7 +1989,9 @@ class TimingPage(QWizardPage):
 
         def spin(key, top, step, value):
             box = QSpinBox()
-            box.setRange(0, top)
+            # never below what the device has: an imported wait longer than the box
+            # offers (a projector's 45 s warm-up) must survive a save made for another reason
+            box.setRange(0, max(top, int(value or 0)))
             box.setSingleStep(step)
             box.setSuffix(" ms")
             box.setValue(value)
@@ -1962,8 +2003,17 @@ class TimingPage(QWizardPage):
         self.pwr_delay = spin("power_delay", 30000, 500, existing.get("power_delay", 1500))
         self.pre_sil = spin("press_presilence", 5000, 50,
                             existing.get("press_presilence", 1000))
-        self.inter_key = spin("press_interkey", 2000, 50,
-                              existing.get("press_interkey", 500))
+        # what the remote's builder uses for a device with none: 500 ms on most, the
+        # send's own 100 ms gate on the 650 and 700 (their interface.timing_defaults)
+        self._interkey_default = (defaults or {}).get("press_interkey", 500)
+        # only where the remote says what its builder uses: elsewhere a save writes the
+        # 500 shown, as it always has
+        self._interkey_own_default = "press_interkey" in (defaults or {})
+        # None is a device that names no pause, which the builder fills with its own
+        # default; it stays None unless the box is set to something else.
+        self._interkey_absent = existing.get("press_interkey") is None
+        self.inter_key = spin("press_interkey", 2000, 50, self._interkey_default
+                              if self._interkey_absent else existing["press_interkey"])
         # The press-and-HOLD pair, which governs how fast volume and channel ramp when
         # a key is held down. Every dump agrees on 50/100, but they are per-device
         # values in the format, and they were previously written as constants.
@@ -2009,13 +2059,18 @@ class TimingPage(QWizardPage):
             "always_on": None if self._always_on_absent else self.always_on.isChecked(),
             "power_delay": self.pwr_delay.value(),
             "press_presilence": self.pre_sil.value(),
-            "press_interkey": self.inter_key.value(),
+            "press_interkey": None if (
+                self._interkey_own_default and self._interkey_absent
+                and self.inter_key.value() == self._interkey_default)
+                else self.inter_key.value(),
             "hold_presilence": self.hold_sil.value(),
             "hold_interkey": self.hold_key.value(),
             "input_delay": self.input_delay.value(),
             "app_power_delay": self.app_delay.value(),
             "inter_device_delay": self.inter_device.value(),
         }
+        if values["press_interkey"] is None:
+            del values["press_interkey"]          # left out, as the device had it
         if self._kept is None:
             return values
         return {key: value for key, value in values.items() if key in self._kept}
@@ -2110,6 +2165,28 @@ def _said(exc, doing: str = "lookup") -> str:
     return problems.explain(exc, doing).full
 
 
+def _distinct_names(entries: list[dict]) -> list[dict]:
+    """A file's commands with every name its own: a Flipper file can hold two commands of
+    one name (or of names differing only in case), and bringing both in under it kept
+    only the last. The later ones are numbered, as a copied command is: "Power (2)"."""
+    taken, out = set(), []
+    for entry in entries:
+        name, number = entry["name"], 2
+        while name.lower() in taken:
+            name, number = f"{entry['name']} ({number})", number + 1
+        taken.add(name.lower())
+        out.append(dict(entry, name=name) if name != entry["name"] else entry)
+    return out
+
+
+def _attach_copied(spec: dict, copied: dict) -> None:
+    """The definitions of protocols copied in with commands from another device, under
+    any the device has itself (its own win where both name one)."""
+    if copied:
+        spec["portable_protocol_definitions"] = {
+            **copied, **(spec.get("portable_protocol_definitions") or {})}
+
+
 def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
     """Fold the codes this dialog brought in - learned, typed, from a file - into the
     device's signal map, with the definitions of any protocol only an IRP defines."""
@@ -2168,7 +2245,8 @@ class DeviceEditor(SectionDialog):
                                               remote=self.profile)
         self.page_inputs   = DeviceInputsPage(self._existing, self._command_names)
         self.page_timing   = TimingPage(self._existing,
-                                        fields=self.profile.timing_fields)
+                                        fields=self.profile.timing_fields,
+                                        defaults=self.profile.timing_defaults)
         self.page_props    = PropertiesEditor("device", self._existing.get("properties"),
                                       kind=self._existing.get("type"), remote=self.profile)
         # Power is chosen with the inputs, when the remote has an inputs section.
@@ -2339,7 +2417,7 @@ class DeviceEditor(SectionDialog):
             "schema":            "afterglow-project-device/1",
             "id":                ident.id_edit.text().strip() or self._existing.get("id", ""),
             "label":             ident.label_edit.text().strip() or "Unnamed Device",
-            "type":              ident.type_combo.currentData() or ident.type_combo.currentText(),
+            "type":              ident.chosen_type(),
             "mfr":               ident.mfr_edit.text().strip(),
             "model":             ident.model_edit.text().strip(),
             **cmds.power_fields(),
@@ -2354,6 +2432,7 @@ class DeviceEditor(SectionDialog):
             self.page_screen.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
+        _attach_copied(spec, cmds._copied_definitions)
         from .. import device_json
         device_json.integer_parameters(spec)
         project_devices.validate(spec)

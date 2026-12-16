@@ -20,6 +20,7 @@ import struct
 import tempfile
 
 from ... import ezhex, payloads
+from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import command_index, font_index, gspm, importing, inventory, labels
 
@@ -176,6 +177,48 @@ def _directory(project, profile, find_scaffold, find_theme, root) -> Path:
             from ...problems import Problem, say
             raise Problem(say("build.theme_gone", theme=theme))
     return directory
+
+
+def drawn_labels(project, profile, kind, labels, context) -> list | None:
+    """An activity's favourites as a build draws them on their screen (backends.
+    drawn_labels): after its "Commands" button, four a page, each label in its corner's
+    one or two lines in the button font or a size down, cut with ".." where none holds
+    it (compose.Image.label_lines), in the scaffold's fonts or the theme's."""
+    if kind != "favourites":
+        return None
+    from . import assets, compose
+
+    directory = _directory(project, profile, context.find_scaffold, context.find_theme,
+                           context.root)
+    if directory is None:
+        return None
+    manifest = assets.read_manifest(directory)
+    extra = {char for label in labels if label for char in str(label)
+             if ord(char) > 0x7E and char.isprintable()}
+    measure = _Measure(compose.load_fonts(directory, manifest, "".join(sorted(extra))))
+    attribute = measure.fonts.roles["button"]
+    out = []
+    for index, label in enumerate(labels):
+        if not label:
+            out.append(None)
+            continue
+        corner = (index + 1) % compose.CORNERS       # "Commands" takes the first place
+        _font, lines = measure.label_lines(str(label), attribute, spaced_words=True,
+                                           right=corner % 2 == 1)
+        out.append({"lines": lines, "cut": cut_label(label, lines)})
+    return out
+
+
+class _Measure:
+    """The build's own label fitting (compose.Image.label_lines) over the image's fonts,
+    without the rest of an image."""
+
+    def __init__(self, fonts):
+        self.fonts = fonts
+
+    from .compose import Image as _Image
+    label_lines, _lines, _fit = _Image.label_lines, _Image._lines, _Image._fit
+    del _Image
 
 
 def limits(project, profile) -> list:

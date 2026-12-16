@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 from ... import payloads
+from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import gsgd, mark
 
@@ -132,6 +133,39 @@ def import_project(source, profile, context) -> ImportResult:
         warnings=(),
         rejected={},
     )
+
+
+def drawn_labels(project, profile, kind, labels, context) -> list | None:
+    """An activity's favourites as a build draws them (backends.drawn_labels): one with
+    a logo draws no text; one without has its label in its frame's lines, in the button
+    font of the scaffold, cut with ".." where it does not fit (pages)."""
+    if kind != "favourites":
+        return None
+    from . import assets, generate, pages
+
+    directory = context.find_scaffold(profile.id, context.root)
+    if directory is None or not (Path(directory) / "assets.json").is_file():
+        return None
+    directory = Path(directory)
+    manifest = assets.read_manifest(directory)
+    # the label's characters and the cut's mark, as a build's fonts carry them
+    loaded = assets.load(directory, {char for label in labels if label
+                                     for char in str(label)} | set(pages.ELLIPSIS))
+    font = generate.font_from_scaffold(loaded["fonts"][manifest["font_roles"]["button"]])
+    frames = generate.page_frames({role: item["body"]
+                                   for role, item in loaded["pictures"].items()})
+    _widths, codes = pages.measure(font)
+    characters = {code: char for char, code in codes.items()}
+    out = []
+    for label in labels:
+        if not label:
+            out.append(None)
+            continue
+        drawn = pages.fit_label(str(label), font, frames.width - pages.LABEL_INSET,
+                                pad=frames.width == pages.FRAME_WIDTH)
+        lines = ["".join(characters.get(code, "") for code in glyphs) for glyphs in drawn]
+        out.append({"lines": lines, "cut": cut_label(label, lines)})
+    return out
 
 
 def build_project(project, profile, context) -> BuildResult:

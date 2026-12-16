@@ -167,7 +167,7 @@ class SourceSettingsDialog(QDialog):
             self._append_repository(repository)
         external_layout.addWidget(self.repositories)
         repository_buttons = QHBoxLayout()
-        add_repository = QPushButton("Add repository…")
+        add_repository = QPushButton("Add repository...")
         add_repository.clicked.connect(self._add_repository)
         remove_repository = QPushButton("Remove")
         remove_repository.clicked.connect(self._remove_repository)

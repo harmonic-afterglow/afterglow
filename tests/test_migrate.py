@@ -153,7 +153,7 @@ def test_the_review_lists_every_change_by_what_it_happens_to(qapp_or_skip):
     shown = sum(dialog.tree.topLevelItem(i).childCount()
                 for i in range(dialog.tree.topLevelItemCount()))
     assert shown == len(report)
-    assert dialog.save.text() == "Save as new project…"
+    assert dialog.save.text() == "Save as new project..."
 
 
 def test_a_device_saved_in_the_editor_moves_to_a_remote_with_fewer_keys(qapp_or_skip):

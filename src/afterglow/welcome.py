@@ -53,7 +53,7 @@ def decide(project: dict, raw: bytes | None) -> str:
     if chosen != "first":
         return chosen
     try:
-        profile = remotes.get((project.get("settings") or {}).get("remote") or "")
+        profile = remotes.for_project(project)     # an unnamed project is the 900's
     except remotes.UnknownRemote:
         return "always"
     return "never" if afterglow_built(profile, raw) is True else "always"

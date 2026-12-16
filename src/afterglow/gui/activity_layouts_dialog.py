@@ -203,7 +203,7 @@ class LayoutDialog(SectionDialog):
         self.title = activity_layouts.TITLES[kind]
         self.activity_label = activity.get("label") or "Activity"
         super().__init__(f"{self.activity_label} - {self.title}", parent)
-        from .activity_buttons import ScreenButtonsPage
+        from .activity_sheet import ActivityScreenPage
         from .activity_wizard import ActivityHardButtonsPage
         self.devices = list(devices or [])
         self.ours = taking_part(activity)
@@ -217,8 +217,8 @@ class LayoutDialog(SectionDialog):
         self.reset.clicked.connect(lambda: self.layouts.reset(kind))
         self.keys = ActivityHardButtonsPage(self.devices, activity, remote=remote,
                                             layout=(self.layouts, kind))
-        self.buttons = ScreenButtonsPage(self.devices, activity, remote=remote,
-                                         layout=(self.layouts, kind))
+        self.buttons = ActivityScreenPage(self.devices, activity, remote=remote,
+                                          layout=(self.layouts, kind))
         self.buttons.set_participating(self.ours)
         self.add_section("device", "Device", self.device_page)
         self.add_section("keys", "Keys", self.keys)

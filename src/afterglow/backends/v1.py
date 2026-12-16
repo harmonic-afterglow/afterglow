@@ -62,7 +62,7 @@ class Backend:
 
     def build_project(self, project: dict, profile, context) -> BuildResult:
         """Run the old lowering/tree-builder sequence entirely inside the adapter."""
-        from .. import ezhex, ir_protocol, project_devices
+        from .. import ezhex, ir_protocol, paths, project_devices
 
         settings = project["settings"]
         context.log(f"Building for {profile.model} (payload: {profile.payload})")
@@ -121,7 +121,11 @@ class Backend:
 
             for asset in project.get("assets", []):
                 source = context.root / asset["source"]
-                target = Path(work) / "userconfig" / "image" / asset["name"]
+                name = paths.plain_file_name(asset["name"])
+                if name != asset["name"]:
+                    raise ValueError(f"The picture name {asset['name']!r} is not a plain "
+                                     "file name, so the configuration was not built.")
+                target = Path(work) / "userconfig" / "image" / name
                 if not source.is_file():
                     raise FileNotFoundError(f"Project image asset missing: {source}")
                 target.parent.mkdir(parents=True, exist_ok=True)

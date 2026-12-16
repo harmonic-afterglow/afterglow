@@ -1600,3 +1600,37 @@ def test_more_drawn_characters_than_a_font_counts_is_refused_by_name():
                                       "label": "".join(letters[at:at + 12])})
     with pytest.raises(ValueError, match="holds at most 255"):
         compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+
+
+def test_an_inter_device_wait_past_the_remotes_most_is_said():
+    """The 650/700 keeps the wait before the next device in tenths up to 2 s. A longer
+    wait, which the editor offers up to 30 s, is built as 2 s - and the build says so
+    rather than quietly starting the activity before the device is ready."""
+    from afterglow.backends.harmony_650 import compose
+    project = json.loads(json.dumps(DEVICES))
+    project["devices"][0]["inter_device_delay"] = 5000
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    said = [note for note in built["skipped"] if "before the next device" in note]
+    assert said and "2 s" in said[0] and "5 s" in said[0]
+    project["devices"][0]["inter_device_delay"] = 2000
+    built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+    assert not [note for note in built["skipped"] if "before the next device" in note]
+
+
+def test_a_pause_of_a_tenth_comes_back_as_100_ms_and_builds_no_wait(tmp_path):
+    """MyHarmony's 100 ms pause is a Help send held one tenth (a tester's Soniq dumped
+    at 200, 100 and 0 ms held 2, 1 and 0); it was read as no pause at all. It comes back
+    as 100 ms - and, being every send's own gate, adds no wait between a favourite's
+    digits, as Logitech's own favourites have none; a longer pause does."""
+    import projects
+    from afterglow.backends.harmony_650 import activities, compose
+    project = projects.project_for("harmony-650")         # Help asks about its power
+    tv = project["devices"][0]
+    for pause, waits in ((100, False), (300, True)):
+        tv["press_interkey"] = pause
+        image = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))["image"]
+        payloads.get("blob").unpack(image, str(tmp_path / str(pause)))
+        result = backend.import_project(str(tmp_path / str(pause)),
+                                        remotes.get("harmony-650"), {"name": "t"})
+        assert result.project["devices"][0]["press_interkey"] == pause
+        assert (pause > activities.SEND_GATE_MS) is waits

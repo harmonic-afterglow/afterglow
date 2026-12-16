@@ -33,7 +33,7 @@ class FlashFileDialog(QDialog):
         self.path = QLineEdit()
         self.path.setPlaceholderText("Choose a .ezhex file")
         self.path.textChanged.connect(self._update)
-        browse = QPushButton("Choose…")
+        browse = QPushButton("Choose...")
         browse.clicked.connect(self._choose)
         row.addWidget(self.path, 1)
         row.addWidget(browse)

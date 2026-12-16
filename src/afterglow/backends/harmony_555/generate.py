@@ -788,7 +788,10 @@ class Image:
             for state in device.get("states") or []:
                 states[state["id"]] = reserved[f"state:{state['id']}"] = \
                     self.add_variable(None, {})
-            made = devices_module.device_state_records(device, self.new_object, states)
+            made = devices_module.device_state_records(
+                device, self.new_object, states,
+                object_of=lambda command_id, index=index: self.sequence_object(index,
+                                                                               command_id))
             if len(made) != len(reserved):
                 raise ValueError(f"device {device['label']!r}: its variables are not the "
                                  "ones reserved for it")
@@ -814,6 +817,36 @@ class Image:
             if command["command_id"] == command_id:
                 return command["object"]
         raise ValueError(f"device {device} has no command {command_id}")
+
+    def sequence_object(self, device: int, command_id: int) -> int:
+        """The object a sequence sends a command with - a step, a favourite's digit, a
+        power or input change, Help - as Logitech's 5xx files send it: a second record
+        of the code, leading with the device's pause between commands where its key's
+        leads with 50 ms (devices.sequence_lead_ms). Made the first time a sequence sends
+        the code; a code only sequences send has the one record, made so already."""
+        lowered = self.devices[device]
+        command = next((item for item in lowered["commands"]
+                        if item["command_id"] == command_id), None)
+        if command is None:
+            raise ValueError(f"device {device} has no command {command_id}")
+        if "sequence" not in command:
+            return command["object"]
+        if "sequence_object" not in command:
+            ordinal = len(lowered["commands"])
+            limits.count("commands_per_device", "commands (a sequence's copies included)",
+                         ordinal + 1, 0xFF, f'Device "{lowered["label"]}"',
+                         "Remove commands it does not need.")
+            copy = {"name": command["name"], "label": command["name"], "keys": [],
+                    "hidden": True, "rank": command["rank"],
+                    "command_id": device << 8 | ordinal, "sends": command.get("sends", 1),
+                    "carrier_period_ns": command["carrier_period_ns"],
+                    "carrier_half_period_ns": command["carrier_half_period_ns"],
+                    "sequence_only": True, **command["sequence"]}
+            copy["object"] = copy["object_index"] = self.new_object([
+                (copy["command_id"], COMMAND), (device << 8 | copy["sends"], DEVICE)])
+            lowered["commands"].append(copy)
+            command["sequence_object"] = copy["object"]
+        return command["sequence_object"]
 
     def held_command(self, device: int, command_id: int, held_ms: int) -> int:
         """A send held for ``held_ms``, as Logitech's 5xx configurations write one: the
@@ -853,7 +886,7 @@ class Image:
 
     def waits(self, device: int, milliseconds: int) -> list[tuple[int, int]]:
         """A wait before the device's next send, in tenths, at most 100 an instruction."""
-        tenths, out = round(milliseconds / 100), []
+        tenths, out = devices_module.tenths_of(milliseconds), []
         while tenths > 0:
             chunk = min(WAIT_TENTHS, tenths)
             out.append(((device << 8) | chunk, DEVICE))
@@ -864,24 +897,28 @@ class Image:
         if selection is None:
             return []
         if isinstance(selection, int):
-            return [(self.command_object(device, selection), OBJECT)]
+            return [(self.sequence_object(device, selection), OBJECT)]
         out = []
         for step in selection:
             if step[0] == "send":
-                out.append((self.command_object(device, step[1]), OBJECT))
+                out.append((self.sequence_object(device, step[1]), OBJECT))
             elif step[0] == "wait":
                 out += self.waits(device, step[1])
         return out
 
-    def step_atoms(self, steps) -> list[tuple[int, int]]:
-        """A plan's steps: sends, waits and inputs set."""
+    def step_atoms(self, steps, key: bool = False) -> list[tuple[int, int]]:
+        """A plan's steps: sends, waits and inputs set. For a key or a button (``key``)
+        one send alone is the code's key record; any other send is a sequence's."""
         out = []
+        alone = key and len(steps) == 1
         for step in steps:
             if step[0] == "send":
                 if len(step) > 3 and step[3]:
                     out.append((self.held_command(step[1], step[2], step[3]), OBJECT))
-                else:
+                elif alone:
                     out.append((self.command_object(step[1], step[2]), OBJECT))
+                else:
+                    out.append((self.sequence_object(step[1], step[2]), OBJECT))
             elif step[0] == "wait":
                 out += self.waits(step[1], step[2])
             elif step[0] == "input" and step[1] in self.input_var:
@@ -1006,7 +1043,7 @@ class Image:
                 rows.append((roles["help"]["key_code"], roles["help"]["operand"],
                              roles["help"]["category"]))
             for code, steps in sorted(act["keys"].items()):
-                atoms = self.step_atoms(steps)
+                atoms = self.step_atoms(steps, key=True)
                 if len(atoms) == 1 and atoms[0][1] == OBJECT:
                     rows.append((code, atoms[0][0], OBJECT))
                 elif atoms:
@@ -1083,7 +1120,7 @@ class Image:
         does."""
         rows = []
         for code, steps in sorted(bound.items()):
-            atoms = self.step_atoms(steps)
+            atoms = self.step_atoms(steps, key=True)
             if len(atoms) == 1 and atoms[0][1] == OBJECT:
                 rows.append((code, atoms[0][0], OBJECT))
             elif atoms:
@@ -1309,7 +1346,7 @@ class Image:
             power = self.devices[device].get("power")
             # a device kept on too: its power is sent here only, as Logitech's
             if power:
-                send = [(self.command_object(device, power["on"]), OBJECT)]
+                send = [(self.sequence_object(device, power["on"]), OBJECT)]
                 questions.append(({"device": self.devices[device]["label"]}, send,
                                   IS_ON, NOW_ON))
                 if not self.is_toggle(device):
@@ -1332,9 +1369,9 @@ class Image:
             power = self.devices[device].get("power")
             if not power:
                 continue
-            send = ([(self.command_object(device, command), OBJECT)
+            send = ([(self.sequence_object(device, command), OBJECT)
                      for command in power["off_steps"]] if power.get("off_steps")
-                    else [(self.command_object(device, power["off"]), OBJECT)])
+                    else [(self.sequence_object(device, power["off"]), OBJECT)])
             questions.append(({"device": self.devices[device]["label"]}, send,
                               IS_OFF, NOW_OFF))
             if not self.is_toggle(device):
@@ -1360,7 +1397,7 @@ class Image:
             for corner, button in enumerate(chunk):
                 if button is None:
                     continue
-                atoms = self.step_atoms(button[1])
+                atoms = self.step_atoms(button[1], key=True)
                 if len(atoms) == 1 and atoms[0][1] == OBJECT:
                     page["keys"].append((corner_keys[corner], atoms[0][0], OBJECT))
                 elif atoms:

@@ -22,11 +22,35 @@ POWER_DELAY_DEFAULT = 1500
 # the running activity again re-sends its inputs.
 TRANSITION_FROM_ANY = 0xFFFE
 WAIT = 0x7C                    # (device << 8 | tenths): wait before that device's next send
+# A device's pause between commands where its project names none: what Logitech's 5xx
+# files give most (500 ms, the longer lead-in of 1 device in 3 of the 128 that send IR),
+# and what the editor's Timing page shows. A sequence's records lead with it.
+SEQUENCE_LEAD_DEFAULT_MS = 500
+# The shortest lead-in any record has: the copy a key sends.
+KEY_LEAD_MS = ir_lowering.DEFAULT_ENTRY_US // 1000
+
+
+def sequence_lead_ms(device: dict) -> int:
+    """How long a device's codes sent in a sequence lead with silence, as Logitech's 5xx
+    files keep its inter-key delay: in a second copy of each code (afterglow-research/
+    555-digit-pause-2026-12-15.md) - its pause between commands, never under a key's."""
+    pause = device.get("press_interkey")
+    return max(KEY_LEAD_MS, SEQUENCE_LEAD_DEFAULT_MS if pause is None else int(pause))
+
+
+def tenths_of(milliseconds) -> int:
+    """A wait in the tenths of a second the 5xx counts, rounded half up (250 ms is 3, not
+    Python's half-to-even 2), and never nothing for a wait that is something: under 50 ms
+    is one tenth, as a wait that was asked for should not vanish from the build."""
+    milliseconds = int(milliseconds or 0)
+    if milliseconds <= 0:
+        return 0
+    return max(1, (milliseconds + 50) // 100)
 
 
 def waits(device_index: int, milliseconds: int) -> list[tuple[int, int]]:
     """A wait in tenths of a second, a hundred at a time, as Logitech writes long ones."""
-    tenths = round(milliseconds / 100)
+    tenths = tenths_of(milliseconds)
     out = []
     while tenths > 0:
         chunk = min(100, tenths)
@@ -40,8 +64,19 @@ def transition(source: int, target: int, operand: int, category: int) -> dict:
             "category": category}
 
 
-def device_state_records(device: dict, place_object, states: dict[str, int] | None = None
-                         ) -> list[tuple[str, dict]]:
+class _Objects(dict):
+    """command id -> the object a sequence sends it with, made when first asked for."""
+
+    def __init__(self, known, object_of):
+        super().__init__(known)
+        self._of = object_of
+
+    def __getitem__(self, command_id):
+        return self._of(command_id) if self._of else super().__getitem__(command_id)
+
+
+def device_state_records(device: dict, place_object, states: dict[str, int] | None = None,
+                         object_of=None) -> list[tuple[str, dict]]:
     """A device's `<Label>_Power_2` and `<Label>_Input_<n>` variables, with transitions.
 
     As downstairs and upstairs build them: power going 1 to 0 sends the off command, 0 to
@@ -55,8 +90,11 @@ def device_state_records(device: dict, place_object, states: dict[str, int] | No
     """
     label = device["label"].replace(" ", "_")
     index = device["index"]
-    objects = {command["command_id"]: command["object_index"]
-               for command in device["commands"]}
+    known = {command["command_id"]: command["object_index"]
+             for command in device["commands"]}
+    # a send here is a sequence's: ``object_of`` gives the object of the copy a sequence
+    # sends (generate.sequence_object); without it, each command's own
+    objects = _Objects(known, object_of)
     states = states or {}
 
     def atoms_of(steps):
@@ -240,10 +278,24 @@ def lowered_devices(project: dict, keypad: keys.Keypad, *, library=None) -> list
                 else:
                     labels[entry[0]] = entry[1]
         rank = {name: at for at, name in enumerate(order)}
+        lead = sequence_lead_ms(device)
         commands = []
         for ordinal, (name, signal) in enumerate(_in_place(signals)):
-            lowered = ir_lowering.lower(signal, library=library)
             bound = [key for key in slots.get(name, []) if keypad.by_name(key) is not None]
+            # A code no key and no page sends - Logitech's copy for power, inputs and
+            # steps, read back as "<name> (press)" - is only ever sent in a sequence: its
+            # one record leads with the sequence's silence, as Logitech's does.
+            sequence_only = not bound and name in unlabelled
+            lowered = ir_lowering.lower(signal, library=library, entry_us=(
+                lead * 1000 if sequence_only else ir_lowering.DEFAULT_ENTRY_US))
+            # the copy a sequence sends of a code a key also sends: made only if used
+            sequence = None
+            if not sequence_only and lead != KEY_LEAD_MS:
+                again = ir_lowering.lower(signal, library=library, entry_us=lead * 1000)
+                sequence = {"phases": _phases((again.press_waveform, again.hold_waveform,
+                                               again.release_waveform)),
+                            **({"alternate_phases": _phases(again.alternate)}
+                               if again.alternate else {})}
             commands.append({
                 "name": name,
                 "label": labels.get(name) or name,
@@ -261,6 +313,8 @@ def lowered_devices(project: dict, keypad: keys.Keypad, *, library=None) -> list
                                    lowered.release_waveform)),
                 **({"alternate_phases": _phases(lowered.alternate)}
                    if lowered.alternate else {}),
+                "sequence_only": sequence_only,
+                **({"sequence": sequence} if sequence else {}),
             })
         ids = {command["name"]: command["command_id"] for command in commands}
         out.append({"index": index, "id": device.get("id"), "label": label,

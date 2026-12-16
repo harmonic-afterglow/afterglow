@@ -75,3 +75,13 @@ def name_of(key_code: int) -> str | None:
 
 
 _NAMES = {scan: name for name, scan in SCANS.items()}
+
+
+def off_device_page(command: str, bound) -> bool:
+    """Whether a device page not arranged yet leaves ``command`` off, as the 800's build
+    does (`devices`, "hidden"): a key it is on, one the 800 has or a digit on its keypad,
+    is the key it is for. The editor's Screen page shows the same page with it
+    (`RemoteProfile.device_page_rule`)."""
+    from .keypad import NUMPAD
+    return any(is_own_command(key, command) for key in bound
+               if key in SCANS or key in NUMPAD)

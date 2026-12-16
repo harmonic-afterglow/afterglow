@@ -561,7 +561,7 @@ class MainWindow(QMainWindow):
         except Exception as e:
             problem_box.report(self, "Open Project", e, "open", path)
 
-    def _load_project_file(self, path):
+    def _load_project_file(self, path, rewrite: bool = True):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
         window is left on an empty project rather than half of a broken one."""
         from .. import project_devices, recording_repair
@@ -604,7 +604,9 @@ class MainWindow(QMainWindow):
             # way) were made portable on reading, and recordings an older Afterglow
             # rendered wrongly became their protocols again; keep that, so the file says
             # what the window does. The save backs the old file up first, as every save does.
-            if not self._write_project(path):
+            # An earlier version (rewrite=False) is never written over: it is opened as
+            # this project's, unsaved, and its caller marks it so.
+            if not rewrite or not self._write_project(path):
                 self._mark_dirty()
             from ..applog import LOG
             if converted > 0:
@@ -691,7 +693,7 @@ class MainWindow(QMainWindow):
         if not path or not self._keep_or_discard_changes():
             return
         try:
-            self._load_project_file(path)
+            self._load_project_file(path, rewrite=False)
         except Exception as e:
             problem_box.report(self, "Open an Earlier Version", e, "open", path)
             return

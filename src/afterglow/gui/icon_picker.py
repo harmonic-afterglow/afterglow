@@ -49,7 +49,7 @@ class IconPicker(QDialog):
             return
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("filter…")
+        self.search.setPlaceholderText("filter...")
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
 

@@ -10,22 +10,179 @@ configuration and arranged here.
 
 A device that has never been arranged keeps the page its labels make - every command with
 text in "On screen as" - and nothing is written for it until something here changes.
+
+The pages are drawn as the remote lays them out, every page at once (`ScreenSheet`):
+the Commands list beside them, the picked button's own fields under them. The list sat
+beside a table and a small preview of one page before: four columns side by side, the
+list cut at its bottom edge, a table whose two columns said the same thing, and a
+preview that did not move the table when it turned.
 """
 from __future__ import annotations
 
+import re
 from typing import Callable
 
-from ..qt.QtCore import Qt
-from ..qt.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel,
-                             QListWidget, QListWidgetItem, QPushButton, QTableWidget,
-                             QTableWidgetItem, QVBoxLayout, QWizardPage)
+from ..qt.QtCore import QEvent, QRect, QSize, Qt
+from ..qt.QtGui import QFontMetrics, QPainter, QPalette, QPixmap
+from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
+                             QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QListWidgetItem, QMenu, QPushButton, QSizePolicy,
+                             QStackedWidget, QStyle, QStyleOptionViewItem,
+                             QStyledItemDelegate, QToolButton, QTreeView, QVBoxLayout,
+                             QWidget, QWizardPage)
 
 from .. import backends, project_devices
+from .screen_sheet import (TEXT_CONTRAST, Elided, Quiet, ScreenSheet, colours, modifier,
+                           pick, roomy)
 from .symbols import icon as symbol
-from .drag_rows import RowDragger, move_table_row
-from .screen_preview import ScreenPreview
 
-GAP_TEXT = "(gap)"
+PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
+LIST_WIDTH = 196
+
+
+def natural(text: str) -> list:
+    """`text` as people sort it: Command 2 before Command 10."""
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part.casefold())
+            for part in re.split(r"(\d+)", str(text)) if part]
+
+
+def same_name(text: str, command: str) -> bool:
+    """Whether a button's text only repeats its command's name."""
+    return re.sub(r"\s+", "", text or "").casefold() == re.sub(r"\s+", "", command).casefold()
+
+
+def describe(entry) -> tuple:
+    """A button's tile: its text, the command it sends where that differs, its icon."""
+    command, text = str(entry[0]), str(entry[1] or "")
+    icon = entry[2] if len(entry) > 2 and entry[2] else None
+    return text, ("" if same_name(text, command) else command), icon
+
+
+class _PageMark(QStyledItemDelegate):
+    """A command's row: its name, and the page its button is on, small, at the right.
+    The style draws the row, selection included - the Windows 11 style's pale rounded
+    one, the Mac's accent - and the text takes the theme's text role that reads on
+    what the style drew there: its white HighlightedText on the Windows 11 pale grey had
+    made a greyed, selected command unreadable."""
+
+    def paint(self, painter: QPainter, option, index):
+        mark = index.data(PAGE_ROLE)
+        row = QStyleOptionViewItem(option)
+        self.initStyleOption(row, index)
+        text, row.text = row.text, ""
+        widget = option.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        palette = option.palette
+        enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
+        quiet = colours(palette, enabled)
+        ink = None
+        if selected:
+            ink = self._ink(style, row, widget, palette)
+        ground = QStyleOptionViewItem(row)
+        if isinstance(widget, QTreeView) and index.parent().isValid():
+            # a command under its device: its row, selection included, runs from the
+            # left edge over the indent, as the platform's own trees draw a selected
+            # row (the indent stayed grey beside a blue row); a command row has no
+            # expander there to cover
+            ground.rect = QRect(0, row.rect.top(), row.rect.right() + 1, row.rect.height())
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, ground, painter, widget)
+        metrics = QFontMetrics(row.font)           # the item's own font: a bold device
+        room = metrics.horizontalAdvance(mark) + 10 if mark else 0
+        # inside the text's own margin, where the style draws an item's text
+        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, widget) + 1
+        area = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, row,
+                                    widget).adjusted(margin, 0, -margin, 0)
+        painter.save()
+        painter.setFont(row.font)
+        # a command already on the screen (it has a page mark) is in the quiet text role
+        # of colours(), both chosen from the theme's own roles
+        painter.setPen(ink if selected else
+                       quiet["caption"] if mark else quiet["text"])
+        painter.drawText(area.adjusted(0, 0, -room, 0),
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         metrics.elidedText(text, Qt.TextElideMode.ElideRight,
+                                            max(0, area.width() - room)))
+        if mark:
+            painter.drawText(QRect(area.right() - room, area.top(), room - 2, area.height()),
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                             mark)
+        painter.restore()
+
+    @staticmethod
+    def _ink(style, row, widget, palette):
+        """The text role for a selected row: HighlightedText, else Text or WindowText,
+        the first that reads 4.5:1 on the selection as this style draws it (sampled
+        from a picture of the row, since a style may paint its own colour)."""
+        size = row.rect.size()
+        picture = QPixmap(max(1, size.width()), max(1, size.height()))
+        picture.fill(palette.color(QPalette.ColorRole.Base))
+        painter = QPainter(picture)
+        sample = QStyleOptionViewItem(row)
+        sample.rect = QRect(0, 0, size.width(), size.height())
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, sample, painter, widget)
+        painter.end()
+        ground = picture.toImage().pixelColor(size.width() * 3 // 4, size.height() // 2)
+        role = QPalette.ColorRole
+        group = (QPalette.ColorGroup.Active if row.state & QStyle.StateFlag.State_Enabled
+                 else QPalette.ColorGroup.Disabled)
+        return pick(palette, group, (role.HighlightedText, role.Text, role.WindowText),
+                    [ground], TEXT_CONTRAST)
+
+
+class WholeRows(QWidget):
+    """Holds a list at a height of whole rows, so its last row is never cut in half at
+    the bottom edge (it was, on every remote); what is left over stays blank."""
+
+    def __init__(self, view: QAbstractItemView, parent=None):
+        super().__init__(parent)
+        self.view = view
+        view.setParent(self)
+        if hasattr(view, "setUniformItemSizes"):
+            view.setUniformItemSizes(True)
+        else:
+            view.setUniformRowHeights(True)
+        view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
+
+    def row_height(self) -> int:
+        height = self.view.sizeHintForRow(0) if self.view.model().rowCount() else -1
+        return height if height > 0 else self.view.fontMetrics().height() + 4
+
+    def sizeHint(self):
+        return QSize(LIST_WIDTH, 12 * self.row_height())
+
+    def minimumSizeHint(self):
+        return QSize(60, 3 * self.row_height() + 2 * self.view.frameWidth())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        frame = 2 * self.view.frameWidth()
+        self.rows = self.whole_rows()
+        self.view.setGeometry(0, 0, self.width(), self.rows * self.row_height() + frame)
+        if self.resized is not None:
+            self.resized()
+
+    def whole_rows(self) -> int:
+        """Whole rows that fit in this holder, from its own height and the row height
+        now - the list's sizes lag behind while a layout settles."""
+        if self.height() <= 0:
+            return 0
+        frame = 2 * self.view.frameWidth()
+        return max(3, (self.height() - frame) // self.row_height())
+
+    rows = 0
+    resized = None                   # called after each resize: the owner's count note
+
+
+def count_note(label: QLabel, holder: WholeRows, shown: int, what: str = "commands"):
+    """Under a list too long for its room, how much of it is in view: macOS hides its
+    scroll bars until one scrolls, and a user saw no sign that there was more."""
+    # whole rows in view now, measured each time: kept from the last resize it once read
+    # 12 and then 13 of the same rows
+    room = holder.whole_rows()
+    label.setVisible(bool(room) and shown > room)
+    label.setText(f"{room} of {shown} - scroll for more")
+    label.setToolTip(f"{room} of {shown} {what} in view")
 
 
 class DeviceScreenPage(QWizardPage):
@@ -38,87 +195,163 @@ class DeviceScreenPage(QWizardPage):
         super().__init__(parent)
         self._rows = rows
         self._title = (existing or {}).get("label") or ""
-        self._keys_off = bool(remote is not None and remote.keys_off_device_page)
+        # what the remote's build leaves off a page not arranged yet: its own rule
+        self._keys_off = remote.device_page_rule if remote is not None else False
         self._explicit = (existing or {}).get("screen_buttons") is not None
         self._loaded = list((existing or {}).get("screen_buttons") or [])
+        self._entries: list = []
+        self._unfolded = False
+        self._filling = False
         self.setTitle("Screen")
         self.setSubTitle(
-            "The buttons on this device's own page of the remote's screen, in the order "
-            "they appear. A command left off still works on its key and in activities.")
-        layout = QVBoxLayout(self)
-
-        lists = QHBoxLayout()
-        side = QVBoxLayout()
-        side.addWidget(QLabel("<b>Commands</b>"))
-        self.commands = QListWidget()
-        self.commands.setToolTip("Double-click a command, or pick it and press Add, to "
-                                 "give it a button.")
-        self.commands.itemDoubleClicked.connect(lambda _item: self._add())
-        side.addWidget(self.commands, 1)
-        lists.addLayout(side, 2)
-
-        buttons = QVBoxLayout()
-        buttons.addStretch()
-        self.add_btn = QPushButton(symbol("arrow_forward"), "Add")
-        self.gap_btn = QPushButton("Add gap")
-        self.gap_btn.setToolTip("An empty place between buttons, where the remote shows "
-                                "nothing.")
-        self.remove_btn = QPushButton("Remove")
-        self.every_btn = QPushButton("Every command")
-        self.every_btn.setToolTip("A button for every command, under its label.")
-        # A tester cleared a full page down to what they wanted; the other way round is
-        # Clear, then a pick, or this: what is not on the page yet, added at its end.
-        self.rest_btn = QPushButton("Add the rest")
-        self.rest_btn.setToolTip("A button for each command that has none yet and is on "
-                                 "no key, at the end of the page. The commands already on "
-                                 "it are grey.")
-        self.clear_btn = QPushButton("Clear")
-        for button in (self.add_btn, self.gap_btn, self.remove_btn, self.every_btn,
-                       self.rest_btn, self.clear_btn):
-            buttons.addWidget(button)
-        buttons.addStretch()
-        lists.addLayout(buttons)
-
-        page = QVBoxLayout()
-        page.addWidget(QLabel("<b>On the page</b>"))
-        self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Button text", "Sends"])
-        self.table.horizontalHeaderItem(0).setToolTip(
-            "What the button says. Double-click to change it.")
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked |
-                                   QAbstractItemView.EditTrigger.SelectedClicked)
-        self._filling = False
-        self.table.itemChanged.connect(self._edited)
-        page.addWidget(self.table, 1)
-        hint = QLabel("Drag a button by its grip to move it.")
-        hint.setStyleSheet("color: gray;")
-        page.addWidget(hint)
-        lists.addLayout(page, 3)
-
-        # The page as the remote shows it, in the remote's own grid.
+            "The buttons on this device's own page of the remote's screen. A command left "
+            "off still works on its key and in activities.")
         grid = remote.screen_grid("device") if remote is not None else None
-        self.preview = ScreenPreview(*(grid or (2, 3)), title=self._title)
-        self.preview.setVisible(grid is not None)
-        self.preview.picked.connect(self.table.selectRow)
-        self.table.currentCellChanged.connect(
-            lambda row, *_rest: self.preview.select(row))
-        lists.addWidget(self.preview, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(lists, 1)
-        # Only where the remote can leave a place empty; the One closes a gap up.
-        self.gap_btn.setVisible(remote is None or backends.screen_gaps(remote))
+        gaps = remote is None or backends.screen_gaps(remote)
 
-        self.dragger = RowDragger(self.table, self._moved)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        # the commands, to add from
+        self.side = QWidget()
+        self.side.setFixedWidth(LIST_WIDTH)
+        side = QVBoxLayout(self.side)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.addWidget(QLabel("<b>Commands</b>"))
+        self.find = QLineEdit()
+        self.find.setPlaceholderText("Find a command")
+        self.find.addAction(symbol("search"), QLineEdit.ActionPosition.LeadingPosition)
+        self.find.setClearButtonEnabled(True)
+        self.find.textChanged.connect(self._filter)
+        self.find.installEventFilter(self)
+        side.addWidget(self.find)
+        self.commands = QListWidget()
+        self.commands.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # a press on a command already picked keeps the others picked until the mouse is
+        # let go, so several can be dragged at once; the drag itself is ours (_list_drag)
+        self.commands.setDragEnabled(True)
+        self.commands.setItemDelegate(_PageMark(self.commands))
+        self.commands.setToolTip("Drag a command to the place on the screen it should go - "
+                                 "or double-click it, or pick it and press Add to the "
+                                 "screen. A command already on the screen shows the page "
+                                 "it is on.")
+        self.commands.itemDoubleClicked.connect(lambda _item: self._add())
+        self.commands.installEventFilter(self)
+        self.commands.viewport().installEventFilter(self)
+        self._list_press = None
+        self.rows = WholeRows(self.commands)
+        side.addWidget(self.rows, 1)
+        self.count = Quiet()
+        self.count.hide()
+        side.addWidget(self.count)
+        self.rows.resized = self._count
+        self.add_btn = QPushButton(symbol("add"), "Add to the screen")
+        side.addWidget(self.add_btn)
+        self.gap_btn = QPushButton("Add empty place")
+        self.gap_btn.setToolTip("A place where the remote shows nothing, after the picked "
+                                "button.")
+        self.gap_btn.setVisible(gaps)
+        side.addWidget(self.gap_btn)
+        layout.addWidget(self.side)
+
+        # the pages, and the picked button's own fields
+        right = QVBoxLayout()
+        head = QHBoxLayout()
+        self.summary = QLabel()
+        roomy(self.summary)
+        head.addWidget(self.summary, 1)
+        self.fold_btn = QPushButton()
+        self.fold_btn.setCheckable(True)
+        self.fold_btn.toggled.connect(self._unfold)
+        head.addWidget(self.fold_btn)
+        self.more_btn = QPushButton(symbol("menu"), "More")
+        more = QMenu(self.more_btn)
+        self.rest_action = more.addAction("Add the missing commands")
+        self.rest_action.setToolTip("A button for each command that has none yet and is "
+                                    "on no key, at the end.")
+        self.rest_action.triggered.connect(self._rest)
+        self.clear_action = more.addAction("Remove all buttons")
+        self.clear_action.triggered.connect(self._clear)
+        more.setToolTipsVisible(True)
+        self.more_btn.setMenu(more)
+        head.addWidget(self.more_btn)
+        right.addLayout(head)
+        self.note = Quiet()
+        self.note.hide()
+        right.addWidget(self.note)
+        self.sheet = ScreenSheet(grid or (2, 3), describe)
+        self.sheet.gaps = gaps
+        self.sheet.current_changed.connect(self._picked)
+        self.sheet.moved.connect(self._moved)
+        self.sheet.exchanged.connect(self._exchanged)
+        self.sheet.dropped_in.connect(self._dropped_in)
+        self.sheet.hint.connect(self._hint)
+        self.sheet.remove_requested.connect(lambda _index: self._remove())
+        self.sheet.edit_requested.connect(lambda _index: self._edit())
+        right.addWidget(self.sheet, 1)
+        # while a drag is held, what a drop would do, in the fields' place: a stack, so
+        # the sheet keeps its height and its tiles do not jump under the pointer
+        self.under = QStackedWidget()
+        self.fields = self._fields()
+        self.under.addWidget(self.fields)
+        self.hint = Quiet()
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        # the fields decide the stack's size, and the hint is broken into lines here at
+        # the width it has: a word-wrapped label measured narrow made the whole page
+        # taller than the dialog mid-drag, and the tiles jumped
+        self.hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.hint.setMinimumSize(1, 1)
+        self.under.addWidget(self.hint)
+        right.addWidget(self.under)
+        layout.addLayout(right, 1)
+
         self.add_btn.clicked.connect(self._add)
         self.gap_btn.clicked.connect(self._add_gap)
-        self.remove_btn.clicked.connect(self._remove)
-        self.every_btn.clicked.connect(self._every)
-        self.rest_btn.clicked.connect(self._rest)
-        self.clear_btn.clicked.connect(self._clear)
         self.refresh()
+
+    def _fields(self) -> QFrame:
+        """The picked button: where it is, its text, what it sends, move and remove."""
+        box = QFrame()
+        box.setFrameShape(QFrame.Shape.StyledPanel)
+        grid = QGridLayout(box)
+        grid.setContentsMargins(8, 6, 8, 6)
+        self.place = Elided()
+        grid.addWidget(self.place, 0, 0, 1, 2)
+        moves = QHBoxLayout()
+        moves.addStretch()
+        moves.addWidget(QLabel("Move"))
+        self.earlier_btn = QToolButton()
+        self.earlier_btn.setIcon(symbol("arrow_back"))
+        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
+        self.earlier_btn.setAccessibleName("Move earlier")
+        self.earlier_btn.clicked.connect(lambda: self._step(-1))
+        moves.addWidget(self.earlier_btn)
+        self.later_btn = QToolButton()
+        self.later_btn.setIcon(symbol("arrow_forward"))
+        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
+        self.later_btn.setAccessibleName("Move later")
+        self.later_btn.clicked.connect(lambda: self._step(1))
+        moves.addWidget(self.later_btn)
+        self.remove_btn = QPushButton(symbol("delete"), "Remove")
+        self.remove_btn.clicked.connect(self._remove)
+        moves.addWidget(self.remove_btn)
+        grid.addLayout(moves, 0, 2, 1, 2)
+        self.text_label = QLabel("Button text:")
+        grid.addWidget(self.text_label, 1, 0)
+        self.text = QLineEdit()
+        self.text.textEdited.connect(self._text_edited)
+        self.text.installEventFilter(self)
+        grid.addWidget(self.text, 1, 1)
+        self.sends_label = QLabel("Sends:")
+        grid.addWidget(self.sends_label, 1, 2)
+        self.sends = QComboBox()
+        self.sends.activated.connect(self._sends_chosen)
+        self.sends.installEventFilter(self)
+        grid.addWidget(self.sends, 1, 3)
+        grid.setColumnStretch(1, 3)
+        grid.setColumnStretch(3, 2)
+        return box
 
     # - What is shown --------------------------------------------------
     def follow(self, renames: dict):
@@ -137,11 +370,8 @@ class DeviceScreenPage(QWizardPage):
             return
         self._loaded = [entry if entry is None or entry[0] not in current
                         else [current[entry[0]], *entry[1:]] for entry in self._loaded]
-        for row in range(self.table.rowCount()):
-            item = self.table.item(row, 1)
-            entry = item.data(Qt.ItemDataRole.UserRole) if item else None
-            if entry and entry[0] in current:
-                item.setData(Qt.ItemDataRole.UserRole, [current[entry[0]], *entry[1:]])
+        self._entries = [entry if entry is None or entry[0] not in current
+                         else [current[entry[0]], *entry[1:]] for entry in self._entries]
 
     def _device(self) -> dict:
         """The device as far as its page goes: its commands now, and its own buttons
@@ -154,141 +384,316 @@ class DeviceScreenPage(QWizardPage):
     def refresh(self):
         """Show the page and the commands as the device has them now."""
         device = self._device()
-        self._fill(project_devices.screen_buttons(device, self._keys_off))
+        self._entries = project_devices.screen_buttons(device, self._keys_off)
         self.commands.clear()
         # by name, to be found: the device's own order is a catalogue's, or no order
-        for row in sorted(device["commands"], key=lambda row: str(row[0]).casefold()):
+        for row in sorted(device["commands"], key=lambda row: natural(row[0])):
             item = QListWidgetItem(str(row[0]))
             item.setData(Qt.ItemDataRole.UserRole,
                          str(row[1]) if len(row) > 1 and row[1] else str(row[0]))
             self.commands.addItem(item)
-        self._mark_used()
+        self.sends.clear()
+        self.sends.addItems([self.commands.item(index).text()
+                             for index in range(self.commands.count())])
+        self._show(min(self.sheet.current, len(self._entries) - 1))
 
-    def _fill(self, entries: list):
-        self._filling = True
-        self.table.setRowCount(0)
-        for entry in entries:
-            self._insert(self.table.rowCount(), entry)
-        self._filling = False
-        self.dragger.refresh_grips()
-        self._show()
+    def _show(self, current: int | None = None):
+        """Draw the page and everything that follows it."""
+        self.sheet.set_entries(self._entries, current)
+        self._mark_used()
+        self._rest_state()
+        buttons = sum(1 for entry in self._entries if entry is not None)
+        pages = self.sheet.pages()
+        self.summary.setText(f"<b>On the screen</b> - {buttons} button"
+                             f"{'s' if buttons != 1 else ''}, {pages} page"
+                             f"{'s' if pages != 1 else ''}")
+        self._fold()
+        self._picked(self.sheet.current)
+        self._filter(self.find.text())
 
     def _mark_used(self):
-        """The commands already on the page in grey, the rest as they are."""
-        used = {entry[0] for entry in self.entries() if entry is not None}
+        """The commands already on the page, quieter, with the page each is on."""
+        where = {}
+        for index, entry in enumerate(self._entries):
+            if entry is not None:
+                where.setdefault(entry[0], self.sheet.place_of(index)[0])
         for index in range(self.commands.count()):
             item = self.commands.item(index)
-            on_page = item.text() in used
-            item.setForeground(Qt.GlobalColor.gray if on_page
-                               else self.commands.palette().text().color())
-            item.setToolTip("On the page already" if on_page else "")
+            page = where.get(item.text())
+            item.setData(PAGE_ROLE, f"page {page}" if page else None)
+            item.setToolTip(f"On the screen already, page {page}" if page else "")
 
-    def _show(self):
-        """Draw the page as the table has it now."""
-        self._mark_used()
-        self.preview.set_buttons([
-            None if entry is None else (entry[1], entry[2] if len(entry) > 2 else None)
-            for entry in self.entries()])
+    def _filter(self, text: str):
+        text = text.strip().casefold()
+        for index in range(self.commands.count()):
+            item = self.commands.item(index)
+            item.setHidden(bool(text) and text not in item.text().casefold())
+        self._count()
 
-    def _insert(self, row: int, entry):
-        filling, self._filling = self._filling, True     # no half-made row is read
-        self.table.insertRow(row)
-        if entry is None:
-            text = QTableWidgetItem(GAP_TEXT)
-            text.setFlags(text.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            text.setForeground(Qt.GlobalColor.gray)
-            sends = QTableWidgetItem("")
-            sends.setData(Qt.ItemDataRole.UserRole, None)
+    def _count(self):
+        shown = sum(not self.commands.item(index).isHidden()
+                    for index in range(self.commands.count()))
+        count_note(self.count, self.rows, shown)
+
+    def _fold(self):
+        """With every command on the screen there is nothing to add: the list folds
+        away and the pages take its room, until asked for again."""
+        total = self.commands.count()
+        all_on = all(self.commands.item(index).data(PAGE_ROLE)
+                     for index in range(total))
+        self.fold_btn.setVisible(all_on)
+        self.note.setVisible(all_on and not self._unfolded)
+        self.note.setText(f"All {total} command{'s' if total != 1 else ''} "
+                          f"{'are' if total != 1 else 'is'} on the screen, so the list is "
+                          "folded away." if total else "This device has no commands yet.")
+        self.side.setVisible(not all_on or self._unfolded)
+        self.fold_btn.blockSignals(True)
+        self.fold_btn.setChecked(self._unfolded)
+        self.fold_btn.blockSignals(False)
+        self.fold_btn.setText("Hide the commands" if self._unfolded else
+                              f"Show the {total} command{'s' if total != 1 else ''}")
+
+    def _unfold(self, on: bool):
+        self._unfolded = on
+        self._fold()
+
+    def _picked(self, index: int):
+        """The fields row and the Add button follow the pick."""
+        entry = self._entries[index] if 0 <= index < len(self._entries) else None
+        here = 0 <= index < len(self._entries)
+        if here:
+            page, place = self.sheet.place_of(index)
+            what = "Empty place" if entry is None else "Button"
+            self.place.setText(f"<b>{what}</b> - page {page}, place {place}")
         else:
-            text = QTableWidgetItem(entry[1])
-            sends = QTableWidgetItem(entry[0])
-            # the icon, which nothing here edits, rides along with the command
-            sends.setData(Qt.ItemDataRole.UserRole, list(entry))
-        sends.setFlags(sends.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        self.table.setItem(row, 0, text)
-        self.table.setItem(row, 1, sends)
-        self._filling = filling
+            self.place.setText("<b>No button picked</b>")
+        for widget in (self.text, self.sends, self.text_label, self.sends_label):
+            widget.setEnabled(entry is not None)
+        self.remove_btn.setEnabled(here)
+        self.earlier_btn.setEnabled(here and index > 0)
+        self.later_btn.setEnabled(here and index < len(self._entries) - 1)
+        self._filling = True
+        self.text.setText("" if entry is None else str(entry[1]))
+        self.text.setPlaceholderText("The remote leaves this place blank" if here and
+                                     entry is None else "")
+        found = self.sends.findText(str(entry[0])) if entry is not None else -1
+        self.sends.setCurrentIndex(found)
+        self._filling = False
+        gap = here and entry is None
+        self.add_btn.setText("Put in the empty place" if gap else "Add to the screen")
+        self.add_btn.setToolTip(
+            "The picked command goes in the picked empty place; nothing moves." if gap
+            else "A button for each picked command, after the picked button - or at the "
+                 "end when none is picked.")
 
     def entries(self) -> list:
         """The page as `screen_buttons`: `[command, text(, icon)]`, or None for a gap."""
-        out = []
-        for row in range(self.table.rowCount()):
-            entry = self.table.item(row, 1).data(Qt.ItemDataRole.UserRole)
-            if entry is None:
-                out.append(None)
-                continue
-            entry = list(entry)
-            entry[1] = self.table.item(row, 0).text()
-            out.append(entry)
-        return out
+        return [None if entry is None else list(entry) for entry in self._entries]
 
     # - Changes ---------------------------------------------------------
-    def _changed(self):
+    def _changed(self, current: int | None = None):
         """Once arranged here, the device keeps its page as it is now."""
         self._explicit = True
         self._loaded = self.entries()
-        self.dragger.refresh_grips()
-        self._show()
+        self._show(current)
 
-    def _edited(self, _item):
-        if not self._filling:
-            self._changed()
+    def _text_edited(self, text: str):
+        index = self.sheet.current
+        if self._filling or not 0 <= index < len(self._entries) or \
+                self._entries[index] is None:
+            return
+        self._entries[index] = [self._entries[index][0], text, *self._entries[index][2:]]
+        self._explicit = True
+        self._loaded = self.entries()
+        self.sheet.set_entries(self._entries)
 
-    def _place(self) -> int:
-        """Where a new button goes: after the one picked, or at the end."""
-        picked = self.table.currentRow()
-        return picked + 1 if picked >= 0 and self.table.selectedItems() else \
-            self.table.rowCount()
+    def _sends_chosen(self, _row: int):
+        index = self.sheet.current
+        command = self.sends.currentText()
+        if self._filling or not command or not 0 <= index < len(self._entries) or \
+                self._entries[index] is None:
+            return
+        self._entries[index] = [command, *self._entries[index][1:]]
+        self._changed(index)
+
+    def _edit(self):
+        if self.text.isEnabled():
+            self.text.setFocus()
+            self.text.selectAll()
+
+    def _picked_commands(self) -> list:
+        """The commands picked in the list, in its order."""
+        items = [self.commands.item(index) for index in range(self.commands.count())]
+        chosen = [item for item in items if item.isSelected() and not item.isHidden()]
+        current = self.commands.currentItem()
+        if not chosen and current is not None and not current.isHidden():
+            chosen = [current]
+        return [[item.text(), item.data(Qt.ItemDataRole.UserRole)] for item in chosen]
 
     def _add(self):
-        item = self.commands.currentItem()
-        if item is None:
+        """A button for each picked command: into the picked empty place, else after
+        the picked button, else at the end."""
+        new = self._picked_commands()
+        if not new:
             return
-        row = self._place()
-        self._insert(row, [item.text(), item.data(Qt.ItemDataRole.UserRole)])
-        self.table.selectRow(row)
-        self._changed()
+        index = self.sheet.current
+        if 0 <= index < len(self._entries) and self._entries[index] is None:
+            self._entries[index] = new.pop(0)
+            place = index + 1
+        else:
+            place = index + 1 if 0 <= index < len(self._entries) else len(self._entries)
+        self._entries[place:place] = new
+        self._changed(place + len(new) - 1 if new else index)
 
     def _add_gap(self):
-        row = self._place()
-        self._insert(row, None)
-        self.table.selectRow(row)
-        self._changed()
+        index = self.sheet.current
+        place = index + 1 if 0 <= index < len(self._entries) else len(self._entries)
+        self._entries.insert(place, None)
+        self._changed(place)
 
     def _remove(self):
-        rows = sorted({item.row() for item in self.table.selectedItems()}, reverse=True)
-        for row in rows:
-            self.table.removeRow(row)
-        if rows:
-            self._changed()
-
-    def _every(self):
-        self._fill([[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
-                    for row in self._rows() if row and row[0]])
-        self._changed()
+        index = self.sheet.current
+        if 0 <= index < len(self._entries):
+            del self._entries[index]
+            self._changed(min(index, len(self._entries) - 1))
 
     def _rest(self):
         """What has no button yet, at the end of the page. A command on a physical key
         (row[4]) has a place already: a tester's Xbox 360 got its digits a second time."""
-        used = {entry[0] for entry in self.entries() if entry is not None}
-        rest = [[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
-                for row in self._rows() if row and row[0] and str(row[0]) not in used
-                and not (len(row) > 4 and row[4])]
+        rest = self._missing()
         if not rest:
             return
-        for entry in rest:
-            self._insert(self.table.rowCount(), entry)
-        self._changed()
+        self._entries += rest
+        self._changed(self.sheet.current)
+
+    def _missing(self) -> list:
+        used = {entry[0] for entry in self._entries if entry is not None}
+        return [[str(row[0]), str(row[1]) if len(row) > 1 and row[1] else str(row[0])]
+                for row in self._rows() if row and row[0] and str(row[0]) not in used
+                and not (len(row) > 4 and row[4])]
+
+    def _rest_state(self):
+        """Add the missing commands, off - and saying why - when there are none: on a
+        900 TV every other command is on a key, and the entry added nothing, silently."""
+        missing = len(self._missing())
+        self.rest_action.setEnabled(bool(missing))
+        self.rest_action.setText(f"Add the {missing} missing command"
+                                 f"{'s' if missing != 1 else ''}" if missing else
+                                 "Add the missing commands")
+        self.rest_action.setToolTip(
+            "A button for each command that has none yet and is on no key, at the end."
+            if missing else "Nothing to add: every command has a button or a key.")
 
     def _clear(self):
-        self._fill([])
-        self._changed()
+        self._entries = []
+        self._changed(-1)
+
+    def _step(self, step: int):
+        index = self.sheet.current
+        if 0 <= index + step < len(self._entries) and index >= 0:
+            self._moved(index, index + step)
+
+    def _exchanged(self, one: int, other: int):
+        """A button dropped on an empty place, or with Alt on another button: the two
+        change places and nothing else moves."""
+        self._entries[one], self._entries[other] = self._entries[other], self._entries[one]
+        self._changed(other)
+
+    def _dropped_in(self, kind: str, index: int):
+        """Commands dragged from the list: into the empty place they were dropped on, or
+        before the button they were dropped in front of."""
+        new = self._picked_commands()
+        if not new:
+            return
+        if kind == "fill" and 0 <= index < len(self._entries):
+            self._entries[index] = new.pop(0)
+            place = index + 1
+        else:
+            place = index
+        self._entries[place:place] = new
+        self._changed(place + len(new) - 1 if new else index)
+
+    def _hint(self, text: str):
+        """While something is dragged, what a drop there would do, where the picked
+        button's fields are."""
+        metrics = self.hint.fontMetrics()
+        room = max(80, self.under.width() - 8)
+        lines, line = [], ""
+        for word in text.split():
+            trial = f"{line} {word}".strip()
+            if line and metrics.horizontalAdvance(trial) > room:
+                lines.append(line)
+                line = word
+            else:
+                line = trial
+        if line:
+            lines.append(line)
+        self.hint.setText("\n".join(lines[:3]))
+        self.under.setCurrentWidget(self.hint if text else self.fields)
 
     def _moved(self, from_row: int, to_row: int):
-        self._filling = True
-        move_table_row(self.table, from_row, to_row)
-        self._filling = False
-        self._changed()
+        """Move a button to `to_row` (counted after it has left): the ones between move
+        a place."""
+        entry = self._entries.pop(from_row)
+        self._entries.insert(to_row, entry)
+        self._changed(to_row)
+
+    def eventFilter(self, watched, event):
+        if not hasattr(self, "fields"):      # still being built: events of reparenting
+            return False
+        kind = event.type()
+        if kind == QEvent.Type.KeyPress and watched in (self.text, self.sends, self.find) \
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            # Enter keeps what was typed and goes back to the sheet (from the find
+            # field, to the list): it pressed the dialog's Save and closed the editor
+            (self.commands if watched is self.find else self.sheet).setFocus()
+            return True
+        if watched is self.commands and kind == QEvent.Type.KeyPress:
+            if self.sheet.drag is not None:
+                if event.key() == Qt.Key.Key_Escape:
+                    self.sheet.cancel_drag()
+                else:
+                    self.sheet.update_drag()
+                return True
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._add()
+                return True
+        if watched is self.commands.viewport():
+            return self._list_drag(event)
+        return super().eventFilter(watched, event)
+
+    def _list_drag(self, event) -> bool:
+        """A command dragged out of the list onto the sheet: the main way to add one,
+        to the very place it should go."""
+        kind = event.type()
+        if kind == QEvent.Type.MouseButtonPress and \
+                event.button() == Qt.MouseButton.LeftButton:
+            item = self.commands.itemAt(event.position().toPoint())
+            self._list_press = (event.position(), item) if item is not None else None
+            return False
+        if kind == QEvent.Type.MouseMove and event.buttons() & Qt.MouseButton.LeftButton:
+            if self.sheet.drag is not None:
+                self.sheet.update_drag(event.globalPosition())
+                return True
+            press = self._list_press
+            if press is not None and (event.position() - press[0]).manhattanLength() >= \
+                    QApplication.startDragDistance():
+                if not press[1].isSelected():
+                    self.commands.setCurrentItem(press[1])
+                picked = self._picked_commands()
+                if picked:
+                    self.sheet.begin_drag(picked[0], count=len(picked))
+                    self.sheet.update_drag(event.globalPosition())
+                    self.commands.setFocus()
+                    return True
+            return False
+        if kind == QEvent.Type.MouseButtonRelease:
+            self._list_press = None
+            if self.sheet.drag is not None:
+                self.sheet.update_drag(event.globalPosition())
+                self.sheet.finish_drag()
+                return True
+        return False
 
     def load(self, device: dict):
         """Start again from another model's page - or from its labels, when it has none."""

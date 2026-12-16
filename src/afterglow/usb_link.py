@@ -332,6 +332,44 @@ def _no_agent(done) -> bool:
     return any(marker in text for marker in _NO_AGENT)
 
 
+# Run as root, in place of the helper itself. The copy `usable_helper` made sits in a
+# folder the user's own programs can write to, and a check made here, as the user, could
+# be undone by the time root runs the file (the password prompt alone can stay open for a
+# minute). So root copies the scripts into a folder of its own, checks each copy against
+# the fingerprint it was given on its command line - which nothing can change once it
+# runs - and runs only that copy. Exit 125 means a file was not the shipped one.
+_ROOT_LAUNCHER = r"""set -eu
+src=$1; name=$2; shift 2
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT HUP INT TERM
+while [ "$1" != -- ]; do
+    file=${1%%=*}; want=${1#*=}; shift
+    cp -- "$src/$file" "$dir/$file"
+    got=$(sha256sum < "$dir/$file"); got=${got%% *}
+    if [ "$got" != "$want" ]; then
+        echo "afterglow: $file is not the shipped script; nothing was run" >&2
+        exit 125
+    fi
+done
+shift
+chmod 755 "$dir/$name"
+"$dir/$name" "$@"
+"""
+
+CHANGED = 125
+
+
+def _as_root(script: Path, args: list[str]) -> list[str]:
+    """The command an elevator runs for `script`: the launcher above, given the
+    fingerprint of every shipped file beside it, so root runs only what was shipped."""
+    import hashlib
+    source = paths.helper(script.name)
+    prints = [f"{item.name}={hashlib.sha256(item.read_bytes()).hexdigest()}"
+              for item in sorted(source.parent.iterdir()) if item.is_file()]
+    return ["/bin/sh", "-c", _ROOT_LAUNCHER, "afterglow-helper", str(script.parent),
+            script.name, *prints, "--", *args]
+
+
 def _changed_helper(script) -> str:
     return (f"The scripts in {script.parent} changed between Afterglow copying them "
             "there and running them, so nothing was run. Something on this computer is "
@@ -357,13 +395,16 @@ def _run_installer(args: list[str], installed: str) -> tuple[bool, str]:
         if not paths.helper_is_shipped(script):
             return False, _changed_helper(script)
         try:
-            done = subprocess.run([*prefix, str(script), *args], capture_output=True,
-                                  text=True, timeout=300, env={**os.environ, **extra})
+            done = subprocess.run([*prefix, *_as_root(script, args)],
+                                  capture_output=True, text=True, timeout=300,
+                                  env={**os.environ, **extra})
         except (OSError, subprocess.SubprocessError) as exc:
             attempts.append(f"{name}: {exc}")
             continue
         if done.returncode == 0:
             return True, installed
+        if done.returncode == CHANGED:
+            return False, _changed_helper(script)
         if _no_agent(done):
             attempts.append(f"{name}: nothing available to show a prompt")
             continue
@@ -426,7 +467,7 @@ def start_helper() -> tuple[bool, str]:
         # See `hold_instance_lock`: the helper stops when the last instance releases
         # this, not when the one that started it exits.
         watch = ["--exit-when-unused", str(lock)] if lock else []
-        subprocess.Popen([*prefix, str(script), *watch],
+        subprocess.Popen([*prefix, *_as_root(script, watch)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True, env={**os.environ, **extra})
     except (OSError, subprocess.SubprocessError) as exc:

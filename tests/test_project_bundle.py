@@ -115,3 +115,43 @@ def test_opening_a_bundle_twice_never_unpacks_over_the_first(
     assert first != window._project_path
     assert Path(first).parts[-2:] == ("living-room", "project.json")
     assert Path(window._project_path).parts[-2:] == ("living-room-2", "project.json")
+
+
+@pytest.mark.parametrize("hostile", ["D:evil.dll", "..\\..\\evil.dll", "C:\\evil.dll"])
+def test_a_bundle_picture_name_cannot_leave_its_folder_on_windows(tmp_path, hostile):
+    """Windows reads a drive (`D:evil.dll`) and backslashes as part of a path, so the last
+    POSIX part of a name is not enough there: joined to the assets folder it would write
+    to another drive or folder. The name kept must be a bare file name on every system."""
+    from pathlib import PureWindowsPath
+
+    bundle = tmp_path / "evil.afterglow"
+    with zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("manifest.json", json.dumps({"schema": project_bundle.SCHEMA}))
+        archive.writestr("project.json", json.dumps({"settings": {}, "devices": [],
+            "activities": [], "assets": [{"name": hostile, "source": "x"}]}))
+        archive.writestr(f"assets/{hostile}", b"png")
+        archive.writestr("assets/evil.dll", b"png")
+    project = project_bundle.open_bundle(bundle, tmp_path / "inside")
+    name = project["assets"][0]["name"]
+    assert name == "evil.dll"
+    windows_folder = PureWindowsPath("C:/Users/x/project/assets")
+    assert (windows_folder / name).parent == windows_folder
+
+
+def test_a_picture_named_as_a_data_stream_is_refused(tmp_path):
+    bundle = tmp_path / "evil.afterglow"
+    with zipfile.ZipFile(bundle, "w") as archive:
+        archive.writestr("manifest.json", json.dumps({"schema": project_bundle.SCHEMA}))
+        archive.writestr("project.json", json.dumps({"settings": {}, "devices": [],
+            "activities": [], "assets": [{"name": "logo.png:hidden", "source": "x"}]}))
+        archive.writestr("assets/logo.png:hidden", b"png")
+    with pytest.raises(project_bundle.BundleError, match="missing the picture"):
+        project_bundle.open_bundle(bundle, tmp_path / "inside")
+
+
+def test_only_a_bare_file_name_counts_as_plain():
+    from afterglow import paths
+
+    for name in ("D:evil.dll", "..\\evil.dll", "a/b.png", "x.png:s", ".."):
+        assert paths.plain_file_name(name) != name
+    assert paths.plain_file_name("logo 1.png") == "logo 1.png"

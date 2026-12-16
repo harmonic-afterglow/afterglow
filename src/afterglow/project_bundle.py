@@ -23,7 +23,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from . import ir_protocol, project_devices, recording_repair
+from . import ir_protocol, paths, project_devices, recording_repair
 from .problems import Problem
 
 SUFFIX = ".afterglow"
@@ -132,7 +132,7 @@ def open_bundle(source, folder) -> dict:
                 "open it.", details=f"{manifest.get('schema')!r}; this one reads {SCHEMA!r}")
         folder.mkdir(parents=True, exist_ok=True)
         for asset in project.get("assets") or []:
-            name = PurePosixPath(asset.get("name") or "").name
+            name = paths.plain_file_name(asset.get("name") or "")
             entry = f"assets/{name}"
             if not name or entry not in names:
                 raise BundleError(

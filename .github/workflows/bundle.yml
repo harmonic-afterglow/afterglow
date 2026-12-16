@@ -60,8 +60,9 @@ on:
   push:
     tags: ["v*"]
     # Also on main, so a build of any commit is downloadable without cutting a tag.
-    # Same ignore list as `ci.yml`, and for the same reason: it names only files no test
-    # reads. This job compiles a C library, so a documentation push should not start it.
+    # Files nothing in a bundle is built from: this job compiles a C library, so a
+    # documentation push should not start it. (ci.yml ignores fewer: its tests read the
+    # README, docs/ and .gitignore, so a change there is tested.)
     branches: [main]
     paths-ignore:
       - "README.md"
@@ -234,7 +235,12 @@ jobs:
           echo "commit=$(git -C /tmp/concordance rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           cd /tmp/concordance/libconcord
           autoreconf --install --force
-          ./configure --prefix=/tmp/libconcord-install
+          # The direct USB link (libusb) is required, not left to configure's detection:
+          # without it the 900/1000/1100 need Logitech's network driver. Checked as the
+          # macOS and Windows 7 builds check theirs.
+          ./configure --prefix=/tmp/libconcord-install --with-usbnet-link=yes \
+            | tee /tmp/libconcord-configure.log
+          grep -q "over USB (libusb-1.0): yes" /tmp/libconcord-configure.log
           make -j"$(nproc)"
           make install
           # libtool's -version-info 6:0:0 produces libconcord-6.dll under MinGW, which is
@@ -261,7 +267,9 @@ jobs:
           python -m pip install --upgrade pip
           # `.[gui]`, not `.`: PyQt6 is an optional extra, and the bare package produces
           # a bundle with no interface toolkit in it at all.
-          pip install -e ".[gui]"
+          # Pinned to what the Windows bundle has shipped (6.12.1 in the 12-09 and 12-15
+          # builds), and tested at that pin in ci.yml. Change both together.
+          pip install -e ".[gui]" "PyQt6==6.12.1" "PyQt6-Qt6==6.12.1"
           pip install pyinstaller
 
       - name: Stamp the build version
@@ -399,7 +407,8 @@ jobs:
         run: |
           & $env:PYTHON_WIN7_EXE -m pip install --upgrade pip
           # PyQt5 resolves PyQt5-Qt5 5.15.2 here, the last Qt 5 with Windows wheels.
-          & $env:PYTHON_WIN7_EXE -m pip install -e ".[gui-legacy]" pyinstaller
+          # Pinned to what the Windows 7 bundle has shipped (5.15.11 on 12-15).
+          & $env:PYTHON_WIN7_EXE -m pip install -e ".[gui-legacy]" "PyQt5==5.15.11" pyinstaller
           & $env:PYTHON_WIN7_EXE -m pip list
 
       - name: Stamp the build version

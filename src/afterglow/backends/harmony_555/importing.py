@@ -1023,6 +1023,9 @@ def is_help_placeholder(signal: dict) -> bool:
                     for at in range(0, len(pulses), frame)))
 
 
+KEY_LEAD_MS = 50           # the lead-in of the record a key sends (devices.KEY_LEAD_MS)
+
+
 def project_devices(image: Image, native: list[dict], notes: list[str] | None = None,
                     naming: dict | None = None) -> list[dict]:
     """The project's devices: ``native`` (command_index.portable_devices, every command
@@ -1076,13 +1079,18 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         if len(ids) < len(device["signals"]):
             notes.append(f"{named.get(index) or page['title'] or device['label']!r}: Logitech's "
                          "help placeholder, a code no device answers to, was left out")
-        # its inter-key delay: how long Help's answers hold its own codes
-        held = Counter()
-        for command, counts in helped.get(index, {}).items():
-            if command in ids:
-                held.update(counts)
-        if held and held.most_common(1)[0][0] != 1:
-            state = {**state, "interkey_ms": held.most_common(1)[0][0] * 100}
+        # its inter-key delay: Logitech keeps it as the lead-in of the copies of its codes
+        # that sequences send - 50 ms for those a key sends, longer for these (300 ms on
+        # a 7-device 555's TV, 500 the commonest) - so the longest a device's records
+        # lead with, the commonest where they differ (555-digit-pause-2026-12-15.md)
+        leads = Counter(signal["native"]["harmony-555"].get("entry_us", 0) // 1000
+                        for name, signal in device["signals"].items()
+                        if not is_help_placeholder(signal))
+        longer = Counter({ms: n for ms, n in leads.items() if ms > KEY_LEAD_MS})
+        if longer:
+            state = {**state, "interkey_ms": longer.most_common(1)[0][0]}
+        elif leads:
+            state = {**state, "interkey_ms": KEY_LEAD_MS}
         # a device kept on - MyHarmony's "always on": its power variable sends nothing and
         # only Help, asking whether it is on, sends its power - a Dutch 650's fan
         title = (named.get(index) or page["title"] or "").replace(" ", "_")
@@ -1767,11 +1775,15 @@ class Activities:
         if button:
             out["activity_button"] = button
         out["display"] = self._display(on, inputs) or out["control"]
-        out.update(self.screens(label))
+        read, self.layout_screens = {}, set()
         if self.layout_codes:
             state = next((step[2] for step in enter
                           if step[0] == WRITE and step[1] == self.state), None)
-            read = self.layouts(label, state)
+            home = [step[1] for step in enter + hooks.get(activity_index.REFRESH, [])
+                    if step[0] == MODE]
+            read = self.layouts(label, state, home)
+        out.update(self.screens(label, self.layout_screens))
+        if self.layout_codes:
             # Logitech's Picture layout is the activity's screen, which a 5xx import
             # cannot tell by type: its layout says
             if "picture" in read:
@@ -1799,30 +1811,47 @@ class Activities:
                             out.setdefault(step[1], names[row["key_code"]])
         return out
 
-    def layouts(self, label: str, state: int | None) -> dict[str, dict]:
+    def layouts(self, label: str, state: int | None, home=()) -> dict[str, dict]:
         """The activity's Sound and Picture layouts (activity_layouts): the screens its
         own pages' layout keys open - straight, as Logitech's do, or through a switch
         table on the activity's state, as this backend's - each read as the device its
         keys send to, its keys and its buttons."""
-        found: dict[str, int] = {}
+        titled = self._title_rule(label)
+
+        def opens(screen) -> dict[str, int]:
+            """The screens a page's Sound and Picture keys open, by kind."""
+            out: dict[str, int] = {}
+            for entry in screen["header_entries"]:
+                kind = self.layout_codes.get(entry["key_code"])
+                if kind is None or kind in out:
+                    continue
+                for step in self.image.row(entry):
+                    if step[0] == MODE:
+                        out[kind] = step[1]
+                    elif step[0] == SWITCH and state is not None:
+                        targets = self.image.switch_targets(step[1] >> 8).get(state)
+                        if targets:
+                            out[kind] = targets[0]
+            return out
+
+        pages = {}
         for ordinal, screen in enumerate(self.image.screens):
             if ordinal in self.device_pages or not screen["slots"]:
                 continue
             items = self.image.page_text(screen["slots"][0]["program_offset"])
-            if not any(_is_title(item) and _same_title(item["text"], label)
-                       for item in items):
-                continue
-            for entry in screen["header_entries"]:
-                kind = self.layout_codes.get(entry["key_code"])
-                if kind is None or kind in found:
-                    continue
-                for step in self.image.row(entry):
-                    if step[0] == MODE:
-                        found[kind] = step[1]
-                    elif step[0] == SWITCH and state is not None:
-                        targets = self.image.switch_targets(step[1] >> 8).get(state)
-                        if targets:
-                            found[kind] = targets[0]
+            if any(_is_title(item) and titled(item["text"]) for item in items):
+                pages[ordinal] = opens(screen)
+        # A layout's screen may carry the activity's title too, cut short the same way,
+        # and its own layout keys lead back to the activity: the layouts are what the
+        # screens the activity starts on (``home``) open, where it says which they are
+        own = [ordinal for ordinal in home if ordinal in pages] or list(pages)
+        found: dict[str, int] = {}
+        for ordinal in own:
+            for kind, target in pages[ordinal].items():
+                found.setdefault(kind, target)
+        opened = set(found.values())
+        # every layout screen a page of the activity opens, its own buttons not the activity's
+        self.layout_screens = opened | set(found.values())
         out = {}
         for kind, ordinal in found.items():
             layout = self._layout(ordinal)
@@ -1938,10 +1967,12 @@ class Activities:
                 out.setdefault(key, (device, name))
         return out
 
-    def screens(self, label: str) -> dict:
-        """An activity's on-screen buttons: the pages titled with its name
-        whose buttons send and do nothing else."""
-        buttons = []
+    def _title_rule(self, label: str):
+        """Whether a page's title is the activity's: its name whole, or cut short where
+        the remote's strip ends - on its menu row and over its pages alike, at different
+        places ("Watch a Movie in t.." and "Watch a Movie in the.."). A Sound or Picture
+        layout's title cut short says nothing it is not: those screens are told by the
+        keys that open them (layouts), not by their titles."""
         if not hasattr(self, "_titles"):
             self._titles = {item["text"] for screen in self.image.screens
                             for slot in screen["slots"]
@@ -1978,7 +2009,18 @@ class Activities:
                 return not any(other != label and _same_title(title, other)
                                for other in self._names)
             return True
+        return titled
+
+    def screens(self, label: str, layouts=frozenset()) -> dict:
+        """An activity's on-screen buttons: the pages titled with its name
+        whose buttons send and do nothing else - but not its Sound and Picture layouts'
+        screens (``layouts``, the screens its layout keys open), whose titles start as
+        its own does when both are cut short."""
+        buttons = []
+        titled = self._title_rule(label)
         for ordinal, screen in enumerate(self.image.screens):
+            if ordinal in layouts:
+                continue
             # a device's own pages, when the activity has the device's name
             if ordinal in self.device_pages and any(
                     _same_title(label, device) or _same_title(device, label)

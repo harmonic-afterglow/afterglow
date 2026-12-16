@@ -53,6 +53,31 @@ def start_icon(directory, manifest: dict, pictures: dict, name: str | None) -> s
 LOGO_BOX = (73, 42)
 
 
+def _filling_the_box(logo: list[list[tuple]]) -> list[list[tuple]]:
+    """An opaque logo scaled into LOGO_BOX and the rest of the box painted in its own
+    edge colour, as the favourite's dialog makes one: a logo of other proportions - a
+    75x44 picture is 72x42 here - otherwise left a strip of the button showing beside
+    it, which looks like a border no breathing room setting takes away. A logo with
+    transparency is left to show the button through it. (The One's, 0bc8743.)"""
+    from collections import Counter
+
+    from . import row_icons
+
+    if any(pixel[3] != 255 for row in logo for pixel in row):
+        return logo
+    width, height = row_icons.fitted(len(logo[0]), len(logo), LOGO_BOX)
+    if (width, height) == LOGO_BOX:
+        return logo
+    scaled = row_icons.scale(logo, width, height)
+    ring = scaled[0] + scaled[-1] + [row[0] for row in scaled] + [row[-1] for row in scaled]
+    edge = Counter(tuple(pixel) for pixel in ring).most_common(1)[0][0]
+    left, top = (LOGO_BOX[0] - width) // 2, (LOGO_BOX[1] - height) // 2
+    box = [[edge] * LOGO_BOX[0] for _ in range(LOGO_BOX[1])]
+    for y, row in enumerate(scaled):
+        box[top + y][left:left + width] = row
+    return box
+
+
 def logo_file(name) -> Path | None:
     """A favourite's logo: a path, or a name in the owner's logos folder (paths.py)."""
     from ... import paths
@@ -84,7 +109,7 @@ def favourite_picture(directory, manifest, pictures, image, position, skipped,
     if role not in pictures:
         under = imaging.decode((Path(directory) / manifest["pictures"][frame]["file"])
                                .read_bytes())["rows"]
-        logo = imaging.decode(path.read_bytes())["rows"]
+        logo = _filling_the_box(imaging.decode(path.read_bytes())["rows"])
         size = (len(under[0]), len(under))
         rows = row_icons.compose(under, (0, 0), size, logo, LOGO_BOX)
         image_ = {"width": size[0], "height": size[1], "rows": rows}

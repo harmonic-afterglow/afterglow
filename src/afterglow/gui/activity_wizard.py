@@ -11,7 +11,8 @@ from ..qt.QtCore import Qt, QSize, pyqtSignal
 
 from .macro import MacroEditorWidget, StartupEditor
 from .project import (drop_retired_fields)
-from .activity_buttons import FavouritesPage, ScreenButtonsPage
+from .favourites_sheet import FavouritesPage
+from .activity_sheet import ActivityScreenPage
 from .ui_helpers import (FilterCombo, icon_button)
 
 from .. import activity_layouts, project_devices, vocabulary
@@ -43,11 +44,12 @@ def _does(macro, devices) -> str:
 
 def screen_page(devices, existing, profile):
     """The page for an activity's screen buttons: its tabs, on a remote whose activity
-    screen is a set of them (the 1100), or its one page of buttons."""
+    screen is a set of them (the 1100), or its pages of buttons, as the remote lays
+    them out (activity_sheet)."""
     if getattr(profile, "activity_screens", None):
         from .activity_screens import ActivityTabsPage
         return ActivityTabsPage(devices, existing, remote=profile)
-    return ScreenButtonsPage(devices, existing, remote=profile)
+    return ActivityScreenPage(devices, existing, remote=profile)
 
 
 # "Custom / Other": what an activity without a type is shown as.
@@ -183,7 +185,7 @@ def link_favourites_button(favourites, screen, profile) -> None:
     label = getattr(profile, "favourites_button", None)
     if not label or not hasattr(screen, "follow_favourites"):
         return
-    screen.follow_favourites(favourites.table.model(), label)
+    screen.follow_favourites(favourites, label)
 
 
 def button_holders(activities, editing=None) -> dict:
@@ -604,7 +606,7 @@ class ActivityHardButtonsPage(QWizardPage):
             
         self.table.itemDoubleClicked.connect(self._edit_macro)
         
-        edit_btn = QPushButton("Change…")
+        edit_btn = QPushButton("Change...")
         edit_btn.clicked.connect(self._edit_btn_clicked)
         clear_btn = QPushButton("Leave to the activity" if title else "Back to default")
         clear_btn.clicked.connect(self._clear_btn_clicked)
@@ -881,6 +883,37 @@ def _carry_activity(base: dict) -> dict:
     return drop_retired_fields({"activities": [spec]})["activities"][0]
 
 
+# What the editor writes as "nothing" where an activity says nothing: absent and empty
+# mean the same to every builder. Not `power_on_devices`: absent follows the roles,
+# empty switches nothing on.
+_EMPTY_UNLESS_SAID = ("roles", "hard_macros", "leave", "properties", "image_buttons",
+                      "enter", "power_off_devices", "soft_buttons", "display", "control",
+                      "volume")
+
+
+def as_loaded(spec: dict, loaded: dict) -> dict:
+    """``spec`` as the editor collected it, saying what was loaded wherever it says the
+    same: OK with nothing changed leaves the activity as it was. An empty key the
+    activity did not have is not written, the devices it leaves as they are keep their
+    order, its screen buttons the form they were saved in, and its keys their order."""
+    loaded = loaded or {}
+    for key in _EMPTY_UNLESS_SAID:
+        if key not in loaded and key in spec and spec[key] in (None, [], {}):
+            del spec[key]
+    leave = spec.get("power_leave_devices")
+    was = loaded.get("power_leave_devices")
+    if isinstance(leave, list) and isinstance(was, list) \
+            and sorted(map(str, leave)) == sorted(map(str, was)):
+        spec["power_leave_devices"] = copy.deepcopy(was)
+    if "soft_buttons" in spec and "soft_buttons" in loaded \
+            and spec["soft_buttons"] != loaded["soft_buttons"] \
+            and activity_layouts.same_buttons(spec["soft_buttons"], loaded["soft_buttons"]):
+        spec["soft_buttons"] = copy.deepcopy(loaded["soft_buttons"])
+    # and in the order it was saved in, a key it did not have after them
+    order = [key for key in loaded if key in spec] + [key for key in spec if key not in loaded]
+    return {key: spec[key] for key in order}
+
+
 # The editor's sections, in the order they are listed, by the names a profile's
 # `interface.activity_pages` uses; the last ones follow the devices unless changed.
 ACTIVITY_SECTIONS = (
@@ -940,9 +973,10 @@ class ActivityEditor(SectionDialog):
             setter = getattr(tab, "set_participating", None)
             if setter:
                 setter(taking_part)
-        main = getattr(self.p3b, "set_main_device", None)
-        if main:
-            main(self.p1.ctrl_combo.currentData())
+        for tab in (self.p3, self.p3b):
+            main = getattr(tab, "set_main_device", None)
+            if main:
+                main(self.p1.ctrl_combo.currentData())
         self.p4.set_roles(self.p1.disp_combo.currentData(), self.p1.vol_combo.currentData(),
                           self.p1.ctrl_combo.currentData())
 
@@ -984,4 +1018,4 @@ class ActivityEditor(SectionDialog):
         self.power.set_participating(self._participating())
         apply_plan(spec, self.power.get_plan(), self.power.leave())
         self._assets = p3.get_assets()
-        return spec
+        return as_loaded(spec, self._existing)

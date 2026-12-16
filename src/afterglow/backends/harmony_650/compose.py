@@ -429,6 +429,11 @@ class Image:
         for device, spec in zip(self.devices, self.project.get("devices") or []):
             delay = spec.get("inter_device_delay")
             tenths = min(INTER_DEVICE_CASES - 1, round((500 if delay is None else delay) / 100))
+            if delay is not None and delay > (INTER_DEVICE_CASES - 1) * 100:
+                self.plan["skipped"].append(
+                    f"{spec.get('label') or device['index']!r}: waits "
+                    f"{(INTER_DEVICE_CASES - 1) / 10:g} s before the next device, the most "
+                    f"this remote can, not the {delay / 1000:g} s asked")
             record = {"initial": tenths, "limit": 0xFEFD}
             self.n.wide.append((f"InterDeviceDelay_{device['index'] + 1}_65278", record))
             self.inter_device.append(record)

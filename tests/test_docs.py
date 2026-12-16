@@ -110,7 +110,7 @@ def test_ci_does_not_skip_a_path_the_suite_reads():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     ignored = set(re.findall(r'^\s*-\s*"([^"]+)"\s*$', workflow, re.M))
 
-    read_by_tests = {"assets", "pyproject.toml",
+    read_by_tests = {"assets", "pyproject.toml", "README.md", "docs", ".gitignore",
                      "src", "tests", "packaging", "afterglow.py"}
     overlap = {path for path in ignored
                if path.split("/")[0].rstrip("*").rstrip("/") in read_by_tests}

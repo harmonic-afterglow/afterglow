@@ -83,7 +83,7 @@ def test_an_activity_without_a_display_keeps_none(qapp_or_skip):
     editor = ActivityEditor(DEVICES, existing=existing, remote="harmony-900")
     assert editor.p1.disp_combo.currentText() == "(none)"
     spec = editor._collect()
-    assert spec["display"] is None and spec["control"] == "2"
+    assert spec.get("display") is None and spec["control"] == "2"
     assert spec["roles"] == {"PASSTHROUGH2": "1"}
 
 
