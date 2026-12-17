@@ -261,6 +261,62 @@ def test_a_device_page_arranged_on_its_screen_page_builds_and_reads_back_as_arra
     assert rebuilt(built, keys.H688) == built
 
 
+def test_a_devices_own_sound_and_picture_rows_build_and_read_back_row_for_row():
+    """A device keeping its own Sound and Picture rows (layout_buttons) is built with
+    them, a command no other page sends included, and an import reads them back as laid
+    out, naming that command by its row; the project builds the same again."""
+    from afterglow import ir_signal
+    tv = television()
+    tv["commands"].append(["Cinema", "Cinema", "00", "", None])
+    tv["signals"]["Cinema"] = ir_signal.protocol_signal(
+        "samsung32", {"address": 7, "command": 60}, name="Cinema")
+    tv["screen_buttons"] = [["Sleep", ""]]
+    tv["layout_buttons"] = {"sound": [["Hall", "Cinema"], ["Mute", "Mute"]], "picture": []}
+    built = generate.platform(BUILT, [tv, receiver()])
+    read, notes = importing.read_project(built)
+    assert notes == []
+    device = read["devices"][0]
+    assert device["layout_buttons"] == {"sound": [["Hall", "Hall"], ["Mute", "Mute"]],
+                                        "picture": []}
+    assert device["signals"]["Hall"]["protocol"] == "samsung32"
+    assert device["signals"]["Hall"]["parameters"]["command"] == 60
+    assert rebuilt(built, keys.H688) == built
+
+
+@needs_configs
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: Path(name).stem)
+def test_a_logitech_devices_sound_and_picture_pages_come_back_row_for_row(name):
+    """Logitech gave each device's Sound and Picture pages rows of their own (the 659's
+    receiver: Straight, Hall, Jazz...); an import keeps them, under the commands they
+    send, and a build of it gives them back row for row."""
+    keypad = keys.SKINS[skin(name)]
+    read, _notes = importing.read_project(payload(name), keypad)
+    assert any("layout_buttons" in device for device in read["devices"])
+    built = generate.platform(BUILT, read["devices"], activities=read["activities"],
+                              keypad=keypad)
+    again, _notes = importing.read_project(built, keypad)
+    for first, second in zip(read["devices"], again["devices"], strict=True):
+        assert second.get("layout_buttons") == first.get("layout_buttons")
+        for rows in (first.get("layout_buttons") or {}).values():
+            for _label, command in rows:
+                assert second["signals"][command] == first["signals"][command]
+
+
+@needs_configs
+def test_the_659s_receiver_names_the_sound_modes_only_its_sound_page_sends():
+    """They came in as "Signal 3" to "Signal 13", and a build left its Sound page empty."""
+    name = next((n for n in CONFIGS_688 if Path(n).stem == "h659-2026"), None)
+    if name is None:
+        pytest.skip("no h659-2026 configuration")
+    read, _notes = importing.read_project(payload(name), keys.SKINS[skin(name)])
+    receiver_ = next(d for d in read["devices"] if d["label"] == "AV Receiver")
+    sound = receiver_["layout_buttons"]["sound"]
+    assert [label for label, _command in sound][:5] == [
+        "SurMode", "Straight", "Pure", "Stereo", "Hall"]
+    assert not any(row[0].startswith("Signal ") for row in receiver_["commands"]
+                   if any(row[0] == command for _label, command in sound))
+
+
 def test_a_device_with_no_page_of_its_own_shows_each_command_no_key_sends():
     read, _notes = importing.read_project(generate.platform(BUILT, [television()]))
     assert [name for name, _text in read["devices"][0]["screen_buttons"]] == \

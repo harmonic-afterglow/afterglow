@@ -1201,10 +1201,10 @@ def _too_long(words: catalogue.Words, key: str) -> None:
 def _mode_items(device: dict, plan: dict,
                 keypad: keys.Keypad = keys.H688) -> dict[str, list[tuple[str, str]]]:
     """Each mode page a device has (activity_layouts.device_kinds) and the keypad has a
-    key for, with the (command, label)s it lists: its sound or picture settings that it
-    can send."""
+    key for, with the (command, label)s it lists: the rows it keeps, else its sound or
+    picture settings that it can send (activity_layouts.device_buttons)."""
     return {kind: [(command, label) for label, _id, command
-                   in activity_layouts.default_buttons(kind, device)
+                   in activity_layouts.device_buttons(device, kind)
                    if command in plan["commands"]]
             for kind in activity_layouts.device_kinds(device)}
 

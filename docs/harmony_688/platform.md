@@ -178,8 +178,9 @@ A device brings, in Logitech's configurations and in a generated one:
   Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
   Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in Picture (none in
   2012). A generated configuration gives them as every remote with the two keys does
-  (`activity_layouts.device_kinds`, by the device's type), lists the device's sound or
-  picture settings by name (`default_buttons`), and shows the page's key map from both.
+  (`activity_layouts.device_kinds`, by the device's type), lists the rows the device
+  keeps (`layout_buttons`, as an import reads them), else its sound or picture settings
+  by name (`activity_layouts.device_buttons`), and shows the page's key map from both.
 - **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
   "IR: " and the command, "-Exit" - in the order of the second table.
 - **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off

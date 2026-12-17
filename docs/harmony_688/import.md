@@ -45,7 +45,10 @@ skip their caller's next instruction, are left out together with what they skip.
   (`InputHdmi1` reads "HDMI 1"). Logitech's inputs switched in steps, through other
   variables, are not one command each; they are left out, with a note.
 - **Sound and Picture.** The mode pages the page's Sound and Picture keys show; a device
-  with other than both keeps the list (`layouts`).
+  with other than both keeps the list (`layouts`). Their rows, in order and under their
+  labels, are the device's own Sound and Picture buttons (`layout_buttons`); a command
+  only a row sends is named by it (the 659's receiver: Straight, Hall, Jazz...), after
+  the page's, power's and inputs' names and before `Signal n`.
 
 ## Signals
 

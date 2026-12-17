@@ -377,6 +377,7 @@ class Importer:
         key_rows: dict[str, list] = {}
         page_rows: list[list] = []
         modes: list[str] = []
+        mode_screens: dict[str, reading.Screen] = {}
         if page is not None:
             told = self._key_map_names(page)
             for code, instruction in page.keys.items():
@@ -397,8 +398,11 @@ class Importer:
             # key now and then shown too, or shown twice
             device["screen_buttons"] = shown
             for kind, code in (("sound", self.keypad.sound), ("picture", self.keypad.picture)):
-                if code in page.keys and self.program.shown(page.keys[code]) is not None:
+                shown_mode = self.program.shown(page.keys[code]) if code in page.keys \
+                    else None
+                if shown_mode is not None:
                     modes.append(kind)
+                    mode_screens[kind] = self.config.screens[shown_mode]
         # the device's keys in the order a page's key table is written in
         order = {name: n for n, (_c, _b, name) in enumerate(self.keypad.device_keys)}
         for row in sorted(key_rows.values(), key=lambda r: min(order[k] for k in r[4])):
@@ -413,6 +417,16 @@ class Importer:
             return command
 
         self._power_and_inputs(device, bank, name_of)
+        # its own Sound and Picture pages, row for row as Logitech laid them out; a
+        # command only they send is named by its row (activity_layouts.device_buttons)
+        layout_buttons = {}
+        for kind, screen in mode_screens.items():
+            listed = []
+            for item in screen.choices:
+                sends = self._sends(item.instruction)
+                if len(sends) == 1 and sends[0][1] == bank and item.label:
+                    listed.append([item.label, name_of(sends[0][2], item.label)])
+            layout_buttons[kind] = listed
         # a signal nothing above sends is its own command, or the one it copies. Such
         # commands are numbered in turn, not by their place in the bank: a build puts
         # the page's commands before them in an order of its own, and keeps theirs
@@ -430,6 +444,8 @@ class Importer:
             device["portable_protocol_definitions"] = definitions
         if tuple(modes) != activity_layouts.KINDS:
             device["layouts"] = modes
+        if layout_buttons:
+            device["layout_buttons"] = layout_buttons
 
     def _power_and_inputs(self, device: dict, bank: int, name_of) -> None:
         own = [v for v in self.config.variables if v.device == device["label"]]
