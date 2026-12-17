@@ -23,10 +23,13 @@ as a whole sheet in the tab (`_Full`), every page in view, with the way back.
 """
 from __future__ import annotations
 
+from html import escape
+
 from ..qt.QtGui import QCursor, QKeySequence, QShortcut
 from ..qt.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton,
-                             QStackedWidget, QTabWidget, QVBoxLayout, QWidget, QWizardPage)
-from ..qt.QtCore import Qt
+                             QStackedWidget, QStyle, QTabWidget, QVBoxLayout, QWidget,
+                             QWidgetAction, QWizardPage)
+from ..qt.QtCore import QSize, Qt
 
 from .activity_buttons import ScreenButtonDialog
 from .activity_sheet import ActivityScreenPage
@@ -132,6 +135,7 @@ class ActivityTabsPage(QWizardPage):
         opens = QHBoxLayout()
         opens.addWidget(QLabel("Opens on:"))
         self.start = QComboBox()
+        self.start.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         opens.addWidget(self.start)
         opens.addStretch()
         layout.addLayout(opens)
@@ -157,6 +161,7 @@ class ActivityTabsPage(QWizardPage):
         self._fulls: dict = {}          # group: _Full
         self._notes: dict = {}          # corner: the note over the picture
         self._hints: dict = {}          # corner: the line under it
+        self._moved: dict = {}          # corner: why Opens on left it, while it shows nothing
         self._edits: dict = {}          # corner: Edit the favourites... / buttons...
         self._aboves: dict = {}         # corner: its Shows row, hidden under a sheet
         self._misc = None
@@ -178,14 +183,20 @@ class ActivityTabsPage(QWizardPage):
     def _corner_name(self, corner) -> str:
         return (self.model.get("corners") or {}).get(str(corner)) or f"Corner {corner}"
 
+    def opening_size(self) -> QSize:
+        """The room this section asks the editor to open with (SectionDialog): the
+        buttons sheet's commands, its fields row and a corner's picture with the words
+        under it. At the editors' usual size the fields row read "Button - page 1,..."
+        and the picture's last line was cut on the Mac."""
+        return QSize(860, 620)
+
     def _corner_title(self, corner) -> str:
-        """A corner's tab: its one screen by name, or the corner's name when it has a
-        choice of screens."""
+        """A corner's tab, as its Shows choice reads: "Top left: Transport", or
+        "Top left: Nothing" while it shows nothing."""
         tabs = self._corners[corner]
-        if len(tabs) == 1:
-            return self.screen_title(tabs[0])
         shown = next((tab for tab in tabs if self._on[tab["group"]]), None)
-        return self.screen_title(shown) if shown else self._corner_name(corner)
+        return self.screen_title(shown) if shown else \
+            f"{self._corner_name(corner)}: Nothing"
 
     def _index_of(self, corner) -> int:
         return list(self._corners).index(corner)
@@ -273,7 +284,9 @@ class ActivityTabsPage(QWizardPage):
             lambda one, other, c=corner: self.swap_slots(self._group(c), one, other))
         picture.middle_clicked.connect(lambda index, c=corner: self.open_middle(c, index))
         self._pictures[corner] = picture
-        column.addWidget(picture)
+        # the picture takes the room there is, up to its own proportions, and the
+        # words under it stay in view
+        column.addWidget(picture, 1)
         under = QHBoxLayout()
         hint = Quiet()
         hint.setWordWrap(True)
@@ -307,10 +320,14 @@ class ActivityTabsPage(QWizardPage):
 
     def _chosen(self, corner):
         group = self._group(corner)
+        opened_on = self.start.currentData()
         for tab in self._corners[corner]:
             self._on[tab["group"]] = tab["group"] == group
-        if len(self._corners[corner]) > 1:
-            self.tabs.setTabText(self._index_of(corner), self._corner_title(corner))
+        self.tabs.setTabText(self._index_of(corner), self._corner_title(corner))
+        self._moved.pop(corner, None)
+        if group is None and opened_on in {tab["group"] for tab in self._corners[corner]}:
+            # the activity cannot open on a screen that is not there
+            self._moved[corner] = opened_on
         self.close_middle(corner)
         self._screens_changed()
         self._favourites_note()
@@ -328,6 +345,11 @@ class ActivityTabsPage(QWizardPage):
         if tab is None:
             said = "This corner shows nothing."
             hint.setText("")
+            if corner in self._moved and self.start.currentData() != self._moved[corner]:
+                was = TITLES.get(self._moved[corner], self._moved[corner])
+                hint.setText(f"The activity opened on {was}, which this corner no longer "
+                             f"shows: it now opens on "
+                             f"{self.start.currentText() or 'no screen'}.")
         elif group == "Misc" and self._misc is not None:
             entries = self._misc.get_buttons()
             picture.show_page(entries, self._misc.sheet.grid, self._misc.sheet.describe,
@@ -455,14 +477,25 @@ class ActivityTabsPage(QWizardPage):
         empty = ((entry is not None and entry.get("blank"))
                  or (entry is None and default is None))
         menu = QMenu(self)
-        menu.addSection(self._place_name(group, slot))
+        # A section's title shows only in some styles (not the Windows ones), so the
+        # heading is a label of its own.
+        heading = QLabel(f"<b>{escape(self._place_name(group, slot))}</b>")
+        heading.setContentsMargins(menu.style().pixelMetric(
+            QStyle.PixelMetric.PM_MenuHMargin) + 8, 4, 8, 4)
+        title = QWidgetAction(menu)
+        title.setDefaultWidget(heading)
+        title.setEnabled(False)
+        menu.addAction(title)
+        menu.addSeparator()
         change = menu.addAction("Set..." if empty else "Send something else...")
         clear = menu.addAction("Nothing")
         clear.setEnabled(not empty)
         back = None
         if default is not None and entry is not None:
             back = menu.addAction(f"Back to default ({self.describe(default)})")
-        chosen = menu.exec(QCursor.pos())
+        picture = self._pictures[corner]
+        chosen = menu.exec(picture.menu_point(slot, menu.sizeHint().width())
+                           if picture.isVisible() else QCursor.pos())
         if chosen is change:
             if slot.startswith("SideBar"):
                 shows = self.model.get("side_bar_draws", ("label", "icon"))
@@ -525,8 +558,8 @@ class ActivityTabsPage(QWizardPage):
 
     def _screens_changed(self):
         self._recompute_defaults()
+        self._fill_start()          # before the pictures: a corner's hint names it
         self._refresh()
-        self._fill_start()
         self._mark()
 
     def _fill_start(self):

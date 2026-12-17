@@ -1024,3 +1024,48 @@ def test_the_translation_template_and_english_catalogue_are_in_step():
     assert pot.read_text("utf-8") == catalogue.template()
     shipped = (catalogue.LOCALE_DIR / "en.po").read_text("utf-8")
     assert catalogue.english_catalogue(shipped) == shipped
+
+
+
+def test_a_device_with_no_page_is_built_in_its_command_list_order():
+    """As the One's: a device with no page of its own lists its buttons in the order of
+    its command list, while its commands' numbers stay in name order."""
+    import copy
+    from afterglow.backends.harmony_800 import devices, hub
+    project = copy.deepcopy(PROJECT)
+    names = ["Netflix", "Menu", "Exit", "InputNext", "Select", "PowerToggle"]
+    project["devices"][0]["commands"] = [[name, name, "", "", None] for name in names]
+    lowered = devices.lowered_devices(project)
+    ids = [command["name"] for command in lowered[0]["commands"]]
+    assert ids == sorted(ids)
+    frames = type("Frames", (), {"buttons": ["f"] * 6})()
+    pages = hub.device_pages(lowered, frames, {"f"}, {})[0]
+    shown = [button["name"] for page in pages for button in page if button]
+    # the ones it lists in its order, then those it does not list, by name
+    listed = [name for name in names if name in shown]
+    assert len(listed) > 2 and listed != sorted(listed)
+    assert shown == listed + sorted(name for name in shown if name not in names)
+    assert gsgd.validate(generate.build(project)["image"])["ok"]
+
+
+
+def test_a_built_800_reads_back_and_builds_its_pages_in_the_same_order(tmp_path):
+    """An 800 reads back the project it was built from, so a device's page - saved or
+    not - is laid out again in the same order."""
+    import copy
+    from afterglow import importer
+    from afterglow.backends.harmony_800 import devices, hub
+    project = copy.deepcopy(PROJECT)
+    project["devices"][0]["commands"] = [[name, name, "", "", None] for name in (
+        "Netflix", "Menu", "Exit", "InputNext", "Select", "PowerToggle")]
+    project["devices"][1]["screen_buttons"] = [["Play", "Play"], ["PowerToggle", "Power"]]
+    path = backend.configuration_file(generate.build(project)["image"], tmp_path / "x.EZHex")
+    again = importer.import_file(path).project
+    frames = type("Frames", (), {"buttons": ["f"] * 6})()
+
+    def pages(of):
+        laid = hub.device_pages(devices.lowered_devices(of), frames, {"f"}, {})
+        return {index: [[button and (button["name"], button.get("label")) for button in page]
+                        for page in device] for index, device in laid.items()}
+    assert pages(again) == pages(project)
+    assert pages(project)[0][0][0][0] == "Netflix"

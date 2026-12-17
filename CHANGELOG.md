@@ -57,6 +57,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Harmony One and 800: a device with no Screen page of its own lists its buttons in
+  the order of its commands**, as the Harmony 650 already did, in place of name order.
+  Logitech's own One pages are not in name order either; the 800 follows the One, whose
+  pages it shares. A device with a Screen page is built as before.
+
 - **Screen buttons are arranged on the remote's own pages.** A device's Screen page, an
   activity's Screen buttons and the Sound and Picture layouts now draw every page at once,
   as the remote lays them out, in place of a list beside a one-page preview:
@@ -113,6 +118,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Saving an activity you did not change no longer marks the project unsaved.** Save in
+  the activity editor, or in a Sound or Picture layout, left the title's star and
+  "Unsaved changes" even when nothing had changed.
 
 - **Inputs keep their command's own name.** A command picked as an activity's input
   became an input called something made up from it ("InputHdmi1" became "HDMI 1"), as

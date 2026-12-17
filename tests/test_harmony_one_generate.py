@@ -1562,8 +1562,9 @@ def test_a_device_page_shows_what_no_key_sends_and_a_device_all_on_keys_keeps_it
          "commands": [["VolumeUp", "VolumeUp", "", "", ["VolumeUp"]]]}]})
     bodies = {role: item["body"] for role, item in _LOADED["pictures"].items()}
     shown = hub.device_pages(lowered, pages.frames(bodies), set(bodies), FONTS[0])
+    # in the order the device lists them
     assert [[command["name"] for command in page] for page in shown[0]] == [
-        ["Guide", "Netflix", "Return"]]
+        ["Netflix", "Guide", "Return"]]
     assert shown[1] == [[]]
 
 

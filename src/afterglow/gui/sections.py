@@ -111,7 +111,9 @@ class SectionDialog(QDialog):
         return list(self._names)
 
     def showEvent(self, event):
-        """Open wide enough for the widest section, and never bigger than the screen.
+        """Open wide enough for the widest section, as big as a section asks to open at
+        (`opening_size()` on its page: the 1100's four screens were cramped at the size
+        every editor opens at), and never bigger than the screen.
 
         A section narrower than its page scrolls sideways, and macOS shows no scroll bar
         until one scrolls: on the test Mac the device editor's Screen page, whose native
@@ -131,8 +133,13 @@ class SectionDialog(QDialog):
         width, height = self.width(), self.height()
         needed = max((_page_width(self.stack.widget(i))
                       for i in range(self.stack.count())), default=0)
-        if needed > self.stack.width():
-            width += needed - self.stack.width()
+        wanted = [_opening_size(self.stack.widget(i)) for i in range(self.stack.count())]
+        wide = max([needed] + [size.width() for size in wanted if size is not None])
+        tall = max([0] + [size.height() for size in wanted if size is not None])
+        if wide > self.stack.width():
+            width += wide - self.stack.width()
+        if tall > self.stack.height():
+            height += tall - self.stack.height()
         screen = self.screen().availableGeometry() if self.screen() else None
         if screen is not None:
             frame = self.frameGeometry()
@@ -187,6 +194,13 @@ def _page_width(scroll) -> int:
     if page is None:
         return 0
     return max(page.minimumSizeHint().width(), page.minimumWidth())
+
+
+def _opening_size(scroll):
+    """The room a section's page asks to open with (its ``opening_size()``), or None."""
+    page = scroll.widget()
+    wanted = getattr(page, "opening_size", None)
+    return wanted() if callable(wanted) else None
 
 
 def _scrolled(widget: QWidget) -> QWidget:

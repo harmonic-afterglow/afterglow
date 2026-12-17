@@ -444,9 +444,10 @@ class _HarmonyPkImport:
                 kind, line = 0, "A step was left out: " + line
             said.append((kind, line))
             LOG.warning("import: %s", line)
+        before = refs.empties(project)      # a key set to do nothing stays so
         for ref in reversed(left):          # last first: a drop does not move the rest
             ref.drop()
-        refs.tidy(project)
+        refs.tidy(project, before)
         self.mended = [line for _kind, line in sorted(said, key=lambda s: s[0])]
 
     def notes(self) -> list[str]:

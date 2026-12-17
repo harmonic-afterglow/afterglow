@@ -13,6 +13,7 @@ import contextlib
 import copy
 import io
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
@@ -144,9 +145,39 @@ def test_the_one_draws_a_device_s_page_in_its_order_under_its_labels(one_project
     # a gap is a place left empty, as on the 900 and 1100
     assert [button and (button["name"], button["label"]) for button in page] == [
         ("Menu", "Set up"), None, ("PowerOn", "On"), ("Menu", "Again")]
-    # a device with no page of its own is drawn as before
+    # a device with no page of its own is drawn in the order its command list has
+    hidden = {command["name"] for command in lowered[1]["commands"] if command.get("hidden")}
     assert [button["name"] for page in pages[1] for button in page if button] == [
-        command["name"] for command in lowered[1]["commands"] if not command.get("hidden")]
+        entry[0] for entry in project["devices"][1]["commands"] if entry[0] not in hidden]
+
+
+def test_a_one_device_with_no_page_is_built_in_its_command_list_order(one_project, tmp_path):
+    """Logitech's One pages are never in name order, so a device with no page of its own
+    follows the project's command list; its commands' numbers stay in name order."""
+    from afterglow.backends.harmony_one import devices, generate
+    from test_harmony_one_import import _imported as imported
+    project = copy.deepcopy(one_project)
+    amp = project["devices"][1]
+    amp["commands"] = list(reversed(amp["commands"]))
+    listed = [entry[0] for entry in amp["commands"] if entry[1]]
+    assert listed != sorted(listed)
+    ids = [command["name"] for command in devices.lowered_devices(project)[1]["commands"]]
+    assert ids == sorted(ids)
+    back = imported(generate.build(project)["image"], tmp_path)["devices"][1]
+    page = [entry[0] for entry in back["screen_buttons"]]
+    # a command a key sends has no button, as on Logitech's pages
+    assert len(page) > 2 and page != sorted(page)
+    assert page == [name for name in listed if name in page]
+
+
+def test_an_imported_one_page_keeps_its_order_through_a_build(one_project, tmp_path):
+    """A page read off a configuration is built as it was read, whatever its order."""
+    from afterglow.backends.harmony_one import generate
+    from test_harmony_one_import import _imported as imported
+    first = imported(generate.build(one_project)["image"], tmp_path / "a")
+    page = first["devices"][0]["screen_buttons"]
+    again = imported(generate.build(first)["image"], tmp_path / "b")
+    assert again["devices"][0]["screen_buttons"] == page
 
 
 def test_a_one_device_s_page_reads_back_in_its_order(one_project, tmp_path):
@@ -441,3 +472,31 @@ def test_the_editor_preview_is_the_built_page(qapp_or_skip, tmp_path, remote):
         built = [entry[0] for entry in project_devices.screen_buttons(
             built_device, profile.device_page_rule) if entry]
         assert shown == built, device["label"]
+
+
+_ONE_DONORS = [Path(__file__).resolve().parents[2] / "new_donors" / name for name in (
+    "one-livingroom.ezhex", "one-plus/logitech-harmony-one-plus-remote-2.ezhex")]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("path", _ONE_DONORS, ids=lambda path: path.parent.name + "/" + path.name)
+def test_a_logitech_one_s_device_pages_keep_their_order_through_a_build(path, tmp_path):
+    """Logitech's One pages are in an order of their own; a build keeps it."""
+    if not path.is_file():
+        pytest.skip("needs a Logitech Harmony One configuration")
+    from afterglow import importer, recording_repair
+    from afterglow.backends.harmony_one import generate
+    from test_harmony_one_import import _imported as imported
+    with contextlib.redirect_stdout(io.StringIO()):
+        project = importer.import_file(str(path)).project
+    recording_repair.repair(project)
+    pages = [device.get("screen_buttons") for device in project["devices"]]
+    named = [[entry[0] for entry in page if entry] for page in pages if page]
+    assert any(page != sorted(page) for page in named)
+    back = imported(generate.build(project)["image"], tmp_path)
+
+    def order(page):
+        # the order only: a space where a label wraps does not always read back
+        return page and [entry and entry[0].replace(" ", "") for entry in page]
+    assert [order(device.get("screen_buttons")) for device in back["devices"]] == [
+        order(page) for page in pages]

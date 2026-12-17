@@ -40,7 +40,8 @@ class _Button(Mapping):
 def device_pages(devices: list[dict], frames, roles, font) -> dict[int, list]:
     """Each device's command pages, six commands a page, by device index - when there is a
     font to label them with and a frame to draw them on. A device given a page of its own
-    (``screen``) shows those buttons, in that order and under those labels. Otherwise a
+    (``screen``) shows those buttons, in that order and under those labels. Otherwise its
+    commands are shown in the order the project lists them (``listed``), and a
     command on one of the device's keys, one with no label and a held code an activity
     sends have a record but no button, as on Logitech's pages. A device with no button
     left still has its one page, which is where its keys are bound. A None on a page given
@@ -56,8 +57,11 @@ def device_pages(devices: list[dict], frames, roles, font) -> dict[int, list]:
                         for entry in device["screen"]
                         if entry is None or entry[0] in by_name]
         else:
-            commands = [command for command in device["commands"]
-                        if not command.get("hidden")]
+            # in the project's command order; one it does not list goes last, by name
+            rank = device.get("listed") or {}
+            commands = sorted((command for command in device["commands"]
+                               if not command.get("hidden")),
+                              key=lambda command: rank.get(command["name"], len(rank)))
         out[device["index"]] = [commands[first:first + len(BUTTON_POSITIONS)]
                                 for first in range(0, len(commands), len(BUTTON_POSITIONS))
                                 ] or [[]]

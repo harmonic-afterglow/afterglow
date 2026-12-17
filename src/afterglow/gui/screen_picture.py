@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
+from ..qt.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
 from ..qt.QtGui import QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from ..qt.QtWidgets import (QApplication, QSizePolicy, QStyle, QStyleOptionFocusRect,
                              QToolTip, QWidget)
@@ -57,7 +57,7 @@ class ScreenPicture(QWidget):
         self.drag = None
         self.held = None
         self._press = None
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumSize(420, 240)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
@@ -85,13 +85,22 @@ class ScreenPicture(QWidget):
 
     # - geometry ------------------------------------------------------------------
     def sizeHint(self):
-        return QSize(640, 330)
-
-    def hasHeightForWidth(self):                         # noqa: N802 - Qt's name
-        return True
+        # as short as it may be: it grows into the room the page has (Expanding), and
+        # a taller wish, asked as the page's height for its width by the editor's scroll
+        # area, made the page scroll rather than let the picture give way
+        return QSize(640, self.minimumHeight())
 
     def heightForWidth(self, width):                     # noqa: N802 - Qt's name
+        """The height the picture is drawn at for ``width``, at most: it takes less
+        where the page has less room. Asked of the layout as height for width, it
+        pushed the words under it out of the editor at its opening size on the Mac."""
         return max(240, min(420, int(width * 0.52)))
+
+    def resizeEvent(self, event):                         # noqa: N802 - Qt's name
+        super().resizeEvent(event)
+        tallest = self.heightForWidth(self.width())
+        if self.maximumHeight() != tallest:
+            self.setMaximumHeight(tallest)
 
     def _frame(self) -> QRectF:
         height = min(self.height(), self.heightForWidth(self.width()))
@@ -154,6 +163,17 @@ class ScreenPicture(QWidget):
         right = [(self.side_rect(slot), ("slot", slot)) for slot in self.right]
         middle = [cell for cell in self._cells() if cell[1][0] != "free"]
         return left + middle + right
+
+    def menu_point(self, slot: str, width: int):
+        """Where a place's menu opens, in screen coordinates: beside the place, never
+        over its name - right of it, or left of it for the right-hand bar."""
+        rect = next((r for r, what in self._targets() if what == ("slot", slot)), None)
+        if rect is None:
+            return QCursor.pos()
+        rect = rect.toAlignedRect()
+        if slot in self.right:
+            return self.mapToGlobal(rect.topLeft()) - QPoint(width + GAP, 0)
+        return self.mapToGlobal(rect.topRight()) + QPoint(GAP, 0)
 
     def target_at(self, point) -> tuple | None:
         for rect, what in self._targets():
