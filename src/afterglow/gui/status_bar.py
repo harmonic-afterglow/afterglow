@@ -68,17 +68,25 @@ class _Field(QToolButton):
 
     LEAST = 48                            # pixels a field keeps however narrow
 
-    def __init__(self, parent=None):
+    def __init__(self, gives_way: bool = True, parent=None):
         super().__init__(parent)
-        # a tool button is Fixed: its layout would never take less than its full width.
-        # Maximum, not Preferred: shown beside a message the strip's last fields grew
-        # into the message's room and cut it
-        self.setSizePolicy(QSizePolicy.Policy.Maximum, self.sizePolicy().verticalPolicy())
+        self.gives_way = gives_way
+        if gives_way:
+            # a tool button is Fixed: its layout would never take less than its full
+            # width. Maximum, not Preferred: it shrinks and never grows
+            self.setSizePolicy(QSizePolicy.Policy.Maximum,
+                               self.sizePolicy().verticalPolicy())
+
 
     def minimumSizeHint(self):                               # noqa: N802 - Qt's name
+        if not self.gives_way:
+            return super().minimumSizeHint()
         return QSize(min(self.sizeHint().width(), self.LEAST), self.sizeHint().height())
 
     def paintEvent(self, _event):                            # noqa: N802 - Qt's name
+        if not self.gives_way:
+            super().paintEvent(_event)
+            return
         option = QStyleOptionToolButton()
         self.initStyleOption(option)
         spare = self.width() - self.sizeHint().width()
@@ -89,8 +97,8 @@ class _Field(QToolButton):
         QStylePainter(self).drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
 
 
-def _field(tooltip: str) -> QToolButton:
-    button = _Field()
+def _field(tooltip: str, gives_way: bool = True) -> QToolButton:
+    button = _Field(gives_way)
     button.setAutoRaise(True)                  # flat until hovered, like KWrite's
     button.setToolTip(tooltip)
     if sys.platform == "darwin":
@@ -128,7 +136,9 @@ class ProjectStatusBar(QStatusBar):
         self._remote_tip = ("The remote this project is for. Click to move the "
                             "project to another remote - you see every change first.")
         self.remote = _field(self._remote_tip)
-        self.saved = _field("Click to save")
+        # Saved stays whole: it keeps its place beside a message, and squeezed while the
+        # other fields showed it took back its room under the message and cut it
+        self.saved = _field("Click to save", gives_way=False)
         self.space = SpaceBar()
         self.limits = LimitsMarker()
         # the informational fields stay at the right, next to the bar, while no message
