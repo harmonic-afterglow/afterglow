@@ -33,6 +33,7 @@ def _formats(box):
 def test_the_replug_ask_is_bold_and_coloured_and_the_next_line_plain(box):
     from afterglow import concord
     from afterglow.gui import log_style
+    from afterglow.qt.QtCore import Qt
     from afterglow.qt.QtGui import QFont
     for line in ("Connecting to the remote...", concord.REPLUG_ASK,
                  concord.REPLUG_REMIND_UNPLUG.format(left="2 minutes"), "Connected."):
@@ -44,7 +45,7 @@ def test_the_replug_ask_is_bold_and_coloured_and_the_next_line_plain(box):
         assert fmt.foreground().color() == log_style.colour("ask", box.palette())
     for fmt in (f1, f4):
         assert fmt.fontWeight() != QFont.Weight.Bold
-        assert fmt.foreground().style().name == "NoBrush"
+        assert fmt.foreground().style() == Qt.BrushStyle.NoBrush     # no .name on Qt 5
 
 
 def test_a_line_that_looks_like_markup_is_shown_as_it_is(box, monkeypatch):

@@ -226,12 +226,15 @@ def test_a_long_line_never_widens_the_page(qapp_or_skip):
         QApplication.processEvents()
         return holder.horizontalScrollBar().maximum() > 0
     screen.sheet.set_current(0)                      # the favourites' button
-    assert "Favourites" in screen.place.text() and not wide()
+    from conftest import widest
+    assert "Favourites" in screen.place.text()
+    assert not wide(), widest(holder.widget())
     screen.commands.setCurrentItem(screen.commands.topLevelItem(0).child(0))
     screen.sheet.begin_drag(screen._picked_commands()[0], count=3)
     screen.sheet.drag["target"] = ("insert", 1)
     screen._hint(screen.sheet._hint(("insert", 1)))
-    assert screen.hint.text() and not wide()
+    assert screen.hint.text()
+    assert not wide(), widest(holder.widget())
     screen.sheet.cancel_drag()
     editor.close()
 

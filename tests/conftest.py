@@ -250,6 +250,24 @@ def qapp_or_skip():
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def widest(widget, count: int = 8) -> str:
+    """The widgets under ``widget`` that ask for the most width (their minimum, as a
+    layout takes it), for a failure message: which one widened a page or a window."""
+    from afterglow.qt.QtWidgets import QSizePolicy, QWidget
+    rows = []
+    for child in widget.findChildren(QWidget):
+        if not child.isVisibleTo(widget):
+            continue
+        ignored = child.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Ignored
+        least = max(child.minimumWidth(), 0 if ignored else child.minimumSizeHint().width())
+        what = (child.objectName() or child.accessibleName()
+                or getattr(child, "text", lambda: "")() or "")
+        rows.append((least, type(child).__name__, str(what)[:40], child.width()))
+    rows.sort(reverse=True)
+    return "; ".join(f"{name} {what!r} least {least} now {now}"
+                     for least, name, what, now in rows[:count])
+
+
 _QT_CALLBACK_ERRORS: list = []
 
 

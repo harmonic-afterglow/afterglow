@@ -55,7 +55,9 @@ def test_the_window_opens_where_the_settings_page_fits_whole(window):
     window.show()
     _settle()
     room = window.screen().availableGeometry().size()
-    assert window.size() == QSize(900, 640).boundedTo(room)      # never past the screen
+    from conftest import widest
+    assert window.size() == QSize(900, 640).boundedTo(room), widest(window)  # never past
+    # the screen
     window.tabs.setCurrentWidget(window.settings_tab)
     _settle()
     assert window.height() == 640
