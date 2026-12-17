@@ -43,6 +43,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **With no remote plugged in, Afterglow waits for one instead of failing.** Check
+  Connection, reading and flashing ask you to plug the remote in (or replug it, if it
+  has dropped off after a restart) and connect the moment it appears, the same way a
+  remote that does not answer is waited for: up to 3 minutes, with a reminder every
+  half minute and Cancel.
+
 - **Harmony One and 800: a device with no Screen page of its own lists its buttons in
   the order of its commands**, as the Harmony 650 already did, in place of name order.
   Logitech's own One pages are not in name order either; the 800 follows the One, whose

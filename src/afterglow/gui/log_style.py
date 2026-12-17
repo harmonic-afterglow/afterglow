@@ -1,7 +1,8 @@
 """How a line stands out in the Flash tab's log.
 
-Today only one kind does: the ask to unplug the remote and plug it back in (concord's
-REPLUG_* lines), which people read past when it was three plain lines among the rest.
+Today only one kind does: the ask to unplug the remote and plug it back in, or to plug
+one in (concord's REPLUG_* and PLUG_IN_* lines), which people read past when it was
+three plain lines among the rest.
 It is bold, in a colour taken from the window's palette so it reads on a light and on a
 dark background, and it is inserted as plain text, never read as markup.
 
@@ -49,8 +50,9 @@ def colour(kind: str, palette: QPalette) -> QColor:
 
 def kind_of(line: str) -> str | None:
     """The kind of a line that stands out, or None for a plain one."""
-    if line in (concord.REPLUG_ASK, concord.REPLUG_BACK) or line.startswith(
-            concord.REPLUG_REMIND_PLUG.split(":")[0] + ":"):
+    if line in (concord.REPLUG_ASK, concord.REPLUG_BACK, concord.PLUG_IN_ASK) or any(
+            line.startswith(reminder.split(":")[0] + ":") for reminder in (
+                concord.REPLUG_REMIND_PLUG, concord.PLUG_IN_REMIND)):
         return ASK
     return None
 

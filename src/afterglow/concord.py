@@ -349,6 +349,19 @@ REPLUG_BACK = ("The remote was unplugged. Plug it back in, and Afterglow will co
 REPLUG_REMIND_EVERY_S = 30
 REPLUG_REMIND_UNPLUG = "Still waiting: unplug the remote and plug it back in ({left} left)."
 REPLUG_REMIND_PLUG = "Still waiting: plug the remote back in ({left} left)."
+REPLUG_TIMED_OUT = ("The remote was not plugged back in within {minutes} minutes. Nothing "
+                    "was changed. Try again when it is plugged in.")
+# Nothing at all on USB when the session begins: a remote that dropped off after its last
+# restart, a sleeping one, a loose cable. People clicked again and again, each try failing
+# within a second; this waits for it to appear instead, the same way and as long.
+PLUG_IN_ASK = ("No remote found. Plug it in, or unplug it and plug it back in if it is "
+               "already connected - Afterglow will connect as soon as it appears.")
+PLUG_IN_REMIND = "Still waiting: plug the remote in ({left} left)."
+PLUG_IN_TIMED_OUT = "No remote was plugged in within {minutes} minutes. Nothing was changed."
+# How often to try connecting outright while nothing is seen on HID: a 900, 1000 or 1100
+# is not a HID device, and only a connection attempt finds it. Not more often - on
+# Windows each attempt takes a second, a second in which a remote plugged in is not seen.
+PLUG_IN_RETRY_S = 5
 LC_ERROR_CONNECT = 11
 IDENTITY_FIELDS = ("arch", "skin", "flash", "board", "software_type")
 
@@ -937,7 +950,7 @@ class Remote:
             if self.cancelled:                # asked for before the session began
                 self._direct.lc_cancel(1)
         try:
-            self._check(self.lib.init_concord(), "connect")
+            self._check(self._connect(), "connect")
         except RemoteError:
             self._log_trace("could not connect")
             # libconcord says "Error connecting or finding the remote", which reads as
@@ -960,14 +973,13 @@ class Remote:
             self._open = False
         self._log_trace("session failed" if kind else "session")
 
-    def _replug_pause(self, deadline, reminder):
+    def _replug_pause(self, deadline, reminder, timed_out=None):
         if self.cancelled:
             raise Cancelled("Cancelled.")
         now = time.monotonic()
         if now > deadline:
-            raise RemoteError(f"The remote was not plugged back in within "
-                              f"{REPLUG_WAIT_S // 60} minutes. Nothing was changed. Try "
-                              "again when it is plugged in.")
+            raise RemoteError(timed_out or REPLUG_TIMED_OUT.format(
+                minutes=REPLUG_WAIT_S // 60), code=LC_ERROR_CONNECT, operation="connect")
         if now >= self._next_reminder:
             self._next_reminder = now + REPLUG_REMIND_EVERY_S
             left = round(deadline - now)
@@ -979,31 +991,75 @@ class Remote:
             self.lib.deinit_concord()
             self._open = False
 
-    def _identify_now(self, callback) -> int:
-        """Connect and ask at once: the moment after a remote appears is when it listens."""
+    def _start_wait(self, ask):
+        """Tell the person what to do, and when the wait for it ends."""
+        self.on_wait(ask)
+        now = time.monotonic()
+        self._next_reminder = now + REPLUG_REMIND_EVERY_S
+        return now + REPLUG_WAIT_S
+
+    def _connect_when_plugged_in(self, deadline, reminder, timed_out=None,
+                                 retry=False) -> int:
+        """Wait for a remote to appear on USB and connect the moment it does: some remotes
+        listen only then. With `retry`, also try to connect every PLUG_IN_RETRY_S, for a
+        remote that is not a HID device and so is never seen appearing. Returns
+        init_concord's answer once it is something other than "no remote"."""
+        next_try = time.monotonic() + PLUG_IN_RETRY_S
+        was_present = False
+        while True:
+            # the moment it appears; one that is there and will not open, every few seconds
+            present = bool(self.lib.lc_remote_present())
+            if (present and not was_present) or (retry and time.monotonic() >= next_try):
+                err = self.lib.init_concord()
+                if err != LC_ERROR_CONNECT or not retry:
+                    return err
+                next_try = time.monotonic() + PLUG_IN_RETRY_S
+            was_present = present
+            self._replug_pause(deadline, reminder, timed_out)
+
+    def _usbnet_remote_seen(self) -> bool:
+        """Whether the last connection attempt came across a 900, 1000 or 1100 on USB.
+        lc_remote_present sees HID remotes only; for these, libconcord's own trace is
+        the word - it names the usbnet remote whenever it finds one, connected or not."""
+        trace = self._trace("lc_get_trace") or b""
+        return b"usbnet remote" in trace
+
+    def _may_wait_for_plug_in(self) -> bool:
+        """Whether a failed connection is worth waiting out: someone to tell, nothing on
+        USB, and a libconcord that tells HID remotes appearing (lc_remote_present) and
+        reaches the usbnet ones by itself (USB_LINK_SYMBOL) - without it, a 900 still
+        bringing its network link up looks exactly like no remote at all."""
+        return (self.on_wait is not None and not self.cancelled
+                and hasattr(self._direct, "lc_remote_present")
+                and hasattr(self._direct, USB_LINK_SYMBOL)
+                and not self.lib.lc_remote_present()
+                and not self._usbnet_remote_seen())
+
+    def _connect(self) -> int:
+        """Connect; with nothing plugged in, wait for a remote to be plugged in."""
         err = self.lib.init_concord()
-        if err:
-            return err
-        self._open = True
-        return self.lib.get_identity(callback, None)
+        if err == LC_ERROR_CONNECT and self._may_wait_for_plug_in():
+            deadline = self._start_wait(PLUG_IN_ASK)
+            timed_out = (f"{PLUG_IN_TIMED_OUT.format(minutes=REPLUG_WAIT_S // 60)}"
+                         f"\n\n{connection_advice()}")
+            err = self._connect_when_plugged_in(deadline, PLUG_IN_REMIND, timed_out,
+                                                retry=True)
+        return err
 
     def _identity_after_replug(self, callback, err) -> int:
         """The remote did not answer: wait for the person to plug it in again and ask the
         moment it is back. `err` is how the first attempt ended."""
         unplugged = err == LC_ERROR_CONNECT   # pulled out while libconcord waited
-        self.on_wait(REPLUG_BACK if unplugged else REPLUG_ASK)
+        deadline = self._start_wait(REPLUG_BACK if unplugged else REPLUG_ASK)
         self._close()
-        deadline = time.monotonic() + REPLUG_WAIT_S
-        self._next_reminder = time.monotonic() + REPLUG_REMIND_EVERY_S
         if not unplugged:
             while self.lib.lc_remote_present():
                 self._replug_pause(deadline, REPLUG_REMIND_UNPLUG)
-        while not self.lib.lc_remote_present():
-            self._replug_pause(deadline, REPLUG_REMIND_PLUG)
-        err = self._identify_now(callback)
-        if err and not self._open:
-            self._check(err, "connect")
-        return err
+        # no retries: these are HID remotes, and the moment one is back is when it listens
+        self._check(self._connect_when_plugged_in(deadline, REPLUG_REMIND_PLUG),
+                    "connect")
+        self._open = True
+        return self.lib.get_identity(callback, None)
 
     # reading
     def identity(self, on_progress=None) -> dict:

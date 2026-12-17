@@ -87,3 +87,11 @@ def test_a_status_label_s_colour_comes_from_its_palette(qapp_or_skip, base):
         sheet = log_style.text_colour(kind, label)
         assert sheet == f"color: {log_style.colour(kind, palette).name()};"
         assert log_style.contrast(QColor(sheet[7:-1]), QColor(base)) >= 4.5
+
+
+def test_the_plug_in_ask_and_its_reminder_stand_out():
+    from afterglow import concord
+    from afterglow.gui import log_style
+    assert log_style.kind_of(concord.PLUG_IN_ASK) == log_style.ASK
+    assert log_style.kind_of(concord.PLUG_IN_REMIND.format(left="2:30")) == log_style.ASK
+    assert log_style.kind_of("Connecting to the remote...") is None
