@@ -98,6 +98,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 5xx: a device's own Sound and Picture pages keep Logitech's buttons.** An
+  import kept only which of the two a device had, and a build filled them with the
+  commands whose names looked like sound or picture settings: rows Logitech never had
+  appeared, and theirs - one with no button on the device's own page, a label of its
+  own - were lost. An import now keeps them, row for row, and a build shows them.
+
 - **Linux: the window icon is drawn at its size on a scaled desktop.** At 125% the
   bundle's Qt asked for a 20-pixel icon and was given 25, scaled down again.
 

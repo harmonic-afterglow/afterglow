@@ -383,6 +383,43 @@ def device_layout_kinds(image: Image, layout_codes: dict[int, str]) -> dict[int,
     return out
 
 
+def device_layout_rows(image: Image, layout_codes: dict[int, str]
+                       ) -> dict[int, dict[str, list[tuple[int, str]]]]:
+    """Each device's own Sound and Picture screens, the ones its pages' layout keys
+    open, read as Logitech laid them out: ``(command id, label)`` page by page and
+    corner by corner, by device index and kind. A screen with no buttons reads as an
+    empty list - Logitech's show none, often."""
+    out = {}
+    for device, ordinals in command_pages(image).items():
+        found: dict[str, int] = {}
+        for ordinal in ordinals:
+            screen = image.screens[ordinal]
+            for entry in list(screen["header_entries"]) + [
+                    entry for slot in screen["slots"] for entry in slot["entries"]]:
+                kind = layout_codes.get(entry["key_code"])
+                if kind is None or kind in found:
+                    continue
+                target = next((step[1] for step in image.row(entry) if step[0] == MODE),
+                              None)
+                if target is not None and 0 <= target < len(image.screens):
+                    found[kind] = target
+        rows = {}
+        for kind, target in found.items():
+            listed = []
+            for slot in image.screens[target]["slots"]:
+                items = image.page_text(slot["program_offset"])
+                sends = _touch_sends(image, slot) or {}
+                for position in range(4 if sends else 0):
+                    command = sends.get(position)
+                    lines = _button_label(items, position) if command is not None else None
+                    if lines and command >> 8 == device:
+                        listed.append((command, image.join(lines)))
+            rows[kind] = listed
+        if rows:
+            out[device] = rows
+    return out
+
+
 def device_lists(image: Image) -> list[list[tuple[int, list[str] | None]]]:
     """Every Devices list: each row's opened page and its label's lines, page by page and
     corner by corner. Logitech draws one per activity, each in its own order."""
@@ -1027,12 +1064,16 @@ KEY_LEAD_MS = 50           # the lead-in of the record a key sends (devices.KEY_
 
 
 def project_devices(image: Image, native: list[dict], notes: list[str] | None = None,
-                    naming: dict | None = None) -> list[dict]:
+                    naming: dict | None = None, layout_rows: dict | None = None
+                    ) -> list[dict]:
     """The project's devices: ``native`` (command_index.portable_devices, every command
     with its waveform and a numbered name) given their names, power, inputs and keys.
     What could not be carried over is said in ``notes``; ``naming``, when given, is
-    filled with each command id's device id and name, which activities refer to."""
+    filled with each command id's device id and name, which activities refer to.
+    ``layout_rows`` (device_layout_rows) are each device's own Sound and Picture
+    buttons: kept as its ``layout_buttons``, and the name of a command only they show."""
     notes = [] if notes is None else notes
+    layout_rows = layout_rows or {}
     named = variable_labels(image)
     # a device with no page of commands is named by its Devices list row
     named = {**device_list_order(image)[1], **named}
@@ -1117,8 +1158,14 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         holds = _held_copies(device["signals"], ids, known)
         same.update({command: twin for command, (twin, _ms) in holds.items()})
         copies = _press_copies(device["signals"], ids, known)
+        own_rows = layout_rows.get(index, {})
+        shown = {}
+        for kind in sorted(own_rows):
+            for command, text in own_rows[kind]:
+                shown.setdefault(command, text)
         names = _command_names({command: name for command, name in ids.items()
-                                if command not in same}, page, state, copies, bound)
+                                if command not in same}, page, state, copies, bound,
+                               shown)
         names.update({command: names[twin] for command, twin in same.items()})
         slots = defaultdict(list)
         for key, command in page["keys"].items():
@@ -1150,6 +1197,12 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
             project["screen_buttons"] = [
                 [names[same.get(entry[0], entry[0])], entry[1]] if entry else None
                 for entry in layout if entry is None or entry[0] in ids]
+        # its own Sound and Picture buttons, as Logitech's pages show them
+        if own_rows:
+            project["layout_buttons"] = {
+                kind: [[text, names[same.get(command, command)]]
+                       for command, text in listed if same.get(command, command) in names]
+                for kind, listed in own_rows.items()}
         # kept on only where what Help sends is a power toggle: a television's copies
         # that only Help's Off asks after send PowerOff, which is no way to turn one on
         if state.get("always_on") and "Toggle" not in names[state["power"]["on"]]:
@@ -1409,10 +1462,12 @@ def activity_keys(image: Image) -> dict[int, str]:
 
 def _command_names(ids: dict[int, str], page: dict, state: dict,
                    copies: dict[int, str] | None = None,
-                   bound: dict[int, str] | None = None) -> dict[int, str]:
+                   bound: dict[int, str] | None = None,
+                   shown: dict[int, str] | None = None) -> dict[int, str]:
     """Each command's name: its button's label, else the key it is bound to on its
     device's pages, else the command it is a press-only copy of, else the part it plays
     in the device's power, inputs or other states, else the key an activity binds it to,
+    else its button's label on the device's own Sound or Picture screen (``shown``),
     else its numbered name. Two commands never share one."""
     by_key = {}
     for key, command in sorted(page["keys"].items()):
@@ -1444,7 +1499,8 @@ def _command_names(ids: dict[int, str], page: dict, state: dict,
             roles.setdefault(command, f"Input{value + 1}")
     out, used = {}, set()
     # the drawn names first, so a key's or a role's name never takes a button's own
-    for source in (page["names"], by_key, copies or {}, roles, bound or {}, ids):
+    for source in (page["names"], by_key, copies or {}, roles, bound or {}, shown or {},
+                   ids):
         for command in ids:
             if command in out or command not in source:
                 continue

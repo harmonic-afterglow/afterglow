@@ -107,11 +107,12 @@ def import_project(source, profile, context) -> ImportResult:
     notes: list[str] = []
     naming: dict = {}
     image = importing.Image(payload, keys.Keypad.of(profile))
-    devices = importing.project_devices(image, command_index.portable_devices(
-        ownership, native["keys"], native["ui"]["device_menus"]), notes, naming)
     layout_codes = {keys.code(scan): kind for kind, (name, _title) in LAYOUTS.items()
                     for key, scan in ((profile.vocabulary or {}).get("layout_key_scans")
                                       or {}).items() if key == name}
+    devices = importing.project_devices(image, command_index.portable_devices(
+        ownership, native["keys"], native["ui"]["device_menus"]), notes, naming,
+        importing.device_layout_rows(image, layout_codes) if layout_codes else None)
     activities, off = importing.Activities(image, devices, naming, notes,
                                            layout_codes).read()
     # A 5xx's menu rows draw no icon, so no row says a type: a device is a Home appliance
@@ -125,6 +126,15 @@ def import_project(source, profile, context) -> ImportResult:
             device = devices[index]
             if tuple(kinds) != activity_layouts.device_kinds(device):
                 device["layouts"] = list(kinds)
+    # a device's own Sound and Picture buttons, as read, for the layouts it has: what its
+    # commands' names would suggest is not what a build shows for them (one with no label
+    # of its own is left off), so the rows are kept even where they look alike
+    for device in devices:
+        rows = device.pop("layout_buttons", None) or {}
+        kept = {kind: listed for kind, listed in rows.items()
+                if kind in activity_layouts.device_kinds(device)}
+        if kept:
+            device["layout_buttons"] = kept
     for activity in activities:
         activity["type"] = GENERIC_ACTIVITY
     # a command record the reader cannot read is missing from its device: said, by device

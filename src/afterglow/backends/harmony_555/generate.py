@@ -1167,9 +1167,13 @@ class Image:
         header = [row for row in source["keys"] if row[2] == OBJECT] + list(layout_rows)
         spec = (self.project.get("devices") or [])[lowered["index"]]
         by_name = {command["name"]: command for command in lowered["commands"]}
+        # the buttons the device keeps (layout_buttons), as Logitech laid them out, are
+        # all shown - one sent from nowhere else has no label of its own - and of the
+        # ones guessed from its commands' names, those its own pages show
+        kept = (spec.get("layout_buttons") or {}).get(kind) is not None
         buttons = [(label, by_name[name]) for label, _device, name, *_icon
                    in activity_layouts.device_layout(spec, kind)["soft_buttons"]
-                   if name in by_name and not by_name[name]["hidden"]]
+                   if name in by_name and (kept or not by_name[name]["hidden"])]
         corner_keys = self.corner_keys()
         chunks = [buttons[at:at + CORNERS] for at in range(0, len(buttons), CORNERS)] or [[]]
         pages = []
