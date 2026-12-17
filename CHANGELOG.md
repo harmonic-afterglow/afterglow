@@ -98,6 +98,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Linux: the window icon is drawn at its size on a scaled desktop.** At 125% the
+  bundle's Qt asked for a 20-pixel icon and was given 25, scaled down again.
+
 - **Harmony One import: a name Logitech's pages split after a hyphen reads back as one
   word.** "InputMd/Cd-" over "r" came back as "InputMd/Cd- r", with a space the original
   never had; it is now "InputMd/Cd-r", as Logitech's software named it.
