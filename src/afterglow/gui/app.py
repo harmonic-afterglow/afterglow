@@ -11,7 +11,7 @@ from ..qt.QtWidgets import (
     QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QLabel,
     QMainWindow, QMessageBox, QRadioButton, QTabWidget, QVBoxLayout
 )
-from ..qt.QtCore import QRectF, QSettings, QSize, Qt, QUrl
+from ..qt.QtCore import QRectF, QSettings, QSize, Qt, QTimer, QUrl
 from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
                          QPainter, QPixmap)
 from ..qt.QtSvg import QSvgRenderer
@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self.status.limits_clicked.connect(self._show_space)
         self._detail = None
         self.setStatusBar(self.status)
+        # a newer release, when there is one: a field of its own (update_check)
+        from .update_check import UpdateCheck
+        self.update_check = UpdateCheck(self.status, parent=self)
         # How much of the remote the project takes: built in the background after each
         # change, measured against the remote's limits (space.py, space_meter.py)
         from .space_meter import SpaceMeter
@@ -209,7 +212,13 @@ class MainWindow(QMainWindow):
         help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
         help_menu.addAction(_act("Show log file", self._show_log))
         help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
+        help_menu.addAction(_act("Check for Updates...", self.check_for_updates))
         help_menu.addAction(_act("About", self._about))
+
+    def check_for_updates(self):
+        """Ask GitHub now, whatever the automatic setting, and say the answer."""
+        from .update_check import check_now
+        self._update_dialog = check_now(self)
 
     def setup_usb_link(self):
         """Re-open the startup offer on demand, whatever was answered before."""
@@ -966,7 +975,9 @@ class MainWindow(QMainWindow):
             f"<b>Afterglow</b> {__version__}<br><br>"
             "Sets up universal remote controls whose manufacturer's service has shut "
             "down. Builds and projects stay on this computer. Optional online device "
-            "sources fetch only catalogue records you choose to search or import."
+            "sources fetch only catalogue records you choose to search or import, and "
+            "once a day Afterglow asks github.com for its newest release (Help > Check "
+            "for Updates turns that off)."
             "<br><br>"
             "Free software, GPL-3.0-or-later. Some artwork and data files are "
             "Logitech's and are not covered by that licence - see the NOTICE.md in the "
@@ -1574,6 +1585,8 @@ def main():
     if not win.reopen_last_project():
         from .default_remote import ask_at_first_start
         win.start_with_default_remote(ask_at_first_start(win))
+    # after the window and whatever it asked at start: never in their way
+    QTimer.singleShot(5000, win.update_check.start)
     sys.exit(app.exec())
 
 

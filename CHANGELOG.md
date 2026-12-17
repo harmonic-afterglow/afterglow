@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Afterglow says when a newer release is out.** Once a day, a few seconds after it
+  starts, it asks github.com for the newest Afterglow release and, when that is newer,
+  shows "Afterglow 0.4.0 is available" in the status bar: click it to open the
+  release page or to skip that version. Nothing is downloaded or installed, and
+  nothing about you or your remote is sent. Help > Check for Updates... asks at once
+  and turns the daily check off.
+
 - **A bar at the bottom of the window shows how much of the remote a project takes.**
   - It measures the configuration as it would be built now, in the background a moment
     after each change, and greys while it catches up. It shows how full the remote is

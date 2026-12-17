@@ -104,6 +104,8 @@ from afterglow import ezhex, ir_protocol  # noqa: E402
 _PROTOCOLS = ROOT / "src" / "afterglow" / "library" / "protocols"
 ir_protocol.LIBRARY = _PROTOCOLS
 os.environ.setdefault("AFTERGLOW_PROTOCOLS", str(_PROTOCOLS))
+# no automatic update check (updates.py): a test asks with a fetch of its own
+os.environ.setdefault("AFTERGLOW_NO_UPDATE_CHECK", "1")
 
 # Every real configuration the maintainer may have, in the order tests prefer them.
 # Dumps read off real remotes. Deliberately NOT any config Afterglow produced: a
