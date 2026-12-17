@@ -1283,7 +1283,8 @@ class Activities:
             elif step[0] in (SEND, WAIT):
                 self.left_out["a command or wait no device has"] += 1
                 return None
-        return out
+        from ...pauses import one_step_per_pause
+        return one_step_per_pause(out)
 
     def _held_ms(self, device_id: str, name: str, repeats: int) -> int:
         """How long a code sent ``repeats`` times lasts, to the nearest 100 ms."""

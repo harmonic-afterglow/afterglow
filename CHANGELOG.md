@@ -122,6 +122,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   allowed 15. Such a project still opens; the Limits marker shows the devices over, and
   Flash and Export say to remove devices.
 
+- **Harmony One, 800, 600, 650, 665, 700 and 5xx: a pause in a sequence holds every device
+  after it.** A button's "TV Select, wait 3 seconds, receiver Number1" sent the receiver's
+  code at once: the remote holds back only the devices a wait names, and the wait named
+  the TV (found by Danny Bloe in the firmware; measured on the 555's own firmware). A
+  pause now waits for every device the sequence sends to after it, and an import reads
+  those waits back as the one pause. An activity's start keeps Logitech's single wait,
+  and a start pause whose device is no longer in the project now waits for the device
+  before it instead of being dropped.
+
 - **Harmony 600, 650, 665 and 700: a long sequence sends all of its steps.** The remote
   holds 40 steps in hand at once and drops the rest, so a button of about 38 commands and
   pauses or more lost its last ones (found by Danny Bloe in the firmware). A sequence
