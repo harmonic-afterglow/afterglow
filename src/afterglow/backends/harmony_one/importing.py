@@ -223,7 +223,12 @@ class Image:
             if not out:
                 out = line
             elif self.text.logitech:
-                split = out[-1:].isalnum() and line[:1].isupper() and " " not in line
+                # Logitech's compiler splits a word before a capital and after a
+                # single hyphen (pages.pad_words): "InputMd/Cd-" over "r" is one name
+                hyphen = (out.endswith("-") and not out.endswith("--")
+                          and not out[-2:-1].isspace())
+                split = hyphen or (out[-1:].isalnum() and line[:1].isupper()
+                                   and " " not in line)
                 out += line if split else " " + line
             else:
                 # This builder wraps at spaces and splits a word only where it stops

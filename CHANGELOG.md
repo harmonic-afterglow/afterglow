@@ -98,6 +98,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One import: a name Logitech's pages split after a hyphen reads back as one
+  word.** "InputMd/Cd-" over "r" came back as "InputMd/Cd- r", with a space the original
+  never had; it is now "InputMd/Cd-r", as Logitech's software named it.
+
 - **Saving an activity you did not change no longer marks the project unsaved.** Save in
   the activity editor, or in a Sound or Picture layout, left the title's star and
   "Unsaved changes" even when nothing had changed.
