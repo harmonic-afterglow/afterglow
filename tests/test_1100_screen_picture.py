@@ -93,7 +93,7 @@ def test_a_drag_from_one_side_bar_place_to_another_swaps_them_and_shows_both(pag
     end = picture.side_rect("SideBarRight3").center()
 
     def send(kind, point, button, buttons):
-        event = QMouseEvent(kind, QPointF(point), picture.mapToGlobal(QPointF(point)),
+        event = QMouseEvent(kind, QPointF(point), QPointF(picture.mapToGlobal(QPointF(point).toPoint())),
                             button, buttons, Qt.KeyboardModifier.NoModifier)
         QApplication.sendEvent(picture, event)
 
@@ -250,7 +250,8 @@ def test_the_picture_gives_way_to_the_words_under_it(qapp_or_skip):
     holder = editor.stack.currentWidget()
     assert isinstance(holder, QScrollArea)
     picture, hint = page._pictures[corner], page._hints[corner]
-    for height in (640, 600):                    # the usual size, then shorter
+    # as tall as the 1100 asks for and shorter; Qt 5's metrics need ~650 at least
+    for height in (760, 700):
         editor.resize(900, height)
         for _ in range(3):
             QApplication.processEvents()

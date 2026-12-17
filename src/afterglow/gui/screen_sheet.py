@@ -188,7 +188,20 @@ def _name(group, choice) -> str:
     chosen_group, role = choice if isinstance(choice, tuple) else (group, choice)
     prefix = "Disabled " if chosen_group == QPalette.ColorGroup.Disabled and \
         group != QPalette.ColorGroup.Disabled else ""
-    return prefix + role.name
+    return prefix + _role_name(role)
+
+
+def _role_name(role) -> str:
+    """A palette role's name. PyQt6's enums carry it; PyQt5's are plain numbers, so
+    there it is looked up among QPalette's own names."""
+    name = getattr(role, "name", None)
+    if isinstance(name, str):
+        return name
+    kind = QPalette.ColorRole
+    old = {"Background", "Foreground", "NColorRoles"}      # Qt 5's other names
+    return next((attr for attr in dir(QPalette) if attr not in old
+                 and isinstance(getattr(QPalette, attr, None), kind)
+                 and getattr(QPalette, attr) == role), str(int(role)))
 
 
 def pick_named(palette: QPalette, group, choices, backs, needed: float) -> tuple:
@@ -226,7 +239,7 @@ def _panel(palette: QPalette, group, base: QColor):
         colour = palette.color(group, choice)
         step = contrast(colour, base)
         if PANEL_STEP <= step <= PANEL_MOST and contrast(ink, colour) >= TEXT_CONTRAST:
-            return colour, False, choice.name
+            return colour, False, _role_name(choice)
     return palette.color(group, role.Window), True, "Window, outlined"
 
 
@@ -605,7 +618,7 @@ class Elided(Quiet):
             x += max(0.0, (rect.width() - width) / 2)
         elif align & Qt.AlignmentFlag.AlignRight:
             x += max(0.0, rect.width() - width)
-        flags = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         if bold:
             painter.setFont(heavy)
             painter.drawText(QRectF(x, rect.top(), rect.right() - x, rect.height()),
@@ -836,7 +849,7 @@ class SheetCanvas(QWidget):
             painter.setFont(small)
             painter.setPen(colour["page_text"])
             painter.drawText(QRectF(block.x() + PAD + 2, block.y() + 2, block.width(), HEAD),
-                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                              self.sheet.heading(page))
             for slot in range(self.sheet.per_page):
                 index = page * self.sheet.per_page + slot

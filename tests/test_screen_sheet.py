@@ -623,7 +623,7 @@ def _double_click_then_drag(view, point, sheet):
 
     def send(kind, at, buttons):
         at = QPointF(at)
-        event = QMouseEvent(kind, at, viewport.mapToGlobal(at), Qt.MouseButton.LeftButton,
+        event = QMouseEvent(kind, at, QPointF(viewport.mapToGlobal(at.toPoint())), Qt.MouseButton.LeftButton,
                             buttons, Qt.KeyboardModifier.NoModifier)
         QApplication.sendEvent(viewport, event)
     left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton

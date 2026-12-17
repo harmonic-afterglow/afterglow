@@ -12,8 +12,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtWidgets import QStatusBar, QToolButton, QWidget
+from ..qt.QtCore import QSize, Qt, pyqtSignal
+from ..qt.QtWidgets import (QSizePolicy, QStatusBar, QStyle, QStyleOptionToolButton,
+                             QStylePainter, QToolButton, QWidget)
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 from .space_bar import LimitsMarker, SpaceBar
@@ -59,8 +60,45 @@ def _middle(metrics, text: str, room: int) -> str:
     return text[:4] + "..."
 
 
-def _field(tooltip: str) -> QToolButton:
-    button = QToolButton()
+class _Field(QToolButton):
+    """A field of the strip that gives way in a narrow window: at its own width while
+    there is room, and down to a few letters, its text cut with "...", where there is
+    not. At their full widths the fields with Qt 5's wider letters made the window wider
+    than an 800-pixel screen."""
+
+    LEAST = 48                            # pixels a field keeps however narrow
+
+    def __init__(self, gives_way: bool = True, parent=None):
+        super().__init__(parent)
+        self.gives_way = gives_way
+        if gives_way:
+            # a tool button is Fixed: its layout would never take less than its full
+            # width. Maximum, not Preferred: it shrinks and never grows
+            self.setSizePolicy(QSizePolicy.Policy.Maximum,
+                               self.sizePolicy().verticalPolicy())
+
+
+    def minimumSizeHint(self):                               # noqa: N802 - Qt's name
+        if not self.gives_way:
+            return super().minimumSizeHint()
+        return QSize(min(self.sizeHint().width(), self.LEAST), self.sizeHint().height())
+
+    def paintEvent(self, _event):                            # noqa: N802 - Qt's name
+        if not self.gives_way:
+            super().paintEvent(_event)
+            return
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        spare = self.width() - self.sizeHint().width()
+        if spare < 0 and option.text:
+            metrics = self.fontMetrics()
+            option.text = _shortened(metrics, option.text,
+                                     max(8, metrics.horizontalAdvance(option.text) + spare))
+        QStylePainter(self).drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
+
+
+def _field(tooltip: str, gives_way: bool = True) -> QToolButton:
+    button = _Field(gives_way)
     button.setAutoRaise(True)                  # flat until hovered, like KWrite's
     button.setToolTip(tooltip)
     if sys.platform == "darwin":
@@ -98,7 +136,9 @@ class ProjectStatusBar(QStatusBar):
         self._remote_tip = ("The remote this project is for. Click to move the "
                             "project to another remote - you see every change first.")
         self.remote = _field(self._remote_tip)
-        self.saved = _field("Click to save")
+        # Saved stays whole: it keeps its place beside a message, and squeezed while the
+        # other fields showed it took back its room under the message and cut it
+        self.saved = _field("Click to save", gives_way=False)
         self.space = SpaceBar()
         self.limits = LimitsMarker()
         # the informational fields stay at the right, next to the bar, while no message
