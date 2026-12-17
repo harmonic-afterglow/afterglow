@@ -36,7 +36,7 @@ from .activity_sheet import ActivityScreenPage
 from .device_screen import same_name
 from .favourites_sheet import FavouritesSheet
 from .screen_picture import ScreenPicture
-from .screen_sheet import Quiet, roomy
+from .screen_sheet import Column, Quiet, roomy
 from .symbols import icon as symbol
 
 TITLES = {"Transport": "Transport", "Numbers": "Numbers", "Favorites": "Favourites",
@@ -269,13 +269,15 @@ class ActivityTabsPage(QWizardPage):
         stack = QStackedWidget()
         self._stacks[corner] = stack
         view = QWidget()
-        column = QVBoxLayout(view)
+        # the picture takes the room there is, up to its own proportions, and the
+        # words under it stay in view (Column)
+        column = Column(view)
         column.setContentsMargins(0, 0, 0, 0)
         note = Quiet()
         note.setWordWrap(True)
         note.hide()
         self._notes[corner] = note
-        column.addWidget(note)
+        column.add(note)
         picture = ScreenPicture(self.model.get("side_bars") or [],
                                 lambda slot, c=corner: self.face(self._group(c), slot),
                                 lambda slot, c=corner: self.tip(self._group(c), slot))
@@ -284,9 +286,7 @@ class ActivityTabsPage(QWizardPage):
             lambda one, other, c=corner: self.swap_slots(self._group(c), one, other))
         picture.middle_clicked.connect(lambda index, c=corner: self.open_middle(c, index))
         self._pictures[corner] = picture
-        # the picture takes the room there is, up to its own proportions, and the
-        # words under it stay in view
-        column.addWidget(picture, 1)
+        column.add(picture, 1)
         under = QHBoxLayout()
         hint = Quiet()
         hint.setWordWrap(True)
@@ -297,8 +297,7 @@ class ActivityTabsPage(QWizardPage):
         edit.hide()
         self._edits[corner] = edit
         under.addWidget(edit, 0, Qt.AlignmentFlag.AlignTop)
-        column.addLayout(under)
-        column.addStretch()
+        column.add(under)
         stack.addWidget(view)
         for tab in tabs:
             full = None

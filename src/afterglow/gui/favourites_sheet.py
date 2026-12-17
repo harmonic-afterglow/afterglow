@@ -28,13 +28,12 @@ from pathlib import Path
 from ..qt.QtCore import QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import QFont, QFontMetrics, QIcon, QPixmap
 from ..qt.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
-                             QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout,
-                             QWidget, QWizardPage)
+                             QSizePolicy, QStackedWidget, QToolButton, QWidget, QWizardPage)
 
 from .activity_buttons import PROJECT_SETTINGS, FavouriteDialog, _describe, _find_image
 from .drag_rows import moved_list
 from .ui_helpers import FilterCombo
-from .screen_sheet import Elided, Quiet, ScreenSheet, modifier
+from .screen_sheet import Column, Elided, Quiet, ScreenSheet, modifier
 from .symbols import icon as symbol
 
 NUMBER = re.compile(r"\d+([.-]\d+)?")
@@ -68,25 +67,20 @@ class _Hint(Quiet):
 
 
 class _Said(_Hint):
-    """A line wrapped in the width it is given, which sets its own height: asking the
-    layout height for width made the editor's whole page height-for-width, and its scroll
-    area grew a scroll bar. It keeps the room the longest of `others()` - what each of
-    the other places would say - needs, at least one line: a duplicate or a cut that came
-    or went had moved the fields row and the tiles by a line, under the pointer and
-    mid-word while a label was typed."""
+    """A line wrapped in the width it is given. Its height for a width is the room the
+    longest of `others()` - what each of the other places would say - needs there, at
+    least one line: a duplicate or a cut that came or went had moved the fields row and
+    the tiles by a line, under the pointer and mid-word while a label was typed. The
+    page's Column asks it (screen_sheet.Column); it sets nothing on itself - it once set
+    its own height from its resize event, inside a layout pass."""
 
     others = staticmethod(lambda: [])
 
-    def setText(self, text: str):                         # noqa: N802 - Qt's name
-        super().setText(text)
-        self._fit()
+    def hasHeightForWidth(self):                         # noqa: N802 - Qt's name
+        return True
 
-    def resizeEvent(self, event):                         # noqa: N802 - Qt's name
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self):
-        width = max(1, self.width())
+    def heightForWidth(self, width):                     # noqa: N802 - Qt's name
+        width = max(1, width)
         height = max(self.fontMetrics().lineSpacing(),
                      QLabel.heightForWidth(self, width) if self.text() else 0)
         heavy = QFont(self.font())
@@ -97,8 +91,14 @@ class _Said(_Hint):
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
             height = max(height, metrics.boundingRect(
                 QRect(0, 0, width, 10000), Qt.TextFlag.TextWordWrap, plain).height())
-        if height != self.height() or height != self.minimumHeight():
-            self.setFixedHeight(height)
+        margins = self.contentsMargins()
+        return height + margins.top() + margins.bottom()
+
+    def sizeHint(self):                                  # noqa: N802 - Qt's name
+        return QSize(1, self.heightForWidth(max(1, self.width())))
+
+    def minimumSizeHint(self):                           # noqa: N802 - Qt's name
+        return QSize(1, self.fontMetrics().lineSpacing())
 
 
 class FavouritesSheet(QWizardPage):
@@ -137,7 +137,8 @@ class FavouritesSheet(QWizardPage):
         self._logitech = remote.favourites_logitech if remote is not None else None
         self._limit = remote.favourites_limit if remote is not None else None
         self._seen = remote.favourites_seen if remote is not None else None
-        layout = QVBoxLayout(self)
+        # the parts' heights the layout's own (Column): see _Said
+        layout = Column(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
         self.add_btn = QPushButton(symbol("add"), "Add favourite...")
@@ -156,7 +157,7 @@ class FavouritesSheet(QWizardPage):
             head = QHBoxLayout()
             head.addWidget(self.summary, 1)
             head.addWidget(self.add_btn)
-            layout.addLayout(head)
+            layout.add(head)
 
         self.sheet = ScreenSheet(grid, self.describe)
         self.sheet.gaps = False           # the remote fills its pages with no gaps
@@ -175,7 +176,7 @@ class FavouritesSheet(QWizardPage):
         self.sheet.remove_requested.connect(lambda _index: self._remove())
         self.sheet.edit_requested.connect(lambda _index: self._edit())
         self.sheet.hint.connect(self._hint)
-        layout.addWidget(self.sheet, 1)
+        layout.add(self.sheet, 1)
 
         self.under = QStackedWidget()
         self.fields = self._fields()
@@ -188,17 +189,17 @@ class FavouritesSheet(QWizardPage):
         # the hint takes the fields' own room while a tile is held, never more: a
         # wrapped line asked for its height and the page grew a scroll bar mid-drag
         self.under.setFixedHeight(self.fields.sizeHint().height())
-        layout.addWidget(self.under)
+        layout.add(self.under)
         # the picked one's place, and its duplicate and its cut, whole: the point of the
         # row, never cut to "page 1, plac..."
         self.said = _Said()
         self.said.setWordWrap(True)
         self.said.setTextFormat(Qt.TextFormat.RichText)
-        self.said.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.said.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.said.setMinimumWidth(1)
         self.said.others = lambda: [self._lead_said()] + [
             self._said(index) for index in range(len(self.entries))]
-        layout.addWidget(self.said)
+        layout.add(self.said)
         # one line cut to the room, whole in its tooltip: a wrapped label asks for a
         # height for its width, and the 1100's screen tab grew a scroll bar
         self.untested = Elided(quiet=True)
@@ -208,8 +209,8 @@ class FavouritesSheet(QWizardPage):
         note = remote.favourites_note(PROJECT_SETTINGS.get("skin")) if remote else None
         self.note = Elided(note or "", quiet=True)
         self.note.setVisible(bool(note))
-        layout.addWidget(self.note)
-        layout.addWidget(self.untested)
+        layout.add(self.note)
+        layout.add(self.untested)
 
         # Many receivers need the channel number confirmed with OK. Without this the
         # favourite types the digits and sits there.
@@ -220,7 +221,7 @@ class FavouritesSheet(QWizardPage):
             "The key that confirms a channel number on the control device - often "
             "Select or OK. Leave blank if it tunes as soon as the digits are entered.")
         confirm_row.addWidget(self.confirm, 1)
-        layout.addLayout(confirm_row)
+        layout.add(confirm_row)
         self._control = existing.get("control")
         self._load_confirm_choices(existing.get("channel_confirm"), self._control)
         self._show(0 if self.entries else -1)
@@ -509,6 +510,9 @@ class FavouritesSheet(QWizardPage):
             self.later_btn.setEnabled(index < len(self.entries) - 1)
         for field in (self.label, self.tunes):
             field.blockSignals(False)
+        # the room the line keeps follows the list (its height for its width); asked
+        # here, after a change, never from inside a layout pass
+        self.said.updateGeometry()
 
     def _logo_menu(self):
         self.logo_menu.exec(self.logo.mapToGlobal(QPoint(0, self.logo.height())))
