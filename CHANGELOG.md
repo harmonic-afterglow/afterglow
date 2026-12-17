@@ -122,6 +122,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   allowed 15. Such a project still opens; the Limits marker shows the devices over, and
   Flash and Export say to remove devices.
 
+- **Harmony 600, 650, 665 and 700: a long sequence sends all of its steps.** The remote
+  holds 40 steps in hand at once and drops the rest, so a button of about 38 commands and
+  pauses or more lost its last ones (found by Danny Bloe in the firmware). A sequence
+  longer than any of Logitech's is now built in parts of 8, as the Harmony One's are.
+
 - **Harmony 5xx: a device's own Sound and Picture pages keep Logitech's buttons.** An
   import kept only which of the two a device had, and a build filled them with the
   commands whose names looked like sound or picture settings: rows Logitech never had
