@@ -36,10 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- **Harmony One: a device with no Screen page of its own lists its buttons in the order
-  of its commands**, as the Harmony 650 already did, in place of name order. Logitech's
-  own One pages are not in name order either. A device with a Screen page is built as
-  before.
+- **Harmony One and 800: a device with no Screen page of its own lists its buttons in
+  the order of its commands**, as the Harmony 650 already did, in place of name order.
+  Logitech's own One pages are not in name order either; the 800 follows the One, whose
+  pages it shares. A device with a Screen page is built as before.
 
 - **Screen buttons are arranged on the remote's own pages.** A device's Screen page, an
   activity's Screen buttons and the Sound and Picture layouts now draw every page at once,
