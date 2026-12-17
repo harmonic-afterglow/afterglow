@@ -12,8 +12,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from ..qt.QtCore import Qt, pyqtSignal
-from ..qt.QtWidgets import QStatusBar, QToolButton, QWidget
+from ..qt.QtCore import QSize, Qt, pyqtSignal
+from ..qt.QtWidgets import (QStatusBar, QStyle, QStyleOptionToolButton, QStylePainter,
+                             QToolButton, QWidget)
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 from .space_bar import LimitsMarker, SpaceBar
@@ -59,8 +60,30 @@ def _middle(metrics, text: str, room: int) -> str:
     return text[:4] + "..."
 
 
+class _Field(QToolButton):
+    """A field of the strip that gives way in a narrow window: at its own width while
+    there is room, and down to a few letters, its text cut with "...", where there is
+    not. At their full widths the fields with Qt 5's wider letters made the window wider
+    than an 800-pixel screen."""
+
+    LEAST = 48                            # pixels a field keeps however narrow
+
+    def minimumSizeHint(self):                               # noqa: N802 - Qt's name
+        return QSize(min(self.sizeHint().width(), self.LEAST), self.sizeHint().height())
+
+    def paintEvent(self, _event):                            # noqa: N802 - Qt's name
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        spare = self.width() - self.sizeHint().width()
+        if spare < 0 and option.text:
+            metrics = self.fontMetrics()
+            option.text = _shortened(metrics, option.text,
+                                     max(8, metrics.horizontalAdvance(option.text) + spare))
+        QStylePainter(self).drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
+
+
 def _field(tooltip: str) -> QToolButton:
-    button = QToolButton()
+    button = _Field()
     button.setAutoRaise(True)                  # flat until hovered, like KWrite's
     button.setToolTip(tooltip)
     if sys.platform == "darwin":

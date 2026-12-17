@@ -211,8 +211,11 @@ def test_a_long_line_never_widens_the_page(qapp_or_skip):
                 "favourites": [{"label": "TVP1", "channel": "1"}],
                 "hard_macros": {}, "enter": [], "leave": [], "properties": {}}
     editor = ActivityEditor(devices, existing=activity, remote="harmony-650")
-    editor.resize(900, 640)
     editor.show()
+    # the width the editors open at, whatever the test screen's: the show event fits
+    # the editor to the screen, and CI's 800 pixels with Qt 5's wider letters left the
+    # page too narrow for its fields row whatever the line said
+    editor.resize(900, 640)
     screen = editor.p3b
     editor.p3._set([("TVP1", "channel", "1", "")])
     editor.list.setCurrentRow(next(i for i in range(editor.list.count())
