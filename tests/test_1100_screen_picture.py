@@ -257,7 +257,7 @@ def test_the_picture_gives_way_to_the_words_under_it(qapp_or_skip):
         assert holder.verticalScrollBar().maximum() == 0, height
         bottom = hint.mapTo(holder.viewport(), hint.rect().bottomLeft()).y()
         assert bottom <= holder.viewport().height(), (height, bottom)
-        assert picture.height() <= picture.heightForWidth(picture.width())
+        assert picture.height() <= picture.tallest(picture.width())
     editor.close()
 
 
@@ -288,3 +288,39 @@ def test_the_1100_s_screens_ask_the_editor_for_room(qapp_or_skip):
     QApplication.processEvents()
     assert other.width() <= 900 + 1 or other.width() == room.width() - frame.width()
     other.close()
+
+
+def test_no_sheet_widget_changes_its_own_size_from_a_resize(qapp_or_skip):
+    """Qt 5 crashed when the picture set its own maximum height from its resize event,
+    re-entering the layout. The picture, the cut label and the favourites' note line
+    leave their sizes to the layout (screen_sheet.Column): none has a resize event."""
+    from afterglow.gui.favourites_sheet import _Said
+    from afterglow.gui.screen_picture import ScreenPicture
+    from afterglow.gui.screen_sheet import Elided
+    for cls in (ScreenPicture, Elided, _Said):
+        assert "resizeEvent" not in vars(cls), cls.__name__
+
+
+def test_a_column_gives_its_least_and_lets_a_picture_grow_to_its_proportions(
+        qapp_or_skip):
+    from afterglow.gui.screen_picture import ScreenPicture
+    from afterglow.gui.screen_sheet import Column, Quiet
+    from afterglow.qt.QtWidgets import QApplication, QWidget
+    holder = QWidget()
+    column = Column(holder)
+    column.setContentsMargins(0, 0, 0, 0)
+    picture = ScreenPicture([], lambda slot: ("", "", None, False), lambda slot: "")
+    words = Quiet("Click a side-bar place to change it. " * 4)
+    words.setWordWrap(True)
+    column.add(picture, 1)
+    column.add(words)
+    # asked for a width, only the least: the picture's minimum and the words' lines
+    assert column.heightForWidth(600) == 240 + words.heightForWidth(600) + column._gap()
+    for height in (900, 330):
+        holder.resize(600, height)
+        holder.show()
+        QApplication.processEvents()
+        assert picture.height() <= picture.tallest(600)
+        assert words.geometry().bottom() < height
+    assert picture.height() < picture.tallest(600)       # 330 high: it gave way
+    holder.close()

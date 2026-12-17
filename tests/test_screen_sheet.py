@@ -421,12 +421,19 @@ def test_enter_in_the_page_s_fields_never_presses_save(qapp_or_skip):
     dialog.close()
 
 
+def _settle():
+    from afterglow.qt.QtTest import QTest
+    for _ in range(3):
+        QTest.qWait(5)
+
+
 def test_a_long_list_says_how_much_of_it_is_in_view(qapp_or_skip):
     from afterglow.gui.device_screen import DeviceScreenPage
     rows = _rows(*[f"C{n}" for n in range(80)])
     page = DeviceScreenPage({"screen_buttons": []}, lambda: rows)
     page.resize(673, 532)
     page.show()
+    _settle()                         # the note follows a resize just after it
     assert page.count.isVisible()
     assert page.count.text() == f"{page.rows.rows} of 80 - scroll for more"
     page.find.setText("C7")
@@ -476,6 +483,7 @@ def test_the_count_reads_the_same_each_time(qapp_or_skip):
     page = DeviceScreenPage({"screen_buttons": []}, lambda: rows)
     page.resize(673, 532)
     page.show()
+    _settle()
     first = page.count.text()
     page._count()
     page._filter("")

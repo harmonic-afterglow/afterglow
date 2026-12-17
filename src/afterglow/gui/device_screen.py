@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QRect, QSize, Qt
+from ..qt.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from ..qt.QtGui import QFontMetrics, QPainter, QPalette, QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
                              QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
@@ -138,6 +138,13 @@ class WholeRows(QWidget):
         super().__init__(parent)
         self.view = view
         view.setParent(self)
+        # the owner's count note changes after a resize, never inside one: showing or
+        # hiding it re-entered the page's layout from the resize event
+        self._tell = QTimer(self)
+        self._tell.setSingleShot(True)
+        self._tell.setInterval(0)
+        self._tell.timeout.connect(lambda: self.resized() if self.resized is not None
+                                   else None)
         if hasattr(view, "setUniformItemSizes"):
             view.setUniformItemSizes(True)
         else:
@@ -160,7 +167,7 @@ class WholeRows(QWidget):
         self.rows = self.whole_rows()
         self.view.setGeometry(0, 0, self.width(), self.rows * self.row_height() + frame)
         if self.resized is not None:
-            self.resized()
+            self._tell.start()
 
     def whole_rows(self) -> int:
         """Whole rows that fit in this holder, from its own height and the row height
