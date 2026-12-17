@@ -131,6 +131,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and a start pause whose device is no longer in the project now waits for the device
   before it instead of being dropped.
 
+- **Harmony 600, 650, 665 and 700: a delay saved on the remote is not lost to old ones.**
+  The remote keeps six or eight delays saved with Help held. A slot no device used any
+  more was never freed, so once they were taken a newly saved delay was kept nowhere
+  (found by Danny Bloe). Each start now clears the unused slots, as Logitech's
+  configurations do.
+
 - **Harmony 600, 650, 665 and 700: a long sequence sends all of its steps.** The remote
   holds 40 steps in hand at once and drops the rest, so a button of about 38 commands and
   pauses or more lost its last ones (found by Danny Bloe in the firmware). A sequence

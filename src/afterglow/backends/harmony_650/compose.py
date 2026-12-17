@@ -305,6 +305,8 @@ TESTS = (0x70, 0x71)
 MOST_CONTEXTS = 0xFF
 MOST_GROUPS = 0xFF
 MOST_DEVICES = 16                 # the send queue's 4-bit device tag
+# The saved-delay store's sweep around a start's restore (delay_restore)
+MARK_SAVED_DELAYS, SWEEP_SAVED_DELAYS = (0xFFF3, 0x07), (0xFFF2, 0x07)
 
 
 def _tied_to_next(atoms: list, k: int) -> bool:
@@ -862,7 +864,14 @@ class Image:
 
     def delay_restore(self) -> int:
         """The start's restore of each device's saved delays, as Logitech's: the saved
-        value into the scratch, and when one was saved, into the device's variable."""
+        value into the scratch, and when one was saved, into the device's variable.
+
+        Inside Logitech's erase pair, as in every one of their compiles: `07 FFF3` clears
+        the store's marks, each read marks its slot, and `07 FFF2` erases every slot no
+        read marked (harmony-explorations state.md and compiler.md, Danny Bloe; read on
+        the 0.2 firmware). Without it a slot whose key no device reads any more - ours
+        changes with the project's delays - stayed for ever, and once six or eight were
+        taken a delay saved on the remote was kept nowhere."""
         scratch = self.byte_var(self.delay_scratch)
         out = []
         for key, power, inter in zip(self.delay_keys, self.power_on, self.inter_device):
@@ -875,7 +884,7 @@ class Image:
                     (key, LOAD_ACC), (which, RESTORE), (STORE | scratch, 0x1F),
                     (self.n.object([(DELAY_KEY_LIMIT, LOAD_ACC), (saved, OBJECT_ATOM)]),
                      OBJECT_ATOM)]), OBJECT_ATOM))
-        return self.n.object(out)
+        return self.n.object([MARK_SAVED_DELAYS, *out, SWEEP_SAVED_DELAYS])
 
     def _place_body(self, body: bytes) -> int:
         self.n.objects.append(body)
