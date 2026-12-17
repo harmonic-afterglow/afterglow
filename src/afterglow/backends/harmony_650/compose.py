@@ -292,6 +292,7 @@ MOST_ATOMS = 0xFF
 # Section 10 counts the contexts, section 15 the switch tables: each in a byte.
 MOST_CONTEXTS = 0xFF
 MOST_GROUPS = 0xFF
+MOST_DEVICES = 16                 # the send queue's 4-bit device tag
 
 
 @dataclass
@@ -676,6 +677,12 @@ class Image:
                 "input change counts as one)", used, MOST_ATOMS, place,
                 "Split it into two buttons, or remove steps or waits."))
         platform = len(self.n.contexts) - len(self.acts)
+        # the send queue tells devices apart by the low 4 bits of its tag (Danny Bloe's
+        # reading of the 650 and 700 firmware, checked against ours): a 17th device's
+        # codes are never sent
+        rows.append(Limit("devices", "devices", len(self.devices), MOST_DEVICES,
+                          "The project", "Remove devices. The remote tells only 16 devices "
+                          "apart; Logitech's software allowed 15."))
         rows.append(Limit("activities", "activities", len(self.acts),
                           MOST_CONTEXTS - platform, "The project",
                           "Remove activities."))

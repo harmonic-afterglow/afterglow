@@ -230,6 +230,7 @@ def _held_command(layout):
 def _command_objects(layout, devices):
     """Each command gets the object naming it and the wrapper a key binds to, laid out the
     way every donor lays them out: command object, then its wrapper, command by command."""
+    structures.count_devices(len(devices))
     for device in devices:
         bodies, wrappers = structures.device_objects(
             device["index"], len(device["commands"]), len(layout.objects),

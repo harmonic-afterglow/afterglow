@@ -116,6 +116,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony One, 800, 600, 650, 665 and 700: a project with more than 16 devices is
+  refused.** These remotes tell devices apart by 4 bits, so a 17th device lost its delays
+  or never sent at all (found by Danny Bloe in the firmware). Logitech's software
+  allowed 15. Such a project still opens; the Limits marker shows the devices over, and
+  Flash and Export say to remove devices.
+
 - **Harmony 5xx: a device's own Sound and Picture pages keep Logitech's buttons.** An
   import kept only which of the two a device had, and a build filled them with the
   commands whose names looked like sound or picture settings: rows Logitech never had
