@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 from ..qt.QtCore import QSize, Qt, pyqtSignal
-from ..qt.QtWidgets import (QStatusBar, QStyle, QStyleOptionToolButton, QStylePainter,
-                             QToolButton, QWidget)
+from ..qt.QtWidgets import (QSizePolicy, QStatusBar, QStyle, QStyleOptionToolButton,
+                             QStylePainter, QToolButton, QWidget)
 
 from .remote_bar import STATUS_COLOURS, status_meaning
 from .space_bar import LimitsMarker, SpaceBar
@@ -67,6 +67,11 @@ class _Field(QToolButton):
     than an 800-pixel screen."""
 
     LEAST = 48                            # pixels a field keeps however narrow
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        # a tool button is Fixed: its layout would never take less than its full width
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, self.sizePolicy().verticalPolicy())
 
     def minimumSizeHint(self):                               # noqa: N802 - Qt's name
         return QSize(min(self.sizeHint().width(), self.LEAST), self.sizeHint().height())

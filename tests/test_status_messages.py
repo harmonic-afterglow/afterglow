@@ -77,3 +77,12 @@ def test_a_field_gives_way_in_a_narrow_window(qapp_or_skip):
     assert field.minimumSizeHint().width() <= _Field.LEAST < field.sizeHint().width()
     field.resize(60, field.sizeHint().height())
     field.grab()                              # paints cut, without an error
+
+
+def test_the_strip_fits_a_narrow_window(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    for field in (bar.contents, bar.file, bar.remote):
+        field.setText("A long enough text to need a good part of the strip " * 2)
+    bar.saved.setText("Unsaved changes")
+    assert bar.minimumSizeHint().width() < 600
