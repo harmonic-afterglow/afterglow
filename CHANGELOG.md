@@ -122,6 +122,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   allowed 15. Such a project still opens; the Limits marker shows the devices over, and
   Flash and Export say to remove devices.
 
+- **Change Remote to a Harmony 900 or 1100: a device with no type is asked about, not
+  crashed on.** A project from a remote whose files hold no device types built with a
+  raw error, the space bar said only "Not measured", and the device editor showed and
+  saved "A/V switch" though nobody chose it. The conversion's review now names the
+  devices to give a type, the build and the space bar say which one has none, and the
+  editor shows "(not chosen)" until you pick one. The review also says when Sound and
+  Picture pages are not shown on the new remote (their commands stay) and when
+  favourites change form.
+
 - **Harmony One, 800, 600, 650, 665, 700 and 5xx: a pause in a sequence holds every device
   after it.** A button's "TV Select, wait 3 seconds, receiver Number1" sent the receiver's
   code at once: the remote holds back only the devices a wait names, and the wait named

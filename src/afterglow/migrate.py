@@ -39,8 +39,10 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     is the model of it the owner chose (a 600, 650 or 665), where it is sold as several.
 
     Each report row is ``{"subject", "change", "detail"}``; `change` is one of
-    ``renamed``, ``substituted`` or ``removed``; a row names keys and settings as the
-    remote prints and shows them, not as a configuration calls them.
+    ``renamed``, ``substituted``, ``removed``, ``hidden`` (kept in the project, not shown
+    on the target) or ``todo`` (the owner has to do something before it builds); a row
+    names keys and settings as the remote prints and shows them, not as a configuration
+    calls them.
     """
     target = target if isinstance(target, remotes.RemoteProfile) else remotes.get(target)
     if not target.buildable:
@@ -60,6 +62,9 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     _keys(out, target, report, source)
     _types(out, target, report)
     _screen(out, target, report)
+    _layouts(out, target, report)
+    if source is not None:
+        _favourites_form(out, source, target, report)
     if not target.can("rf_blaster"):
         _rf(out, report)
     if source is not None:
@@ -131,6 +136,16 @@ def _keys(project, target, report, source=None):
 
 def _types(project, target, report):
     device_types = target.device_types
+    if target.can("device_types"):
+        # A remote that acts on a device's type (the 900, the 1100) cannot be given a
+        # device without one - from a remote whose files hold none, the 688 family - and
+        # no type is a safe guess: the owner picks one, the build says so until then.
+        untyped = [str(device.get("label") or device.get("id"))
+                   for device in project.get("devices") or [] if not device.get("type")]
+        if untyped:
+            _row(report, "Devices", "todo",
+                 f"{', '.join(untyped)}: no device type. Pick one in each device's editor "
+                 "before building.")
     if device_types:
         for device in project.get("devices") or []:
             kind = device.get("type")
@@ -233,6 +248,37 @@ def _screen(project, target, report):
             if logos:
                 _row(report, where, "removed",
                      f"{logos} favourite logos: {target.model}'s favourites are names alone")
+
+
+def _layouts(project, target, report):
+    """Sound and Picture pages where the target has none: kept in the project, not
+    shown there. Their commands stay on the devices."""
+    if target.layout_kinds():
+        return
+    named = [str(device.get("label") or device.get("id"))
+             for device in project.get("devices") or [] if device.get("layout_buttons")]
+    named += [str(activity.get("label") or activity.get("id"))
+              for activity in project.get("activities") or [] if activity.get("layouts")]
+    if named:
+        _row(report, "Sound and Picture pages", "hidden",
+             f"not shown on {target.model}: {', '.join(named)}. Their commands stay.")
+
+
+def _favourites_form(project, source, target, report):
+    """Favourites that are another thing on the target: a Media list becoming pages of
+    logo buttons, pages becoming a list of names. Each profile says what its are
+    (interface.favourites.form); nothing is said where either says nothing."""
+    if "favourites" not in target.activity_pages:
+        return                                  # removed instead (_screen)
+    was = (source.interface.get("favourites") or {}).get("form")
+    now = (target.interface.get("favourites") or {}).get("form")
+    if not was or not now or was == now:
+        return
+    count = sum(1 for activity in project.get("activities") or []
+                if activity.get("image_buttons") or activity.get("channels"))
+    if count:
+        _row(report, "Favourites", "substituted",
+             f"{count} activities' favourites become {now} ({source.model}'s are {was}).")
 
 
 def _rf(project, report):

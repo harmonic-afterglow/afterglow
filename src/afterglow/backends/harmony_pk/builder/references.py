@@ -27,6 +27,14 @@ def check(specs, activities) -> None:
     def label(did) -> str:
         return str(by_id[did].get("label") or did)
 
+    # a type the project has none of: a device from a remote whose files hold no type
+    # (the 688 family, a Logitech 800), moved here - this remote acts on the type
+    for spec in specs or []:
+        if not spec.get("type"):
+            raise Problem(say("build.device_no_type", device=label(refs.canonical(
+                spec.get("id")))),
+                details=f"device {spec.get('id')!r} has no type")
+
     for ref in refs.walk({"devices": list(specs or []), "activities": list(activities or [])}):
         if ref.container in ("screen", "icons") or ref.kind == refs.INPUT:
             continue

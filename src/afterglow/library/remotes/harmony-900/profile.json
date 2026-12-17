@@ -37,7 +37,7 @@
   },
   "default": true,
   "capabilities": {
-    "device_models": true,
+    "device_models": true, "device_types": true,
     "rf_blaster": true,
     "touchscreen": true,
     "ir_learning": true,
@@ -896,7 +896,7 @@
     }
   },
   "interface": {
-    "favourites": {"seen": 24, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole."},
+    "favourites": {"form": "pages of buttons, each with a logo", "seen": 24, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole."},
     "favourite_logo_size": [89, 55],
     "_comment": "What Afterglow shows for this model. Every list is required: nothing is assumed for a remote that does not say.",
     "tabs": ["devices", "activities", "settings", "flash"],

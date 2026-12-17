@@ -89,6 +89,9 @@ TEXT = {
     "build.device_gone": (
         "A device that is no longer in the project is still used here: {where}. Open it, "
         "take the missing device out, and build again."),
+    "build.device_no_type": (
+        "'{device}' has no device type, which this remote needs to know how to treat it. "
+        "Open the device, choose its type, and build again."),
     "build.command_gone": (
         "'{device}' has no command '{command}' any more, but it is still sent here: "
         "{where}. Choose another command there, or add '{command}' back to '{device}'."),
