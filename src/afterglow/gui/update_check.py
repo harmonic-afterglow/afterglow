@@ -62,9 +62,9 @@ class UpdateCheck(QObject):
         self._fetch, self._clock, self._settings = fetch, clock, settings or _settings()
         self._worker = None
         self.release = None
-        self.field = QToolButton()
-        self.field.setAutoRaise(True)
-        self.field.setToolTip("A newer Afterglow release")       # until one is shown
+        # a field of the strip like the others, giving way in a narrow window
+        from .status_bar import _field
+        self.field = _field("A newer Afterglow release")          # until one is shown
         self.field.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.field.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         menu = QMenu(self.field)
