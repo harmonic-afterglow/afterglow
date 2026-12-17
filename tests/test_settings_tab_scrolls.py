@@ -60,7 +60,7 @@ def test_the_window_opens_where_the_settings_page_fits_whole(window):
     # the screen
     window.tabs.setCurrentWidget(window.settings_tab)
     _settle()
-    assert window.height() == 640
+    assert window.height() == min(640, room.height())    # Qt 5's test screen: 600
     area = window.settings_tab.findChild(QScrollArea)
     assert area.verticalScrollBar().maximum() == 0      # nothing to scroll to
 

@@ -70,8 +70,10 @@ class _Field(QToolButton):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        # a tool button is Fixed: its layout would never take less than its full width
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, self.sizePolicy().verticalPolicy())
+        # a tool button is Fixed: its layout would never take less than its full width.
+        # Maximum, not Preferred: shown beside a message the strip's last fields grew
+        # into the message's room and cut it
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, self.sizePolicy().verticalPolicy())
 
     def minimumSizeHint(self):                               # noqa: N802 - Qt's name
         return QSize(min(self.sizeHint().width(), self.LEAST), self.sizeHint().height())
