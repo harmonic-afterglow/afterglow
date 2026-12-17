@@ -100,12 +100,12 @@ class _PageMark(QStyledItemDelegate):
         painter.setPen(ink if selected else
                        quiet["caption"] if mark else quiet["text"])
         painter.drawText(area.adjusted(0, 0, -room, 0),
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                          metrics.elidedText(text, Qt.TextElideMode.ElideRight,
                                             max(0, area.width() - room)))
         if mark:
             painter.drawText(QRect(area.right() - room, area.top(), room - 2, area.height()),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                             int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
                              mark)
         painter.restore()
 
