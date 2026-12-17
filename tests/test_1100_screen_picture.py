@@ -93,7 +93,7 @@ def test_a_drag_from_one_side_bar_place_to_another_swaps_them_and_shows_both(pag
     end = picture.side_rect("SideBarRight3").center()
 
     def send(kind, point, button, buttons):
-        event = QMouseEvent(kind, QPointF(point), picture.mapToGlobal(QPointF(point)),
+        event = QMouseEvent(kind, QPointF(point), QPointF(picture.mapToGlobal(QPointF(point).toPoint())),
                             button, buttons, Qt.KeyboardModifier.NoModifier)
         QApplication.sendEvent(picture, event)
 

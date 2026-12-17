@@ -130,7 +130,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           AFTERGLOW_QT: pyqt5
-        run: python -m pytest -q -rs -m "not slow"
+        run: python -m pytest -q -rfEs -m "not slow"
 
   lint:
     if: github.event_name != 'push' || github.ref != 'refs/heads/develop'

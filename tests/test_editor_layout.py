@@ -95,6 +95,9 @@ def test_the_log_file_takes_what_went_wrong(tmp_path, monkeypatch):
     paths.app_dir.cache_clear()
     for handler in list(applog.LOG.handlers):
         applog.LOG.removeHandler(handler)
+    import sys
+    import threading
+    hooks = sys.excepthook, threading.excepthook
     try:
         written = applog.setup()
         applog.LOG.warning("learn failed: unknown error")
@@ -107,9 +110,8 @@ def test_the_log_file_takes_what_went_wrong(tmp_path, monkeypatch):
             handler.close()
             applog.LOG.removeHandler(handler)
         paths.app_dir.cache_clear()
-        import sys
-        import threading
-        sys.excepthook, threading.excepthook = sys.__excepthook__, threading.__excepthook__
+        sys.excepthook, threading.excepthook = hooks   # conftest's, not Python's own:
+        # with Python's own, PyQt5 aborts the run at the next error in a Qt callback
     assert logging.getLogger("afterglow") is applog.LOG
 
 
