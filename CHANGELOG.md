@@ -43,6 +43,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **The Flash log colours what matters.** A failure is red, its last line bold; a warning
+  is amber; the line that says an operation finished is green; the asks to plug the remote
+  in stay bold amber. Everything else stays plain. The colours are Afterglow's own on every
+  desktop, made lighter or darker to read on your theme, and follow it when it changes.
+
 - **With no remote plugged in, Afterglow waits for one instead of failing.** Check
   Connection, reading and flashing ask you to plug the remote in (or replug it, if it
   has dropped off after a restart) and connect the moment it appears, the same way a

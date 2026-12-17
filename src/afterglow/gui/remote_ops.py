@@ -51,6 +51,9 @@ class RemoteWorker(QThread):
     """One remote operation. `log` for the transcript, `done` for the outcome."""
 
     log = pyqtSignal(str)
+    # a caution, said in the log as one (log_style.WARNING): a line the person should
+    # not read past, short of an ask
+    warning = pyqtSignal(str)
     progress = pyqtSignal(str, int, int)      # stage, current, total
     done = pyqtSignal(bool, str)              # succeeded, message
     result = pyqtSignal(object)               # operation-specific payload
@@ -68,8 +71,12 @@ class RemoteWorker(QThread):
         self._session = None
         self._cancel_asked = False
         self.said = None                      # how it failed (problems.Said), if it did
+        # how it ended short of done without failing: "cancelled" by the person, or
+        # "asked" - an unconfirmed remote, waiting for their answer
+        self.stopped = None
         # Everything an operation says, and how it ended, also goes to the log file.
         self.log.connect(lambda line: LOG.info("%s: %s", operation, line))
+        self.warning.connect(lambda line: LOG.info("%s: %s", operation, line))
         self.done.connect(lambda ok, message: (LOG.info if ok else LOG.warning)(
             "%s %s: %s", operation, "finished" if ok else "failed", message))
 
@@ -107,9 +114,11 @@ class RemoteWorker(QThread):
         except concord.UnconfirmedRemote as exc:
             kind = ("other" if isinstance(exc, concord.OtherRemote) else
                     "skin" if isinstance(exc, concord.UnknownSkin) else "revision")
+            self.stopped = "asked"
             self.unconfirmed.emit(list(exc.cautions), kind)
             self.done.emit(False, f"{exc} Waiting for your answer.")
         except concord.Cancelled:
+            self.stopped = "cancelled"
             self.done.emit(False, "Cancelled.")
         except concord.NotAvailable as exc:
             self._failed(exc)
@@ -135,11 +144,11 @@ class RemoteWorker(QThread):
         self.log.emit(f"{identity['mfg']} {identity['model']} "
                       f"(skin {identity['skin']}, firmware {identity['firmware']})")
         if identity.get("safe_mode"):
-            self.log.emit(SAFE_MODE_NOTE)
+            self.warning.emit(SAFE_MODE_NOTE)
         if identity.get("config_valid") is False:
-            self.log.emit(DAMAGED_CONFIG_NOTE)
+            self.warning.emit(DAMAGED_CONFIG_NOTE)
         if identity.get("can_read") is False:
-            self.log.emit(UNREADABLE_CONFIG_NOTE)
+            self.warning.emit(UNREADABLE_CONFIG_NOTE)
         used, total = identity["config_used"], identity["config_total"]
         # libconcord cannot learn the size of the configuration region on the usbnet
         # remotes (900, 1000, 1100) and reports 1 for it.
@@ -157,7 +166,7 @@ class RemoteWorker(QThread):
         with self._remote() as remote:
             identity = remote.identity(self._on_progress)
             if identity.get("safe_mode"):
-                self.log.emit(SAFE_MODE_NOTE)
+                self.warning.emit(SAFE_MODE_NOTE)
             if identity.get("config_valid") is False:
                 raise concord.RemoteError(DAMAGED_CONFIG_NOTE)
             if identity.get("can_read") is False:
@@ -178,20 +187,20 @@ class RemoteWorker(QThread):
             # whether it may be written at all, before a backup is taken for it
             remote.check_write(path, identity, **accept)
             if identity.get("safe_mode"):
-                self.log.emit(SAFE_MODE_NOTE)
+                self.warning.emit(SAFE_MODE_NOTE)
             from .. import prewrite
             blocker = prewrite.backup_blocker(identity)
             if backup and blocker == "damaged":
                 # nothing whole to keep: the write is what repairs it
-                self.log.emit(DAMAGED_CONFIG_NOTE)
-                self.log.emit("No backup was taken: there is no whole configuration on "
+                self.warning.emit(DAMAGED_CONFIG_NOTE)
+                self.warning.emit("No backup was taken: there is no whole configuration on "
                               "the remote to save.")
                 backup = None
             if backup and blocker == "unreadable":
                 # nothing can be saved first: say so, and write anyway, as Logitech's
                 # software did - a written 1000 recovers through its Safe Mode
-                self.log.emit(UNREADABLE_CONFIG_NOTE)
-                self.log.emit("No backup was taken: this remote's configuration cannot "
+                self.warning.emit(UNREADABLE_CONFIG_NOTE)
+                self.warning.emit("No backup was taken: this remote's configuration cannot "
                               "be read.")
                 backup = None
             if backup:
@@ -235,7 +244,7 @@ class RemoteWorker(QThread):
             # vendor recovery.
             missed_restart = remote.last_restart_error
             if getattr(remote, "last_clock_error", None):
-                self.log.emit("(the configuration was written; setting the remote's clock "
+                self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
@@ -261,7 +270,7 @@ class RemoteWorker(QThread):
                     remote.save_config(current, self._on_progress)
                     raw = current.read_bytes()
                 except (concord.RemoteError, OSError, ValueError) as exc:
-                    self.log.emit(f"(could not read it: {exc})")
+                    self.warning.emit(f"(could not read it: {exc})")
         if welcome.decide(project, raw) == "always":
             self.log.emit("The remote has no Afterglow configuration yet, so this one "
                           "shows the welcome once after it is written.")
@@ -274,9 +283,9 @@ class RemoteWorker(QThread):
         with self._remote() as remote:
             identity = remote.identity(self._on_progress)
             if identity.get("safe_mode"):
-                self.log.emit(SAFE_MODE_NOTE)
+                self.warning.emit(SAFE_MODE_NOTE)
             if identity.get("config_valid") is False:
-                self.log.emit(DAMAGED_CONFIG_NOTE)
+                self.warning.emit(DAMAGED_CONFIG_NOTE)
             self.log.emit(f"Writing {path.name} to {identity['model']}"
                           f"{' (forced)' if force else ''}...")
             try:
@@ -290,13 +299,13 @@ class RemoteWorker(QThread):
                     code=exc.code, operation=exc.operation, details=exc.details) from exc
             missed_restart = remote.last_restart_error
             if getattr(remote, "last_clock_error", None):
-                self.log.emit("(the configuration was written; setting the remote's clock "
+                self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
         self._written(missed_restart)
 
     def _written(self, missed_restart):
         if missed_restart:
-            self.log.emit(f"(the remote stopped answering while it rebooted: "
+            self.warning.emit(f"(the remote stopped answering while it rebooted: "
                           f"{missed_restart})")
             # The reboot is the last step of a flash and the one most likely to look like
             # a failure, because the remote tears down the USB link to do it and can come
@@ -397,6 +406,7 @@ def _run_held(parent, operation, title, message, QEventLoop, Qt, QTimer,
     dialog.canceled.connect(cancelled)
     worker.identified.connect(lambda: dialog.setCancelButton(None))
     worker.log.connect(lambda line: dialog.setLabelText(f"{message}\n\n{line}"))
+    worker.warning.connect(lambda line: dialog.setLabelText(f"{message}\n\n{line}"))
 
     def progress(stage, current, total):
         # How far along, as the Flash tab shows it: a busy bar said nothing about

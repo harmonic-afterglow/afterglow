@@ -1,23 +1,38 @@
-"""How a line stands out in the Flash tab's log.
+"""How lines look in the Flash tab's log.
 
-Today only one kind does: the ask to unplug the remote and plug it back in, or to plug
-one in (concord's REPLUG_* and PLUG_IN_* lines), which people read past when it was
-three plain lines among the rest.
-It is bold, in a colour taken from the window's palette so it reads on a light and on a
-dark background, and it is inserted as plain text, never read as markup.
+A few kinds of line stand out, and the rest are plain - a log where most lines are
+coloured points at nothing:
 
-`colour` already knows the other kinds a log line could be (an error, a warning, done);
-they are not applied yet.
+- an ask, the person has something to do (concord's REPLUG_* and PLUG_IN_* lines):
+  bold amber
+- a warning or caution: amber, not bold, so that an ask still stands out from it
+- an error: red; the line that says an operation failed: bold red
+- the line that says an operation finished: green
+- libconcord's own trace, were it shown: the palette's placeholder text, as it is
+
+The hues are Afterglow's own, a stated exception to using the theme's colours: the
+person who asked for them wanted them the same on every desktop. Their lightness is
+still chosen against the log's Base, so each reads on a light and on a dark background
+(WCAG AA), and is chosen again when the palette changes (`attach`).
+
+What kind a line is comes with the line, from whoever wrote it, never from its words -
+except concord's asks, which are concord's own constants (`kind_of`). Every line is
+inserted as plain text, never read as markup.
 """
 from __future__ import annotations
 
 from .. import concord
+from ..qt.QtCore import QEvent, QObject
 from ..qt.QtGui import QColor, QFont, QPalette, QTextCharFormat, QTextCursor
 
-ASK, ERROR, WARNING, DONE = "ask", "error", "warning", "done"
+ASK, ERROR, FAILED, WARNING, DONE, TRACE = (
+    "ask", "error", "failed", "warning", "done", "trace")
+KINDS = (ASK, ERROR, FAILED, WARNING, DONE, TRACE)     # a block's user state is the index
+BOLD = {ASK, FAILED}
 # hue in degrees, saturation 0-1: amber for what the person has to do (and warnings),
 # red for errors, green for done
-HUES = {ASK: (32, 0.95), WARNING: (32, 0.95), ERROR: (2, 0.75), DONE: (130, 0.6)}
+HUES = {ASK: (32, 0.95), WARNING: (32, 0.95), ERROR: (2, 0.75), FAILED: (2, 0.75),
+        DONE: (130, 0.6)}
 CONTRAST = 4.5                   # WCAG AA for normal text, against the log's background
 
 
@@ -36,7 +51,10 @@ def contrast(one: QColor, other: QColor) -> float:
 
 def colour(kind: str, palette: QPalette) -> QColor:
     """The kind's hue at the lightness nearest the middle that still reads against the
-    palette's Base: darker on a light background, lighter on a dark one."""
+    palette's Base: darker on a light background, lighter on a dark one. The trace takes
+    the palette's placeholder text as it is."""
+    if kind == TRACE:
+        return palette.color(QPalette.ColorRole.PlaceholderText)
     base = palette.color(QPalette.ColorRole.Base)
     hue, saturation = HUES[kind]
     toward_dark = _luminance(base) > 0.18
@@ -49,32 +67,78 @@ def colour(kind: str, palette: QPalette) -> QColor:
 
 
 def kind_of(line: str) -> str | None:
-    """The kind of a line that stands out, or None for a plain one."""
+    """The kind of one of concord's own lines (the asks while it waits for a remote, and
+    the word that it is still trying), or None."""
     if line in (concord.REPLUG_ASK, concord.REPLUG_BACK, concord.PLUG_IN_ASK) or any(
             line.startswith(reminder.split(":")[0] + ":") for reminder in (
                 concord.REPLUG_REMIND_PLUG, concord.PLUG_IN_REMIND)):
         return ASK
+    if line == concord.REPLUG_HINT:
+        return WARNING
     return None
 
 
-def append(box, line: str) -> None:
-    """`line` at the end of the log box (a QTextEdit), standing out if its kind does."""
-    kind = kind_of(line)
+def _format(kind: str | None, palette: QPalette) -> QTextCharFormat:
+    styled = QTextCharFormat()
+    if kind is not None:
+        styled.setForeground(colour(kind, palette))
+        if kind in BOLD:
+            styled.setFontWeight(QFont.Weight.Bold)
+    return styled
+
+
+def append(box, line: str, kind: str | None = None) -> None:
+    """`line` at the end of the log box (a QTextEdit), in the look of `kind` - or, given
+    none, of concord's line it is, else plain. A line of several takes one kind whole."""
     if kind is None:
-        box.append(line)
-        return
+        kind = kind_of(line)
     cursor = box.textCursor()
     cursor.movePosition(QTextCursor.MoveOperation.End)
     if not box.document().isEmpty():
         cursor.insertBlock()
-    styled = QTextCharFormat()
-    styled.setFontWeight(QFont.Weight.Bold)
-    styled.setForeground(colour(kind, box.palette()))
-    cursor.insertText(line, styled)
-    # the next line is plain again: append() takes the format at the end
+    first = cursor.block()
+    cursor.insertText(line, _format(kind, box.palette()))
+    state = KINDS.index(kind) if kind is not None else -1
+    block = first
+    while block.isValid():
+        block.setUserState(state)
+        if block == cursor.block():
+            break
+        block = block.next()
+    # the next line starts plain
     cursor.setCharFormat(QTextCharFormat())
     box.setTextCursor(cursor)
     box.setCurrentCharFormat(QTextCharFormat())
+    box.ensureCursorVisible()
+
+
+def recolour(box) -> None:
+    """Give every styled line the colour for the box's palette now: the lightness that
+    reads depends on the Base it was chosen against."""
+    palette = box.palette()
+    cursor = QTextCursor(box.document())
+    block = box.document().begin()
+    while block.isValid():
+        if 0 <= block.userState() < len(KINDS):
+            cursor.setPosition(block.position())
+            cursor.setPosition(block.position() + block.length() - 1,
+                               QTextCursor.MoveMode.KeepAnchor)
+            cursor.setCharFormat(_format(KINDS[block.userState()], palette))
+        block = block.next()
+
+
+class _Recolour(QObject):
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.PaletteChange:
+            recolour(watched)
+        return False
+
+
+def attach(box) -> None:
+    """Recolour the box's lines whenever its palette changes - a theme switched while
+    the log is shown."""
+    box._log_style_filter = _Recolour(box)
+    box.installEventFilter(box._log_style_filter)
 
 
 def text_colour(kind: str, widget) -> str:
