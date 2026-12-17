@@ -521,7 +521,9 @@ class HeldTile(QWidget):
     def show_at(self, picture: QPixmap, global_point, shape=None, above=False):
         if picture is not self.picture:
             self.picture = picture
-            self.resize(picture.deviceIndependentSize().toSize())
+            # its size in the window's pixels (deviceIndependentSize, which Qt 5 lacks)
+            ratio = picture.devicePixelRatio() or 1
+            self.resize(round(picture.width() / ratio), round(picture.height() / ratio))
             # the window is the tile's shape: where nothing composites windows (a bare
             # X server, cage) a translucent margin showed black
             if shape is not None:
