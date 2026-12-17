@@ -495,3 +495,18 @@ def test_a_logitech_one_s_device_pages_keep_their_order_through_a_build(path, tm
     assert any(page != sorted(page) for page in named)
     back = imported(generate.build(project)["image"], tmp_path)
     assert [device.get("screen_buttons") for device in back["devices"]] == pages
+
+
+def test_a_688_familys_page_shows_four_buttons_at_a_time(qapp_or_skip):
+    """A 670 tester counted two rows of two on a device's page, where the editor drew
+    three: firmware 3.0 gives a page's name two of the screen's six pages and draws two
+    rows of two below it, on every remote of the family (the profile's screen_grid)."""
+    from afterglow import remotes
+    from afterglow.gui.device_screen import DeviceScreenPage
+    remote = remotes.get("harmony-688")
+    assert remote.screen_grid("device") == (2, 2)
+    assert remote.screen_grid("activity") == (2, 2)
+    rows = [[f"Command{n}", f"Command{n}", "", "", None] for n in range(10)]
+    page = DeviceScreenPage({}, lambda: rows, remote=remote)
+    assert page.sheet.per_page == 4
+    assert page.sheet.pages() == 3
