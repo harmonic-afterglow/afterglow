@@ -75,6 +75,16 @@ def validate(device: dict, *, allow_opaque: bool = True) -> None:
                     and all(isinstance(part, str) for part in entry)):
                 raise ValueError(f"a screen button is [command, label(, icon)] or null, "
                                  f"not {entry!r}")
+    rows = device.get("layout_buttons")
+    if rows is not None:
+        if not isinstance(rows, dict) or not set(rows) <= {"sound", "picture"}:
+            raise ValueError("layout_buttons maps sound and picture to their rows")
+        for kind, listed in rows.items():
+            if not isinstance(listed, list) or not all(
+                    entry is None or (isinstance(entry, (list, tuple)) and len(entry) == 2
+                                      and all(isinstance(part, str) for part in entry))
+                    for entry in listed):
+                raise ValueError(f"a {kind} row is [label, command], not {listed!r}")
     definitions = device.get("portable_protocol_definitions") or {}
     if not isinstance(definitions, dict):
         raise ValueError("portable_protocol_definitions must be an object")

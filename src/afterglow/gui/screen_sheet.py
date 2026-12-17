@@ -36,11 +36,11 @@ import re
 import sys
 from typing import Callable
 
-from ..qt.QtCore import QEvent, QLineF, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from ..qt.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
                         QPainterPath, QPalette, QPen, QPixmap, QRegion)
-from ..qt.QtWidgets import (QApplication, QFrame, QLabel, QScrollArea, QSizePolicy, QStyle,
-                             QStyleOptionFocusRect, QWidget)
+from ..qt.QtWidgets import (QApplication, QFrame, QLabel, QLayout, QScrollArea, QSizePolicy,
+                             QStyle, QStyleOptionFocusRect, QToolTip, QWidget, QWidgetItem)
 
 from .icons import pixmap as glyph_pixmap
 
@@ -314,6 +314,154 @@ def pairs(colour: dict) -> list:
             ]
 
 
+class Column(QLayout):
+    """Parts one under another, the layout itself deciding their heights: for a width
+    it asks only the parts' least - a wrapped line its height for that width, any other
+    part its minimum - so an editor's scroll area, which asks a page its height for its
+    width, scrolls only when even that does not fit. The room left goes to the parts
+    added with a stretch, each up to its most: a widget's ``tallest(width)`` where it
+    has one (the 1100's screen picture keeps its proportions), else its maximum height.
+
+    A QVBoxLayout asked the parts' preferred heights instead, and a picture that capped
+    itself from its resize event re-entered the layout from inside a resize: a crash on
+    Qt 5. Nothing here changes a widget's constraints; it only places the parts."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._items: list = []            # [layout item, stretch]
+
+    # - what a layout holds -------------------------------------------------------
+    def add(self, part, stretch: int = 0):
+        """Add a widget or a layout under the others."""
+        if isinstance(part, QLayout):
+            self.addChildLayout(part)
+            item = part
+        else:
+            self.addChildWidget(part)
+            item = QWidgetItem(part)
+        self._items.append([item, stretch])
+        self.invalidate()
+
+    def addItem(self, item):                               # noqa: N802 - Qt's name
+        self._items.append([item, 0])
+        self.invalidate()
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):                          # noqa: N802 - Qt's name
+        return self._items[index][0] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):                          # noqa: N802 - Qt's name
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)[0]
+        return None
+
+    def expandingDirections(self):                         # noqa: N802 - Qt's name
+        return Qt.Orientation.Horizontal | Qt.Orientation.Vertical
+
+    # - sizes ---------------------------------------------------------------------
+    def _gap(self) -> int:
+        gap = self.spacing()
+        if gap < 0:
+            parent = self.parentWidget()
+            style = parent.style() if parent is not None else QApplication.style()
+            gap = style.pixelMetric(QStyle.PixelMetric.PM_LayoutVerticalSpacing)
+        return max(0, gap)
+
+    def _shown(self) -> list:
+        return [(item, stretch) for item, stretch in self._items if not item.isEmpty()]
+
+    @staticmethod
+    def _least(item, width: int) -> int:
+        if item.hasHeightForWidth():
+            return item.heightForWidth(width)
+        return item.minimumSize().height()
+
+    @staticmethod
+    def _most(item, width: int) -> int:
+        widget = item.widget()
+        tallest = getattr(widget, "tallest", None) if widget is not None else None
+        if callable(tallest):
+            return max(item.minimumSize().height(), tallest(width))
+        if item.hasHeightForWidth():
+            return item.heightForWidth(width)
+        return item.maximumSize().height()
+
+    def _frame(self) -> tuple:
+        margins = self.contentsMargins()
+        return margins.left() + margins.right(), margins.top() + margins.bottom()
+
+    def hasHeightForWidth(self) -> bool:                   # noqa: N802 - Qt's name
+        return True
+
+    def heightForWidth(self, width: int) -> int:           # noqa: N802 - Qt's name
+        across, down = self._frame()
+        inner = max(0, width - across)
+        shown = self._shown()
+        return down + sum(self._least(item, inner) for item, _s in shown) + \
+            self._gap() * max(0, len(shown) - 1)
+
+    def minimumSize(self):                                 # noqa: N802 - Qt's name
+        across, down = self._frame()
+        shown = self._shown()
+        width = max([item.minimumSize().width() for item, _s in shown] + [0])
+        return QSize(width + across, self.heightForWidth(width + across))
+
+    def sizeHint(self):                                    # noqa: N802 - Qt's name
+        across, down = self._frame()
+        shown = self._shown()
+        width = max([item.sizeHint().width() for item, _s in shown] + [0])
+        height = sum(max(self._least(item, width), item.sizeHint().height())
+                     for item, _s in shown)
+        return QSize(width + across,
+                     height + down + self._gap() * max(0, len(shown) - 1))
+
+    def heights(self, width: int, height: int) -> list:
+        """Each shown part's height in a room ``width`` x ``height`` (inside margins)."""
+        shown = self._shown()
+        least = [self._least(item, width) for item, _s in shown]
+        most = [max(low, self._most(item, width)) for (item, _s), low in zip(shown, least)]
+        given = list(least)
+        spare = height - sum(given) - self._gap() * max(0, len(shown) - 1)
+        # first the parts with no stretch, up to what they would like
+        for index, (item, stretch) in enumerate(shown):
+            if spare <= 0:
+                break
+            if not stretch:
+                more = min(spare, max(0, min(item.sizeHint().height(), most[index])
+                                      - given[index]))
+                given[index] += more
+                spare -= more
+        # then the stretching ones share the rest by stretch, each up to its most
+        growing = [index for index, (_item, stretch) in enumerate(shown) if stretch]
+        while spare > 0 and growing:
+            total = sum(shown[index][1] for index in growing)
+            handed = 0
+            for index in list(growing):
+                share = max(1, spare * shown[index][1] // total)
+                more = min(share, most[index] - given[index], spare - handed)
+                given[index] += max(0, more)
+                handed += max(0, more)
+                if given[index] >= most[index]:
+                    growing.remove(index)
+            if handed == 0:
+                break
+            spare -= handed
+        return given
+
+    def setGeometry(self, rect):                           # noqa: N802 - Qt's name
+        super().setGeometry(rect)
+        margins = self.contentsMargins()
+        inner = rect.adjusted(margins.left(), margins.top(), -margins.right(),
+                              -margins.bottom())
+        y = inner.top()
+        for (item, _stretch), height in zip(self._shown(),
+                                            self.heights(inner.width(), inner.height())):
+            item.setGeometry(QRect(inner.left(), y, inner.width(), height))
+            y += height + self._gap()
+
+
 def roomy(label: QLabel) -> QLabel:
     """A one-line label that takes the width it is given and never asks for more: its
     text cut at the page's edge, the whole of it in the tooltip. A long line had widened
@@ -373,7 +521,11 @@ class Quiet(QLabel):
 class Elided(Quiet):
     """A one-line label - "<b>Button</b> - page 1, place 2" - cut to the width it has
     with the platform's ellipsis, never mid-word after a dash, the whole of it in the
-    tooltip. Clipped, it had read "Favourites' button - the remote p"."""
+    tooltip. Clipped, it had read "Favourites' button - the remote p".
+
+    Its text stays whole (a screen reader hears all of it); the cut is worked out and
+    drawn when it is painted. It used to set its own text again from its resize event,
+    which changed it from inside a layout pass."""
 
     def __init__(self, text: str = "", parent=None, quiet: bool = False):
         self._quiet = quiet
@@ -385,21 +537,19 @@ class Elided(Quiet):
 
     def setText(self, text: str):                           # noqa: N802 - Qt's name
         self._full = text
-        self._fit()
+        super().setText(text)
+        self.update()
 
     def full_text(self) -> str:
         return self._full
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self):
+    def _cut(self, room: int) -> tuple:
+        """(bold, rest, cut) of the text as it fits ``room`` pixels."""
         match = re.match(r"<b>(.*?)</b>(.*)", self._full, re.S)
         bold, rest = (match.group(1), match.group(2)) if match else ("", self._full)
+        bold, rest = _unescape(bold), _unescape(re.sub(r"<[^>]+>", "", rest))
         heavy = QFont(self.font())
         heavy.setBold(True)
-        room = max(0, self.contentsRect().width() - 2)
         bold_w = QFontMetrics(heavy).horizontalAdvance(bold)
         metrics = self.fontMetrics()
         cut = False
@@ -412,10 +562,64 @@ class Elided(Quiet):
             body = short[:-1].rstrip(" -") if short else ""
             rest = (body + short[-1:]) if body.strip() else ""
             cut = True
-        shown = (f"<b>{bold}</b>" if bold else "") + rest
-        super().setText(shown)
-        plain = re.sub(r"<[^>]+>", "", self._full)
-        self.setToolTip(plain if cut else "")
+        return bold, rest, cut
+
+    def _room(self) -> int:
+        return max(0, self.contentsRect().width() - 2)
+
+    def shown_text(self) -> str:
+        """What is drawn at the width it has now, bold and the rest."""
+        bold, rest, _cut = self._cut(self._room())
+        return bold + rest
+
+    def tip(self) -> str:
+        """The whole text, where the width it has now cuts it; else nothing."""
+        return re.sub(r"<[^>]+>", "", _unescape(self._full)) \
+            if self._cut(self._room())[2] else ""
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and not self.toolTip():
+            tip = self.tip()
+            if tip:
+                QToolTip.showText(event.globalPos(), tip, self)
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().event(event)
+
+    def paintEvent(self, _event):                            # noqa: N802 - Qt's name
+        bold, rest, _cut = self._cut(self._room())
+        painter = QPainter(self)
+        group = QPalette.ColorGroup.Active if self.isEnabled() \
+            else QPalette.ColorGroup.Disabled
+        painter.setPen(self.palette().color(group, self.foregroundRole()))
+        rect = QRectF(self.contentsRect()).adjusted(1, 0, -1, 0)
+        heavy = QFont(self.font())
+        heavy.setBold(True)
+        width = QFontMetrics(heavy).horizontalAdvance(bold) + \
+            self.fontMetrics().horizontalAdvance(rest)
+        x = rect.left()
+        align = self.alignment()
+        if align & Qt.AlignmentFlag.AlignHCenter:
+            x += max(0.0, (rect.width() - width) / 2)
+        elif align & Qt.AlignmentFlag.AlignRight:
+            x += max(0.0, rect.width() - width)
+        flags = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        if bold:
+            painter.setFont(heavy)
+            painter.drawText(QRectF(x, rect.top(), rect.right() - x, rect.height()),
+                             flags, bold)
+            x += QFontMetrics(heavy).horizontalAdvance(bold)
+        if rest:
+            painter.setFont(self.font())
+            painter.drawText(QRectF(x, rect.top(), max(0.0, rect.right() - x),
+                                    rect.height()), flags, rest)
+
+
+def _unescape(text: str) -> str:
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"') \
+        .replace("&amp;", "&")
 
 
 def accent_pen(painter: QPainter, colour: dict, behind: QColor, width: float,
@@ -521,7 +725,9 @@ class HeldTile(QWidget):
     def show_at(self, picture: QPixmap, global_point, shape=None, above=False):
         if picture is not self.picture:
             self.picture = picture
-            self.resize(picture.deviceIndependentSize().toSize())
+            # its size in the window's pixels (deviceIndependentSize, which Qt 5 lacks)
+            ratio = picture.devicePixelRatio() or 1
+            self.resize(round(picture.width() / ratio), round(picture.height() / ratio))
             # the window is the tile's shape: where nothing composites windows (a bare
             # X server, cage) a translucent margin showed black
             if shape is not None:
@@ -602,8 +808,12 @@ class SheetCanvas(QWidget):
         self.tile, self.per_row = (tile_w, tile_h), per_row
         block_w, block_h = self.block_size()
         lines = math.ceil(self.sheet.pages() / per_row)
-        self.setFixedSize(QSize(max(width, int(per_row * (block_w + PAGE_GAP_X) - PAGE_GAP_X)),
-                                int(lines * (block_h + PAGE_GAP_Y) - PAGE_GAP_Y)))
+        # sized, not constrained: this runs in the sheet's resize event, and a fixed size
+        # set there changed constraints from inside a layout pass
+        size = QSize(max(width, int(per_row * (block_w + PAGE_GAP_X) - PAGE_GAP_X)),
+                     int(lines * (block_h + PAGE_GAP_Y) - PAGE_GAP_Y))
+        if size != self.size():
+            self.resize(size)
         self.update()
 
     # - painting ----------------------------------------------------------------

@@ -19,7 +19,13 @@ default list. A backend builds from `resolve`, never from the stored fields.
 
 A device's own screen has its own Sound and Picture layouts, all of its keys and its
 sound or picture settings as buttons; which of the two it has goes by its type
-(`device_kinds`), and ``device["layouts"]``, a list of kinds, says otherwise.
+(`device_kinds`), and ``device["layouts"]``, a list of kinds, says otherwise. The buttons
+are guessed from its commands' names, unless the device keeps its own, as an import
+reads them off Logitech's pages:
+
+    device["layout_buttons"] = {"sound": [[label, command], ...], "picture": [...]}
+
+in order, a kind with an empty list showing none (`device_buttons`).
 
 The defaults are what Logitech's software chose, measured over the eleven household 555
 and 550 configurations (55 activity layouts):
@@ -91,7 +97,16 @@ def device_layout(device: dict, kind: str) -> dict:
     return {"device": device.get("id"),
             "hard_macros": {key: [["command", device.get("id"), name]]
                             for key, name in _key_commands(device).items()},
-            "soft_buttons": default_buttons(kind, device)}
+            "soft_buttons": device_buttons(device, kind)}
+
+
+def device_buttons(device: dict, kind: str) -> list[list]:
+    """A device's own Sound or Picture buttons, as ``[label, device, command]``: the
+    rows it keeps (``layout_buttons``), else those its commands' names suggest."""
+    stored = (device.get("layout_buttons") or {}).get(kind)
+    if stored is None:
+        return default_buttons(kind, device)
+    return [[row[0], device.get("id"), row[1]] for row in stored if row]
 
 
 # Device types that show the picture (the activity editor's Display list), and the

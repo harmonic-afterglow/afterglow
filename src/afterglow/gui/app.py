@@ -1304,10 +1304,15 @@ class _MarkIconEngine(QIconEngine):
         return self.scaledPixmap(size, mode, state, 1.0)
 
     def scaledPixmap(self, size, mode, state, scale):
-        # `size` is logical; `scale` is the device pixel ratio. Render at the physical
-        # size and label the pixmap, so Qt draws it 1:1 instead of stretching it.
-        physical = QSize(max(1, int(size.width() * scale)),
-                         max(1, int(size.height() * scale)))
+        # `scale` is the device pixel ratio. Render at the physical size and label the
+        # pixmap, so Qt draws it 1:1 instead of stretching it. `size` is logical in the
+        # Qt 6 the Windows bundle ships and physical already in the Linux bundle's: it
+        # was multiplied again, a 25-pixel icon at 125%.
+        if _scaled_size_is_physical():
+            physical = QSize(max(1, size.width()), max(1, size.height()))
+        else:
+            physical = QSize(max(1, int(size.width() * scale)),
+                             max(1, int(size.height() * scale)))
         pixmap = QPixmap(physical)
         pixmap.fill(Qt.GlobalColor.transparent)
         renderer = self._renderer(min(physical.width(), physical.height()))
@@ -1323,6 +1328,39 @@ class _MarkIconEngine(QIconEngine):
 
     def clone(self):
         return _MarkIconEngine()
+
+
+_PHYSICAL_SIZES = None
+
+
+def _scaled_size_is_physical() -> bool:
+    """Whether this Qt hands `QIconEngine.scaledPixmap` the size in physical pixels.
+    Qt 6 releases differ, so it is asked once: a 16-pixel icon at twice the scale
+    arrives as 16 or as 32."""
+    global _PHYSICAL_SIZES
+    if _PHYSICAL_SIZES is None:
+        from ..qt import QT5
+        _PHYSICAL_SIZES = False
+        if not QT5:         # Qt 5's QIcon has no ratio overload; it asks in logical
+            seen = []
+
+            class _Probe(QIconEngine):
+                def paint(self, painter, rect, mode, state):
+                    pass
+
+                def pixmap(self, size, mode, state):
+                    return QPixmap(1, 1)
+
+                def scaledPixmap(self, size, mode, state, scale):
+                    seen.append(size.width())
+                    return QPixmap(1, 1)
+
+                def clone(self):
+                    return _Probe()
+            probe = _Probe()
+            QIcon(probe).pixmap(QSize(16, 16), 2.0)
+            _PHYSICAL_SIZES = seen[:1] == [32]
+    return _PHYSICAL_SIZES
 
 
 def _set_application_icon(app) -> None:

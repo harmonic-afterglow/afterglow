@@ -691,3 +691,21 @@ def test_latin1_signs_in_a_name_come_back(tmp_path):
     project["devices"][0]["label"] = "TV 20° §3 €5 µ²³ ´"
     imported = _imported(generate.build(project)["image"], tmp_path)
     assert imported["devices"][0]["label"] == "TV 20° §3 €5 µ²³ ´"
+
+
+def test_a_logitech_label_split_after_a_hyphen_reads_back_as_one_word():
+    """Logitech's compiler splits a word after a single hyphen as well as before a
+    capital (pages.pad_words), so "InputMd/Cd-" over "r" is the name InputMd/Cd-r; a
+    hyphen standing alone, or a line ending at a space, still joins with one."""
+    from types import SimpleNamespace
+    from afterglow.backends.harmony_one import importing
+    image = object.__new__(importing.Image)
+    image.text = SimpleNamespace(logitech=True)
+
+    def joined(*lines):
+        return image.join([{"text": line} for line in lines])
+    assert joined("InputMd/Cd-", "r") == "InputMd/Cd-r"
+    assert joined("Input", "Hdmi1") == "InputHdmi1"
+    assert joined("Input -", "TV") == "Input - TV"
+    assert joined("Wide--", "dash") == "Wide-- dash"
+    assert joined("Top", "menu") == "Top menu"

@@ -494,9 +494,4 @@ def test_a_logitech_one_s_device_pages_keep_their_order_through_a_build(path, tm
     named = [[entry[0] for entry in page if entry] for page in pages if page]
     assert any(page != sorted(page) for page in named)
     back = imported(generate.build(project)["image"], tmp_path)
-
-    def order(page):
-        # the order only: a space where a label wraps does not always read back
-        return page and [entry and entry[0].replace(" ", "") for entry in page]
-    assert [order(device.get("screen_buttons")) for device in back["devices"]] == [
-        order(page) for page in pages]
+    assert [device.get("screen_buttons") for device in back["devices"]] == pages

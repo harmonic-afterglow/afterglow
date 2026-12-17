@@ -257,13 +257,14 @@ def test_an_activity_row_names_its_volume_device(qapp_or_skip):
 def test_a_row_has_edit_and_a_menu_for_the_rest(qapp_or_skip):
     """Edit, Delete and Find model side by side on every row were too many buttons:
     Edit stays, the rest are in the row's menu - Delete too, when it is the only one."""
-    from afterglow.qt.QtWidgets import QPushButton
+    from afterglow.qt.QtWidgets import QAbstractButton
     from afterglow.gui.tabs import ActivityCard, DeviceCard
     deleted = []
     card = ActivityCard({"label": "Watch"}, {}, lambda *_: None,
                         lambda *_: deleted.append(1))
-    # Edit is a pencil, named for a screen reader and on hover
-    assert not card.findChildren(QPushButton)
+    # Edit is a pencil, named for a screen reader and on hover, and the menu button is
+    # the only other one (on macOS both are native push buttons, ui_helpers.icon_button)
+    assert set(card.findChildren(QAbstractButton)) == {card.edit, card.more}
     assert card.edit.toolTip() == "Edit" and card.edit.text() == ""
     assert not card.edit.icon().isNull()
     assert [a.text() for a in card.menu.actions()] == ["Delete"]

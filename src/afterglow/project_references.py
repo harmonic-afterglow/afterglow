@@ -277,6 +277,16 @@ class _Walk:
                         page[i] = _with(page[i], 0, new)
                     self.add(COMMAND, did, entry[0], f"{where}, screen", device, "screen",
                              put, lambda i=i: page.__setitem__(i, None))
+        for kind, rows in (device.get("layout_buttons") or {}).items():
+            if not isinstance(rows, list):
+                continue
+            for i, entry in enumerate(rows):
+                if entry:
+                    def put_row(new, rows=rows, i=i):
+                        rows[i] = _with(rows[i], 1, new)
+                    self.add(COMMAND, did, entry[1], f"{where}, {kind} layout", device,
+                             "layout_buttons", put_row,
+                             lambda rows=rows, i=i: rows.__setitem__(i, None))
         # A device read from a 900 or 1100 carries its states whole; their SendCommand
         # names a device and a command.
         for state in device.get("states") or []:

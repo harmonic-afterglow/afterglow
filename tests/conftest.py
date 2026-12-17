@@ -255,6 +255,31 @@ def qapp_or_skip():
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+_QT_CALLBACK_ERRORS: list = []
+
+
+def _record_qt_callback_error(kind, value, trace):
+    """An exception raised in a Qt callback (a widget's event handler, a slot): PyQt
+    aborts the whole run on one, with no message, unless an excepthook takes it - a
+    PyQt5 run died at a drag with nothing said. It is kept and fails the test it was
+    raised in, with its traceback."""
+    import traceback
+    _QT_CALLBACK_ERRORS.append("".join(traceback.format_exception(kind, value, trace)))
+
+
+sys.excepthook = _record_qt_callback_error
+
+
+@pytest.fixture(autouse=True)
+def _no_qt_callback_errors():
+    _QT_CALLBACK_ERRORS.clear()
+    yield
+    if _QT_CALLBACK_ERRORS:
+        errors = list(_QT_CALLBACK_ERRORS)
+        _QT_CALLBACK_ERRORS.clear()
+        pytest.fail("raised in a Qt callback:\n" + "\n".join(errors), pytrace=False)
+
+
 @pytest.fixture(autouse=True)
 def _collect_between_tests():
     """With collection left to the interface thread's timer, a test rarely runs an event
