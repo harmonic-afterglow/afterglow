@@ -250,6 +250,28 @@ def test_a_board_the_model_is_not_made_on_is_a_worded_problem():
         Backend._as_sold(remotes.get("harmony-900"), {"skin": 62})
 
 
+@pytest.mark.parametrize("source, target, old, new", [
+    ("harmony-525", "harmony-900", "NumberStar", "NumberPlus"),
+    ("harmony-900", "harmony-525", "NumberPlus", "NumberStar"),
+    ("harmony-550", "harmony-900", "PageUp", "UpArrow")])
+def test_a_renamed_key_stays_bound_in_the_activities_that_route_it(
+        source, target, old, new):
+    """A device's key the target calls by another name moved to the new name, but an
+    imported activity's `bound_keys` kept the old one, which the target does not have
+    and dropped: the key went dead in every such activity while the review said "1
+    binding moved". The activity's binding is renamed with the device's."""
+    project = {"settings": {"remote": source},
+               "devices": [{"id": "d1", "label": "Box", "type": "Television",
+                            "commands": [["Tilde", "Tilde", "", "", [old]]]}],
+               "activities": [{"id": "a1", "label": "Watch", "control": "d1",
+                               "bound_keys": [old, "VolumeUp"], "hard_macros": {}}]}
+    moved, _report = migrate.migrate(project, target)
+    renamed = moved["devices"][0]["commands"][0][4]
+    assert renamed == [new]
+    assert new in moved["activities"][0]["bound_keys"]
+    assert old not in moved["activities"][0]["bound_keys"]
+
+
 def test_the_report_names_keys_and_settings_as_the_remote_prints_them():
     """It said "UpArrow, DownArrow, NumberPlus" of the 900's Page up, Page down and Clear,
     and "time_format" of its Clock setting."""

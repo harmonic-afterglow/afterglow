@@ -259,12 +259,15 @@ def free_key_assignments(bound: dict, available) -> dict:
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
 
 
-def default_keys(devices, *, display=None, volume=None, control=None) -> dict:
+def default_keys(devices, *, display=None, volume=None, control=None,
+                 bound=None) -> dict:
     """{key: (device id, command)} for what an activity's keys do when it gives them
     nothing of their own: volume and mute the volume device's (the display's when it
     names none), every other key the control device's command on that key - each
     device's own keys (a command's fifth field), as the builders route them (the 900's
-    `_default_hard_buttons`, the One's `_routed_keys`)."""
+    `_default_hard_buttons`, the One's `_routed_keys`). `bound` is the activity's
+    `bound_keys` where it has them: an imported activity routes only those, so no other
+    key is said to send anything."""
     by_id = {str(device.get("id")): device for device in devices or []}
 
     def slots(device_id):
@@ -278,6 +281,9 @@ def default_keys(devices, *, display=None, volume=None, control=None) -> dict:
     out = {key: value for key, value in slots(volume).items() if key in VOLUME_KEYS}
     for key, value in slots(control).items():
         out.setdefault(key, value)
+    if bound is not None:
+        bound = set(bound)
+        out = {key: value for key, value in out.items() if key in bound}
     return out
 
 
@@ -601,10 +607,12 @@ def fill_free_keys(project: dict, available) -> int:
 def rename_hard_keys(project: dict, aliases: dict) -> int:
     """Rename physical-key bindings a remote's profile no longer calls that, in place.
 
-    A key is bound in two places: a device command's hard slot (one name or a list) and
-    an activity's `hard_macros`. Both are renamed, and a binding that would collide with
+    A key is bound in three places: a device command's hard slot (one name or a list),
+    an activity's `hard_macros`, and the keys an imported activity routes from its
+    devices (`bound_keys`). All are renamed - a device's key renamed alone went dead in
+    every activity that listed it under the old name. A binding that would collide with
     one already on the new name is kept as it was rather than overwrite it. Returns how
-    many were renamed.
+    many were renamed (the `bound_keys` follow the devices', and are not counted).
     """
     if not aliases:
         return 0
@@ -623,6 +631,10 @@ def rename_hard_keys(project: dict, aliases: dict) -> int:
             if old in macros and new not in macros:
                 macros[new] = macros.pop(old)
                 renamed += 1
+        bound = activity.get("bound_keys")
+        if bound:
+            activity["bound_keys"] = list(dict.fromkeys(
+                aliases.get(key, key) for key in bound))
     return renamed
 
 

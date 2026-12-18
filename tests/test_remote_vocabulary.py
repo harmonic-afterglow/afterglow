@@ -148,6 +148,25 @@ def test_the_physical_buttons_page_says_what_a_default_key_sends(qapp_or_skip):
     assert page.table.item(page.slots.index("Record"), 1).text() == "Default"
 
 
+def test_a_key_an_imported_activity_does_not_bind_is_not_said_to_send(qapp_or_skip):
+    """An imported activity routes only its `bound_keys`; the builders leave every
+    other key alone. The page said "Default: VU Duo2 - Guide" of a key the build left
+    out, after Change Remote renamed it on the device alone."""
+    from afterglow.gui.activity_wizard import ActivityHardButtonsPage
+    page = ActivityHardButtonsPage([_SAT, _AMP], {"display": "sat", "volume": "amp",
+                                                  "control": "sat",
+                                                  "bound_keys": ["Record", "VolumeUp"]},
+                                   remote=remotes.get("harmony-one"))
+    does = {page._slot(row): page.table.item(row, 1).text()
+            for row in range(page.table.rowCount())}
+    assert does["Record"] == "Default: VU Duo2 - Rot"
+    assert does["Guide"] == "Default"
+    page.set_roles("sat", "sat", "sat")
+    assert page.table.item(page.slots.index("Guide"), 1).text() == "Default"
+    assert page.table.item(page.slots.index("VolumeUp"), 1).text() == \
+        "Default: VU Duo2 - VolumeUp"
+
+
 def test_the_vocabulary_survives_a_round_trip_through_json():
     profile = remotes.get("harmony-900")
     again = remotes._from_json(profile.to_json())
