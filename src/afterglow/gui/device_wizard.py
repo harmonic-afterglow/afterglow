@@ -163,6 +163,8 @@ class DeviceWizard(StepWizard):
             # the one the spec was carried from if the user changed their mind.
             "inputs":            list(self._inputs or []),
         })
+        if spec.get("type") is None:     # none chosen (chosen_type): none written
+            spec.pop("type", None)
         self.page_inputs.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
@@ -843,6 +845,10 @@ def _read_from_remote(protocol, definition, device) -> str:
         "Read from the remote"
 
 
+# what the Type box shows for a device that has none
+NOT_CHOSEN = "(not chosen)"
+
+
 class IdentityPage(QWizardPage):
     """Step 2 - label, device type, manufacturer, model, codec and power command.
     Pre-filled by SearchPage when a template is selected; all fields stay editable.
@@ -879,6 +885,12 @@ class IdentityPage(QWizardPage):
             index = self.type_combo.findData(existing["type"])
             if index >= 0:
                 self.type_combo.setCurrentIndex(index)
+        elif existing.get("id") and not existing_type:
+            # A device with no type - from a remote whose files hold none (the 688
+            # family) - shows none chosen, and keeps none until one is picked: the first
+            # entry ("A/V switch") was shown, and saved without anyone choosing it.
+            self.type_combo.setCurrentIndex(-1)
+            self.type_combo.lineEdit().setPlaceholderText(NOT_CHOSEN)
         form.addRow("Type:", self.type_combo)
         # kept, not shown: a device's own type stays in the combo and is saved as it was
         form.setRowVisible(self.type_combo, bool(self._types))
@@ -976,6 +988,8 @@ class IdentityPage(QWizardPage):
         (a 5xx) shows no box, and its empty one must not erase the type the device or
         its catalogue entry has - which the 900 and the others use after Change Remote."""
         if self._types:
+            if self.type_combo.currentIndex() < 0 and not self.type_combo.currentText().strip():
+                return None                        # none chosen: none invented either
             return self.type_combo.currentData() or self.type_combo.currentText()
         return (self._existing or {}).get("type") or self.type_combo.currentText()
 
@@ -2455,6 +2469,8 @@ class DeviceEditor(SectionDialog):
             **tim.values(),
             "commands":          command_rows,
         })
+        if spec.get("type") is None:     # none chosen (chosen_type): none written
+            spec.pop("type", None)
         self.page_inputs.refresh_commands(renames)
         self.page_inputs.apply(spec)
         if "screen" in self.profile.device_pages:

@@ -39,8 +39,10 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     is the model of it the owner chose (a 600, 650 or 665), where it is sold as several.
 
     Each report row is ``{"subject", "change", "detail"}``; `change` is one of
-    ``renamed``, ``substituted`` or ``removed``; a row names keys and settings as the
-    remote prints and shows them, not as a configuration calls them.
+    ``renamed``, ``substituted``, ``removed``, ``hidden`` (kept in the project, not shown
+    on the target) or ``todo`` (the owner has to do something before it builds); a row
+    names keys and settings as the remote prints and shows them, not as a configuration
+    calls them.
     """
     target = target if isinstance(target, remotes.RemoteProfile) else remotes.get(target)
     if not target.buildable:
@@ -60,6 +62,10 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     _keys(out, target, report, source)
     _types(out, target, report)
     _screen(out, target, report)
+    _layouts(out, target, report)
+    _waits_between(out, target, report)
+    if source is not None:
+        _favourites_form(out, source, target, report)
     if not target.can("rf_blaster"):
         _rf(out, report)
     if source is not None:
@@ -131,6 +137,16 @@ def _keys(project, target, report, source=None):
 
 def _types(project, target, report):
     device_types = target.device_types
+    if target.can("device_types"):
+        # A remote that acts on a device's type (the 900, the 1100) cannot be given a
+        # device without one - from a remote whose files hold none, the 688 family - and
+        # no type is a safe guess: the owner picks one, the build says so until then.
+        untyped = [str(device.get("label") or device.get("id"))
+                   for device in project.get("devices") or [] if not device.get("type")]
+        if untyped:
+            _row(report, "Devices", "todo",
+                 f"{', '.join(untyped)}: no device type. Pick one in each device's editor "
+                 "before building.")
     if device_types:
         for device in project.get("devices") or []:
             kind = device.get("type")
@@ -163,6 +179,12 @@ def _model(project, target, report, chosen=None):
         settings["skin"] = chosen
     elif settings.get("skin") is not None and settings["skin"] not in target.skins:
         settings.pop("skin")
+    # The circuit board follows the model, as the skin does: an 1100's board 0.5 is not
+    # one a 900 is made on, and kept it stopped every build of the moved project.
+    board = settings.get("board")
+    if board is not None and (not target.board
+                              or not target.same_board(board, target.board)):
+        settings.pop("board")
     if settings.get("theme_folder") and "theme" not in target.settings_fields:
         _row(report, "Theme", "removed",
              f"{target.model} has no themes; {settings.pop('theme_folder')!r} is not used")
@@ -183,11 +205,18 @@ def _screen(project, target, report):
         where = f"Device {device.get('label')!r}"
         if not target.screen_icons:
             icons = sum(1 for entry in page if entry and len(entry) > 2 and entry[2])
+            shown = _shown_names(project)
+            named = 0
+            for entry in page:
+                if entry and len(entry) > 2 and entry[2] and not entry[1]:
+                    entry[1] = shown.get((str(device.get("id")), str(entry[0])), entry[0])
+                    named += 1
             device["screen_buttons"] = page = [entry[:2] if entry else None
                                                for entry in page]
             if icons:
                 _row(report, where, "removed",
-                     f"{icons} screen button icons: {target.model} draws labels alone")
+                     f"{icons} screen button icons: {target.model} draws labels alone"
+                     + _named_said(named, 0))
         if None in page and not backends.screen_gaps(target):
             device["screen_buttons"] = [entry for entry in page if entry is not None]
             _row(report, where, "substituted",
@@ -196,20 +225,27 @@ def _screen(project, target, report):
     pages = set(target.activity_pages)
     for activity in project.get("activities") or []:
         where = f"Activity {activity.get('label')!r}"
+        if activity.get("screen_groups") and not target.screen_groups:
+            if "screen_buttons" in pages:
+                _one_list(project, activity, target, where, report)
+            else:
+                count = sum(entry is not None for _name, group
+                            in activity.pop("screen_groups") for entry in group)
+                _row(report, where, "removed",
+                     f"{count} screen buttons: {target.model} has no page of them")
         buttons = activity.get("soft_buttons")
         if buttons and "screen_buttons" not in pages:
             count = sum(entry is not None for entry in activity.pop("soft_buttons"))
             _row(report, where, "removed",
                  f"{count} screen buttons: {target.model} has no page of them")
-        elif buttons:
-            if not target.screen_icons:
-                icons = 0
-                for entry in buttons:
-                    if isinstance(entry, dict) and entry.pop("icon", None):
-                        icons += 1
-                if icons:
-                    _row(report, where, "removed",
-                         f"{icons} screen button icons: {target.model} draws labels alone")
+        if (buttons or activity.get("screen_groups")) and not target.screen_icons \
+                and "screen_buttons" in pages:
+            icons, named, nameless = _labels_alone(project, activity)
+            if icons:
+                _row(report, where, "removed",
+                     f"{icons} screen button icons: {target.model} draws labels alone"
+                     + _named_said(named, nameless))
+        if buttons and "screen_buttons" in pages:
             if None in buttons and not backends.screen_gaps(target):
                 activity["soft_buttons"] = [entry for entry in buttons if entry is not None]
                 _row(report, where, "substituted",
@@ -233,6 +269,154 @@ def _screen(project, target, report):
             if logos:
                 _row(report, where, "removed",
                      f"{logos} favourite logos: {target.model}'s favourites are names alone")
+
+
+def _one_list(project, activity, target, where, report):
+    """The 1100's groups of an activity's buttons (its screen's tabs) as the one list a
+    remote without groups builds. Each group repeats the sidebar's buttons, and the
+    builders that flatten them showed the sidebar once a group; and the 1100 draws a
+    button at a place of its own (a digit, Play) by that place, with no label, so it
+    was a blank button there. Each button is listed once, and one drawn by its place
+    takes its command's name."""
+    groups = activity.pop("screen_groups")
+    shown = _shown_names(project)
+    listed, seen = list(activity.get("soft_buttons") or []), set()
+    repeats = named = 0
+    for _name, buttons in groups:
+        for entry in buttons:
+            if entry is None:
+                continue
+            if isinstance(entry, dict):
+                place = entry.get("slot")
+                entry = {key: value for key, value in entry.items()
+                         if key not in ("slot", "position")}
+                key = repr(sorted(entry.items()))
+                if key in seen:
+                    repeats += 1
+                    continue
+                seen.add(key)
+                if place and not entry.get("label") and not entry.get("icon") \
+                        and entry.get("command") and not entry.get("macro"):
+                    name = shown.get((str(entry.get("device")), str(entry["command"])))
+                    if name:
+                        entry["label"], named = name, named + 1
+            listed.append(entry)
+    activity["soft_buttons"] = listed
+    said = (f"{len(groups)} groups of screen buttons made one list of "
+            f"{sum(entry is not None for entry in listed)}: {target.model} shows no groups")
+    if repeats:
+        said += f"; {repeats} repeated in more than one group are listed once"
+    if named:
+        said += (f"; {named} that the remote drew by their place (digits, Play) now show "
+                 "their command's name")
+    _row(report, where, "substituted", said)
+
+
+def _shown_names(project) -> dict:
+    """{(device id, command): the name its button shows} - the command's label where
+    its device gives one, else its own name, both as Logitech's software had them."""
+    return {(str(device.get("id")), str(row[0])): (row[1] if len(row) > 1 and row[1]
+                                                    else row[0])
+            for device in project.get("devices") or []
+            for row in device.get("commands") or [] if row}
+
+
+def _labels_alone(project, activity) -> tuple[int, int, int]:
+    """An activity's screen buttons (and the 1100's groups of them) without icons, for a
+    remote that draws labels alone: a button that was an icon alone takes its command's
+    name, or it would be blank. How many icons went, how many buttons took a name, and
+    how many had none to take (a sequence of steps)."""
+    shown = _shown_names(project)
+    icons = named = nameless = 0
+    lists = [activity.get("soft_buttons") or []]
+    lists += [buttons for _name, buttons in activity.get("screen_groups") or []]
+    for entries in lists:
+        for at, entry in enumerate(entries):
+            if entry is None:
+                continue
+            if isinstance(entry, dict):
+                icon = entry.pop("icon", None)
+                label, command = entry.get("label"), (None if entry.get("macro")
+                                                      else entry.get("command"))
+                device = entry.get("device")
+            else:
+                entry = entries[at] = list(entry)
+                icon = entry[3] if len(entry) > 3 else None
+                if icon:
+                    entry[3] = ""
+                label, device, command = entry[0], entry[1], entry[2]
+            if not icon:
+                continue
+            icons += 1
+            if label:
+                continue
+            name = shown.get((str(device), str(command))) if command else None
+            if not name:
+                nameless += 1
+                continue
+            if isinstance(entry, dict):
+                entry["label"] = name
+            else:
+                entry[0] = name
+            named += 1
+    return icons, named, nameless
+
+
+def _named_said(named: int, nameless: int) -> str:
+    said = ""
+    if named:
+        said += f"; {named} that had no label now show their command's name"
+    if nameless:
+        said += (f"; {nameless} that had no label have no command to name them by - "
+                 "give each a label in the activity's Screen buttons")
+    return said
+
+
+def _layouts(project, target, report):
+    """Sound and Picture pages where the target has none: kept in the project, not
+    shown there. Their commands stay on the devices."""
+    if target.layout_kinds():
+        return
+    named = [str(device.get("label") or device.get("id"))
+             for device in project.get("devices") or [] if device.get("layout_buttons")]
+    named += [str(activity.get("label") or activity.get("id"))
+              for activity in project.get("activities") or [] if activity.get("layouts")]
+    if named:
+        _row(report, "Sound and Picture pages", "hidden",
+             f"not shown on {target.model}: {', '.join(named)}. Their commands stay.")
+
+
+def _waits_between(project, target, report):
+    """A wait between devices (the 650's and 700's) where the remote has none: the One,
+    800, 900 and 1100 have no such setting, and the 5xx format keeps no place for it - a
+    5xx wait names one device and holds no other (measured on the 555's firmware,
+    afterglow-research/danny-checks-2026-12-17). Kept in the project, so moving back
+    brings it again."""
+    if "inter_device_delay" in target.timing_fields:
+        return
+    named = [str(device.get("label") or device.get("id"))
+             for device in project.get("devices") or [] if device.get("inter_device_delay")]
+    if named:
+        _row(report, "Waits between devices", "hidden",
+             f"not used on {target.model}, which has no wait between devices: "
+             f"{', '.join(named)}. Kept in the project.")
+
+
+def _favourites_form(project, source, target, report):
+    """Favourites that are another thing on the target: a Media list becoming pages of
+    logo buttons, pages becoming a list of names. Each profile says what its are
+    (interface.favourites.form); nothing is said where either says nothing."""
+    if "favourites" not in target.activity_pages:
+        return                                  # removed instead (_screen)
+    was = (source.interface.get("favourites") or {}).get("form")
+    now = (target.interface.get("favourites") or {}).get("form")
+    if not was or not now or was == now:
+        return
+    count = sum(1 for activity in project.get("activities") or []
+                if activity.get("image_buttons") or activity.get("channels"))
+    if count:
+        _row(report, "Favourites", "substituted",
+             f"{count} activities' favourites become {now} ({source.model}'s are {was}).")
 
 
 def _rf(project, report):

@@ -94,15 +94,22 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
     steps = list(activity.get("enter") or [])
     if activity.get("input"):
         steps.append(["input", *activity["input"]])
+    last = None              # the device the last start step named
     for step in steps:
+        if step and len(step) > 1 and step[1] in index_of:
+            last_before, last = last, index_of[step[1]]
+        else:
+            last_before = last
         if step and step[0] == "input":
             target = device(step[1])
             value = _input_value(devices[target], step[2], where, skipped)
             if value is not None:
                 inputs.append((target, value))
         else:
-            enter += _steps([step], specs, devices, index_of, where, skipped)
-    leave = _steps(activity.get("leave") or [], specs, devices, index_of, where, skipped)
+            enter += _steps([step], specs, devices, index_of, where, skipped,
+                            hold_later=False, previous=last_before)
+    leave = _steps(activity.get("leave") or [], specs, devices, index_of, where, skipped,
+                   hold_later=False)
 
     bound = {}
     for name, (target, command) in _routed_keys(activity, devices, index_of).items():
@@ -198,11 +205,22 @@ def _command(devices, target: int, name: str, where: str) -> int:
                       command=name))
 
 
-def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:
+def _steps(steps, specs, devices, index_of, where, skipped, *, hold_later=True,
+           previous=None) -> list[tuple]:
     """A macro's steps as `("send", device, command id)` - with a fourth item, the
-    milliseconds it is held for - `("wait", device, ms)` and `("input", device, value)`."""
+    milliseconds it is held for - `("wait", device, ms)` and `("input", device, value)`.
+
+    A pause holds back only the sends of the devices it names: the firmware counts a wait
+    down against its own device's queue, and another device's code goes out at once
+    (Danny Bloe's reading of the firmware, harmony-explorations actions.md; measured on
+    the 555's own firmware). So with ``hold_later`` a pause waits for its device and for
+    every other device a later step sends to. An activity's start and end write the one
+    wait, as Logitech's do (``hold_later`` False). A pause that names no device of the
+    project waits for the last one named before it - ``previous``, from the steps before
+    these."""
     out = []
-    for step in steps:
+    last = previous
+    for position, step in enumerate(steps):
         kind = step[0] if step else None
         if kind == "command":
             target = _device(index_of, step[1], where)
@@ -213,13 +231,18 @@ def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:
             else:
                 out.append(("send", target, command))
         elif kind == "delay":
-            target = _device(index_of, step[1], where) if step[1] in index_of else None
-            if target is None:
-                target = out[-1][1] if out else None
+            target = _device(index_of, step[1], where) if step[1] in index_of else last
             if target is None:
                 skipped.append(f"{where}: a delay of {step[2]} ms names no device")
                 continue
-            out.append(("wait", target, int(step[2])))
+            held = [target]
+            if hold_later:
+                held += [index_of[later[1]] for later in steps[position + 1:]
+                         if later and later[0] in ("command", "number", "input")
+                         and len(later) > 1 and later[1] in index_of]
+            out += [("wait", device, int(step[2])) for device in dict.fromkeys(held)]
+            last = target
+            continue
         elif kind == "input":
             target = _device(index_of, step[1], where)
             value = _input_value(devices[target], step[2], where, skipped)
@@ -235,6 +258,8 @@ def _steps(steps, specs, devices, index_of, where, skipped) -> list[tuple]:
                 out.append(("send", target, _command(devices, target, name, where)))
         else:
             skipped.append(f"{where}: a {kind!r} step is not something this remote can do")
+        if kind in ("command", "number", "input") and step[1] in index_of:
+            last = index_of[step[1]]
     return out
 
 

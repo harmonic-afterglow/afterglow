@@ -1204,6 +1204,7 @@ def test_a_damaged_configuration_is_written_over_without_a_backup(tmp_path, monk
         worker = remote_ops.RemoteWorker(operation, None, **kwargs)
         worker.done.connect(lambda ok, text: said.update(ok=ok, text=text))
         worker.log.connect(logged.append)
+        worker.warning.connect(logged.append)
         worker.run()
         assert said["ok"] is True, said
     assert saved == [] and len(wrote) == 2
@@ -1238,6 +1239,7 @@ def test_a_remote_that_cannot_be_read_is_written_without_a_backup(tmp_path, monk
                                      backup=str(tmp_path / "before.ezhex"))
     worker.done.connect(lambda ok, text: said.update(ok=ok, text=text))
     worker.log.connect(logged.append)
+    worker.warning.connect(logged.append)
     worker.run()
     assert said["ok"] is True, said
     assert saved == [] and wrote == [Path("new.ezhex")]
@@ -1264,6 +1266,7 @@ def test_identify_says_when_a_remote_cannot_be_read(monkeypatch):
     worker = remote_ops.RemoteWorker("identify", None)
     worker.done.connect(lambda ok, text: said.update(ok=ok, text=text))
     worker.log.connect(logged.append)
+    worker.warning.connect(logged.append)
     worker.run()
     assert said["ok"] is True, said
     assert any("It can be written; it cannot be backed up" in line for line in logged)

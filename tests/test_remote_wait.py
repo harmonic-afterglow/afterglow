@@ -148,3 +148,145 @@ def test_nobody_waits_past_the_limit(monkeypatch):
     monkeypatch.setattr(concord.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     with pytest.raises(concord.RemoteError, match="3 minutes"):
         remote.identity()
+
+
+# Nothing on USB when the session begins: wait for a remote to be plugged in.
+
+class Empty(Library):
+    """libconcord with no remote attached: init_concord answers in turn, and the library
+    has the USB link, so that it reaches a 900, 1000 or 1100 by itself."""
+
+    def __init__(self, inits, present, trace=b""):
+        super().__init__([0], present)
+        self.inits = list(inits)
+        self.trace = trace
+        setattr(self, concord.USB_LINK_SYMBOL, lambda *_a: 0)
+
+    def init_concord(self):
+        self.calls.append("init")
+        return self.inits.pop(0) if len(self.inits) > 1 else self.inits[0]
+
+    def lc_get_trace(self):
+        return self.trace
+
+
+def _session(library, monkeypatch, said, clock=None):
+    remote = _remote(library, monkeypatch, said)
+    remote._open = False
+    remote.cancelled = False
+    if clock is not None:
+        monkeypatch.setattr(concord.time, "monotonic", lambda: clock[0])
+        monkeypatch.setattr(concord.time, "sleep",
+                            lambda s: clock.__setitem__(0, clock[0] + s))
+    return remote
+
+
+def test_with_nothing_plugged_in_the_remote_is_waited_for(monkeypatch):
+    """A remote that dropped off USB after its last restart: the person is asked to plug
+    it in, and it is connected the moment it appears."""
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT, 0], present=[False, False, False, True])
+    remote = _session(library, monkeypatch, said)
+    with remote:
+        assert remote._open
+    assert said == [concord.PLUG_IN_ASK]
+    assert library.calls == ["init", "init", "deinit"]
+
+
+def test_a_remote_not_on_hid_is_found_by_trying_to_connect(monkeypatch):
+    """A 900, 1000 or 1100 is never seen appearing on HID: connecting finds it."""
+    clock = [0.0]
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT, concord.LC_ERROR_CONNECT, 0], present=[False])
+    with _session(library, monkeypatch, said, clock):
+        pass
+    assert said == [concord.PLUG_IN_ASK]
+    assert library.calls == ["init", "init", "init", "deinit"]
+    assert clock[0] == pytest.approx(2 * concord.PLUG_IN_RETRY_S, abs=0.5)
+
+
+def test_a_usbnet_remote_still_coming_up_is_not_asked_to_be_plugged_in(monkeypatch):
+    """libconcord came across a 900 on USB that did not connect: it is there, bringing its
+    link up or held by another driver, and "plug it in" would be wrong."""
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT], present=[False],
+                    trace=b"open_device: cannot open the usbnet remote: LIBUSB_ERROR_ACCESS\n")
+    with pytest.raises(concord.RemoteError) as caught:
+        _session(library, monkeypatch, said).__enter__()
+    assert said == [] and library.calls == ["init"]
+    assert caught.value.code == concord.LC_ERROR_CONNECT
+
+
+def test_without_the_usb_link_nothing_is_waited_for(monkeypatch):
+    """A libconcord that reaches the 900 only through a network driver cannot tell a 900
+    still bringing its link up from no remote at all."""
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT], present=[False])
+    delattr(library, concord.USB_LINK_SYMBOL)
+    with pytest.raises(concord.RemoteError):
+        _session(library, monkeypatch, said).__enter__()
+    assert said == [] and library.calls == ["init"]
+
+
+def test_a_remote_on_usb_that_will_not_connect_is_not_waited_for(monkeypatch):
+    """Something is plugged in: the wait is for a remote that is not there."""
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT], present=[True])
+    with pytest.raises(concord.RemoteError):
+        _session(library, monkeypatch, said).__enter__()
+    assert said == [] and library.calls == ["init"]
+
+
+def test_nothing_waits_for_a_plug_in_without_someone_to_tell(monkeypatch):
+    library = Empty([concord.LC_ERROR_CONNECT], present=[False])
+    remote = _session(library, monkeypatch, [])
+    remote.on_wait = None
+    with pytest.raises(concord.RemoteError):
+        remote.__enter__()
+    assert library.calls == ["init"]
+
+
+def test_cancel_stops_the_wait_for_a_plug_in_at_once(monkeypatch):
+    clock = [0.0]
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT], present=[False])
+    remote = _session(library, monkeypatch, said, clock)
+    remote.on_wait = lambda text: (said.append(text), remote.cancel())
+    with pytest.raises(concord.Cancelled):
+        remote.__enter__()
+    assert said == [concord.PLUG_IN_ASK]
+    assert clock[0] < 1
+
+
+def test_the_wait_for_a_plug_in_reminds_and_ends_with_advice(monkeypatch):
+    clock = [0.0]
+    said = []
+    library = Empty([concord.LC_ERROR_CONNECT], present=[False])
+    monkeypatch.setattr(concord, "connection_advice", lambda: "ADVICE")
+    with pytest.raises(concord.RemoteError) as caught:
+        _session(library, monkeypatch, said, clock).__enter__()
+    assert said[:3] == [concord.PLUG_IN_ASK, concord.PLUG_IN_REMIND.format(left="2:30"),
+                        concord.PLUG_IN_REMIND.format(left="2:00")]
+    assert str(caught.value) == ("No remote was plugged in within 3 minutes. Nothing was "
+                                 "changed.\n\nADVICE")
+    assert not isinstance(caught.value, concord.Cancelled)
+    # tried every few seconds for a 900, never faster
+    assert library.calls.count("init") == pytest.approx(
+        1 + concord.REPLUG_WAIT_S / concord.PLUG_IN_RETRY_S, abs=2)
+
+
+def test_the_plug_in_lines_are_plain_ascii():
+    for text in (concord.PLUG_IN_ASK, concord.PLUG_IN_REMIND, concord.PLUG_IN_TIMED_OUT,
+                 concord.REPLUG_TIMED_OUT):
+        assert text.isascii() and "·" not in text
+
+
+def test_a_remote_that_appears_and_will_not_open_is_not_hammered(monkeypatch):
+    """Seen on HID, refused by the driver for a moment: tried at once, then every few
+    seconds, not five times a second."""
+    clock = [0.0]
+    library = Empty([concord.LC_ERROR_CONNECT] * 3 + [0], present=[False, True])
+    with _session(library, monkeypatch, [], clock):
+        pass
+    assert library.calls == ["init"] * 4 + ["deinit"]
+    assert clock[0] == pytest.approx(2 * concord.PLUG_IN_RETRY_S, abs=0.5)

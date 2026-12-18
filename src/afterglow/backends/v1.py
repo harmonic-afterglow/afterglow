@@ -9,6 +9,7 @@ import shutil
 import tempfile
 
 from .contracts import BuildResult, ImportResult
+from ..problems import Problem, say
 
 
 REQUIRED = (
@@ -56,7 +57,8 @@ class Backend:
             profile = dataclasses.replace(profile, skin=skin)
         if board is not None and board != profile.board:
             if not profile.same_board(board, profile.board):
-                raise ValueError(f"{profile.model} is not made on board {board}")
+                raise Problem(say("build.wrong_board", model=profile.model, board=board),
+                              f"{profile.model} is not made on board {board}")
             profile = dataclasses.replace(profile, board=board)
         return profile
 

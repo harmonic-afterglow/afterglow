@@ -286,12 +286,75 @@ def load_fonts(directory: Path, manifest: dict, extra: str = "") -> Fonts:
     return Fonts(records, roles)
 
 
-# Atoms in one object: its count is a byte (structures.object_body). Unlike the One's,
-# this builder does not chain a longer sequence over several objects.
+# Atoms in one object: its count is a byte (structures.object_body).
 MOST_ATOMS = 0xFF
+# The firmware's action queue holds 40 instructions and drops what does not fit, and
+# running an object puts all of its atoms at the head of it at once (Danny Bloe's
+# reading, harmony-explorations' queue.ts and actions.md; the One's is the same,
+# harmony_one/layout.py). A list longer than CHAIN_PAST is made a chain of objects of at
+# most CHAIN_ATOMS, run one after another from the original, which keeps its index: a
+# pending call takes one place where its atoms would take eight. Logitech's longest list
+# in 17 of their 600, 650 and 700 configurations is 14, so none of theirs is chained.
+CHAIN_PAST = 14
+CHAIN_ATOMS = 8
+# A test (`70`/`71`) decides the instruction after it - the two after it with bit 15 of
+# its operand set, both arms - and a conditional ends its list; `07 FFFF` silences the
+# next write, and DEFER holds the next instruction back. None is cut from what it acts on.
+TESTS = (0x70, 0x71)
 # Section 10 counts the contexts, section 15 the switch tables: each in a byte.
 MOST_CONTEXTS = 0xFF
 MOST_GROUPS = 0xFF
+MOST_DEVICES = 16                 # the send queue's 4-bit device tag
+# The saved-delay store's sweep around a start's restore (delay_restore)
+MARK_SAVED_DELAYS, SWEEP_SAVED_DELAYS = (0xFFF3, 0x07), (0xFFF2, 0x07)
+
+
+def _tied_to_next(atoms: list, k: int) -> bool:
+    """Whether a cut after atom ``k`` would part it, or the test before it, from the
+    instruction that depends on it."""
+    operand, category = atoms[k][:2]
+    if category in TESTS or (operand, category) in ((0xFFFF, 0x07), DEFER):
+        return True
+    # the first arm of a two-armed test, which the second must follow
+    return k > 0 and atoms[k - 1][1] in TESTS and bool(atoms[k - 1][0] & 0x8000)
+
+
+def chained_objects(bodies: list[bytes]) -> list[bytes]:
+    """``bodies`` with every object of more than CHAIN_PAST atoms made a chain of parts of
+    at most CHAIN_ATOMS, called in order from the original, which keeps its index. A
+    chain longer than that itself is chained again."""
+    bodies = list(bodies)
+    chain_in_place(bodies)
+    return bodies
+
+
+def chain_in_place(bodies: list) -> None:
+    """chained_objects, in ``bodies`` itself: each part is appended to it. A list that
+    says whose each object is (``owner``, what takes the space) gives a part its
+    original's owner."""
+    owner = getattr(bodies, "owner", None)
+    index = 0
+    while index < len(bodies):
+        body = bodies[index]
+        if body[0] <= CHAIN_PAST:
+            index += 1
+            continue
+        atoms = [struct.unpack_from("<HB", body, 1 + 3 * k) for k in range(body[0])]
+        parts, part = [], []
+        for k, atom in enumerate(atoms):
+            part.append(atom)
+            if len(part) >= CHAIN_ATOMS and not _tied_to_next(atoms, k):
+                parts.append(part)
+                part = []
+        if part:
+            parts.append(part)
+        calls = []
+        for part in parts:
+            bodies.append(object_body(part))
+            if owner is not None:
+                owner[-1] = owner[index]
+            calls.append((len(bodies) - 1, OBJECT_ATOM))
+        bodies[index] = object_body(calls)        # looked at again: it may be long too
 
 
 @dataclass
@@ -676,6 +739,12 @@ class Image:
                 "input change counts as one)", used, MOST_ATOMS, place,
                 "Split it into two buttons, or remove steps or waits."))
         platform = len(self.n.contexts) - len(self.acts)
+        # the send queue tells devices apart by the low 4 bits of its tag (Danny Bloe's
+        # reading of the 650 and 700 firmware, checked against ours): a 17th device's
+        # codes are never sent
+        rows.append(Limit("devices", "devices", len(self.devices), MOST_DEVICES,
+                          "The project", "Remove devices. The remote tells only 16 devices "
+                          "apart; Logitech's software allowed 15."))
         rows.append(Limit("activities", "activities", len(self.acts),
                           MOST_CONTEXTS - platform, "The project",
                           "Remove activities."))
@@ -795,7 +864,14 @@ class Image:
 
     def delay_restore(self) -> int:
         """The start's restore of each device's saved delays, as Logitech's: the saved
-        value into the scratch, and when one was saved, into the device's variable."""
+        value into the scratch, and when one was saved, into the device's variable.
+
+        Inside Logitech's erase pair, as in every one of their compiles: `07 FFF3` clears
+        the store's marks, each read marks its slot, and `07 FFF2` erases every slot no
+        read marked (harmony-explorations state.md and compiler.md, Danny Bloe; read on
+        the 0.2 firmware). Without it a slot whose key no device reads any more - ours
+        changes with the project's delays - stayed for ever, and once six or eight were
+        taken a delay saved on the remote was kept nowhere."""
         scratch = self.byte_var(self.delay_scratch)
         out = []
         for key, power, inter in zip(self.delay_keys, self.power_on, self.inter_device):
@@ -808,7 +884,7 @@ class Image:
                     (key, LOAD_ACC), (which, RESTORE), (STORE | scratch, 0x1F),
                     (self.n.object([(DELAY_KEY_LIMIT, LOAD_ACC), (saved, OBJECT_ATOM)]),
                      OBJECT_ATOM)]), OBJECT_ATOM))
-        return self.n.object(out)
+        return self.n.object([MARK_SAVED_DELAYS, *out, SWEEP_SAVED_DELAYS])
 
     def _place_body(self, body: bytes) -> int:
         self.n.objects.append(body)
@@ -1906,6 +1982,9 @@ class Image:
     def lay_out(self) -> bytes:
         from . import gspm
 
+        # every list short enough for the action queue (CHAIN_PAST), before anything
+        # counts or points at the objects
+        chain_in_place(self.n.objects)
         pieces = Pieces(self.header)
         self.pieces = pieces
         self._plan_section9()

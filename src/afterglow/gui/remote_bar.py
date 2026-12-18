@@ -226,7 +226,8 @@ def _natural(name: str) -> list:
 class MigrationDialog(QDialog):
     """What moving the project changes, grouped by what it changes it in."""
 
-    WORDS = {"renamed": "Renamed", "substituted": "Changed", "removed": "Removed"}
+    WORDS = {"renamed": "Renamed", "substituted": "Changed", "removed": "Removed",
+             "hidden": "Not shown", "todo": "To do"}
 
     def __init__(self, source, target, report, parent=None, source_skin=None,
                  target_skin=None):

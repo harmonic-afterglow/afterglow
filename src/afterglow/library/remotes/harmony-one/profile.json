@@ -279,7 +279,7 @@
     }
   },
   "interface": {
-    "favourites": {"seen": 23, "logitech": 24, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole. logitech: MaxFavoriteChannels in Logitech's product catalogue (afterglow-research/myharmony-products/2026-11-16) - its software's rule, counting channels."},
+    "favourites": {"form": "pages of buttons, each with a logo", "seen": 23, "logitech": 24, "_counts": "seen: the most favourites one activity has in the real Logitech files we hold (2026-12-16 count); not a limit - builds of 1000 import back whole. logitech: MaxFavoriteChannels in Logitech's product catalogue (afterglow-research/myharmony-products/2026-11-16) - its software's rule, counting channels."},
     "favourite_logo_size": [73, 42],
     "_comment": "No RF blasters, no owner name (nothing on the One shows it); a theme folder instead, and three preferences built into the configuration. No Advanced pages: the device and activity properties they edit are the Harmony 900's, which the One's builder does not read. Timing offers what the builder uses - power-on delay, the delay between digits, Always on. Languages are the ones the Harmony One backend has a catalogue for (backends/harmony_one/locale).",
     "tabs": [

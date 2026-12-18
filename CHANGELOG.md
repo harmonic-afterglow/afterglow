@@ -29,6 +29,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
     drawn as the 670, whose case it shares.
+
+- **Afterglow says when a newer release is out.** Once a day, a few seconds after it
+  starts, it asks github.com for the newest Afterglow release and, when that is newer,
+  shows "Afterglow 0.4.0 is available" in the status bar: click it to open the
+  release page or to skip that version. Nothing is downloaded or installed, and
+  nothing about you or your remote is sent. Help > Check for Updates... asks at once
+  and turns the daily check off.
+
 - **A bar at the bottom of the window shows how much of the remote a project takes.**
   - It measures the configuration as it would be built now, in the background a moment
     after each change, and greys while it catches up. It shows how full the remote is
@@ -56,6 +64,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   bases' addresses.
 
 ### Changed
+
+- **The Flash log colours what matters.** A failure is red, its last line bold; a warning
+  is amber; the line that says an operation finished is green; the asks to plug the remote
+  in stay bold amber. Everything else stays plain. The colours are Afterglow's own on every
+  desktop, made lighter or darker to read on your theme, and follow it when it changes.
+
+- **With no remote plugged in, Afterglow waits for one instead of failing.** Check
+  Connection, reading and flashing ask you to plug the remote in (or replug it, if it
+  has dropped off after a restart) and connect the moment it appears, the same way a
+  remote that does not answer is waited for: up to 3 minutes, with a reminder every
+  half minute and Cancel.
 
 - **Harmony One and 800: a device with no Screen page of its own lists its buttons in
   the order of its commands**, as the Harmony 650 already did, in place of name order.
@@ -118,6 +137,56 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Harmony One, 800, 600, 650, 665 and 700: a project with more than 16 devices is
+  refused.** These remotes tell devices apart by 4 bits, so a 17th device lost its delays
+  or never sent at all (found by Danny Bloe in the firmware). Logitech's software
+  allowed 15. Such a project still opens; the Limits marker shows the devices over, and
+  Flash and Export say to remove devices.
+
+- **Change Remote to a Harmony 900 or 1100: a device with no type is asked about, not
+  crashed on.** A project from a remote whose files hold no device types built with a
+  raw error, the space bar said only "Not measured", and the device editor showed and
+  saved "A/V switch" though nobody chose it. The conversion's review now names the
+  devices to give a type, the build and the space bar say which one has none, and the
+  editor shows "(not chosen)" until you pick one. The review also says when Sound and
+  Picture pages are not shown on the new remote (their commands stay) and when
+  favourites change form.
+
+- **Change Remote keeps what it says it keeps, and says what it does not.**
+  - A key the new remote calls by another name (Clear and the 5xx's * clear, the 550's
+    Page up and down) went dead in every imported activity that used it, while the
+    activity's Physical buttons still showed it as Default. It now works there, and the
+    page shows Default only on keys the build gives the activity.
+  - A Harmony 1100 project moved to the 900 could not be built or measured ("not made on
+    board 0.5.0"). The board now follows the model; a wrong one is said plainly.
+  - Screen buttons that were an icon alone are no longer blank on remotes that draw
+    labels only (600/650/665/700 and 5xx): each shows its command's name.
+  - A Harmony 900 project's favourite logos are drawn on the One and the 800.
+  - A Harmony 1100 activity's tabs of buttons become one list on other remotes: the
+    side buttons once, not once a tab, and the number pad and play buttons named.
+  - The review says when a 600/650/665/700 device's wait before the next device is not
+    used on the new remote.
+
+- **Harmony One, 800, 600, 650, 665, 700 and 5xx: a pause in a sequence holds every device
+  after it.** A button's "TV Select, wait 3 seconds, receiver Number1" sent the receiver's
+  code at once: the remote holds back only the devices a wait names, and the wait named
+  the TV (found by Danny Bloe in the firmware; measured on the 555's own firmware). A
+  pause now waits for every device the sequence sends to after it, and an import reads
+  those waits back as the one pause. An activity's start keeps Logitech's single wait,
+  and a start pause whose device is no longer in the project now waits for the device
+  before it instead of being dropped.
+
+- **Harmony 600, 650, 665 and 700: a delay saved on the remote is not lost to old ones.**
+  The remote keeps six or eight delays saved with Help held. A slot no device used any
+  more was never freed, so once they were taken a newly saved delay was kept nowhere
+  (found by Danny Bloe). Each start now clears the unused slots, as Logitech's
+  configurations do.
+
+- **Harmony 600, 650, 665 and 700: a long sequence sends all of its steps.** The remote
+  holds 40 steps in hand at once and drops the rest, so a button of about 38 commands and
+  pauses or more lost its last ones (found by Danny Bloe in the firmware). A sequence
+  longer than any of Logitech's is now built in parts of 8, as the Harmony One's are.
 
 - **Harmony 5xx: a device's own Sound and Picture pages keep Logitech's buttons.** An
   import kept only which of the two a device had, and a build filled them with the

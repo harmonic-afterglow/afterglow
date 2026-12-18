@@ -511,11 +511,12 @@ class MacroEditorWidget(QWidget):
     def _add_delay(self):
         """A pause, on a particular device.
 
-        A delay is not global: the remote marks *that device* as busy and lets
-        commands for other devices carry on. So a delay meant to separate two presses
-        on the satellite box has to name the satellite box - attaching it to whichever
-        device happened to be first in the list, as this did, produced a macro whose
-        two commands fired back to back and a wait shown against the wrong name.
+        The remote holds back only the devices a wait names, and lets commands for
+        other devices carry on. So in a sequence the builders make a pause wait for the
+        device it names and for every device a later step sends to (activities._steps);
+        in an activity's start and end it waits for the device it names alone, as
+        Logitech's do. Attaching it to whichever device happened to be first in the
+        list, as this did, gave a wait shown against the wrong name.
 
         The device therefore defaults to the one the previous step used, which is
         almost always what a pause is for, and stays editable.

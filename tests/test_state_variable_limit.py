@@ -28,15 +28,31 @@ def _devices(count: int) -> list[dict]:
     return out
 
 
-# 52 on the 650: from 58 devices its delay variables pass 256 first, refused already
-@pytest.mark.parametrize("remote, count", [("harmony-555", 70), ("harmony-one", 70),
-                                           ("harmony-650", 52), ("harmony-800", 70)])
+# 52 on the 650: from 58 devices its delay variables pass 256 first, refused already.
+# The One and the 800 refuse a 17th device first (test below), so 16 devices never
+# reach their 128 state variables.
+@pytest.mark.parametrize("remote, count", [("harmony-555", 70), ("harmony-650", 52)])
 def test_more_devices_than_writable_state_variables_is_refused(remote, count,
                                                                build_remote):
     # the wording is limits.py's since the count limits became data (2026-12-14)
     with pytest.raises(ValueError, match=r"state variables \(each device has two: its "
                        r"power and its input\); this remote holds at most 128\. Use fewer "
                        r"devices"):
+        build_remote(remote, _devices(count))
+
+
+@pytest.mark.parametrize("remote", ["harmony-one", "harmony-800", "harmony-650"])
+@pytest.mark.parametrize("count, refused", [(16, False), (17, True), (70, True)])
+def test_more_than_16_devices_is_refused(remote, count, refused, build_remote):
+    """The send queue tells devices apart by 4 bits of its tag (Danny Bloe's reading of
+    the One, 800, 650 and 700 firmware): a 17th device would lose its delays or never
+    send."""
+    if not refused:
+        build_remote(remote, _devices(count))
+        return
+    with pytest.raises(ValueError, match=rf"The project has {count} devices; this remote "
+                       r"holds at most 16\. Remove devices\. The remote tells only 16 "
+                       r"devices apart; Logitech's software allowed 15\."):
         build_remote(remote, _devices(count))
 
 

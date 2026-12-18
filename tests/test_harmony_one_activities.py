@@ -689,8 +689,9 @@ def test_a_slot_holds_more_than_127_characters_with_two_byte_codes():
     # different characters in one font. A second byte may be zero.
     from afterglow.backends.harmony_one import drawing
 
-    syllables = [chr(0xAC00 + 7 * n) for n in range(200)]      # 200 Hangul syllables
-    labels = ["".join(syllables[k:k + 8]) for k in range(0, 200, 8)]
+    # 208 Hangul syllables, over the 16 devices the One tells apart
+    syllables = [chr(0xAC00 + 7 * n) for n in range(208)]
+    labels = ["".join(syllables[k:k + 13]) for k in range(0, 208, 13)]
     project = {"devices": [dict(TV, id=f"d{n}", label=label)
                            for n, label in enumerate(labels)]}
     built = generate.build(project)

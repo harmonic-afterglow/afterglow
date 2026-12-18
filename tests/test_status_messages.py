@@ -65,3 +65,24 @@ def test_the_start_is_said_in_one_sentence(adopted, said):
     from afterglow.gui.app import start_summary
     assert start_summary(adopted) == said
     assert "/" not in said and ";" not in said and len(said) <= 80
+
+
+def test_a_field_gives_way_in_a_narrow_window(qapp_or_skip):
+    """Qt 5's wider letters made the strip's fields, at their full widths, wider than an
+    800-pixel screen: a field asks its own width but takes a few letters' if it must."""
+    from afterglow.gui.status_bar import _Field, _field
+    field = _field("tip")
+    field.setText("harmony-1100-household-and-more.json")
+    assert isinstance(field, _Field)
+    assert field.minimumSizeHint().width() <= _Field.LEAST < field.sizeHint().width()
+    field.resize(60, field.sizeHint().height())
+    field.grab()                              # paints cut, without an error
+
+
+def test_the_strip_fits_a_narrow_window(qapp_or_skip):
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    for field in (bar.contents, bar.file, bar.remote):
+        field.setText("A long enough text to need a good part of the strip " * 2)
+    bar.saved.setText("Unsaved changes")
+    assert bar.minimumSizeHint().width() < 600

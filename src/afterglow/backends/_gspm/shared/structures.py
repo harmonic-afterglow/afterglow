@@ -49,13 +49,25 @@ def navigation_object(screen_ordinal: int, kind: int) -> bytes:
     return b"\x02" + _atom(kind, 0x75) + _atom(screen_ordinal, 0x7E)
 
 
+# devices the remote's send queue tells apart (4 bits)
+MOST_DEVICES = 16
+
+
+def count_devices(count: int) -> None:
+    """The project's devices against what the remote tells apart. The queue does that by
+    the low 4 bits of its send tag (Danny Bloe's reading of the firmware, checked against
+    ours): a 17th device loses its delays and shares the first's, and from the 33rd on
+    its codes are never sent."""
+    from ... import limits
+    limits.count("devices", "devices", count, MOST_DEVICES, "The project",
+                 "Remove devices. The remote tells only 16 devices apart; Logitech's "
+                 "software allowed 15.")
+
+
 def device_objects(
         device_index: int, command_count: int, first_object_id: int, kind: int,
 ) -> tuple[list[bytes], list[int]]:
     """Build command objects and their wrappers in measured B/A order."""
-    from ... import limits
-    limits.count("devices", "devices", device_index + 1, 0x100, "The project",
-                 "Remove devices.")
     for value, label, maximum in (
             (device_index, "device index", 0xFF),
             (command_count, "command count", 0x100),

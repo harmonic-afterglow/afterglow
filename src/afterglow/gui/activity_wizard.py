@@ -586,9 +586,11 @@ class ActivityHardButtonsPage(QWizardPage):
         # binds is kept even if the profile does not name it, so editing cannot drop it.
         self.macros = self._own = existing.get("hard_macros", {})
         # what a key left at Default sends, from the activity's devices (set_roles)
+        # an imported activity routes only the keys it bound: the build leaves the rest
+        self._bound = existing.get("bound_keys")
         self.defaults = project_devices.default_keys(
             devices, display=existing.get("display"), volume=existing.get("volume"),
-            control=existing.get("control"))
+            control=existing.get("control"), bound=self._bound)
         self.slots = list(vocabulary.hard_keys(remote))
         self.slots += [key for key in self.macros if key not in self.slots]
         # As they sit on the remote, top to bottom, when it has been drawn.
@@ -693,7 +695,8 @@ class ActivityHardButtonsPage(QWizardPage):
         """The activity's devices, as its Devices page has them now: what each key left
         at Default sends follows them."""
         self.defaults = project_devices.default_keys(
-            self.devices, display=display, volume=volume, control=control)
+            self.devices, display=display, volume=volume, control=control,
+            bound=self._bound)
         for row, slot in enumerate(self.slots):
             self.table.setItem(row, 1, QTableWidgetItem(self._says(slot)))
         if self.picture.isVisible():

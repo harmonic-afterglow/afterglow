@@ -109,6 +109,9 @@ def test_a_build_failure_in_the_flash_log_says_nothing_was_sent(qapp_or_skip, mo
 
         def _busy(self, _on):
             pass
+
+        def _say(self, line, _kind=None):
+            Tab.log.append(line)
     tab = Tab()
     tabs.UpdateTab._on_failure(tab, problems.explain(KeyError("."), "build"))
     text = "\n".join(Tab.log)

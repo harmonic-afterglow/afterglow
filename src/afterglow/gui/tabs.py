@@ -1191,6 +1191,9 @@ class UpdateTab(QWidget):
         # the system's own fixed font (Consolas on Windows, the desktop's monospace
         # elsewhere): "Courier" was wide, thin Courier New on Windows
         self.log_box.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        # every line goes in through log_style (self._say), and keeps its look when the
+        # theme changes
+        log_style.attach(self.log_box)
         layout.addWidget(self.log_box)
         self._name_the_write()
 
@@ -1265,7 +1268,7 @@ class UpdateTab(QWidget):
         self._built_path = Path(out_path)
         self._judge = judge
         self.worker = ConfigBuildWorker(user_folder("generated"), project)
-        self.worker.log.connect(self.log_box.append)
+        self.worker.log.connect(self._say)
         self.worker.success.connect(lambda: self._on_built(then))
         self.worker.failure.connect(self._on_failure)
         self.worker.too_big.connect(self._on_too_big)
@@ -1289,11 +1292,12 @@ class UpdateTab(QWidget):
         if verdict != space_dialogs.GO:
             self._built_path.unlink(missing_ok=True)
             done = "written" if flashing else "saved"
-            self.log_box.append(
-                f"\nThe configuration was not {done}: it does not fit on the remote."
-                if verdict == space_dialogs.REFUSED else
-                f"\nThe configuration was not {done}: it is over the remote's safe size, "
-                f"and you chose not to go on.")
+            if verdict == space_dialogs.REFUSED:
+                self._say(f"\nThe configuration was not {done}: it does not fit on the "
+                          f"remote.", log_style.FAILED)
+            else:                              # the person's own choice, not a failure
+                self._say(f"\nThe configuration was not {done}: it is over the remote's "
+                          f"safe size, and you chose not to go on.")
             if flashing:
                 busy.give(self)
             return
@@ -1308,8 +1312,8 @@ class UpdateTab(QWidget):
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(
-            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{refused}")
+        self._say(f"\n{problems.say('doing.build' if flashing else 'doing.export')}"
+                  f"\n{refused}", log_style.FAILED)
         refuse(self, refused.report, refused.model, "flashed" if flashing else "saved")
 
     def _on_too_many(self, said):
@@ -1321,8 +1325,8 @@ class UpdateTab(QWidget):
         flashing = busy.current() == "build"
         self._busy(False)
         busy.give(self)
-        self.log_box.append(
-            f"\n{problems.say('doing.build' if flashing else 'doing.export')}\n{said}")
+        self._say(f"\n{problems.say('doing.build' if flashing else 'doing.export')}"
+                  f"\n{said}", log_style.FAILED)
         refuse_counts(self, said, self._remote_name(),
                       "flashed" if flashing else "saved")
 
@@ -1336,9 +1340,9 @@ class UpdateTab(QWidget):
         if isinstance(said, str):
             said = problems.Said(said)
         # whole sentences, no "FAILED:" before them: the first says what did not happen
-        self.log_box.append(f"\n{problems.say('doing.build')}\n{said.text}")
+        self._say(f"\n{problems.say('doing.build')}\n{said.text}", log_style.FAILED)
         if said.details and said.fault:
-            self.log_box.append(f"Details: {said.details}")
+            self._say(f"Details: {said.details}", log_style.ERROR)
         if said.fault:
             problem_box.show(self, "Build", said)
 
@@ -1354,7 +1358,7 @@ class UpdateTab(QWidget):
 
         def keep():
             shutil.move(str(staged), str(path))
-            self.log_box.append(f"\nSUCCESS: Saved {path}.")
+            self._say(f"\nSUCCESS: Saved {path}.", log_style.DONE)
         self._build(staged, keep)
 
     def _place_progress_text(self):
@@ -1412,8 +1416,8 @@ class UpdateTab(QWidget):
         # Busy until the worker has really stopped, not when it says how it went.
         self._worker.finished.connect(
             lambda worker=self._worker: self._remote_finished(worker))
-        # the replug ask stands out (log_style); every other line as before
-        self._worker.log.connect(lambda line: log_style.append(self.log_box, line))
+        self._worker.log.connect(self._say)
+        self._worker.warning.connect(lambda line: self._say(line, log_style.WARNING))
         self._worker.progress.connect(self._on_remote_progress)
         self._worker.done.connect(self._on_remote_done)
         # Once the remote has answered there is no stopping a read or a write.
@@ -1500,7 +1504,11 @@ class UpdateTab(QWidget):
         choice = str(QSettings("Afterglow", "Afterglow").value(USB_LINK_CHOICE_KEY, ""))
         warning = usb_link.link_warning(choice)
         if warning:
-            self.log_box.append(warning)
+            self._say(warning, log_style.WARNING)
+
+    def _say(self, line: str, kind: str | None = None) -> None:
+        """`line` in the Flash log, in the look of its `kind` (log_style)."""
+        log_style.append(self.log_box, line, kind)
 
     def _on_remote_progress(self, stage, current, total):
         if total:
@@ -1531,12 +1539,15 @@ class UpdateTab(QWidget):
         # text by sniffing, and this has no markup in it, so embedded newlines survive as
         # line breaks - which the connection advice below depends on.
         # A failure is whole sentences that say what did not happen; no "FAILED:" first.
-        self.log_box.append(("\nSUCCESS: " if ok else "\n") + message)
+        stopped = getattr(getattr(self, "_worker", None), "stopped", None)
+        kind = (log_style.DONE if ok else None if stopped == "cancelled" else
+                log_style.WARNING if stopped == "asked" else log_style.FAILED)
+        self._say(("\nSUCCESS: " if ok else "\n") + message, kind)
         said = getattr(getattr(self, "_worker", None), "said", None)
         if not ok and said is not None and said.fault:
             from . import problem_box
             if said.details:
-                self.log_box.append(f"Details: {said.details}")
+                self._say(f"Details: {said.details}", log_style.ERROR)
             problem_box.show(self, "Flash", said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
@@ -1573,7 +1584,7 @@ class UpdateTab(QWidget):
             header = ezhex.read(Path(path).read_bytes()).header
             profile = remotes.identify(header)
         except remotes.UnknownRemote:
-            self.log_box.append(
+            self._say(
                 "\nAfterglow does not support this remote yet. The file you just saved is "
                 "what adding it starts from - please share it with the project (GitHub or "
                 "Discord) if you are happy to.")
