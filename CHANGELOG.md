@@ -131,6 +131,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Picture pages are not shown on the new remote (their commands stay) and when
   favourites change form.
 
+- **Change Remote keeps what it says it keeps, and says what it does not.**
+  - A key the new remote calls by another name (Clear and the 5xx's * clear, the 550's
+    Page up and down) went dead in every imported activity that used it, while the
+    activity's Physical buttons still showed it as Default. It now works there, and the
+    page shows Default only on keys the build gives the activity.
+  - A Harmony 1100 project moved to the 900 could not be built or measured ("not made on
+    board 0.5.0"). The board now follows the model; a wrong one is said plainly.
+  - Screen buttons that were an icon alone are no longer blank on remotes that draw
+    labels only (600/650/665/700 and 5xx): each shows its command's name.
+  - A Harmony 900 project's favourite logos are drawn on the One and the 800.
+  - A Harmony 1100 activity's tabs of buttons become one list on other remotes: the
+    side buttons once, not once a tab, and the number pad and play buttons named.
+  - The review says when a 600/650/665/700 device's wait before the next device is not
+    used on the new remote.
+
 - **Harmony One, 800, 600, 650, 665, 700 and 5xx: a pause in a sequence holds every device
   after it.** A button's "TV Select, wait 3 seconds, receiver Number1" sent the receiver's
   code at once: the remote holds back only the devices a wait names, and the wait named
