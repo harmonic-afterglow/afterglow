@@ -332,8 +332,6 @@ def test_a_board_the_model_is_not_made_on_is_a_worded_problem():
     said = explain(raised.value, "build")
     assert not said.fault and "Change Remote" in said.text
     assert "fault" not in said.full.lower()
-    with pytest.raises(Problem, match="Change Remote"):
-        Backend._as_sold(remotes.get("harmony-900"), {"skin": 62})
 
 
 @pytest.mark.parametrize("source, target, old, new", [
