@@ -204,11 +204,18 @@ def _screen(project, target, report):
         where = f"Device {device.get('label')!r}"
         if not target.screen_icons:
             icons = sum(1 for entry in page if entry and len(entry) > 2 and entry[2])
+            shown = _shown_names(project)
+            named = 0
+            for entry in page:
+                if entry and len(entry) > 2 and entry[2] and not entry[1]:
+                    entry[1] = shown.get((str(device.get("id")), str(entry[0])), entry[0])
+                    named += 1
             device["screen_buttons"] = page = [entry[:2] if entry else None
                                                for entry in page]
             if icons:
                 _row(report, where, "removed",
-                     f"{icons} screen button icons: {target.model} draws labels alone")
+                     f"{icons} screen button icons: {target.model} draws labels alone"
+                     + _named_said(named, 0))
         if None in page and not backends.screen_gaps(target):
             device["screen_buttons"] = [entry for entry in page if entry is not None]
             _row(report, where, "substituted",
@@ -222,15 +229,14 @@ def _screen(project, target, report):
             count = sum(entry is not None for entry in activity.pop("soft_buttons"))
             _row(report, where, "removed",
                  f"{count} screen buttons: {target.model} has no page of them")
-        elif buttons:
-            if not target.screen_icons:
-                icons = 0
-                for entry in buttons:
-                    if isinstance(entry, dict) and entry.pop("icon", None):
-                        icons += 1
-                if icons:
-                    _row(report, where, "removed",
-                         f"{icons} screen button icons: {target.model} draws labels alone")
+        if (buttons or activity.get("screen_groups")) and not target.screen_icons \
+                and "screen_buttons" in pages:
+            icons, named, nameless = _labels_alone(project, activity)
+            if icons:
+                _row(report, where, "removed",
+                     f"{icons} screen button icons: {target.model} draws labels alone"
+                     + _named_said(named, nameless))
+        if buttons and "screen_buttons" in pages:
             if None in buttons and not backends.screen_gaps(target):
                 activity["soft_buttons"] = [entry for entry in buttons if entry is not None]
                 _row(report, where, "substituted",
@@ -254,6 +260,66 @@ def _screen(project, target, report):
             if logos:
                 _row(report, where, "removed",
                      f"{logos} favourite logos: {target.model}'s favourites are names alone")
+
+
+def _shown_names(project) -> dict:
+    """{(device id, command): the name its button shows} - the command's label where
+    its device gives one, else its own name, both as Logitech's software had them."""
+    return {(str(device.get("id")), str(row[0])): (row[1] if len(row) > 1 and row[1]
+                                                    else row[0])
+            for device in project.get("devices") or []
+            for row in device.get("commands") or [] if row}
+
+
+def _labels_alone(project, activity) -> tuple[int, int, int]:
+    """An activity's screen buttons (and the 1100's groups of them) without icons, for a
+    remote that draws labels alone: a button that was an icon alone takes its command's
+    name, or it would be blank. How many icons went, how many buttons took a name, and
+    how many had none to take (a sequence of steps)."""
+    shown = _shown_names(project)
+    icons = named = nameless = 0
+    lists = [activity.get("soft_buttons") or []]
+    lists += [buttons for _name, buttons in activity.get("screen_groups") or []]
+    for entries in lists:
+        for at, entry in enumerate(entries):
+            if entry is None:
+                continue
+            if isinstance(entry, dict):
+                icon = entry.pop("icon", None)
+                label, command = entry.get("label"), (None if entry.get("macro")
+                                                      else entry.get("command"))
+                device = entry.get("device")
+            else:
+                entry = entries[at] = list(entry)
+                icon = entry[3] if len(entry) > 3 else None
+                if icon:
+                    entry[3] = ""
+                label, device, command = entry[0], entry[1], entry[2]
+            if not icon:
+                continue
+            icons += 1
+            if label:
+                continue
+            name = shown.get((str(device), str(command))) if command else None
+            if not name:
+                nameless += 1
+                continue
+            if isinstance(entry, dict):
+                entry["label"] = name
+            else:
+                entry[0] = name
+            named += 1
+    return icons, named, nameless
+
+
+def _named_said(named: int, nameless: int) -> str:
+    said = ""
+    if named:
+        said += f"; {named} that had no label now show their command's name"
+    if nameless:
+        said += (f"; {nameless} that had no label have no command to name them by - "
+                 "give each a label in the activity's Screen buttons")
+    return said
 
 
 def _layouts(project, target, report):

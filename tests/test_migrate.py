@@ -202,6 +202,43 @@ def test_a_650_or_700_keeps_screen_buttons_and_favourites_as_far_as_it_shows_the
     assert "icons" in details and "logos" in details and "gaps" in details
 
 
+@pytest.mark.parametrize("target", ["harmony-650", "harmony-700", "harmony-555"])
+def test_an_icon_only_button_shows_its_command_s_name_where_icons_are_not_drawn(target):
+    """A 900's icon-only buttons are read as lists, an 1100's within its groups: both
+    kept their icon and an empty label on a remote that draws labels alone, so they
+    were built as blank buttons with no row in the review. Such a button takes its
+    command's label as the device has it, else the command's name - never one made up."""
+    project = {"settings": {"remote": "harmony-900"},
+               "devices": [{"id": "d1", "label": "Box", "type": "Television", "commands": [
+                   ["ChannelUp", "Channel Up", "", "", None],
+                   ["Teletext", "", "", "", None]]}],
+               "activities": [{"id": "a1", "label": "Watch", "control": "d1",
+                               "soft_buttons": [["", "d1", "ChannelUp", "arrow_up"],
+                                                ["", "d1", "Teletext", "teletext_on"],
+                                                ["Mine", "d1", "Teletext", "tv"]]},
+                              {"id": "a2", "label": "Films", "control": "d1",
+                               "screen_groups": [["Misc", [
+                                   {"slot": "SideBarRight4", "label": "", "icon": "eject",
+                                    "device": "d1", "command": "ChannelUp"},
+                                   {"label": "", "icon": "star",
+                                    "macro": [["command", "d1", "Teletext"]]}]]]}]}
+    moved, report = migrate.migrate(project, target)
+    watch, films = moved["activities"]
+    assert [entry[0] for entry in watch["soft_buttons"]] == ["Channel Up", "Teletext",
+                                                              "Mine"]
+    assert not any(entry[3] for entry in watch["soft_buttons"])
+    grouped = films["screen_groups"][0][1]
+    assert grouped[0]["label"] == "Channel Up" and "icon" not in grouped[0]
+    assert grouped[1]["label"] == "" and "icon" not in grouped[1]
+    rows = {row["subject"]: row["detail"] for row in report}
+    assert "3 screen button icons" in rows["Activity 'Watch'"]
+    assert "2 that had no label now show their command's name" in rows["Activity 'Watch'"]
+    assert "no command to name them by" in rows["Activity 'Films'"]
+    # a remote that draws icons keeps them as they were
+    kept, _report = migrate.migrate(project, "harmony-one")
+    assert kept["activities"][0]["soft_buttons"][0] == ["", "d1", "ChannelUp", "arrow_up"]
+
+
 def test_a_remote_with_pages_of_its_own_keeps_icons_logos_and_gaps():
     migrated, report = migrate.migrate(_screen_project("harmony-900"), "harmony-one")
     watch = migrated["activities"][0]
