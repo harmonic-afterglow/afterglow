@@ -126,6 +126,10 @@ TEXT = {
         "This project is set for a remote model Afterglow cannot build for this way "
         "(Logitech model number {skin}). Use File > Change Remote to choose the model "
         "again."),
+    "build.wrong_board": (
+        "This project is set for a {model} made on circuit board {board}, which the "
+        "{model} is not made on. Use File > Change Remote to choose the model again; "
+        "that sets the board too."),
     "build.old_device": (
         "Device '{device}' was saved by an older Afterglow in a form this one cannot "
         "read. Import it again from the configuration it came from, or add it again with "

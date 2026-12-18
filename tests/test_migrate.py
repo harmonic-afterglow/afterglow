@@ -224,6 +224,32 @@ def test_the_model_comes_along_only_where_the_target_has_it():
     assert chosen["settings"]["skin"] == 75
 
 
+def test_the_board_comes_along_only_where_the_target_is_made_on_it():
+    """An 1100 project names its board (0.5.0); moved to the 900 it kept it, and every
+    build and the space bar stopped on "Harmony 900 is not made on board 0.5.0", with
+    nothing in the window to change it. The board follows the model, as the skin does."""
+    project = _screen_project("harmony-1100", skin=62)
+    project["settings"]["board"] = "0.5.0"
+    to_900, report = migrate.migrate(project, "harmony-900")
+    assert "board" not in to_900["settings"] and "skin" not in to_900["settings"]
+    assert not any("board" in row["detail"].lower() for row in report)
+    kept, _report = migrate.migrate(project, "harmony-1100")
+    assert kept["settings"]["board"] == "0.5.0"
+
+
+def test_a_board_the_model_is_not_made_on_is_a_worded_problem():
+    """Said for the person, not "may be a fault in Afterglow": the way out is theirs."""
+    from afterglow.backends.v1 import Backend
+    from afterglow.problems import Problem, explain
+    with pytest.raises(Problem) as raised:
+        Backend._as_sold(remotes.get("harmony-900"), {"board": "0.5.0"})
+    said = explain(raised.value, "build")
+    assert not said.fault and "Change Remote" in said.text
+    assert "fault" not in said.full.lower()
+    with pytest.raises(Problem, match="Change Remote"):
+        Backend._as_sold(remotes.get("harmony-900"), {"skin": 62})
+
+
 def test_the_report_names_keys_and_settings_as_the_remote_prints_them():
     """It said "UpArrow, DownArrow, NumberPlus" of the 900's Page up, Page down and Clear,
     and "time_format" of its Clock setting."""

@@ -9,6 +9,7 @@ import shutil
 import tempfile
 
 from .contracts import BuildResult, ImportResult
+from ..problems import Problem, say
 
 
 REQUIRED = (
@@ -51,12 +52,14 @@ class Backend:
         skin, board = settings.get("skin"), settings.get("board")
         if skin is not None and skin != profile.skin:
             if skin not in profile.skins:
-                raise ValueError(f"{profile.model} is not sold as skin {skin}; it is "
-                                 f"{', '.join(str(s) for s in profile.skins)}")
+                raise Problem(say("build.wrong_model", skin=skin),
+                              f"{profile.model} is not sold as skin {skin}; it is "
+                              f"{', '.join(str(s) for s in profile.skins)}")
             profile = dataclasses.replace(profile, skin=skin)
         if board is not None and board != profile.board:
             if not profile.same_board(board, profile.board):
-                raise ValueError(f"{profile.model} is not made on board {board}")
+                raise Problem(say("build.wrong_board", model=profile.model, board=board),
+                              f"{profile.model} is not made on board {board}")
             profile = dataclasses.replace(profile, board=board)
         return profile
 

@@ -178,6 +178,12 @@ def _model(project, target, report, chosen=None):
         settings["skin"] = chosen
     elif settings.get("skin") is not None and settings["skin"] not in target.skins:
         settings.pop("skin")
+    # The circuit board follows the model, as the skin does: an 1100's board 0.5 is not
+    # one a 900 is made on, and kept it stopped every build of the moved project.
+    board = settings.get("board")
+    if board is not None and (not target.board
+                              or not target.same_board(board, target.board)):
+        settings.pop("board")
     if settings.get("theme_folder") and "theme" not in target.settings_fields:
         _row(report, "Theme", "removed",
              f"{target.model} has no themes; {settings.pop('theme_folder')!r} is not used")
