@@ -454,7 +454,8 @@ def _configuration(project, directory, manifest, loaded, stamp_fields, buttons, 
             favourite["picture"] = favourite_picture(
                 directory, manifest, pictures, favourite["image"],
                 number % len(BUTTON_POSITIONS), planned["skipped"],
-                f"activity {activity['label']!r} favourite {favourite['label']!r}")
+                f"activity {activity['label']!r} favourite {favourite['label']!r}",
+                project.get("assets"))
     # one set of fonts for everything this build draws, so each records all it drew
     fonts = [font_from_scaffold(loaded["fonts"][role]) for role in order]
     image = skeleton(

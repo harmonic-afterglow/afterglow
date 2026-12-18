@@ -78,26 +78,32 @@ def _filling_the_box(logo: list[list[tuple]]) -> list[list[tuple]]:
     return box
 
 
-def logo_file(name) -> Path | None:
-    """A favourite's logo: a path, or a name in the owner's logos folder (paths.py)."""
+def logo_file(name, assets=None) -> Path | None:
+    """A favourite's logo: a path, a picture the project carries (its `assets`, where an
+    imported 900 or 1100 project says each of its logos was saved), or a name in the
+    owner's logos folder (paths.py). Without `assets`, a 900 project moved here lost
+    every logo: it names the bare file, kept in Logos/Imported/<configuration>/."""
     from ... import paths
 
     if not name:
         return None
-    for path in (Path(name), paths.logos_dir() / str(name)):
+    carried = [Path(asset["source"]) for asset in assets or []
+               if isinstance(asset, dict) and asset.get("source")
+               and str(asset.get("name")) == str(name)]
+    for path in (Path(name), *carried, paths.logos_dir() / str(name)):
         if path.is_file():
             return path
     return None
 
 
 def favourite_picture(directory, manifest, pictures, image, position, skipped,
-                      where) -> str | None:
+                      where, project_assets=None) -> str | None:
     """Compose a favourite's logo onto the frame of the button place it is drawn in, so
     it needs no transparency; None, and a note, when the logo cannot be found."""
     from ... import imaging
     from . import assets, bitmap, row_icons
 
-    path = logo_file(image)
+    path = logo_file(image, project_assets)
     if path is None:
         if image:
             skipped.append(f"{where}: no logo {image!r}; its name is drawn instead")
