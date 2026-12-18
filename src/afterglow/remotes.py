@@ -172,7 +172,8 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                          "most Logitech's software let one have, \"limit\" the most the "
                          "remote holds, \"scrolls\" true for a list that scrolls one at "
                          "a time, \"notes\" a line per skin (\"50\": text)")
-    for flag in ("favourite_logos", "screen_icons", "activity_layouts", "keys_off_device_page"):
+    for flag in ("favourite_logos", "screen_icons", "screen_groups", "activity_layouts",
+                 "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
     without = interface.get("skins_without_layouts", [])
@@ -373,6 +374,12 @@ class RemoteProfile:
         """Whether a button on an activity's screen can carry one of the remote's icons;
         the 650's and 700's draw their labels alone."""
         return bool(self.interface.get("screen_icons", True))
+
+    @property
+    def screen_groups(self) -> bool:
+        """Whether the build writes an activity's buttons in the 1100's groups of them
+        (`screen_groups`); elsewhere a move makes them one list (`migrate._screen`)."""
+        return bool(self.interface.get("screen_groups", False))
 
     @property
     def activity_layouts(self) -> bool:

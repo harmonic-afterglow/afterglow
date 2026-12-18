@@ -227,7 +227,7 @@ def test_an_icon_only_button_shows_its_command_s_name_where_icons_are_not_drawn(
     assert [entry[0] for entry in watch["soft_buttons"]] == ["Channel Up", "Teletext",
                                                               "Mine"]
     assert not any(entry[3] for entry in watch["soft_buttons"])
-    grouped = films["screen_groups"][0][1]
+    grouped = films["soft_buttons"]             # the groups made one list (cause E)
     assert grouped[0]["label"] == "Channel Up" and "icon" not in grouped[0]
     assert grouped[1]["label"] == "" and "icon" not in grouped[1]
     rows = {row["subject"]: row["detail"] for row in report}
@@ -237,6 +237,55 @@ def test_an_icon_only_button_shows_its_command_s_name_where_icons_are_not_drawn(
     # a remote that draws icons keeps them as they were
     kept, _report = migrate.migrate(project, "harmony-one")
     assert kept["activities"][0]["soft_buttons"][0] == ["", "d1", "ChannelUp", "arrow_up"]
+
+
+def _grouped_1100_activity():
+    """An 1100 activity's screen as its importer gives it: groups (the tabs), each
+    repeating the sidebar, and the number pad's buttons drawn by their place."""
+    sidebar = [{"slot": "SideBarRight1", "label": "Gids", "device": "d1",
+                "command": "Guide"},
+               {"slot": "SideBarRight4", "label": "", "icon": "eject", "device": "d1",
+                "command": "Eject"}]
+    return {"settings": {"remote": "harmony-1100", "skin": 62},
+            "devices": [{"id": "d1", "label": "Player", "type": "DVD", "commands": [
+                ["Guide", "Guide", "", "", None], ["Eject", "Eject", "", "", None],
+                ["Play", "Afspelen", "", "", None], ["Aspect", "Aspect", "", "", None],
+                *[[str(digit), str(digit), "", "", None] for digit in range(10)]]}],
+            "activities": [{"id": "a1", "label": "Film", "control": "d1",
+                            "screen_groups": [
+                                ["Misc", [*sidebar, {"label": "Aspect", "position": 0,
+                                                     "device": "d1", "command": "Aspect"}]],
+                                ["Transport", [*sidebar, {"slot": "Play", "label": "",
+                                                          "device": "d1",
+                                                          "command": "Play"}]],
+                                ["Numbers", [*sidebar, *[
+                                    {"slot": f"Number{digit}", "label": "", "device": "d1",
+                                     "command": str(digit)} for digit in range(10)]]]]}]}
+
+
+@pytest.mark.parametrize("target", ["harmony-650", "harmony-700", "harmony-one",
+                                    "harmony-800", "harmony-555"])
+def test_the_1100_s_groups_of_buttons_become_one_list_where_none_are_shown(target):
+    """Measured on an 1100 moved to the 650: its build had every button, but the sidebar
+    once a group and the number pad as ten blank buttons, which the 650's importer then
+    read back as favourite channels (29 buttons came back as 19). Each button is listed
+    once, and one the 1100 drew by its place takes its command's name."""
+    moved, report = migrate.migrate(_grouped_1100_activity(), target)
+    film = moved["activities"][0]
+    assert "screen_groups" not in film
+    labels = [entry["label"] for entry in film["soft_buttons"]]
+    assert labels == ["Gids", "Eject" if not remotes.get(target).screen_icons else "",
+                      "Aspect", "Afspelen", *[str(digit) for digit in range(10)]]
+    assert not any("slot" in entry or "position" in entry for entry in film["soft_buttons"])
+    said = " ".join(row["detail"] for row in report if row["subject"] == "Activity 'Film'")
+    assert "3 groups of screen buttons made one list of 14" in said
+    assert "4 repeated in more than one group are listed once" in said
+    assert "11 that the remote drew by their place" in said
+
+
+def test_the_900_keeps_the_1100_s_groups():
+    moved, _report = migrate.migrate(_grouped_1100_activity(), "harmony-900")
+    assert len(moved["activities"][0]["screen_groups"]) == 3
 
 
 def test_a_remote_with_pages_of_its_own_keeps_icons_logos_and_gaps():

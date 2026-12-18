@@ -963,6 +963,7 @@
       "settings",
       "flash"
     ],
+    "screen_groups": true,
     "activity_screens": {
       "start_property": "ActivityStartPage",
       "start_prefers": [

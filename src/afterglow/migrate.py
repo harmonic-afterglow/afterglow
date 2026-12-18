@@ -224,6 +224,14 @@ def _screen(project, target, report):
     pages = set(target.activity_pages)
     for activity in project.get("activities") or []:
         where = f"Activity {activity.get('label')!r}"
+        if activity.get("screen_groups") and not target.screen_groups:
+            if "screen_buttons" in pages:
+                _one_list(project, activity, target, where, report)
+            else:
+                count = sum(entry is not None for _name, group
+                            in activity.pop("screen_groups") for entry in group)
+                _row(report, where, "removed",
+                     f"{count} screen buttons: {target.model} has no page of them")
         buttons = activity.get("soft_buttons")
         if buttons and "screen_buttons" not in pages:
             count = sum(entry is not None for entry in activity.pop("soft_buttons"))
@@ -260,6 +268,47 @@ def _screen(project, target, report):
             if logos:
                 _row(report, where, "removed",
                      f"{logos} favourite logos: {target.model}'s favourites are names alone")
+
+
+def _one_list(project, activity, target, where, report):
+    """The 1100's groups of an activity's buttons (its screen's tabs) as the one list a
+    remote without groups builds. Each group repeats the sidebar's buttons, and the
+    builders that flatten them showed the sidebar once a group; and the 1100 draws a
+    button at a place of its own (a digit, Play) by that place, with no label, so it
+    was a blank button there. Each button is listed once, and one drawn by its place
+    takes its command's name."""
+    groups = activity.pop("screen_groups")
+    shown = _shown_names(project)
+    listed, seen = list(activity.get("soft_buttons") or []), set()
+    repeats = named = 0
+    for _name, buttons in groups:
+        for entry in buttons:
+            if entry is None:
+                continue
+            if isinstance(entry, dict):
+                place = entry.get("slot")
+                entry = {key: value for key, value in entry.items()
+                         if key not in ("slot", "position")}
+                key = repr(sorted(entry.items()))
+                if key in seen:
+                    repeats += 1
+                    continue
+                seen.add(key)
+                if place and not entry.get("label") and not entry.get("icon") \
+                        and entry.get("command") and not entry.get("macro"):
+                    name = shown.get((str(entry.get("device")), str(entry["command"])))
+                    if name:
+                        entry["label"], named = name, named + 1
+            listed.append(entry)
+    activity["soft_buttons"] = listed
+    said = (f"{len(groups)} groups of screen buttons made one list of "
+            f"{sum(entry is not None for entry in listed)}: {target.model} shows no groups")
+    if repeats:
+        said += f"; {repeats} repeated in more than one group are listed once"
+    if named:
+        said += (f"; {named} that the remote drew by their place (digits, Play) now show "
+                 "their command's name")
+    _row(report, where, "substituted", said)
 
 
 def _shown_names(project) -> dict:
