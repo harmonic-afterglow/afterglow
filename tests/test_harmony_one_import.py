@@ -6,6 +6,7 @@ the maintainer has are checked when present (configs/one/), and skipped otherwis
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -709,3 +710,21 @@ def test_a_logitech_label_split_after_a_hyphen_reads_back_as_one_word():
     assert joined("Input -", "TV") == "Input - TV"
     assert joined("Wide--", "dash") == "Wide-- dash"
     assert joined("Top", "menu") == "Top menu"
+
+
+def test_a_device_label_with_two_spaces_keeps_its_pages(tmp_path):
+    """A device whose label had two spaces in a row came back with no page names, key
+    bindings or screen buttons: its state variables keep both spaces, the page title the
+    glyph reader sees has one, and the two were compared as they were."""
+    from afterglow.backends.harmony_one import importing
+    assert importing._same_title("Living Room TV", "Living  Room_TV")
+    assert not importing._same_title("Living Room", "Living  Room TV")
+    project = json.loads(json.dumps(PROJECT))
+    project["devices"][0]["label"] = "Living  Room TV"
+    plain = _imported(generate.build(PROJECT)["image"], tmp_path / "plain")
+    spaced = _imported(generate.build(project)["image"], tmp_path / "spaced")
+    assert spaced["devices"][0]["signals"].keys() == plain["devices"][0]["signals"].keys()
+    for field in ("screen_buttons", "inputs"):
+        assert spaced["devices"][0].get(field) == plain["devices"][0].get(field), field
+    assert [row[4] for row in spaced["devices"][0]["commands"]] == \
+        [row[4] for row in plain["devices"][0]["commands"]]

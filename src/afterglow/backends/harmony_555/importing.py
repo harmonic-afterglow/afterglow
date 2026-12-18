@@ -488,12 +488,18 @@ def device_row_labels(image: Image) -> dict[int, str]:
     return out
 
 
+def _one_space(text: str) -> str:
+    """``text`` with each run of spaces one space, its ends as they are."""
+    return re.sub(" {2,}", " ", text)
+
+
 def _same_title(title: str, label: str) -> bool:
     """Whether a page's title is ``label``, perhaps cut short to fit - which Logitech
     marks with "..": a title that is whole is that label only, so "Watch Smarthub" is not
     "Watch Smarthub Stereo". A label read from a variable's name has its `_` as spaces
-    ("My_TV" names `My_TV_Power_2`), so the two are alike here."""
-    title, label = title.replace("_", " "), label.replace("_", " ")
+    ("My_TV" names `My_TV_Power_2`), so the two are alike here; and the glyph reader
+    sees one space where the label has two in a row, so runs of spaces are one."""
+    title, label = _one_space(title.replace("_", " ")), _one_space(label.replace("_", " "))
     if not title.endswith(".."):
         return label == title
     title = title.removesuffix("..")

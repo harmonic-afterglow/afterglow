@@ -410,6 +410,27 @@ def test_a_device_an_activity_leaves_as_it_is_comes_back_left_as_it_is(tmp_path)
     assert movie["power_on_devices"] == [tv, player] and "power_leave_devices" not in movie
 
 
+def test_a_device_label_with_two_spaces_keeps_its_pages(tmp_path):
+    """The One's twin: a label with two spaces in a row and the one-space title its
+    pages show were compared as they were, and the device's pages were not its own."""
+    from afterglow.backends.harmony_650 import compose, importing
+    assert importing._same_title("Living Room TV", "Living  Room_TV")
+
+    def read(project, folder):
+        built = compose.build(project, stamp_fields=(0, 0, 12, 0, 0, 2026))
+        payloads.get("blob").unpack(built["image"], str(folder))
+        return backend.import_project(str(folder), remotes.get("harmony-650"), {}).project
+    spaced_project = _household()
+    spaced_project["devices"][0]["label"] = spaced_project["devices"][0]["label"].replace(
+        " ", "  ", 1) if " " in spaced_project["devices"][0]["label"] else "My  TV"
+    plain_project = _household()
+    plain_project["devices"][0]["label"] = " ".join(spaced_project["devices"][0]["label"].split())
+    spaced, plain = read(spaced_project, tmp_path / "a"), read(plain_project, tmp_path / "b")
+    assert spaced["devices"][0]["signals"].keys() == plain["devices"][0]["signals"].keys()
+    assert [row[4] for row in spaced["devices"][0]["commands"]] == \
+        [row[4] for row in plain["devices"][0]["commands"]]
+
+
 def test_activities_build_and_come_back_as_the_project_has_them(tmp_path):
     from afterglow.backends.harmony_650 import compose
     project = _household()

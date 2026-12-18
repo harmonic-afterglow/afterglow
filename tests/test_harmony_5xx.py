@@ -1289,3 +1289,10 @@ def test_a_5xx_wait_rounds_half_up_and_never_vanishes(ms, tenths):
     from afterglow.backends.harmony_555 import devices
     assert devices.tenths_of(ms) == tenths
     assert sum(word & 0xFF for word, _kind in devices.waits(0, ms)) == tenths
+
+
+def test_a_title_matches_a_label_with_two_spaces():
+    """The One's and 650's twin: the page title shows one space where the label has two."""
+    from afterglow.backends.harmony_555 import importing
+    assert importing._same_title("Living Room TV", "Living  Room_TV")
+    assert not importing._same_title("Living Room", "Living  Room TV")
