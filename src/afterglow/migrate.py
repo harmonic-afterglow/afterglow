@@ -63,6 +63,7 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     _types(out, target, report)
     _screen(out, target, report)
     _layouts(out, target, report)
+    _waits_between(out, target, report)
     if source is not None:
         _favourites_form(out, source, target, report)
     if not target.can("rf_blaster"):
@@ -383,6 +384,22 @@ def _layouts(project, target, report):
     if named:
         _row(report, "Sound and Picture pages", "hidden",
              f"not shown on {target.model}: {', '.join(named)}. Their commands stay.")
+
+
+def _waits_between(project, target, report):
+    """A wait between devices (the 650's and 700's) where the remote has none: the One,
+    800, 900 and 1100 have no such setting, and the 5xx format keeps no place for it - a
+    5xx wait names one device and holds no other (measured on the 555's firmware,
+    afterglow-research/danny-checks-2026-12-17). Kept in the project, so moving back
+    brings it again."""
+    if "inter_device_delay" in target.timing_fields:
+        return
+    named = [str(device.get("label") or device.get("id"))
+             for device in project.get("devices") or [] if device.get("inter_device_delay")]
+    if named:
+        _row(report, "Waits between devices", "hidden",
+             f"not used on {target.model}, which has no wait between devices: "
+             f"{', '.join(named)}. Kept in the project.")
 
 
 def _favourites_form(project, source, target, report):

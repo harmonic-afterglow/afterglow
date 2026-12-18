@@ -358,6 +358,25 @@ def test_a_renamed_key_stays_bound_in_the_activities_that_route_it(
     assert old not in moved["activities"][0]["bound_keys"]
 
 
+@pytest.mark.parametrize("target, said", [("harmony-555", True), ("harmony-one", True),
+                                           ("harmony-900", True), ("harmony-700", False)])
+def test_a_wait_between_devices_the_target_does_not_use_is_said(target, said):
+    """The 650's and 700's wait before the next device was dropped on every other remote
+    without a word. It stays in the project, and the review says it is not used there."""
+    project = {"settings": {"remote": "harmony-650"},
+               "devices": [{"id": "1", "label": "TV", "inter_device_delay": 500,
+                            "commands": []},
+                           {"id": "2", "label": "Amp", "commands": []}],
+               "activities": []}
+    moved, report = migrate.migrate(project, target)
+    assert moved["devices"][0]["inter_device_delay"] == 500
+    rows = [row for row in report if row["subject"] == "Waits between devices"]
+    assert bool(rows) is said
+    if said:
+        assert rows[0]["change"] == "hidden" and "TV" in rows[0]["detail"] \
+            and "Amp" not in rows[0]["detail"]
+
+
 def test_the_report_names_keys_and_settings_as_the_remote_prints_them():
     """It said "UpArrow, DownArrow, NumberPlus" of the 900's Page up, Page down and Clear,
     and "time_format" of its Clock setting."""
