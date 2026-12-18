@@ -46,7 +46,8 @@ def test_any_other_answer_is_still_an_error():
 @pytest.mark.parametrize("remote", ["harmony-one", "harmony-650", "harmony-700",
                                     "harmony-800", "harmony-900", "harmony-1100",
                                     "harmony-515", "harmony-520", "harmony-525",
-                                    "harmony-550", "harmony-555", "harmony-xbox360"])
+                                    "harmony-550", "harmony-555", "harmony-xbox360",
+                                    "harmony-688"])
 def test_the_remotes_offer_learning(remote):
     assert remotes.get(remote).can("ir_learning")
 

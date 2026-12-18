@@ -19,6 +19,12 @@ from .. import concord, hao, problems
 DOING = {"identify": "identify", "read": "read", "write": "write", "learn": "learn",
          "flash": "flash_file"}
 
+# How long a Learn press listens: a 900 or 1100 hears nothing for ten seconds before it
+# says so. A remote without learning modes (the One, 650 family, 5xx, 800 and 688 family)
+# listens for libconcord's IR_LEARN_START_TIMEOUT per attempt, and is asked again.
+LEARN_WINDOW_S = 10
+LEARN_ATTEMPT_S = 5
+
 # A Harmony 900 in Safe Mode (and an 1100, the same firmware family) still answers on
 # USB: it can be read, and a configuration written to it is how it gets out.
 DAMAGED_CONFIG_NOTE = (
@@ -326,11 +332,22 @@ class RemoteWorker(QThread):
         mode = self.kwargs.get("mode", concord.LEARN_SINGLE)
         timeout = int(self.kwargs.get("timeout_ms", 5000))
         with self._remote() as remote:
-            if remote.set_learning_mode(mode, timeout):
-                self.log.emit("Ready - press the key on the other remote.")
-            else:
-                self.log.emit("Ready - press the key on the other remote.")
-            carrier, durations = remote.learn(self._on_progress)
+            # A 900 or 1100 listens as long as it is asked to. A remote without
+            # learning modes listens for libconcord's fixed LEARN_ATTEMPT_S, and is
+            # asked again until the person has had the 900's LEARN_WINDOW_S.
+            fixed = not remote.set_learning_mode(mode, timeout)
+            self.log.emit("Ready - press the key on the other remote.")
+            attempts = LEARN_WINDOW_S // LEARN_ATTEMPT_S if fixed else 1
+            for attempt in range(1, attempts + 1):
+                try:
+                    carrier, durations = remote.learn(self._on_progress)
+                    break
+                except concord.RemoteError as exc:
+                    if attempt == attempts or str(exc) != concord.NOTHING_LEARNED:
+                        raise
+                if self._cancel_asked:
+                    raise concord.Cancelled("Cancelled.")
+                self.log.emit("Still listening - press the key on the other remote.")
         if not durations:
             self.done.emit(False, concord.NOTHING_LEARNED)
             return

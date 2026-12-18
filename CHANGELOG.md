@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
     drawn as the 670, whose case it shares.
+  - Learn from remote: a key is learned from the device's own remote through the
+    Harmony, as on the One. Tried on a 688; the 676, 670, 659 and 620 not yet.
 
 - **Afterglow says when a newer release is out.** Once a day, a few seconds after it
   starts, it asks github.com for the newest Afterglow release and, when that is newer,
@@ -137,6 +139,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   800 is drawn across its whole case, its chin included.
 
 ### Fixed
+
+- **Learning on the One, 600, 650, 665, 700 and 5xx: a key not pressed in time says so.**
+  It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
+  wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,
+  instead of five.
 
 - **Harmony One, 800, 600, 650, 665 and 700: a project with more than 16 devices is
   refused.** These remotes tell devices apart by 4 bits, so a 17th device lost its delays
