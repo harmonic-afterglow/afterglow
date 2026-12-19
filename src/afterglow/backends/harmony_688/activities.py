@@ -85,25 +85,8 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             continue
         bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}", skipped,
                              activity)
-    page = []
-    for entry in activity.get("soft_buttons") or []:
-        if not entry:
-            continue
-        if isinstance(entry, dict):          # a button that runs a macro, as the One's
-            name = entry.get("label") or ""
-            macro = entry["macro"] if "macro" in entry else [["command", entry.get("device"),
-                                                              entry.get("command")]]
-        else:
-            name, macro = entry[0], [["command", entry[1], entry[2]]]
-        here = f"{where} button {name!r}"
-        steps = _steps(macro or [], specs, devices, index_of, here, skipped, activity)
-        # a button with nothing left to send does nothing, so it is not on the page: the
-        # remote's page runs a button's steps, and there are none
-        if not steps:
-            skipped.append(f"{here}: it is left off the screen, as it has nothing a "
-                           "Harmony 688 can send")
-            continue
-        page.append((name, steps))
+    page = _page(activity.get("soft_buttons"), specs, devices, index_of, where, skipped,
+                 activity)
     favorites = len(page)                # where they start on it; Media lists them
     listed = _favourites(activity, specs, devices, index_of, where, skipped)
     page += [(label, steps) for label, steps, _number in listed]
@@ -130,9 +113,8 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         layouts[kind] = {
             "device": _device(index_of, layout["device"], there),
             "keys": {name: steps for name, steps in layout_keys.items() if steps},
-            "page": [(entry[0], _steps([["command", entry[1], entry[2]]], specs, devices,
-                                       index_of, f"{there} button {entry[0]!r}", skipped))
-                     for entry in layout["soft_buttons"] if entry],
+            "page": _page(layout["soft_buttons"], specs, devices, index_of, there, skipped,
+                          activity),
         }
     return {"name": label, "type": activity.get("type"), "on": on, "off": off, "inputs": inputs, "enter": enter,
             "leave": leave,
@@ -140,6 +122,33 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             "keys": {name: steps for name, steps in bound.items()
                      if name in on_keypad and steps},
             "page": page, "favorites": favorites, "channels": channels}
+
+
+def _page(buttons, specs, devices, index_of, where, skipped, activity) -> list[tuple]:
+    """A page's screen buttons - an activity's own, or its Sound or Picture page's - as
+    `(label, steps)`. A button is the editor's dict, sending a command or running a macro
+    (as the One's), or the `[label, device, command(, icon)]` an import or a default
+    gives; a gap (None) closes up."""
+    page = []
+    for entry in buttons or []:
+        if not entry:
+            continue
+        if isinstance(entry, dict):
+            name = entry.get("label") or ""
+            macro = entry["macro"] if "macro" in entry else [["command", entry.get("device"),
+                                                              entry.get("command")]]
+        else:
+            name, macro = entry[0], [["command", entry[1], entry[2]]]
+        here = f"{where} button {name!r}"
+        steps = _steps(macro or [], specs, devices, index_of, here, skipped, activity)
+        # a button with nothing left to send does nothing, so it is not on the page: the
+        # remote's page runs a button's steps, and there are none
+        if not steps:
+            skipped.append(f"{here}: it is left off the screen, as it has nothing a "
+                           "Harmony 688 can send")
+            continue
+        page.append((name, steps))
+    return page
 
 
 def _leave(activity, specs, devices, index_of, where, skipped) -> tuple | None:
