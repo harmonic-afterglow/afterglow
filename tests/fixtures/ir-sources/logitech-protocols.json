@@ -2,39 +2,39 @@
  "schema": "afterglow-ir-source-snapshot/1",
  "source": {
   "kind": "logitech-harmony-ir-archive",
-  "revision": "97ca52a075fd8b2fbc60d00b8999e158d6d11ae7"
+  "revision": "9a8b5e75bf53cbc201cc98ae344b247c85e1e566"
  },
  "protocols": {
   "0001 Sony 12 Bit": {
    "id": 1,
    "name": "Sony 12 Bit",
-   "commands": 50864,
-   "with_pronto": 50864,
-   "codesets": 1565,
+   "commands": 51085,
+   "with_pronto": 51085,
+   "codesets": 1572,
    "handling": "reviewed:sony12"
   },
   "0002 Toshiba 32 Bit": {
    "id": 2,
    "name": "Toshiba 32 Bit",
-   "commands": 1068800,
-   "with_pronto": 1068797,
-   "codesets": 29455,
+   "commands": 1080582,
+   "with_pronto": 1080579,
+   "codesets": 29765,
    "handling": "reviewed:nec1-toshiba"
   },
   "0003 Panasonic 48 Bit": {
    "id": 3,
    "name": "Panasonic 48 Bit",
-   "commands": 18288,
-   "with_pronto": 18288,
-   "codesets": 454,
+   "commands": 18338,
+   "with_pronto": 18338,
+   "codesets": 455,
    "handling": "pronto"
   },
   "0004 Samsung 42 Bit": {
    "id": 4,
    "name": "Samsung 42 Bit",
-   "commands": 5791,
-   "with_pronto": 5791,
-   "codesets": 215,
+   "commands": 5836,
+   "with_pronto": 5836,
+   "codesets": 216,
    "handling": "pronto"
   },
   "0005 RCA 24 Bit": {
@@ -64,33 +64,33 @@
   "0008 Magnavox 13 Bit": {
    "id": 8,
    "name": "Magnavox 13 Bit",
-   "commands": 51979,
-   "with_pronto": 51979,
-   "codesets": 1666,
+   "commands": 52164,
+   "with_pronto": 52164,
+   "codesets": 1671,
    "handling": "pronto"
   },
   "0009 JVC 16 Bit": {
    "id": 9,
    "name": "JVC 16 Bit",
-   "commands": 18642,
-   "with_pronto": 18642,
-   "codesets": 438,
+   "commands": 18705,
+   "with_pronto": 18705,
+   "codesets": 440,
    "handling": "reviewed:jvc16"
   },
   "0010 Memorex 32 Bit": {
    "id": 10,
    "name": "Memorex 32 Bit",
-   "commands": 7697,
-   "with_pronto": 7697,
-   "codesets": 389,
+   "commands": 7810,
+   "with_pronto": 7810,
+   "codesets": 393,
    "handling": "pronto"
   },
   "0011 Jerrold 16 Bit": {
    "id": 11,
    "name": "Jerrold 16 Bit",
-   "commands": 167,
-   "with_pronto": 167,
-   "codesets": 14,
+   "commands": 168,
+   "with_pronto": 168,
+   "codesets": 15,
    "handling": "pronto"
   },
   "0012 SA 22 Bit": {
@@ -128,25 +128,25 @@
   "0016 Pioneer 32 Bit": {
    "id": 16,
    "name": "Pioneer 32 Bit",
-   "commands": 17979,
-   "with_pronto": 17978,
-   "codesets": 751,
+   "commands": 18135,
+   "with_pronto": 18134,
+   "codesets": 756,
    "handling": "pronto"
   },
   "0017 Sony 15 Bit": {
    "id": 17,
    "name": "Sony 15 Bit",
-   "commands": 29529,
-   "with_pronto": 29529,
-   "codesets": 1597,
+   "commands": 29771,
+   "with_pronto": 29771,
+   "codesets": 1608,
    "handling": "reviewed:sony15"
   },
   "0018 Sony 20 Bit": {
    "id": 18,
    "name": "Sony 20 Bit",
-   "commands": 30095,
-   "with_pronto": 30095,
-   "codesets": 1034,
+   "commands": 30420,
+   "with_pronto": 30420,
+   "codesets": 1047,
    "handling": "reviewed:sony20"
   },
   "0020 Mitsubishi 16 Bit": {
@@ -264,9 +264,9 @@
   "0034 Bell 10 Bit": {
    "id": 34,
    "name": "Bell 10 Bit",
-   "commands": 191,
-   "with_pronto": 191,
-   "codesets": 9,
+   "commands": 214,
+   "with_pronto": 214,
+   "codesets": 10,
    "handling": "pronto"
   },
   "0035 TiVo Enter 44 Bit": {
@@ -328,9 +328,9 @@
   "0044 Pioneer 32 Bit Dual": {
    "id": 44,
    "name": "Pioneer 32 Bit Dual",
-   "commands": 28456,
-   "with_pronto": 28456,
-   "codesets": 872,
+   "commands": 28770,
+   "with_pronto": 28770,
+   "codesets": 877,
    "handling": "pronto"
   },
   "0045 Sony 16 Bit": {
@@ -360,9 +360,9 @@
   "0048 RCA 24 Bit 3": {
    "id": 48,
    "name": "RCA 24 Bit 3",
-   "commands": 8398,
-   "with_pronto": 8398,
-   "codesets": 228,
+   "commands": 8455,
+   "with_pronto": 8455,
+   "codesets": 229,
    "handling": "pronto"
   },
   "0050 Thomson 10 Bit": {
@@ -400,9 +400,9 @@
   "0055 Cambridge 32 Bit Dual": {
    "id": 55,
    "name": "Cambridge 32 Bit Dual",
-   "commands": 956,
-   "with_pronto": 956,
-   "codesets": 57,
+   "commands": 975,
+   "with_pronto": 975,
+   "codesets": 58,
    "handling": "pronto"
   },
   "0056 Nokia 13 Bit Quad": {
@@ -496,9 +496,9 @@
   "0072 GoVideo 32 Bit": {
    "id": 72,
    "name": "GoVideo 32 Bit",
-   "commands": 51411,
-   "with_pronto": 51411,
-   "codesets": 939,
+   "commands": 52479,
+   "with_pronto": 52479,
+   "codesets": 957,
    "handling": "pronto"
   },
   "0074 Sunfire 23 Bit": {
@@ -560,9 +560,9 @@
   "0085 Microsoft 30 Bit": {
    "id": 85,
    "name": "Microsoft 30 Bit",
-   "commands": 34137,
-   "with_pronto": 34137,
-   "codesets": 836,
+   "commands": 34390,
+   "with_pronto": 34390,
+   "codesets": 842,
    "handling": "reviewed:rc6-mce"
   },
   "0086 X10 AllOnOff 11 Bit Dual": {
@@ -584,17 +584,17 @@
   "0088 Sharp 48 Bit": {
    "id": 88,
    "name": "Sharp 48 Bit",
-   "commands": 2036,
-   "with_pronto": 2036,
-   "codesets": 69,
+   "commands": 2063,
+   "with_pronto": 2063,
+   "codesets": 70,
    "handling": "pronto"
   },
   "0089 Panasonic 57 Bit Quad": {
    "id": 89,
    "name": "Panasonic 57 Bit Quad",
-   "commands": 98,
-   "with_pronto": 98,
-   "codesets": 7,
+   "commands": 135,
+   "with_pronto": 135,
+   "codesets": 8,
    "handling": "pronto"
   },
   "0090 Sumo 12 Bit": {
@@ -608,9 +608,9 @@
   "0091 Bose 16 Bit": {
    "id": 91,
    "name": "Bose 16 Bit",
-   "commands": 566,
-   "with_pronto": 566,
-   "codesets": 38,
+   "commands": 575,
+   "with_pronto": 575,
+   "codesets": 39,
    "handling": "pronto"
   },
   "0092 Magnavox 14 Bit Quad": {
@@ -752,9 +752,9 @@
   "0117 Philips Hurd 16 Bit LongToggle": {
    "id": 117,
    "name": "Philips Hurd 16 Bit LongToggle",
-   "commands": 63779,
-   "with_pronto": 63779,
-   "codesets": 1710,
+   "commands": 63994,
+   "with_pronto": 63994,
+   "codesets": 1716,
    "handling": "pronto"
   },
   "0118 AMC 17 Bit Quad": {
@@ -912,9 +912,9 @@
   "0139 Mapletree 11 Bit Quad": {
    "id": 139,
    "name": "Mapletree 11 Bit Quad",
-   "commands": 2304,
-   "with_pronto": 2304,
-   "codesets": 442,
+   "commands": 2347,
+   "with_pronto": 2347,
+   "codesets": 451,
    "handling": "pronto"
   },
   "0140 Hampton Bay 20 Bit Quad": {
@@ -1128,9 +1128,9 @@
   "0169 Russound 9 Bit Quad": {
    "id": 169,
    "name": "Russound 9 Bit Quad",
-   "commands": 9441,
-   "with_pronto": 9441,
-   "codesets": 252,
+   "commands": 9685,
+   "with_pronto": 9685,
+   "codesets": 258,
    "handling": "pronto"
   },
   "0170 ADS 15 Bit": {
@@ -1288,9 +1288,9 @@
   "0195 Sharp 15 Bit 2": {
    "id": 195,
    "name": "Sharp 15 Bit 2",
-   "commands": 36440,
-   "with_pronto": 36440,
-   "codesets": 889,
+   "commands": 36566,
+   "with_pronto": 36566,
+   "codesets": 893,
    "handling": "pronto"
   },
   "0197 Denon 12 Bit": {
@@ -1336,9 +1336,9 @@
   "0202 Saitek 11 Bit": {
    "id": 202,
    "name": "Saitek 11 Bit",
-   "commands": 206,
-   "with_pronto": 206,
-   "codesets": 59,
+   "commands": 213,
+   "with_pronto": 213,
+   "codesets": 60,
    "handling": "pronto"
   },
   "0203 LG 28 Bit": {
@@ -1352,9 +1352,9 @@
   "0204 Jerrold 16 Bit 3": {
    "id": 204,
    "name": "Jerrold 16 Bit 3",
-   "commands": 597,
-   "with_pronto": 597,
-   "codesets": 19,
+   "commands": 636,
+   "with_pronto": 636,
+   "codesets": 20,
    "handling": "pronto"
   },
   "0205 ReplayTV 55 Bit Quad": {
@@ -1432,9 +1432,9 @@
   "0216 Auton 18 Bit": {
    "id": 216,
    "name": "Auton 18 Bit",
-   "commands": 135,
-   "with_pronto": 135,
-   "codesets": 17,
+   "commands": 136,
+   "with_pronto": 136,
+   "codesets": 18,
    "handling": "pronto"
   },
   "0217 Mitsubishi 112 Bit": {
@@ -1520,9 +1520,9 @@
   "0229 NEC 48 Bit": {
    "id": 229,
    "name": "NEC 48 Bit",
-   "commands": 754,
-   "with_pronto": 754,
-   "codesets": 33,
+   "commands": 848,
+   "with_pronto": 848,
+   "codesets": 37,
    "handling": "pronto"
   },
   "0230 Short 11 Bit 3": {
@@ -1552,17 +1552,17 @@
   "0233 MemorexV2 32 Bit": {
    "id": 233,
    "name": "MemorexV2 32 Bit",
-   "commands": 13998,
-   "with_pronto": 13998,
-   "codesets": 627,
+   "commands": 14215,
+   "with_pronto": 14215,
+   "codesets": 637,
    "handling": "pronto"
   },
   "0234 PanasonicV2 48 Bit": {
    "id": 234,
    "name": "PanasonicV2 48 Bit",
-   "commands": 65878,
-   "with_pronto": 65878,
-   "codesets": 1415,
+   "commands": 66579,
+   "with_pronto": 66579,
+   "codesets": 1431,
    "handling": "pronto"
   },
   "0235 Thomson 22 Bit Dual": {
@@ -1688,9 +1688,9 @@
   "0255 Konka 16 Bit": {
    "id": 255,
    "name": "Konka 16 Bit",
-   "commands": 4636,
-   "with_pronto": 4636,
-   "codesets": 100,
+   "commands": 4667,
+   "with_pronto": 4667,
+   "codesets": 101,
    "handling": "pronto"
   },
   "0256 Proceed 4 and 10 Bit Dual": {
@@ -1704,17 +1704,17 @@
   "0257 Pace 16 Bit Quad": {
    "id": 257,
    "name": "Pace 16 Bit Quad",
-   "commands": 2842,
-   "with_pronto": 2842,
-   "codesets": 81,
+   "commands": 2884,
+   "with_pronto": 2884,
+   "codesets": 82,
    "handling": "pronto"
   },
   "0258 Motorola 16 Bit Hex": {
    "id": 258,
    "name": "Motorola 16 Bit Hex",
-   "commands": 3369,
-   "with_pronto": 3369,
-   "codesets": 103,
+   "commands": 3438,
+   "with_pronto": 3438,
+   "codesets": 105,
    "handling": "pronto"
   },
   "0259 Galaxis 16 Bit Quad": {
@@ -1824,25 +1824,25 @@
   "0279 Pace 4 and 20 Bit Full": {
    "id": 279,
    "name": "Pace 4 and 20 Bit Full",
-   "commands": 438,
-   "with_pronto": 438,
-   "codesets": 13,
+   "commands": 475,
+   "with_pronto": 475,
+   "codesets": 14,
    "handling": "pronto"
   },
   "0281 Daewoo 16 Bit": {
    "id": 281,
    "name": "Daewoo 16 Bit",
-   "commands": 9711,
-   "with_pronto": 9711,
-   "codesets": 300,
+   "commands": 9762,
+   "with_pronto": 9762,
+   "codesets": 302,
    "handling": "pronto"
   },
   "0282 Galaxis 16 Bit Quad Toggle": {
    "id": 282,
    "name": "Galaxis 16 Bit Quad Toggle",
-   "commands": 22798,
-   "with_pronto": 22771,
-   "codesets": 575,
+   "commands": 23065,
+   "with_pronto": 23038,
+   "codesets": 581,
    "handling": "pronto"
   },
   "0285 Casio 40 Bit": {
@@ -1888,9 +1888,9 @@
   "0290 SA 22 Bit 2": {
    "id": 290,
    "name": "SA 22 Bit 2",
-   "commands": 9171,
-   "with_pronto": 9171,
-   "codesets": 224,
+   "commands": 9411,
+   "with_pronto": 9411,
+   "codesets": 230,
    "handling": "pronto"
   },
   "0291 Audiovox 32 Bit": {
@@ -1960,25 +1960,25 @@
   "0301 Nokia 13 Bit Quad ToggleC": {
    "id": 301,
    "name": "Nokia 13 Bit Quad ToggleC",
-   "commands": 54,
-   "with_pronto": 54,
-   "codesets": 2,
+   "commands": 80,
+   "with_pronto": 80,
+   "codesets": 3,
    "handling": "pronto"
   },
   "0302 Classe 16 Bit Toggle": {
    "id": 302,
    "name": "Classe 16 Bit Toggle",
-   "commands": 431,
-   "with_pronto": 431,
-   "codesets": 11,
+   "commands": 448,
+   "with_pronto": 448,
+   "codesets": 12,
    "handling": "pronto"
   },
   "0303 Amino 32 Bit": {
    "id": 303,
    "name": "Amino 32 Bit",
-   "commands": 1482,
-   "with_pronto": 1482,
-   "codesets": 42,
+   "commands": 1560,
+   "with_pronto": 1560,
+   "codesets": 44,
    "handling": "pronto"
   },
   "0304 B and O 7 bit": {
@@ -2008,9 +2008,9 @@
   "0307 Samsung 38 Bit": {
    "id": 307,
    "name": "Samsung 38 Bit",
-   "commands": 2718,
-   "with_pronto": 2718,
-   "codesets": 66,
+   "commands": 2755,
+   "with_pronto": 2755,
+   "codesets": 67,
    "handling": "pronto"
   },
   "0308 T+A 10 Bit": {
@@ -2640,9 +2640,9 @@
   "0390 Daikin 128 Bit": {
    "id": 390,
    "name": "Daikin 128 Bit",
-   "commands": 16,
-   "with_pronto": 16,
-   "codesets": 3,
+   "commands": 22,
+   "with_pronto": 22,
+   "codesets": 4,
    "handling": "pronto"
   },
   "0391 Toshiba 88 Bit": {
@@ -2680,9 +2680,9 @@
   "0395 Elan 16 Bit Dual": {
    "id": 395,
    "name": "Elan 16 Bit Dual",
-   "commands": 1148,
-   "with_pronto": 1148,
-   "codesets": 32,
+   "commands": 1274,
+   "with_pronto": 1274,
+   "codesets": 33,
    "handling": "pronto"
   },
   "0396 Daewoo 48 Bit Quad Dual": {
@@ -2696,9 +2696,9 @@
   "0397 Kreatel IP 22 Bit": {
    "id": 397,
    "name": "Kreatel IP 22 Bit",
-   "commands": 1382,
-   "with_pronto": 1382,
-   "codesets": 38,
+   "commands": 1418,
+   "with_pronto": 1418,
+   "codesets": 39,
    "handling": "pronto"
   },
   "0398 Denon 15 Bit Dual": {
@@ -2968,9 +2968,9 @@
   "0439 Delonghi 48 Bit": {
    "id": 439,
    "name": "Delonghi 48 Bit",
-   "commands": 493,
-   "with_pronto": 493,
-   "codesets": 39,
+   "commands": 494,
+   "with_pronto": 494,
+   "codesets": 40,
    "handling": "pronto"
   },
   "0441 Digital 24 Bit": {
@@ -3248,9 +3248,9 @@
   "0476 Sharp 48 Bit 2": {
    "id": 476,
    "name": "Sharp 48 Bit 2",
-   "commands": 13271,
-   "with_pronto": 13271,
-   "codesets": 330,
+   "commands": 13351,
+   "with_pronto": 13351,
+   "codesets": 331,
    "handling": "pronto"
   },
   "0477 PanasonicV2 57 Bit Quad": {
@@ -3616,9 +3616,9 @@
   "0526 OmniMount 24 Bit": {
    "id": 526,
    "name": "OmniMount 24 Bit",
-   "commands": 46,
-   "with_pronto": 46,
-   "codesets": 5,
+   "commands": 56,
+   "with_pronto": 56,
+   "codesets": 6,
    "handling": "pronto"
   },
   "0528 ElectrohomeHF 7 Bit": {
@@ -3728,9 +3728,9 @@
   "0543 Philips 65 Bit": {
    "id": 543,
    "name": "Philips 65 Bit",
-   "commands": 1919,
-   "with_pronto": 1919,
-   "codesets": 54,
+   "commands": 2048,
+   "with_pronto": 2048,
+   "codesets": 57,
    "handling": "pronto"
   },
   "0544 LiftBox 11 Bit": {
@@ -4320,9 +4320,9 @@
   "0636 DreamMultimedia 16 Bit Hex": {
    "id": 636,
    "name": "DreamMultimedia 16 Bit Hex",
-   "commands": 5462,
-   "with_pronto": 5462,
-   "codesets": 143,
+   "commands": 5597,
+   "with_pronto": 5597,
+   "codesets": 147,
    "handling": "pronto"
   },
   "0639 ATandT 16 Bit Quad Toggle": {
@@ -4520,9 +4520,9 @@
   "0665 LG 32 Bit": {
    "id": 665,
    "name": "LG 32 Bit",
-   "commands": 24795,
-   "with_pronto": 24795,
-   "codesets": 661,
+   "commands": 25048,
+   "with_pronto": 25048,
+   "codesets": 666,
    "handling": "pronto"
   },
   "0666 Adcom 12 Bit Dual": {
@@ -4584,9 +4584,9 @@
   "0674 Philips RC5 13 Bit Toggle": {
    "id": 674,
    "name": "Philips RC5 13 Bit Toggle",
-   "commands": 90969,
-   "with_pronto": 90969,
-   "codesets": 2822,
+   "commands": 92101,
+   "with_pronto": 92101,
+   "codesets": 2854,
    "handling": "reviewed:rc5-13"
   },
   "0675 JVCO1 16 Bit": {
@@ -4608,33 +4608,33 @@
   "0677 GoVideoO1 32 Bit": {
    "id": 677,
    "name": "GoVideoO1 32 Bit",
-   "commands": 112247,
-   "with_pronto": 112247,
-   "codesets": 1831,
+   "commands": 112610,
+   "with_pronto": 112610,
+   "codesets": 1837,
    "handling": "reviewed:samsung32"
   },
   "0678 JerroldO1 16 Bit": {
    "id": 678,
    "name": "JerroldO1 16 Bit",
-   "commands": 13861,
-   "with_pronto": 13861,
-   "codesets": 331,
+   "commands": 14157,
+   "with_pronto": 14157,
+   "codesets": 339,
    "handling": "pronto"
   },
   "0679 MemorexO1 32 Bit": {
    "id": 679,
    "name": "MemorexO1 32 Bit",
-   "commands": 24650,
-   "with_pronto": 24635,
-   "codesets": 1186,
+   "commands": 24704,
+   "with_pronto": 24689,
+   "codesets": 1190,
    "handling": "pronto"
   },
   "0680 SamsungO1 32 Bit": {
    "id": 680,
    "name": "SamsungO1 32 Bit",
-   "commands": 23569,
-   "with_pronto": 23569,
-   "codesets": 543,
+   "commands": 23606,
+   "with_pronto": 23606,
+   "codesets": 545,
    "handling": "pronto"
   },
   "0681 MitsubishiO1 Dual 8 16 Bit": {
@@ -4664,33 +4664,33 @@
   "0684 Samsung STB 32 Bit": {
    "id": 684,
    "name": "Samsung STB 32 Bit",
-   "commands": 415,
-   "with_pronto": 415,
-   "codesets": 10,
+   "commands": 463,
+   "with_pronto": 463,
+   "codesets": 11,
    "handling": "pronto"
   },
   "0685 MatsuiO1 10 Bit": {
    "id": 685,
    "name": "MatsuiO1 10 Bit",
-   "commands": 3424,
-   "with_pronto": 3424,
-   "codesets": 105,
+   "commands": 3450,
+   "with_pronto": 3450,
+   "codesets": 106,
    "handling": "pronto"
   },
   "0686 Samsung 16 and 20 Bit": {
    "id": 686,
    "name": "Samsung 16 and 20 Bit",
-   "commands": 9782,
-   "with_pronto": 9782,
-   "codesets": 273,
+   "commands": 9801,
+   "with_pronto": 9801,
+   "codesets": 274,
    "handling": "pronto"
   },
   "0688 BellV1 10 Bit": {
    "id": 688,
    "name": "BellV1 10 Bit",
-   "commands": 92,
-   "with_pronto": 92,
-   "codesets": 3,
+   "commands": 127,
+   "with_pronto": 127,
+   "codesets": 4,
    "handling": "pronto"
   },
   "0689 Beamax 32 Bit": {
@@ -4704,17 +4704,17 @@
   "0690 ZenegaV1 14 Bit Toggle": {
    "id": 690,
    "name": "ZenegaV1 14 Bit Toggle",
-   "commands": 5237,
-   "with_pronto": 5237,
-   "codesets": 122,
+   "commands": 5279,
+   "with_pronto": 5279,
+   "codesets": 123,
    "handling": "pronto"
   },
   "0691 ThuleV1 13 Bit Toggle": {
    "id": 691,
    "name": "ThuleV1 13 Bit Toggle",
-   "commands": 19935,
-   "with_pronto": 19935,
-   "codesets": 600,
+   "commands": 20093,
+   "with_pronto": 20093,
+   "codesets": 605,
    "handling": "pronto"
   },
   "0692 PioneerO1 32 Bit Dual": {
@@ -4784,9 +4784,9 @@
   "0700 Clipsal 8 Bit": {
    "id": 700,
    "name": "Clipsal 8 Bit",
-   "commands": 22,
-   "with_pronto": 22,
-   "codesets": 1,
+   "commands": 44,
+   "with_pronto": 44,
+   "codesets": 2,
    "handling": "pronto"
   },
   "0701 Sharp 15 Bit Quad Dual": {
@@ -4888,9 +4888,9 @@
   "0715 MotorolaO1 16 Bit Hex": {
    "id": 715,
    "name": "MotorolaO1 16 Bit Hex",
-   "commands": 11258,
-   "with_pronto": 11258,
-   "codesets": 301,
+   "commands": 11418,
+   "with_pronto": 11418,
+   "codesets": 305,
    "handling": "pronto"
   },
   "0716 Sim2 16 Bit Toggle": {
@@ -5184,9 +5184,9 @@
   "0753 RCAV1 LF 24 Bit": {
    "id": 753,
    "name": "RCAV1 LF 24 Bit",
-   "commands": 9215,
-   "with_pronto": 9215,
-   "codesets": 231,
+   "commands": 9284,
+   "with_pronto": 9284,
+   "codesets": 233,
    "handling": "pronto"
   },
   "0754 EntoneV1 24 Bit": {
