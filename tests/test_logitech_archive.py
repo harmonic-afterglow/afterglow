@@ -1095,7 +1095,7 @@ def test_a_published_toggle_device_never_gains_guessed_discrete_power(tmp_path):
 
 
 def test_an_unnamed_catalogue_device_does_not_hide_its_manufacturer(tmp_path):
-    """Three of the 276,236 devices publish a null model and no codeset.
+    """Three of the 278,220 devices publish a null model and no codeset.
 
     They name nothing and carry no commands, so there is nothing to list or send. One
     such entry used to raise for the whole manufacturer, which made all 20,006 Sony
