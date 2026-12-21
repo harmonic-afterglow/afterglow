@@ -323,7 +323,7 @@ def test_the_one_keeps_an_activity_s_gaps():
     activity = {"soft_buttons": [None, ["A", "tv", "Menu"], None, ["B", "tv", "Guide"],
                                  None]}
     # a place left empty stays empty; there is nothing after the last button
-    assert [button and button[0] for button in activities._buttons(activity)] == [
+    assert [button and button[0] for button in activities.screen_buttons(activity, [])] == [
         None, "A", None, "B"]
 
 

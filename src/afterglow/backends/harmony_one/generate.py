@@ -380,10 +380,8 @@ def build(project: dict, *, directory=None, library=None,
         for character in text} | {
         character for activity in project.get("activities") or []
         for text in [activity.get("label") or ""] + [
-            button.get("label") or "" if isinstance(button, dict) else button[0]
-            for button in (activity.get("soft_buttons") or []) + [
-                entry for _name, entries in activity.get("screen_groups") or []
-                for entry in entries] if button is not None] + [
+            button[0] or "" for button in activity_plan.screen_buttons(
+                activity, project.get("devices") or []) if button is not None] + [
             str(favourite[0] if isinstance(favourite, (list, tuple))
                 else (favourite or {}).get("label") or "")
             for favourite in activity.get("image_buttons") or [] if favourite]
