@@ -246,7 +246,7 @@ class RemoteWorker(QThread):
             if getattr(remote, "last_clock_error", None):
                 self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
-        self._written(missed_restart)
+        self._written(missed_restart, getattr(remote, "last_write_verified", False))
 
     def _welcome(self, remote, identity, backup) -> None:
         """On "first flash only", build the welcome in when what the remote holds now is
@@ -301,9 +301,11 @@ class RemoteWorker(QThread):
             if getattr(remote, "last_clock_error", None):
                 self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
-        self._written(missed_restart)
+        self._written(missed_restart, getattr(remote, "last_write_verified", False))
 
-    def _written(self, missed_restart):
+    def _written(self, missed_restart, verified):
+        result = ("The configuration was written and verified." if verified else
+                  "The configuration was written.")
         if missed_restart:
             self.warning.emit(f"(the remote stopped answering while it rebooted: "
                           f"{missed_restart})")
@@ -314,13 +316,13 @@ class RemoteWorker(QThread):
             # other connection message says, rather than sending a Windows user to a
             # shell script.
             self.done.emit(True,
-                           "The configuration was written and verified. The remote is "
+                           result + " The remote is "
                            "restarting and dropped off USB before it came back, which "
                            "does not affect what was written. Give it a few seconds; if "
                            "it has not reappeared after 20 seconds, unplug it and plug "
                            "it back in." + hao.linux_link_note())
             return
-        self.done.emit(True, "The configuration was written and verified.")
+        self.done.emit(True, result)
 
     def _learn(self):
         mode = self.kwargs.get("mode", concord.LEARN_SINGLE)

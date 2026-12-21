@@ -131,3 +131,16 @@ def test_a_900_s_write_is_never_said_to_have_changed_nothing(monkeypatch, tmp_pa
     remote.lib = HidLib(8, stages=(8, 11, 13, concord.STAGE_SET_TIME))
     with pytest.raises(concord.RemoteError, match="Writing stopped part-way"):
         remote._apply_config(config, reset=False)
+
+
+def test_verification_belongs_only_to_the_successful_update(monkeypatch, tmp_path):
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    for stages, verified in [(HID_STAGES, True), ((8, 11, 13, 19), False)]:
+        remote.lib = HidLib(None, stages=stages)
+        remote._apply_config(config, reset=False)
+        remote._callback(None)  # restart starts a new progress report
+        assert remote.last_write_verified is verified
+    remote.lib = HidLib(concord.STAGE_VERIFY_CONFIG)
+    with pytest.raises(concord.RemoteError):
+        remote._apply_config(config, reset=False)
+    assert not remote.last_write_verified
