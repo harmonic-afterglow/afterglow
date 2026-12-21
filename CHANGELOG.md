@@ -116,6 +116,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Import and Export keep the expected file name.** Importing a Harmony 900 or
+  1100 file built by Afterglow leaves a single `_mod` at the end of the suggested
+  name. Export uses the name just typed in Remote Settings, even before saving.
+
+- **The Flash log highlights the first line of a failure in bold red.** The details
+  below it stay red in regular type.
+
 - **Harmony One, 800, 600, 650, 665 and 700: a project with more than 16 devices is
   refused.** These remotes tell devices apart by 4 bits, so a 17th device lost its delays
   or never sent at all (found by Danny Bloe in the firmware). Logitech's software
@@ -140,6 +147,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     board 0.5.0"). The board now follows the model; a wrong one is said plainly.
   - Screen buttons that were an icon alone are no longer blank on remotes that draw
     labels only (600/650/665/700 and 5xx): each shows its command's name.
+  - On the Harmony One, a single-command activity button whose only label was an
+    unavailable icon now shows the command's display name.
   - A Harmony 900 project's favourite logos are drawn on the One and the 800.
   - A Harmony 1100 activity's tabs of buttons become one list on other remotes: the
     side buttons once, not once a tab, and the number pad and play buttons named.
