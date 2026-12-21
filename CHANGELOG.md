@@ -116,6 +116,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Flash reports when the remote verified a write.** Flash and Flash a File now
+  say "written and verified" only when the update included a successful check.
+
+- **Harmony 650 and 700 Help commands keep the right device.** A pause between
+  digits of 25.6 seconds or longer could make Help send a command to another
+  device. Afterglow now explains why it cannot build that setting.
+
+- **Harmony 800 keypad navigation follows the current activity.** On a device's
+  keypad, physical buttons control that device. Devices on either keypad returns
+  to the running activity's device list.
+
+- **Harmony 1100 activities keep their number buttons.** The editor and preview
+  show the required Numbers tab even if an older project switched it off.
+  Changing activity type refreshes the screen and Advanced defaults and keeps
+  choices you have already made.
+
+- **Editing inputs keeps more of the original setup.** Cycling inputs retain
+  their online settings through edits and renames. Opening the editor also
+  preserves imported input delays longer than ten seconds.
+
+- **Opening an older project shows when keys or inputs changed.** The project
+  stays unsaved until you choose Save. Help > Show log file lists the changes.
+
+- **Finder shows the version of the macOS build** instead of the version
+  recorded when the app was packaged previously.
+
 - **Import and Export keep the expected file name.** Importing a Harmony 900 or
   1100 file built by Afterglow leaves a single `_mod` at the end of the suggested
   name. Export uses the name just typed in Remote Settings, even before saving.
