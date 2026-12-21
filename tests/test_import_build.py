@@ -424,3 +424,21 @@ def test_a_favourite_with_no_picture_is_written_with_no_image_as_logitech_writes
     channels = ET.fromstring(xml).findall("Presentation/ChannelList/Channel")
     assert [c.find("Image") is None for c in channels] == [True, False]
     assert channels[1].findtext("Image") == "ard.png"
+
+
+@pytest.mark.parametrize("name, out_file, expected", [
+    ("room_mod_test", None, "room_mod_test_mod.ezhex"),
+    ("room_mod", None, "room_mod.ezhex"),
+    ("room_mod_mod_mod", None, "room_mod.ezhex"),
+    (None, None, "folder_mod.ezhex"),
+    ("room_mod", "custom_mod_mod.ezhex", "custom_mod_mod.ezhex"),
+])
+def test_pk_import_adds_only_one_mod_to_generated_names(tmp_path, name, out_file, expected):
+    from afterglow.importer import import_result
+
+    tree = tmp_path / "folder_mod_mod_extracted"
+    user = tree / "userconfig"
+    user.mkdir(parents=True)
+    (user / "UserConfiguration.xml").write_text("<UserConfiguration/>")
+    result = import_result(tree, name=name, out_file=out_file)
+    assert result.project["settings"]["out_file"] == expected

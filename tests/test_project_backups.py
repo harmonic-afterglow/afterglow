@@ -124,3 +124,18 @@ def test_projects_of_the_same_name_in_different_folders_keep_their_own_history(t
     assert project_backups.folder_for(first) != project_backups.folder_for(second)
     assert [p.read_text() for p in project_backups.history(first)] == ["first"]
     assert [p.read_text() for p in project_backups.history(second)] == ["second"]
+
+
+def test_export_suggests_the_unsaved_output_name(window, monkeypatch):
+    from afterglow.qt.QtWidgets import QFileDialog
+
+    suggestions = []
+
+    def cancel(parent, title, suggested, filters):
+        suggestions.append(Path(suggested).name)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", cancel)
+    window.settings_tab.out_file.setText("new name")
+    window.export_ezhex()
+    assert suggestions == ["new name.ezhex"]
