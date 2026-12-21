@@ -259,7 +259,7 @@ else:
         name="Afterglow.app",
         icon=icon,
         bundle_identifier="io.github.harmonic-afterglow.afterglow",
-        version=os.environ.get("AFTERGLOW_VERSION", version),
+        version=os.environ.get("AFTERGLOW_VERSION", version).removeprefix("v"),
         info_plist={
             "CFBundleDisplayName": "Afterglow",
             "NSHighResolutionCapable": True,
