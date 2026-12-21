@@ -425,6 +425,13 @@ class Flow:
             return out + [{"opcode": "end"}]
         screens.owned([], [], program, "activity", act["label"], keys=self._swallow())
 
+    def _activity_devices(self, act):
+        """Devices opens the same activity-specific list from every page and the keypad."""
+        number = next(index for index, item in enumerate(self.acts) if item is act)
+        pages = (self.ordinals.activity_menus[number] if self.ordinals.activity_menus
+                 else self.ordinals.menu)
+        return self.layout.navigation(pages[0])
+
     def _button_pages(self, act, entries, ordinals, other, other_key, numbers=None):
         """An activity's favourites or its buttons, eight a page; the side strips turn the
         pages, the left softkey goes to ``other`` (the other set's first page) - or, with
@@ -452,10 +459,7 @@ class Flow:
                              OBJECT_ATOM))
                 rows.append((SIDE_NEXT_KEY, layout.navigation(
                     ordinals[(page_index + 1) % len(ordinals)]), OBJECT_ATOM))
-            number = next(index for index, item in enumerate(self.acts) if item is act)
-            devices_list = (self.ordinals.activity_menus[number][0]
-                            if self.ordinals.activity_menus else self.ordinals.menu[0])
-            rows.append((PAGE_DEVICES_KEY, layout.navigation(devices_list), OBJECT_ATOM))
+            rows.append((PAGE_DEVICES_KEY, self._activity_devices(act), OBJECT_ATOM))
             zones = [zone for zone in without_gaps(page_zones(self.geometry, len(chunk)), chunk)
                      if zone["y"] != SOFTKEY_LEFT_ZONE["y"]]
             zones.append(dict(SOFTKEY_RIGHT_ZONE, tag=PAGE_DEVICES_KEY & 0x7F))
@@ -501,7 +505,7 @@ class Flow:
                 places.append((label, layout.atoms_object(
                     [(structures.IR_OBJECT_KIND_FALLBACK, 0x75)] + actions.atoms(steps))))
         keypad.screen(self.screens, places, title=act["label"], kind="activity",
-                      back=ordinals["home"], device_list=self.ordinals.menu[0])
+                      back=ordinals["home"], devices_object=self._activity_devices(act))
 
     def activity(self, index: int) -> list[tuple[int, int]]:
         """One activity's screens; the rows of the context that runs it."""

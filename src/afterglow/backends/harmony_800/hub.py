@@ -185,6 +185,7 @@ class Hub:
         for device_index, chunks in self.pages.items():
             pages = ordinals.commands[device_index]
             home = ordinals.menu_of_device.get(device_index, pages[0])
+            device_keys = device_key_rows(self.devices[device_index]["commands"])
             for page_index, chunk in enumerate(chunks):
                 rows = [(FIRST_BUTTON_KEY + index, command["wrapper_index"], OBJECT_ATOM)
                         for index, command in enumerate(chunk) if command is not None]
@@ -211,7 +212,7 @@ class Hub:
                 labels = [None if command is None else command.get("label") or command["name"]
                           for command in chunk]
                 gaps = [command is None for command in chunk]
-                keys = device_key_rows(self.devices[device_index]["commands"])
+                keys = device_keys
                 if device_index in ordinals.keypads:
                     keys = keypad.with_opener(keys, layout, ordinals.keypads[device_index])
 
@@ -234,7 +235,9 @@ class Hub:
                                          else command["wrapper_index"])
                                         for label, command in keypad.digits(device)],
                               title=device["label"], kind="commands", back=pages[0],
-                              device_list=home)
+                              devices_object=(self.flow.to_devices() if running
+                                              else layout.navigation(home)),
+                              device_keys=device_keys)
 
 
 def page_zones(geometry: dict[int, list[dict]], buttons: int) -> list[dict]:

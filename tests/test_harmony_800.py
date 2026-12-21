@@ -1069,3 +1069,51 @@ def test_a_built_800_reads_back_and_builds_its_pages_in_the_same_order(tmp_path)
                         for page in device] for index, device in laid.items()}
     assert pages(again) == pages(project)
     assert pages(project)[0][0][0][0] == "Netflix"
+
+
+def test_keypads_keep_their_pages_device_list_and_physical_keys():
+    """Follow both 123 round trips in the generated image, including a real key binding
+    and a blocked key that must not fall through to the activity."""
+    from copy import deepcopy
+    from afterglow.backends.harmony_800 import keys
+
+    project = deepcopy(WATCHING)
+    tv = project["devices"][0]
+    tv["signals"]["VolumeUp"] = _nec(4, 17)
+    tv["commands"].append(["VolumeUp", "Volume Up", "", "", "VolumeUp"])
+    image = generate.build(project)["image"]
+    objects, screens = _objects(image), _screens(image)
+
+    def bindings(which):
+        return [{tag: (operand, opcode) for tag, operand, opcode in _rows(image, s[which])}
+                for s in screens]
+
+    hard, touch = bindings("list"), bindings("keys")
+
+    def enters(row):
+        return _entered(image, *row, objects)
+
+    # Both keypads have all ten digits and a 123 binding back to their page.
+    numbers = 0xC000 | keys.NUMBERS
+    back, devices = 0xC02B, 0xC02C
+    digits = {0xC030 + slot for slot in (*range(9), 10)}
+    pads = [i for i in range(40, len(screens)) if digits <= touch[i].keys() and numbers in hard[i]]
+    assert len(pads) == 2
+    volume = 0xC000 | keys.SCANS["VolumeUp"]
+    [activity] = [i for i in pads if volume not in hard[i]]
+    [device] = [i for i in pads if volume in hard[i]]
+    for pad in pads:
+        [page] = enters(hard[pad][numbers])
+        assert enters(touch[pad][back]) == {page}
+        if pad == activity:
+            [menu] = enters(touch[page][devices])
+            assert enters(touch[pad][devices]) == {menu}
+        else:
+            assert enters(hard[page][numbers]) == {pad}
+            # Both screens use the same state-dependent Devices switch.
+            assert objects[touch[pad][devices][0]] == objects[touch[page][devices][0]]
+            for name in keys.COMMAND_KEYS:
+                tag = 0xC000 | keys.SCANS[name]
+                assert hard[pad][tag] == hard[page][tag]
+    assert hard[device][volume][1] == lists.OBJECT
+    assert hard[device][0xC000 | keys.SCANS["VolumeDown"]] == (0, 0)
