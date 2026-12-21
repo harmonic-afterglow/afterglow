@@ -510,10 +510,15 @@ class RemoteProfile:
         flags |= {tab["flag"] for tab in screens["tabs"] if tab["group"] in groups}
         return {flag: "True" for flag in sorted(flags)}
 
-    def required_tabs(self) -> dict:
+    def required_tabs(self, properties: dict | None = None) -> dict:
         """{property: "True"} for the tabs an activity screen cannot do without (the
-        1100's Transport and Numbers - see the profile's `_required`)."""
-        return {tab["flag"]: "True" for tab in (self.activity_screens or {}).get("tabs") or []
+        1100's Numbers - see the profile's `_required`)."""
+        screens = self.activity_screens or {}
+        # A complete import may use a different remote's control groups.
+        marker = screens.get("required_if_present")
+        if marker and properties is not None and properties.get(marker) is None:
+            return {}
+        return {tab["flag"]: "True" for tab in screens.get("tabs") or []
                 if tab.get("required")}
 
     def start_screen(self, shown: list[str]) -> str | None:
@@ -525,12 +530,13 @@ class RemoteProfile:
     def shown_tabs(self, act: dict) -> list[dict]:
         """The tabs an activity's screen shows: its own properties, else what a new
         activity of its type gets (`activity_tabs`). An imported activity's properties
-        are all it has."""
+        are all it has, except for required tabs."""
         screens = self.activity_screens
         if not screens:
             return []
         given = {} if act.get("properties_complete") else self.activity_tabs(act)
         flags = {**given, **(act.get("properties") or {})}
+        flags.update(self.required_tabs(flags if act.get("properties_complete") else None))
         return [tab for tab in screens["tabs"] if flags.get(tab["flag"]) == "True"]
 
     @staticmethod

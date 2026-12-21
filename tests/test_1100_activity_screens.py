@@ -246,7 +246,7 @@ def test_what_the_owner_set_wins_over_a_default():
     assert places["Transport"]["Play"] == "2_Pause_Hold"
     assert "Stop" not in places["Transport"]           # emptied: the remote dims it
     assert places["Transport"]["Pause"] == "2_Pause_Hold"
-    assert "Numbers" not in places                     # a screen it does not show
+    assert places["Numbers"]["Number1"] == "2_1_Hold"  # the required pad stays live
 
 
 def test_an_older_activity_keeps_its_buttons_and_gains_the_fixed_places():
@@ -442,3 +442,78 @@ def test_a_place_s_menu_is_headed_in_every_style(qapp_or_skip, monkeypatch):
     finally:
         page.deleteLater()
         QApplication.processEvents()
+
+
+@pytest.mark.parametrize("adding", [False, True])
+def test_changing_activity_type_updates_advanced_and_screen_defaults(qapp_or_skip, adding):
+    from afterglow import remotes
+    from afterglow.gui.activity_wizard import ActivityEditor, ActivityWizard
+
+    profile = remotes.get("harmony-1100")
+    if adding:
+        dialog = ActivityWizard([DVD], remote=profile)
+        combo, page = dialog.identity.type_combo, dialog.screen_buttons
+        advanced = dialog.advanced.editor
+    else:
+        act = {"id": "7", "label": "Watch", "type": "VirtualGeneric", "control": "2"}
+        dialog = ActivityEditor([DVD], existing=act, remote=profile)
+        combo, page, advanced = dialog.p0.type_combo, dialog.p3b, dialog.p6
+    try:
+        assert "ControlGroup_Numbers" not in advanced._rows
+        combo.setCurrentIndex(combo.findData("VirtualRadioSimple"))
+        assert "HideModeListen" in advanced._rows and "EnableSmartZoom" not in advanced._rows
+        assert not page.is_shown("Transport") and page.start.currentData() == "Numbers"
+        page.show_screen("Misc", False)
+        combo.setCurrentIndex(combo.findData("VirtualDvd"))
+        assert "EnableSmartZoom" in advanced._rows and "HideModeListen" not in advanced._rows
+        assert page.start.currentData() == "Transport"
+        assert page.top_right.currentData() == "Discs"
+        assert not page.is_shown("Misc")
+        page.show_screen("Favorites", True)
+        page.start.setCurrentIndex(page.start.findData("Numbers"))
+        combo.setCurrentIndex(combo.findData("VirtualGameConsole"))
+        props = _props(dialog._collect())
+        assert _tabs(props) == ["Favorites", "Numbers", "Transport"]
+        assert props["ActivityStartPage"] == "Numbers"
+    finally:
+        dialog.deleteLater()
+
+
+def test_a_disabled_number_pad_still_previews_the_commands_that_will_build(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_screens import ActivityTabsPage
+
+    profile = remotes.get("harmony-1100")
+    act = {"control": "2", "type": "VirtualDvd", "properties": {"ControlGroup_Numbers": "False"}}
+    assert "Numbers" in {tab["group"] for tab in profile.shown_tabs(act)}
+    page = ActivityTabsPage([DVD], act, remote=profile)
+    try:
+        assert page.default_for("Numbers", "Number1")["command"] == "1"
+        assert not page.face("Numbers", "Number1")[-1]
+    finally:
+        page.deleteLater()
+
+
+def test_a_saved_corner_and_an_advanced_edit_survive_a_change_of_type(qapp_or_skip):
+    from afterglow import remotes
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.qt.QtWidgets import QCheckBox
+
+    act = {"id": "7", "label": "Watch", "type": "VirtualDvd", "control": "2",
+           "properties": {"ControlGroup_Discs": "True", "ControlGroup_Transport": "False"}}
+    dialog = ActivityEditor([DVD], existing=act, remote=remotes.get("harmony-1100"))
+    try:
+        form = dialog.p6.form
+        row = next(i for i in range(form.rowCount())
+                   if (item := form.itemAt(i, form.ItemRole.LabelRole))
+                   and item.widget().toolTip() == "EnableSmartZoom")
+        form.itemAt(row, form.ItemRole.FieldRole).widget().findChild(QCheckBox).click()
+        combo = dialog.p0.type_combo
+        combo.setCurrentIndex(combo.findData("VirtualGameConsole"))
+        assert dialog.p3b.top_right.currentData() == "Discs"
+        props = _props(dialog._collect())
+        assert props["EnableSmartZoom"] == "False"
+        assert _tabs(props) == ["Discs", "Misc", "Numbers"]
+        assert props["ActivityStartPage"] == dialog.p3b.start.currentData() == "Numbers"
+    finally:
+        dialog.deleteLater()

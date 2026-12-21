@@ -60,8 +60,8 @@ def _act_props(act, remote=None):
     # activity says - also for one imported from an older build that switched it off,
     # which left a tester's activities a blank blue screen.
     required = getattr(vocabulary_profile(remote), "required_tabs", None)
-    if required and props.get("ControlGroup_HardButtons") is not None:
-        props.update(required())
+    if required:
+        props.update(required(props))
     return ("<Properties>"
             + "".join(f'<Property name="{esc(k)}">{esc(str(v))}</Property>'
                       for k, v in props.items())
