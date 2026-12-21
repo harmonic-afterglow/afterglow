@@ -330,6 +330,7 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     low one, which is how the whole format refers to commands, so a device may hold 255
     of them and no more.
     """
+    from ... import limits, project_devices
     from . import ir_lowering
 
     library = protocol_library(project, library)
@@ -337,9 +338,18 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        from ... import limits
         limits.count("commands_per_device", "commands", len(signals), 0xFF,
                      f'Device "{label}"', "Remove commands it does not need.")
+        # Help holds a command for this many tenths. The next byte selects
+        # the device, so a long imported pause must never spill into it.
+        pause = device.get("press_interkey")
+        if pause is not None:
+            if pause < 0:
+                from ...problems import Problem, say
+                raise Problem(say("build.not_milliseconds", device=label,
+                                  field=project_devices.FIELD_NAMES["press_interkey"], value=pause))
+            limits.count("help_hold_ms", "ms for Pause between commands", pause, 25500,
+                         f'Device "{label}"', "Reduce the pause in the device's Timing.")
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()

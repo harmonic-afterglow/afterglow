@@ -181,3 +181,22 @@ def test_an_input_no_command_selects_opens_with_none_and_stays_so(qapp_or_skip):
     assert page.table.cellWidget(2, 1).currentText() == NO_COMMAND
     page.apply(spec)
     assert spec["inputs"] == [["HDMI 1", "HDMI1"], ["Input 2", None], ["Input 3", None]]
+
+
+def test_cycle_keeps_its_apps_and_follows_a_rename_or_removal(qapp_or_skip):
+    device = _device(input_cycle={"values": ["TV", "Netflix", "Music"], "next": ["Input"],
+                                  "delay_ms": 15000}, online_inputs=["Netflix", "Music"])
+    page = _page(device)
+    spec = dict(device)
+    page.apply(spec)
+    assert spec == device
+    page.values.item(1).setText("Movies")
+    page.values.setCurrentRow(2)
+    page._remove_value()
+    page.apply(spec)
+    assert spec["online_inputs"] == ["Movies"]
+    assert spec["input_cycle"]["delay_ms"] == 15000
+    from afterglow.gui.device_inputs import NONE
+    page.modes[NONE].setChecked(True)
+    page.apply(spec)
+    assert "online_inputs" not in spec

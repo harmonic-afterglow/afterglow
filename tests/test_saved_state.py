@@ -85,3 +85,45 @@ def test_clicking_the_remote_offers_to_change_it(window, monkeypatch):
     window.status.remote_clicked.connect(window.change_remote)
     window.status.remote.click()
     assert called == [True]
+
+
+def test_inputs_added_on_open_are_explained_and_unsaved_until_saved(window, tmp_path):
+    import json
+    from test_inputs_from_commands import _project
+
+    project = _project()
+    device = project["devices"][0]
+    device["schema"] = "afterglow-project-device/1"
+    device["commands"] = [[name, name, "", "", None] for name in device["signals"]]
+    project["settings"] = {"remote": "harmony-650"}
+    path = tmp_path / "input.json"
+    original = json.dumps(project)
+    path.write_text(original)
+    window._load_project_file(path)
+    assert window._dirty and path.read_text() == original
+    # Narrow status bars shorten the visible text and keep the full note on hover.
+    assert window.status.currentMessage().startswith("On open")
+    note = window.status.toolTip().lower()
+    assert "settings changed" in note and "show log file" in note and "save to keep" in note
+    assert window._write_project(path)
+    window._load_project_file(path)
+    assert not window._dirty
+
+
+def test_opening_tracks_renamed_keys_and_input_references_once():
+    from collections import Counter
+    from afterglow import project_devices
+    from test_inputs_from_commands import _project
+
+    project = _project()
+    project["settings"] = {"remote": "harmony-900"}
+    device = project["devices"][0]
+    device["commands"] = [[name, name, "", "", None] for name in device["signals"]]
+    device["inputs"] = [["DVD", "InputDvd"]]
+    project["activities"][0]["bound_keys"] = ["PageUp"]
+    changes = Counter()
+    project_devices.normalise_project(project, changes=changes)
+    assert changes == {"activity key list": 1, "input reference": 1}
+    changes.clear()
+    project_devices.normalise_project(project, changes=changes)
+    assert not changes
