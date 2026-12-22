@@ -85,7 +85,7 @@ DEVICE_PAGES = ("search", "identity", "commands", "screen", "inputs", "timing", 
 ACTIVITY_PAGES = ("identity", "roles", "favourites", "screen_buttons", "hard_buttons",
                   "startup", "power", "advanced")
 SETTINGS_FIELDS = ("output_file", "owner", "language", "rf_blasters", "theme",
-                   "assistant", "welcome", "preferences")
+                   "background", "slideshow", "assistant", "welcome", "preferences")
 # The device Timing page's fields, by the project key each one sets.
 TIMING_FIELDS = ("always_on", "power_delay", "press_presilence", "press_interkey",
                  "hold_presilence", "hold_interkey", "input_delay", "app_power_delay",
@@ -98,6 +98,15 @@ INTERFACE = {
     "settings": (SETTINGS_FIELDS, ("output_file",)),
     "timing": (TIMING_FIELDS, ()),
 }
+
+
+def _seconds_ok(spec) -> bool:
+    """A picture's "seconds": none, or a range and the default in it."""
+    if spec is None:
+        return True
+    numbers = [*spec.get("range", ()), spec.get("default")] if isinstance(spec, dict) else []
+    return (len(numbers) == 3 and all(isinstance(n, int) for n in numbers)
+            and 0 < numbers[0] <= numbers[2] <= numbers[1])
 
 
 def _check_interface(profile_id: str, interface, preferences) -> None:
@@ -172,6 +181,19 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                          "most Logitech's software let one have, \"limit\" the most the "
                          "remote holds, \"scrolls\" true for a list that scrolls one at "
                          "a time, \"notes\" a line per skin (\"50\": text)")
+    pictures = interface.get("pictures", {})
+    offered = {"background", "slideshow"} & set(interface["settings"])
+    if not (isinstance(pictures, dict) and offered <= set(pictures) and all(
+            isinstance(spec, dict) and isinstance(spec.get("size"), list)
+            and len(spec["size"]) == 2
+            and all(isinstance(n, int) and n > 0 for n in spec["size"])
+            and isinstance(spec.get("most", 1), int)
+            and _seconds_ok(spec.get("seconds"))
+            for name, spec in pictures.items() if not name.startswith("_"))):
+        raise ValueError(f"{profile_id}: interface.pictures gives the size of the owner's "
+                         "own \"background\" and \"slideshow\" pictures as {\"size\": "
+                         "[width, height]}, \"most\" how many, and \"seconds\" how "
+                         "long each shows as {\"range\": [least, most], \"default\": n}")
     for flag in ("favourite_logos", "screen_icons", "screen_groups", "activity_layouts",
                  "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
@@ -279,6 +301,15 @@ class RemoteProfile:
     # before remotes were named are the Harmony 900's. Not a status: several remotes can
     # be verified, only one can be the default.
     default: bool = False
+    # What a configuration may hold on this remote - its capacities and the counts its
+    # format caps - for the backend's limits() rows. Numbers measured or
+    # read per model, so the profile's, not the code's.
+    limits: dict = field(default_factory=dict)
+    # What to do after a write that stopped, where the remote's own way back differs from
+    # the usual one (problems.py, "remote.write_stopped"): "finishing", stopped at the
+    # last step with everything sent, and "sending", stopped before that. {again} in them
+    # is where the configuration to put back is.
+    write_stopped: dict = field(default_factory=dict)
     # The remote's own folder (`<id>/profile.json`), which holds what belongs to this
     # remote alone - its drawing. None for a profile that is a bare JSON file.
     folder: Path | None = None
@@ -326,6 +357,19 @@ class RemoteProfile:
     @property
     def settings_fields(self) -> tuple:
         return self._offered("settings")
+
+    def picture_size(self, kind: str) -> tuple[int, int]:
+        """What the owner's own "background" or "slideshow" picture is brought to."""
+        return tuple(self.interface["pictures"][kind]["size"])
+
+    def pictures_most(self, kind: str) -> int:
+        """How many of that picture there may be."""
+        return int(self.interface["pictures"][kind].get("most", 1))
+
+    def picture_seconds(self, kind: str) -> tuple[int, int, int] | None:
+        """How long that picture shows, as (least, most, default); None: not offered."""
+        spec = self.interface["pictures"][kind].get("seconds")
+        return (*spec["range"], spec["default"]) if spec else None
 
     @property
     def timing_fields(self) -> tuple:
@@ -405,6 +449,13 @@ class RemoteProfile:
         favourites, which opens them - the 650's and 700's "Favorite Channels" - or None
         where favourites are a page of their own."""
         return self.interface.get("favourites_button") or None
+
+    @property
+    def has_favourites(self) -> bool:
+        """Whether an activity can have favourites: a page of its editor, or a screen of
+        the activity's that shows them, where they are edited (the 1100 and the 1000)."""
+        return "favourites" in self.activity_pages or any(
+            tab.get("channels") for tab in (self.activity_screens or {}).get("tabs") or [])
 
     @property
     def favourite_logos(self) -> bool:
@@ -521,11 +572,15 @@ class RemoteProfile:
         return {tab["flag"]: "True" for tab in screens.get("tabs") or []
                 if tab.get("required")}
 
-    def start_screen(self, shown: list[str]) -> str | None:
-        """The screen a new activity opens on, of the groups it shows: the first the
-        profile's `start_prefers` lists, as Logitech set them."""
-        prefers = (self.activity_screens or {}).get("start_prefers") or []
-        return next((group for group in prefers if group in shown), None)
+    def start_screen(self, shown: list[str], kind: str | None = None) -> str | None:
+        """The screen a new activity opens on, of the groups it shows: the one the
+        profile's `start_by_type` gives its type ``kind``, else the first its
+        `start_prefers` lists, as Logitech set them."""
+        screens = self.activity_screens or {}
+        own = [group for group, kinds in (screens.get("start_by_type") or {}).items()
+               if kind in kinds]
+        return next((group for group in own + (screens.get("start_prefers") or [])
+                     if group in shown), None)
 
     def shown_tabs(self, act: dict) -> list[dict]:
         """The tabs an activity's screen shows: its own properties, else what a new
@@ -555,7 +610,9 @@ class RemoteProfile:
         """{group: {place: {device, command, label?}}} - what a fixed place the activity
         does not set sends, on the tabs it shows: the command of the main device (its
         `control`) that goes by the place's name, or by one of the names `fill` lists for
-        it; with the tab's `labels` entry, on a tab that draws a label. `devices` is
+        it; with the tab's `labels` entry, on a tab that draws a label. The side bars'
+        places the same, where the profile says what they hold (`side_bar_fill`: rules by
+        activity type and screen, the first that names a place deciding it). `devices` is
         {id: device}, each with its `commands` ([name, ...] rows) and `model`. Nothing
         for an imported activity: it has what Logitech gave it."""
         if act.get("properties_complete"):
@@ -578,8 +635,25 @@ class RemoteProfile:
                         label = (tab.get("labels") or {}).get(place)
                         if label and "label" in tab.get("draws", ()):
                             places[place]["label"] = label
+            for place, names in self.side_bar_names(act.get("type"), tab).items():
+                command = next((name for name in names if name in have), None)
+                if command:
+                    places[place] = {"device": device["id"], "command": command}
             if places:
                 out[tab["group"]] = places
+        return out
+
+    def side_bar_names(self, kind: str | None, tab: dict) -> dict:
+        """{side-bar place: the commands it holds by default, the best first} on ``tab``
+        of an activity of type ``kind`` (`side_bar_fill`); empty where the profile says
+        nothing or the tab has no side bars."""
+        out: dict = {}
+        if tab.get("side_bars", True):
+            for rule in (self.activity_screens or {}).get("side_bar_fill") or []:
+                if kind in rule.get("types", [kind]) and \
+                        tab["group"] in rule.get("groups", [tab["group"]]):
+                    for place, names in rule["places"].items():
+                        out.setdefault(place, names)
         return out
 
     def screen_grid(self, kind: str) -> tuple[int, int] | None:
@@ -849,6 +923,7 @@ class RemoteProfile:
             "properties": self.vocabulary_properties, "interface": self.interface,
             "preferences": self.preference_definitions, "notes": self.notes,
             **({"space": self.space} if self.space else {}),
+            **({"write_stopped": self.write_stopped} if self.write_stopped else {}),
         }
 
 
@@ -937,8 +1012,21 @@ def _from_json(data: dict) -> RemoteProfile:
         usb=dict(data.get("usb") or {}),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
+        limits=data.get("limits") or {},
+        write_stopped=_write_stopped(data.get("id"), data.get("write_stopped")),
         space=_space(data.get("id"), data.get("space")),
     )
+
+
+def _write_stopped(profile_id, texts) -> dict:
+    """The profile's `write_stopped`, checked: both texts or none, so a write that stops
+    is never answered with half of the advice."""
+    texts = {k: v for k, v in (texts or {}).items() if not k.startswith("_")}
+    if texts and (set(texts) != {"finishing", "sending"}
+                  or not all(isinstance(v, str) and "{again}" in v for v in texts.values())):
+        raise ValueError(f"{profile_id}: write_stopped needs a \"finishing\" and a "
+                         "\"sending\" text, each with {again}")
+    return texts
 
 
 def _space(profile_id, space) -> dict:

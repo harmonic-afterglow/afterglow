@@ -87,7 +87,7 @@ def _gspm_frames(remote: str, signal: dict, minimum: int | None, tmp_path,
     sent = read["signals"]["Mute"]
     intro = sent["pulses_us"][:(sent.get("sections") or {}).get("intro_pulses",
                                                                  len(sent["pulses_us"]))]
-    return len(ir_recognise._frames(intro))
+    return len(ir_recognise.split_frames(intro))
 
 
 

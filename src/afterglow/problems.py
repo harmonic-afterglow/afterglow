@@ -357,6 +357,13 @@ TEXT = {
         "Writing {file} stopped part-way, so the remote may not start normally until a "
         "configuration is written to it.\n\nLeave it plugged in and write the file "
         "again. If that fails too, " + REPORT[0].lower() + REPORT[1:]),
+    # {again} in a profile's own advice after a write that stopped (its "write_stopped")
+    "remote.again_backup": (
+        "write the backup Afterglow saved just before, {backup}, with Settings > Flash a "
+        "Configuration File. It is in\n{folder}"),
+    "remote.again_file": (
+        "write a backup, or another configuration that ran on this remote before, with "
+        "Settings > Flash a Configuration File."),
     "remote.file_not_taken": (
         "{file} could not be prepared for writing, so nothing was written - the remote is "
         "unchanged. " + REPORT),

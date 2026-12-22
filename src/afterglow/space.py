@@ -78,6 +78,8 @@ class Reading:
     estimated: bool = False      # the true limit is predicted, not tested on a remote
     basis: str = ""              # "emulator": the safe limit was found in one
     unit: str = ""               # what a count counts, said beside its numbers
+    reason: str = ""             # why past the true limit cannot be written, where the
+    #                              remote's own differs from REASONS
     edge: int | None = None      # where the remote stopped working in use when measured
     #                              (in an emulator for the 1100): warned about more
     #                              strongly past it, never refused
@@ -149,7 +151,7 @@ def judge(profile, payload: bytes) -> Report | None:
     return Report(tuple(
         Reading(m["id"], int(used[m["id"]]), m["safe"], m.get("true"),
                 bool(m.get("estimated")), m.get("basis", ""), m.get("unit", ""),
-                m.get("edge"))
+                m.get("reason", ""), m.get("edge"))
         for m in wanted))
 
 
@@ -321,6 +323,10 @@ def _still_fits(r: Reading, model: str) -> str:
         return (f"It may still load. The safe size {found}, and no hard limit is known, "
                 "so Afterglow warns but does not stop you.")
     if r.kind == "memory":
+        if r.estimated and r.basis == "emulator":
+            return (f"It may still load: in an emulator running the remote's own software a "
+                    f"{model} worked up to about {percent(r, r.true)}% of the safe size. "
+                    "Nobody has tested one this full on a real remote.")
         if r.estimated:
             return (f"It may still load, but the {model}'s limit is estimated: nobody has "
                     "tested it on a real remote.")
@@ -369,11 +375,11 @@ def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
         if r.counted:
             parts.append(f"It needs {needed(r)}% of the memory known to be safe, as the "
                          f"space bar shows, and the {model} runs out at about "
-                         f"{percent(r, r.true)}%{estimate}. {REASONS[r.kind]}")
+                         f"{percent(r, r.true)}%{estimate}. {r.reason or REASONS[r.kind]}")
         else:
             parts.append(f"{LABELS[r.kind]}: {size(r.used)}, over the safe size of "
                          f"{size(r.safe)} as the space bar shows, and over the remote's "
-                         f"limit of {size(r.true)}{estimate}. {REASONS[r.kind]}")
+                         f"limit of {size(r.true)}{estimate}. {r.reason or REASONS[r.kind]}")
         parts.append(f"Remove at least {removal(r, r.used - r.true)} to make it fit, or "
                      f"{removal(r, r.used - r.safe)} to get back under the safe size. "
                      f"{HINTS[r.kind]}")

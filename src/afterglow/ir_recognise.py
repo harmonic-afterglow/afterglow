@@ -288,7 +288,7 @@ def repeated(signal: dict) -> dict | None:
 FRAME_GAP_US = 10000
 
 
-def _frames(pulses: list[int], gap: int = FRAME_GAP_US) -> list[list[int]]:
+def split_frames(pulses: list[int], gap: int = FRAME_GAP_US) -> list[list[int]]:
     """A recording's frames, each with the space that ends it."""
     out, current = [], []
     for pulse in pulses:
@@ -526,7 +526,7 @@ def infer(signal: dict) -> tuple[dict, dict] | None:
     recorded, at = {}, 0
     for phase, length in zip(PHASES, lengths):
         recorded[phase], at = pulses[at:at + length], at + length
-    split = {phase: _frames(recorded[phase], SHAPE_GAP_US) for phase in PHASES}
+    split = {phase: split_frames(recorded[phase], SHAPE_GAP_US) for phase in PHASES}
     if not split["press"]:
         return None
     shape = _shape(split["press"][0])
@@ -685,7 +685,7 @@ def fingerprint(pulses: list[int]) -> str | None:
     of one code - Logitech's recording, the archive's Pronto - give one key; a frame that
     is not a header, two bit shapes and a trailer is keyed by its pairs instead
     (`_symbols_key`), and one that is neither gives None."""
-    frames = _frames(list(pulses))
+    frames = split_frames(list(pulses))
     for frame in frames:
         layout = _layout(frame)
         if layout is None:

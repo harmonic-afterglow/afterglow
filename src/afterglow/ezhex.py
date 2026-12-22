@@ -92,6 +92,13 @@ def stated(header: bytes) -> tuple[str, ...]:
     intended = header.split(b"<INTENDEDVERSION>", 1)[-1].split(b"</INTENDEDVERSION>", 1)[0]
     blank = {field for field, tag in (("flash", b"FLASH"), ("board", b"BOARD"))
              if re.search(rb"<%s>\s*</%s>" % (tag, tag), intended)}
+    # a short header (`wrap`) leaves a field out of its <INTENDEDVERSION> altogether: it
+    # says nothing of it either. Only inside a block that is there: a file with none (a
+    # firmware update) states what it always did, so its pre-write check stays as loud.
+    if b"<INTENDEDVERSION>" in header:
+        blank |= {field for field, tag in (("board", b"BOARD"),
+                                           ("software_type", b"SOFTWARETYPE"))
+                  if b"<%s>" % tag not in intended}
     return tuple(field for field in IDENTITY_FIELDS if field not in blank)
 
 
@@ -346,6 +353,36 @@ def header_for_profile(profile, bds=0, cks=0):
     return _EZHEX_HEADER.format(bds=bds, cks=cks, arch=profile.arch, skin=profile.skin,
                                 flash=profile.flash or "", board=profile.board or "",
                                 software_type=profile.software_type or 0).encode("utf-8")
+
+
+# The short header of Logitech's Update.EZHex: the remote the file is for, the payload's
+# size and checksum, nothing else. A Harmony 1000's configuration jar written with
+# `concordance -C` in this envelope was taken by the remote (WriteRegion(4)) and read
+# back byte for byte; the bare jar crashed libconcord's reader. It names no board or
+# software type: a 1000's board differs remote to remote, and the remote never asks.
+_SHORT_HEADER = (
+    '<?xml version="1.0"?>\r\n'
+    '<INFORMATION>\r\n'
+    '    <INTENDEDVERSION>\r\n'
+    '        <PROTOCOL>{arch}</PROTOCOL>\r\n'
+    '        <SKIN>{skin}</SKIN>\r\n'
+    '        <FLASH>{flash}</FLASH>\r\n'
+    '    </INTENDEDVERSION>\r\n'
+    '    <BINARYDATASIZE>{bds}</BINARYDATASIZE>\r\n'
+    '    <CHECKSUM>{cks}</CHECKSUM>\r\n'
+    '</INFORMATION>\r\n'
+)
+
+
+def wrap(payload: bytes, profile, *, skin=None) -> bytes:
+    """`payload` in Logitech's short Update.EZHex envelope for `profile`'s remote
+    (`skin`, one of the profile's, when the build is for another of its numbers): the
+    header, then the payload untouched."""
+    if skin is None:
+        skin = profile.skin
+    header = _SHORT_HEADER.format(arch=profile.arch, skin=skin, flash=profile.flash or "",
+                                  bds=len(payload), cks=checksum(payload))
+    return header.encode("ascii") + bytes(payload)
 
 
 def _header_for(src_dir, payload, profile=None):

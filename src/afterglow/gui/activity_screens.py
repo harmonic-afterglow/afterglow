@@ -1,11 +1,12 @@
-"""An activity's screen as a set of tabs, for a remote that shows it that way (the 1100).
+"""An activity's screen as a set of tabs, for a remote that shows it that way (the 1100
+and the 1000).
 
-The Harmony 1100 does not give an activity one page of buttons. It gives it up to four
-screens, picked with the icons in the corners of the display - Transport, Numbers, one of
+These do not give an activity one page of buttons. They give it up to four screens,
+picked with the icons in the corners of the display - Transport, Numbers, one of
 Favorites / Game controller / Discs, and a page of buttons - each turned on by a property
 of the activity, each with named places of its own and side bars down both edges
-(afterglow-research/harmony-1100.md). The remote's profile describes them
-(`RemoteProfile.activity_screens`); this page edits them.
+(afterglow-research/harmony-1100.md, docs/harmony_1000/activity-screens.md). The remote's
+profile describes them (`RemoteProfile.activity_screens`); this page edits them.
 
 A fixed place - Play, 7, A - is its own picture. What it sends comes, unless the owner
 says otherwise, from the activity's main device: the builder fills it there
@@ -128,8 +129,8 @@ class ActivityTabsPage(QWizardPage):
         self._defaults: dict = {}
         self.setTitle("Screen buttons")
         self.setSubTitle(
-            "The 1100 shows an activity as up to four screens, picked with the icons in "
-            "the corners of its display.")
+            f"The {remote.model} shows an activity as up to four screens, picked with the "
+            "icons in the corners of its display.")
         layout = QVBoxLayout(self)
 
         opens = QHBoxLayout()
@@ -161,7 +162,7 @@ class ActivityTabsPage(QWizardPage):
         self._aboves: dict = {}         # corner: its Shows row, hidden under a sheet
         self._misc = None
         self._misc_start = None
-        self.favourites = None          # the activity's favourites, on the 1100 here
+        self.favourites = None          # the activity's favourites, edited here
         self._favourites_warning = None
         self.top_right = None
         self._recompute_defaults()
@@ -239,12 +240,9 @@ class ActivityTabsPage(QWizardPage):
         for tab in tabs:
             shows.addItem(TITLES.get(tab["group"], tab["group"]), tab["group"])
         if required:
-            # The remote shows no activity screen at all without it (the profile's
-            # `_required`); buttons the devices do not have are dimmed instead.
             shows.setEnabled(False)
-            shows.setToolTip("The remote needs this screen: without it the activity can "
-                             "stay a blank blue screen. Buttons your devices do not have "
-                             "are dimmed.")
+            shows.setToolTip(next(tab.get("required_note") or "The remote needs this screen."
+                                  for tab in tabs if tab.get("required")))
         current = next((tab["group"] for tab in tabs if self._on[tab["group"]]), None)
         shows.setCurrentIndex(max(0, shows.findData(current)))
         shows.currentIndexChanged.connect(lambda _i, c=corner: self._chosen(c))
@@ -273,7 +271,8 @@ class ActivityTabsPage(QWizardPage):
         note.hide()
         self._notes[corner] = note
         column.add(note)
-        picture = ScreenPicture(self.model.get("side_bars") or [],
+        sides = any(tab.get("side_bars", True) for tab in tabs)
+        picture = ScreenPicture((self.model.get("side_bars") or []) if sides else [],
                                 lambda slot, c=corner: self.face(self._group(c), slot),
                                 lambda slot, c=corner: self.tip(self._group(c), slot))
         picture.place_clicked.connect(lambda slot, c=corner: self._place_menu(c, slot))
@@ -337,6 +336,8 @@ class ActivityTabsPage(QWizardPage):
         edit.hide()
         said = ""
         drag = "Drag a side-bar place onto another to swap them."
+        side = (f"Click a side-bar place to change it. {drag} "
+                if tab is not None and tab.get("side_bars", True) else "")
         if tab is None:
             said = "This corner shows nothing."
             hint.setText("")
@@ -356,7 +357,7 @@ class ActivityTabsPage(QWizardPage):
                     + (f" and {gaps} empty place{'s' * (gaps != 1)}" if gaps else "")
                     + f", {pages} page{'s' * (pages != 1)}") if entries else \
                 "empty: no buttons yet"
-            hint.setText(f"Click a side-bar place to change it. {drag} The middle is "
+            hint.setText(f"{side}The middle is "
                          f"{what}" + ("; page 1 is shown." if pages > 1 else "."))
             edit.setText("Edit the buttons...")
             edit.show()
@@ -366,7 +367,7 @@ class ActivityTabsPage(QWizardPage):
             picture.show_page(entries, self.favourites.sheet.grid,
                               self.favourites.describe, pages)
             count = len(entries)
-            hint.setText(f"Click a side-bar place to change it. {drag} The middle is "
+            hint.setText(f"{side}The middle is "
                          + (f"your {count} favourite{'s' * (count != 1)}, {pages} "
                             f"page{'s' * (pages != 1)}"
                             + ("; page 1 is shown." if pages > 1 else ".") if count else
@@ -464,7 +465,15 @@ class ActivityTabsPage(QWizardPage):
             self.describe(default) if entry is None and default is not None else None)
         how = "set here" if own else "the main device's own"
         name = self._place_name(group, slot)
-        return f"{name}: " + (f"{said} - {how}" if said else "nothing; the remote dims it")
+        return f"{name}: " + (f"{said} - {how}" if said else
+                             f"nothing; {self._unset(group, slot)}")
+
+    def _unset(self, group, slot: str) -> str:
+        """What the remote does with a place that sends nothing."""
+        tab = self._tab_of.get(group) or {}
+        if tab.get("unset") == "left out" and not slot.startswith("SideBar"):
+            return "the remote leaves it off the screen"
+        return "the remote dims it"
 
     def _place_menu(self, corner, slot: str):
         group = self._group(corner)
@@ -601,7 +610,8 @@ class ActivityTabsPage(QWizardPage):
         index = self.start.findData(current)
         if index < 0:      # as a new activity would open
             index = self.start.findData(self.remote.start_screen(
-                [tab["group"] for tab in self.model["tabs"] if self._on[tab["group"]]]))
+                [tab["group"] for tab in self.model["tabs"] if self._on[tab["group"]]],
+                self._kind))
         self.start.setCurrentIndex(index if index >= 0 else 0)
         self.start.blockSignals(False)
 
@@ -717,7 +727,8 @@ class ActivityTabsPage(QWizardPage):
                 properties[tab["flag"]] = "False"
         start = self.model.get("start_property")
         preferred = self.remote.start_screen([tab["group"] for tab in self.model["tabs"]
-                                              if tab["flag"] in defaults])
+                                              if tab["flag"] in defaults],
+                                             spec.get("type"))
         if start and properties.get(start, preferred) != self.start.currentData():
             properties[start] = self.start.currentData()
         if properties:

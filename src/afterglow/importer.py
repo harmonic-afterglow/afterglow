@@ -35,6 +35,44 @@ def build_project(extracted_dir, out_file=None):
     return import_result(extracted_dir, out_file=out_file).project
 
 
+def _wrap_bare(raw: bytes) -> bytes | None:
+    """The file in an `.ezhex` envelope, from the first backend that recognises it bare."""
+    seen = set()
+    for profile in remotes.load_all():
+        try:
+            backend = backends.for_profile(profile)
+        except (LookupError, TypeError):
+            continue
+        wrap = getattr(backend, "wrap_bare", None)
+        if not callable(wrap) or id(backend) in seen:
+            continue
+        seen.add(id(backend))
+        wrapped = wrap(raw)
+        if wrapped is not None:
+            return wrapped
+    return None
+
+
+def _unpack(path, tree: Path, bare: Path) -> Path:
+    """Unpack the file into `tree`, and say which file was read. One with no envelope at
+    all - a Harmony 1000's jar, as the remote keeps it - is wrapped by the backend that
+    knows it, if one does: into `bare`, under its own name, so whatever is said of it
+    afterwards names the file the person chose."""
+    from . import ezhex
+    try:
+        ezhex.unpack(str(path), str(tree), log=ezhex.quiet)
+        return Path(path)
+    except ezhex.NotAnEzhex:
+        wrapped = _wrap_bare(Path(path).read_bytes())
+        if wrapped is None:
+            raise
+    bare.mkdir()
+    source = bare / Path(path).name
+    source.write_bytes(wrapped)
+    ezhex.unpack(str(source), str(tree), log=ezhex.quiet)
+    return source
+
+
 def _imported_folder(parent: Path, name: str, assets: list[dict]) -> Path:
     """Where an import's pictures go: `parent/name`, or `name-2`, `name-3`... when that
     already holds a different picture under one of the same file names - an earlier
@@ -111,13 +149,14 @@ def import_file(path, name=None):
     """Import a configuration file. It is unpacked into a temporary folder that is gone
     afterwards, so nothing is left beside the file; the pictures the project uses are
     copied to `Logos/Imported/<name>` first, where the project then finds them."""
-    from . import ezhex, paths
+    from . import paths
 
     name = name or Path(path).stem
     with tempfile.TemporaryDirectory(prefix="afterglow-import-") as work:
         tree = Path(work) / "tree"
         with _said_for_the_person(path):
-            ezhex.unpack(str(path), str(tree), log=ezhex.quiet)
+            source = _unpack(path, tree, Path(work) / "bare")
+        with _said_for_the_person(source):
             result = import_result(str(tree), name=name)
         copied = [asset for asset in result.project.get("assets") or []
                   if Path(asset.get("source") or "").is_absolute()

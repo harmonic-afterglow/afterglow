@@ -1038,6 +1038,7 @@
           "group": "Numbers",
           "flag": "ControlGroup_Numbers",
           "required": true,
+          "required_note": "The remote needs this screen: without it the activity can stay a blank blue screen. Buttons your devices do not have are dimmed.",
           "corner": 2,
           "layout": [
             [
