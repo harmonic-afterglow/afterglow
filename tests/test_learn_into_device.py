@@ -75,7 +75,7 @@ def test_learning_without_libconcord_says_why_instead_of_greying_out(qapp_or_ski
 
 
 def test_a_key_is_learned_twice_and_the_two_compared():
-    from afterglow.gui.device_wizard import same_capture
+    from afterglow.gui.learned_codes import same_capture
     one = {"carrier_hz": 38000, "pulses_us": [9000, -4500, 560, -560, 560, -40000]}
     near = {"carrier_hz": 38500, "pulses_us": [8900, -4450, 600, -540, 590, -90000]}
     other = {"carrier_hz": 38000, "pulses_us": [9000, -4500, 560, -1690, 560, -40000]}
@@ -87,7 +87,7 @@ def test_a_key_is_learned_twice_and_the_two_compared():
 def test_a_key_held_for_longer_still_matches_and_keeps_the_frames_both_sent():
     # A tester's One learned a key as three frames, then two: the key sends its frame
     # again while it is held, so the presses differ only in how long it was held.
-    from afterglow.gui.device_wizard import common_capture, same_capture
+    from afterglow.gui.learned_codes import common_capture, same_capture
     frame = [9000, -4500] + [560, -560, 560, -1690] * 16 + [560, -40000]
     three = {"carrier_hz": 38145, "pulses_us": frame * 3}
     two = {"carrier_hz": 38150, "pulses_us": frame * 2}
@@ -129,7 +129,7 @@ def test_two_presses_that_differ_are_not_kept(qapp_or_skip, monkeypatch):
 def test_a_learned_key_a_known_protocol_renders_is_kept_as_that_protocol():
     # A tester's key came in as three 34-pair frames: Samsung32, held a little.
     from afterglow import ir_protocol, ir_signal
-    from afterglow.gui.device_wizard import learned_signal
+    from afterglow.gui.learned_codes import learned_signal
     sent = ir_signal.protocol_signal("samsung32", {"address": 7, "command": 2}, name="Up")
     frame = ir_protocol.render(sent)["pulses_us"]
     capture = concord.learned_capture(38145, [abs(p) for p in frame * 3], "Up")

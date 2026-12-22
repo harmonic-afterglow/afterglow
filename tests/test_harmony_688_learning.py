@@ -16,7 +16,7 @@ import pytest
 
 from afterglow import concord, remotes
 from afterglow.backends.harmony_688 import generate, importing, infrared
-from afterglow.gui.device_wizard import common_capture, learned_signal
+from afterglow.gui.learned_codes import common_capture, learned_signal
 
 from test_harmony_688_generate import receiver, television
 
