@@ -22,8 +22,8 @@ server to recover from any more. So:
     actually attached. It checks every identity constraint declared by the profile.
   * `flash_file()` writes any configuration file, such as a backup, the way
     `concordance -C` does. It refuses one made for a different remote unless forced.
-  * flash is invalidated by `update_configuration` itself, which is also what re-reads
-    and verifies afterwards. This module does not reimplement that sequence.
+  * libconcord's HID update reads back and verifies the configuration. Other update
+    paths can finish successfully without a verification stage.
   * nothing here writes unless asked to. Reading, identifying and learning are safe and
     do not touch the configuration.
 
@@ -73,13 +73,14 @@ LEARN_SINGLE = 0        # wait a fixed time, return one IR frame
 LEARN_STREAM = 1        # record for the whole timeout, silence included
 
 # The stages a callback may report, so progress can be described rather than counted.
+STAGE_VERIFY_CONFIG = 12
 STAGES = {
     7: "Identifying the remote",
     8: "Starting the update",
     9: "Preparing flash",
     10: "Erasing",
     11: "Writing configuration",
-    12: "Verifying",
+    STAGE_VERIFY_CONFIG: "Verifying",
     13: "Finishing",
     14: "Reading configuration",
     15: "Writing firmware",
@@ -900,10 +901,13 @@ class Remote:
         """Wrap a `(stage_text, current, total) -> None` in libconcord's signature."""
         self._last_stage = None
         self._planned_stages = ()
+        self._saw_verify = False
 
         def relay(stage, count, current, total, _kind, _arg, stages):
             # the stage reached, so an error after the write can be told from one in it
             self._last_stage = stage
+            if stage == STAGE_VERIFY_CONFIG:
+                self._saw_verify = True
             if stage == STAGE_NUM_STAGES and stages:
                 self._planned_stages = tuple(stages[i] for i in range(count))
             if on_progress is None:
@@ -1287,6 +1291,7 @@ class Remote:
     def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
+        self.last_write_verified = False
         # the envelope and the backend's validator (prewrite), on every write, forced or
         # not, and on the first-write tool's own apply and restore
         _validate_payload(path)
@@ -1323,8 +1328,8 @@ class Remote:
                                   details=f"libconcord: configuration too large (error {error})")
             if error and getattr(self, "_last_stage", None) == STAGE_SET_TIME:
                 # The fork's update ends by setting the remote's clock and returns that
-                # step's error as its own. By then the configuration is written and
-                # verified, so this is a clock not set, not a failed flash: reported
+                # step's error as its own. By then the configuration is written,
+                # so this is a clock not set, not a failed flash: reported
                 # as such, for the reason the restart is split off above.
                 self.last_clock_error = (
                     self.lib.lc_strerror(error) or b"").decode() or f"error {error}"
@@ -1333,6 +1338,9 @@ class Remote:
             else:
                 self._check(error, "write" if self._flash_may_have_changed() else
                             "write_unstarted")
+            # A planned stage alone proves nothing. Record the observed stage only
+            # after the update succeeded, before restart resets the callback state.
+            self.last_write_verified = self._saw_verify
         finally:
             self.lib.delete_opfile_obj()
         if reset:

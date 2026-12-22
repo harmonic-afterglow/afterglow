@@ -13,7 +13,7 @@ waveform signals work with any backend able to reproduce their meaning.
 from __future__ import annotations
 
 import re
-
+from collections import Counter
 from copy import deepcopy
 
 from . import ir_signal
@@ -46,8 +46,6 @@ def validate(device: dict, *, allow_opaque: bool = True) -> None:
             raise ValueError("every project command needs a name")
         names.append(str(command[0]))
     if len(names) != len(set(names)):
-        from collections import Counter
-
         from .problems import Problem
         twice = next(name for name, count in Counter(names).items() if count > 1)
         raise Problem(f"Two commands are both called '{twice}'. Rename one, then save "
@@ -120,13 +118,13 @@ FIELD_NAMES = {"power_delay": "Ready after switching on",
 def _milliseconds(device: dict) -> None:
     for field in MILLISECOND_FIELDS:
         value = device.get(field)
-        if value is None or isinstance(value, int) and not isinstance(value, bool):
+        if value is None or (type(value) is int and value >= 0):
             continue
         try:
             number = float(str(value).strip())
         except ValueError:
             number = None
-        if number is None or number != int(number) or number < 0:
+        if number is None or not number.is_integer() or number < 0:
             from .problems import Problem, say
             raise Problem(say("build.not_milliseconds",
                               device=device.get("label") or device.get("id"),
@@ -171,7 +169,7 @@ def input_names(device: dict) -> list[str]:
     return names
 
 
-def inputs_from_commands(project: dict) -> list[str]:
+def inputs_from_commands(project: dict, *, changes: Counter[str] | None = None) -> list[str]:
     """Make an input of each command an activity switches a device "to" when the
     device has no inputs at all, and say which.
 
@@ -194,6 +192,8 @@ def inputs_from_commands(project: dict) -> list[str]:
         for entry in inputs:
             label, *command = entry if isinstance(entry, (list, tuple)) else [entry]
             if name in (label, *command):
+                if changes is not None and name != label:
+                    changes["input reference"] += 1
                 return label
         commands = {row[0] for row in device.get("commands") or [] if row}
         if input_names(device) or name not in commands | set(device.get("signals") or {}):
@@ -432,6 +432,25 @@ def remove_inputs(project: dict, device_id, names) -> list[str]:
     return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
+def key_conflicts(device: dict, profile):
+    """Two commands assigned to one physical key, including older spellings of it."""
+    from .problems import say
+    aliases = profile.hard_key_aliases
+    keys = set(profile.hard_keys)
+    assigned = {}
+    for row in device.get("commands") or []:
+        if len(row) < 5 or not row[4]:
+            continue
+        for slot in row[4] if isinstance(row[4], (list, tuple)) else [row[4]]:
+            key = aliases.get(slot, slot)
+            if key not in keys:
+                continue
+            first = assigned.setdefault(key, row[0])
+            if first != row[0]:
+                yield say("build.key_conflict", device=device.get("label") or device.get("id"),
+                          button=profile.key_label(key), first=first, second=row[0])
+
+
 def command_rows(device: dict) -> list[list]:
     """A device's command rows as lists, made so in place, for code that changes them.
 
@@ -604,7 +623,7 @@ def fill_free_keys(project: dict, available) -> int:
     return filled
 
 
-def rename_hard_keys(project: dict, aliases: dict) -> int:
+def rename_hard_keys(project: dict, aliases: dict, *, changes: Counter[str] | None = None) -> int:
     """Rename physical-key bindings a remote's profile no longer calls that, in place.
 
     A key is bound in three places: a device command's hard slot (one name or a list),
@@ -635,21 +654,29 @@ def rename_hard_keys(project: dict, aliases: dict) -> int:
         if bound:
             activity["bound_keys"] = list(dict.fromkeys(
                 aliases.get(key, key) for key in bound))
+            if changes is not None and activity["bound_keys"] != bound:
+                changes["activity key list"] += 1
     return renamed
 
 
-def normalise_project(project: dict) -> dict:
-    """Migrate old project devices at the read boundary and validate current ones."""
+def normalise_project(project: dict, *, changes: Counter[str] | None = None) -> dict:
+    """Migrate and validate devices. Report changes to key assignments and inputs
+    separately from internal bookkeeping such as the free_keys_filled marker."""
+
     from . import backends, remotes
 
     profile = remotes.for_project(project)
-    rename_hard_keys(project, profile.hard_key_aliases)
-    fill_free_keys(project, profile.hard_keys)
+    if changes is None:
+        changes = Counter()
+    if renamed := rename_hard_keys(project, profile.hard_key_aliases, changes=changes):
+        changes["key name"] += renamed
+    if filled := fill_free_keys(project, profile.hard_keys):
+        changes["skip key"] += filled
     backend = backends.for_profile(profile)
     # what a remote's build would do unasked, written into the project so it shows
     name_keys = getattr(backend, "name_activity_keys", None)
-    if name_keys is not None:
-        name_keys(project)
+    if name_keys is not None and (named := name_keys(project)):
+        changes["activity key"] += named
     migrated = []
     for device in project.get("devices") or []:
         # typed text first: a device with it is not yet valid, and is otherwise sent to
@@ -661,7 +688,9 @@ def normalise_project(project: dict) -> dict:
                         else _migrated(device, backend))
     project["devices"] = migrated
     _promote_native_signals(migrated)
-    inputs_from_commands(project)
+    added = inputs_from_commands(project, changes=changes)
+    if added:
+        changes["input"] += len(added)
     return project
 
 

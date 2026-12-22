@@ -224,7 +224,9 @@ class DeviceInputsPage(QWizardPage):
                              for key in ("next", "previous")}
         self._select(self.next_combo, _first_command(self._cycle_steps["next"]))
         self._select(self.prev_combo, _first_command(self._cycle_steps["previous"]))
-        self.cycle_delay.setValue(int(cycle.get("delay_ms") or 0))
+        delay = int(cycle.get("delay_ms") or 0)
+        self.cycle_delay.setMaximum(max(10000, delay))
+        self.cycle_delay.setValue(delay)
 
         numeric = device.get("numeric")
         self.numeric.setChecked(bool(numeric))
@@ -442,13 +444,17 @@ class DeviceInputsPage(QWizardPage):
 
     def apply(self, spec: dict) -> None:
         """Write what was changed here into a device spec; leave the rest alone."""
-        online = self.online_inputs() if self._mode() == DIRECT else []
-        if online:
-            spec["online_inputs"] = online
-        else:
-            spec.pop("online_inputs", None)
+        mode = self._mode()
+        # Only direct inputs have App checkboxes. A cycle carries the apps it
+        # came with, following each surviving row even when its name changes.
+        if mode == DIRECT or self.inputs_touched:
+            online = (self.online_inputs() if mode == DIRECT else
+                      [now for original, now in self._named() if (original or now) in self._online])
+            if online:
+                spec["online_inputs"] = online
+            else:
+                spec.pop("online_inputs", None)
         if self.inputs_touched:
-            mode = self._mode()
             spec["inputs"] = self.direct_inputs() if mode == DIRECT else []
             if mode == CYCLE:
                 spec["input_cycle"] = self.cycle_spec()

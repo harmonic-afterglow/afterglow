@@ -60,8 +60,8 @@ def _act_props(act, remote=None):
     # activity says - also for one imported from an older build that switched it off,
     # which left a tester's activities a blank blue screen.
     required = getattr(vocabulary_profile(remote), "required_tabs", None)
-    if required and props.get("ControlGroup_HardButtons") is not None:
-        props.update(required())
+    if required:
+        props.update(required(props))
     return ("<Properties>"
             + "".join(f'<Property name="{esc(k)}">{esc(str(v))}</Property>'
                       for k, v in props.items())
@@ -224,15 +224,19 @@ def _screen_groups_xml(act, screen_groups):
 
 
 def _favourite_numbers(favourites) -> list[str]:
-    """Each favourite's <Number>, one per favourite and no two alike.
+    """Each favourite's <Number>, shared only by channels dialling the same digits.
 
     A tap sends the remote only the number (SendChannel), and the remote keeps an
     activity's favourites in a table by number (Activity.lua), so two alike are one
-    favourite: both run whichever came last. A channel is its own number; a command or
+    favourite: both run whichever came last. Logitech repeats a station on several
+    pages with different pictures. Those slots share the same activity-wide dial
+    settings and can safely share a number. A channel is its own number; a command or
     a macro has none, so it goes by its label - " 2", " 3" added where that is taken,
     by another favourite or by a channel of that number. The remote shows the logo or
     the label, never this.
     """
+    # All channel slots in this activity share the same dial settings, even
+    # when their labels differ. Reserve their digits before naming other actions.
     taken = {str(payload) for _label, kind, payload, _image in favourites
              if kind == "channel"}
     out = []

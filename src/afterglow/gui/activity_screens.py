@@ -140,21 +140,16 @@ class ActivityTabsPage(QWizardPage):
         opens.addStretch()
         layout.addLayout(opens)
 
-        self._on = {tab["group"]: bool(tab.get("required")) or self._is_shown(tab)
-                    for tab in self.model["tabs"]}
+        self._kind = existing.get("type")
+        self._chosen_corners = set()
+        self._start_choice = self._properties.get(self.model.get("start_property", ""))
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
         self._tab_of = {tab["group"]: tab for tab in self.model["tabs"]}
         self._corners: dict = {}
         for tab in self.model["tabs"]:
             self._corners.setdefault(tab.get("corner"), []).append(tab)
-        # the remote's own order decides when a shared corner has more than one on
-        for tabs in self._corners.values():
-            if len(tabs) > 1:
-                first = next((tab["group"] for tab in tabs if self._on[tab["group"]]),
-                             None)
-                for tab in tabs:
-                    self._on[tab["group"]] = tab["group"] == first
+        self._on = self._tab_defaults()
         self._shows: dict = {}          # corner: its Shows choice
         self._pictures: dict = {}       # corner: ScreenPicture
         self._stacks: dict = {}         # corner: picture or full sheet
@@ -178,7 +173,7 @@ class ActivityTabsPage(QWizardPage):
             self.tabs.addTab(self._corner(corner, tabs), self._corner_title(corner))
         self._fill_start()
         self._favourites_note()
-        self.start.currentIndexChanged.connect(self._mark)
+        self.start.currentIndexChanged.connect(self._start_changed)
 
     def _corner_name(self, corner) -> str:
         return (self.model.get("corners") or {}).get(str(corner)) or f"Corner {corner}"
@@ -318,6 +313,7 @@ class ActivityTabsPage(QWizardPage):
         return self._shows[corner].currentData()
 
     def _chosen(self, corner):
+        self._chosen_corners.add(corner)
         group = self._group(corner)
         opened_on = self.start.currentData()
         for tab in self._corners[corner]:
@@ -536,13 +532,47 @@ class ActivityTabsPage(QWizardPage):
         self._refresh()
 
     # - Screens on and off -------------------------------------------------------
-    def _is_shown(self, tab: dict) -> bool:
-        value = self._properties.get(tab["flag"])
-        if value is not None:
-            return value == "True"
-        if self._existing.get("properties_complete"):
-            return False
-        return tab["flag"] in self.remote.activity_tabs(self._existing)
+    def _tab_defaults(self):
+        act = dict(self._existing, type=self._kind)
+        shown = {tab["group"] for tab in self.remote.shown_tabs(act)}
+        on = {}
+        for tabs in self._corners.values():
+            # A saved choice wins over a new type's default in the same corner.
+            chosen = next((tab for tab in tabs if tab.get("required")
+                           or self._properties.get(tab["flag"]) == "True"), None)
+            if chosen is None:
+                chosen = next((tab for tab in tabs if tab["group"] in shown), None)
+            for tab in tabs:
+                on[tab["group"]] = tab is chosen
+        return on
+
+    def set_kind(self, kind):
+        """Follow the activity type in corners the owner has not chosen by hand."""
+        if kind == self._kind:
+            return
+        self._kind = kind
+        defaults = self._tab_defaults()
+        for corner, tabs in self._corners.items():
+            if corner in self._chosen_corners:
+                continue
+            for tab in tabs:
+                self._on[tab["group"]] = defaults[tab["group"]]
+            group = next((t["group"] for t in tabs if self._on[t["group"]]), None)
+            shows = self._shows[corner]
+            if group != shows.currentData():
+                shows.blockSignals(True)
+                shows.setCurrentIndex(shows.findData(group))
+                shows.blockSignals(False)
+                self.tabs.setTabText(self._index_of(corner), self._corner_title(corner))
+                self.close_middle(corner)
+        self._recompute_defaults()
+        self._fill_start()
+        self._refresh()
+        self._favourites_note()
+
+    def _start_changed(self):
+        self._start_choice = self.start.currentData()
+        self._mark()
 
     def is_shown(self, group: str) -> bool:
         return self._on[group]
@@ -562,8 +592,7 @@ class ActivityTabsPage(QWizardPage):
         self._mark()
 
     def _fill_start(self):
-        current = self.start.currentData() or self._properties.get(
-            self.model.get("start_property", ""))
+        current = self._start_choice
         self.start.blockSignals(True)
         self.start.clear()
         for tab in self.model["tabs"]:
@@ -578,7 +607,7 @@ class ActivityTabsPage(QWizardPage):
 
     # - Places ------------------------------------------------------------------
     def _recompute_defaults(self):
-        act = {"type": self._existing.get("type"), "control": self._control,
+        act = {"type": self._kind, "control": self._control,
                "properties_complete": self._existing.get("properties_complete"),
                "properties": {tab["flag"]: "True" if self._on[tab["group"]] else "False"
                               for tab in self.model["tabs"]}}
@@ -678,12 +707,30 @@ class ActivityTabsPage(QWizardPage):
     def _mark(self, *_args):
         self._changed = True
 
+    def _resolve_type_defaults(self, spec):
+        """Keep implicit defaults implicit. Override only a new default that conflicts
+        with a saved corner or would open on a hidden screen."""
+        properties = dict(spec.get("properties") or {})
+        defaults = self.remote.activity_tabs(spec)
+        for tab in self.remote.shown_tabs(spec):
+            if not self._on[tab["group"]]:
+                properties[tab["flag"]] = "False"
+        start = self.model.get("start_property")
+        preferred = self.remote.start_screen([tab["group"] for tab in self.model["tabs"]
+                                              if tab["flag"] in defaults])
+        if start and properties.get(start, preferred) != self.start.currentData():
+            properties[start] = self.start.currentData()
+        if properties:
+            spec["properties"] = properties
+
     def apply(self, spec: dict) -> None:
         """Write the tabs into `spec` - after its properties, whose flags these are - if
         anything here was changed."""
         if self._misc is not None and self._misc.get_buttons() != self._misc_start:
             self._changed = True
         if not self._changed:
+            if self._kind != self._existing.get("type") and not spec.get("properties_complete"):
+                self._resolve_type_defaults(spec)
             return
         groups = dict(self._groups)
         if self._misc is not None:

@@ -1428,3 +1428,17 @@ def test_an_unknown_skin_with_another_arch_is_another_remote(a_config):
     with pytest.raises(concord.OtherRemote):
         concord.Remote._verify_intended_for(Path(a_config), identity,
                                             accept_unknown_skin=True)
+
+
+@pytest.mark.parametrize("verified", [True, False])
+@pytest.mark.parametrize("restart_error", [None, "Lost USB"])
+def test_flash_reports_only_the_verification_that_ran(qapp_or_skip, verified, restart_error):
+    from afterglow.gui.remote_ops import RemoteWorker
+    worker = RemoteWorker("write")
+    messages = []
+    worker.done.connect(lambda ok, text: messages.append((ok, text)))
+    worker._written(restart_error, verified)
+    [(ok, message)] = messages
+    assert ok and message.startswith("The configuration was written")
+    assert ("verified" in message) is verified
+    assert ("plug it back in" in message) is bool(restart_error)

@@ -107,3 +107,24 @@ def test_every_count_of_an_ordinary_project_is_within_its_limit():
     assert rows and not limits.over(rows)
     assert {"steps_per_sequence", "activities", "characters_per_font",
             "state_variables"} <= {row.key for row in rows}
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-700"])
+def test_help_hold_never_spills_into_the_device_byte(remote, tmp_path):
+    from afterglow import ezhex
+    from afterglow.backends.harmony_650 import command_index, compose
+
+    project = projects.project_for(remote)
+    device = project["devices"][0]
+    device["press_interkey"] = 25500
+    _build(project, tmp_path)
+    image = ezhex.read((tmp_path / "a.ezhex").read_bytes()).payload
+    assert any((0x00ff, compose.DEVICE_ATOM) in obj["atoms"]
+               for obj in command_index.objects(image))
+
+    device["press_interkey"] = 25600
+    with pytest.raises(limits.TooMuch) as error:
+        _build(project, tmp_path)
+    assert device["label"] in str(error.value)
+    assert "Pause between commands" in str(error.value)
+    assert "25,500" in str(error.value)

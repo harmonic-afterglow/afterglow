@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+import pytest
+
 import projects
 from afterglow import ezhex
 
@@ -104,3 +106,34 @@ def test_an_older_build_s_favourite_steps_are_still_read_as_channels(tmp_path):
     watch = next(a for a in read["activities"] if a["label"] == "Watch TV")
     assert [b[1:3] for b in watch["image_buttons"]] == [["channel", "101"], ["channel", "231"]]
     assert not watch.get("channels_via_numeric")
+
+
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
+def test_two_labels_for_one_channel_survive_editor_build_and_import(remote, qapp_or_skip, tmp_path):
+    from afterglow import importer
+    from test_favourites_sheet import _sheet
+
+    project = projects.project_for(remote)
+    buttons = [["BBC One", "channel", "101", None], ["BBC One HD", "channel", 101, None]]
+    page = _sheet(remote, buttons, qapp_or_skip)
+    project["activities"][0]["image_buttons"] = page.get_buttons()
+    out = tmp_path / "aliases.ezhex"
+    _built(project, out)
+    again = importer.import_file(out).project
+    assert [b[:3] for b in again["activities"][0]["image_buttons"]] == [
+        ["BBC One", "channel", "101"], ["BBC One HD", "channel", "101"]]
+
+
+def test_the_same_station_can_appear_on_two_pages(tmp_path):
+    from afterglow import importer
+
+    project = projects.project_for("harmony-900")
+    buttons = [["News", "channel", "101", None],
+               ["Sport", "channel", "102", None],
+               ["News", "channel", 101, None]]
+    project["activities"][0]["image_buttons"] = buttons
+    out = tmp_path / "repeated.ezhex"
+    _built(project, out)
+    again = importer.import_file(out).project
+    assert [b[:3] for b in again["activities"][0]["image_buttons"]] == [
+        ["News", "channel", "101"], ["Sport", "channel", "102"], ["News", "channel", "101"]]

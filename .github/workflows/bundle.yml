@@ -587,6 +587,7 @@ jobs:
         env:
           AFTERGLOW_BUNDLE_LIBCONCORD: /tmp/libconcord-out/libconcord.6.dylib
           AFTERGLOW_MACOS_APP_ICON: /tmp/app-icon
+          AFTERGLOW_VERSION: ${{ needs.identify.outputs.version }}
           AFTERGLOW_MACOS_MIN: ${{ matrix.target }}
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target }}
         run: pyinstaller --noconfirm packaging/afterglow.spec
@@ -601,6 +602,10 @@ jobs:
           set -euxo pipefail
           app="$GITHUB_WORKSPACE/dist/Afterglow.app"
           test -x "$app/Contents/MacOS/afterglow"
+          # Finder must show the same release or development revision as About.
+          expected='${{ needs.identify.outputs.version }}'
+          actual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
+          test "$actual" = "${expected#v}"
           cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \
             "$app/Contents/MacOS/afterglow" --self-check
           cd /tmp && env -i HOME="$HOME" PATH=/usr/bin:/bin \

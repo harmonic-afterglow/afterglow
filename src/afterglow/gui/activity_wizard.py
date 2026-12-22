@@ -56,6 +56,30 @@ def screen_page(devices, existing, profile):
 GENERIC_TYPE = "VirtualGeneric"
 
 
+def link_activity_type(identity, screen, advanced, profile):
+    """Keep the type's defaults current without losing edits made before a type change."""
+    model = getattr(profile, "activity_screens", None)
+    if not model:
+        return
+    # Screen buttons owns these choices. A second checkbox on Advanced could even
+    # offer to turn off a required screen.
+    owned = {tab["flag"] for tab in model["tabs"]}
+    owned.add(model.get("start_property"))
+    for name, entry in advanced.catalog["activity"].items():
+        if name in owned:
+            entry["edited_on"] = "screen_buttons"
+
+    def refresh():
+        kind = identity.type_combo.currentData()
+        values = advanced.values()
+        advanced.kind = kind
+        advanced.set_values(values)
+        screen.set_kind(kind)
+
+    refresh()
+    identity.type_combo.currentIndexChanged.connect(refresh)
+
+
 class ActivityWizard(StepWizard):
     def __init__(self, devices, parent=None, existing=None, taken_ids=None, remote=None,
                  activities=None):
@@ -90,6 +114,7 @@ class ActivityWizard(StepWizard):
                 self.add_step(*pages[name])
         # What happens when the activity ends is for Edit: a new one needs its inputs.
         self.startup.for_adding()
+        link_activity_type(self.identity, self.screen_buttons, self.advanced.editor, profile)
         link_activity_key(self.identity, self.hard_buttons)
         link_favourites_button(self.favourites, self.screen_buttons, profile)
 
@@ -955,6 +980,7 @@ class ActivityEditor(SectionDialog):
         for name, label, seldom in ACTIVITY_SECTIONS:
             if name in profile.activity_pages:
                 self.add_section(name, label, pages[name], seldom=seldom)
+        link_activity_type(self.p0, self.p3b, self.p6, profile)
         link_activity_key(self.p0, self.p4)
         link_favourites_button(self.p3, self.p3b, profile)
         self._share_participation()

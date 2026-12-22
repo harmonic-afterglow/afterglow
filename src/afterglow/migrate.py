@@ -118,6 +118,8 @@ def _keys(project, target, report, source=None):
             command[4] = (kept if isinstance(command[4], list) else
                           (kept[0] if kept else None))
             lost += missing
+        for conflict in project_devices.key_conflicts(device, target):
+            _row(report, "Physical keys", "todo", conflict, sentence=conflict)
         if lost:
             _row(report, f"Device {device.get('label')!r}", "removed",
                  f"keys {target.model} does not have: "

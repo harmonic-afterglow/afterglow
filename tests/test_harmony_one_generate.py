@@ -1711,3 +1711,29 @@ def test_a_page_s_number_is_drawn_before_the_softkey_switch_that_ends_the_page()
             numbered += any(item["opcode"] == "inline_text" and item["y"] == 18
                             and item["x"] < 20 for item in program)
     assert numbered >= 4          # the device list's two pages and a device's
+
+
+def test_an_icon_only_button_takes_its_command_label_only_when_the_icon_is_missing():
+    """A 900's icon-only button could leave a working but invisible command on the One."""
+    from afterglow.backends.harmony_one import activities
+
+    buttons = [
+        {"label": "", "device": "1", "command": "Red", "icon": "teletext_red_default"},
+        {"label": "", "device": "1", "command": "Blue", "icon": "no-such-icon"},
+        ["", "1", "Red", "no-such-icon"],
+        ["Kept", "1", "Blue", "no-such-icon"]]
+    project = {
+        "devices": [{"id": "1", "label": "TV", "screen_buttons": [],
+                     "commands": [["Red", ""], ["Blue", "Bleu"]],
+                     "signals": {"Red": _nec(4, 1), "Blue": _nec(4, 2)}}],
+        "activities": [{"id": "1001", "label": "Watch", "display": "1", "control": "1",
+                        "soft_buttons": buttons}]}
+    plan = activities.plan(project, generate.lowered_devices(project))
+    assert [button[0] for button in plan["activities"][0]["buttons"]] == [
+        "", "Bleu", "Red", "Kept"]
+    fields = (0, 0, 12, 0, 0, 2026)
+    image = generate.configuration(project, stamp_fields=fields)
+    assert buttons[1]["label"] == buttons[2][0] == ""
+    buttons[1]["label"] = "Bleu"
+    buttons[2][0] = "Red"
+    assert image == generate.configuration(project, stamp_fields=fields)

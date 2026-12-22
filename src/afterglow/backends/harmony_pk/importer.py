@@ -14,6 +14,7 @@ import re
 
 from ... import ir_signal
 from ...preferences import read as read_preferences
+from ..v1 import default_out_file
 from .rf import extract_rf
 from . import ssir, states as states_mod
 
@@ -348,7 +349,7 @@ class _HarmonyPkImport:
             "activities": [],
             "assets": [],
             "settings": {
-                "out_file": out_file or (base + "_mod.ezhex"),
+                "out_file": out_file or default_out_file(base),
             }
         }
         # Which IrProto block each runtime protocol index refers to, resolved once.

@@ -416,3 +416,19 @@ def test_the_5xx_clear_key_lands_on_the_clear_key(target):
     moved, report = migrate.migrate(project, target)
     assert [row[4] for row in moved["devices"][0]["commands"]] == ["NumberPlus"] * 2
     assert not [row for row in report if row["change"] == "removed"]
+
+
+def test_key_alias_collision_requires_a_choice_before_build(tmp_path):
+    import projects
+    from afterglow.build_service import ConfigBuildService
+    from afterglow.problems import Problem
+
+    project = projects.project_for("harmony-900")
+    on, off = project["devices"][0]["commands"][:2]
+    on[4], off[4] = ["NumberStar", "VolumeUp"], "Clear"
+    moved, report = migrate.migrate(project, "harmony-900")
+    message = next(row["detail"] for row in report if row["change"] == "todo")
+    assert "PowerOn" in message and "PowerOff" in message and "Clear (+)" in message
+    assert moved["devices"][0]["commands"][0][4] == ["NumberPlus", "VolumeUp"]
+    with pytest.raises(Problem, match="PowerOn.*PowerOff"):
+        ConfigBuildService(tmp_path).build(moved)

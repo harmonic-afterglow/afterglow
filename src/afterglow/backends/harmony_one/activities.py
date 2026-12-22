@@ -17,7 +17,7 @@ Format reference: docs/harmony_one/activities.md
 from __future__ import annotations
 
 from ... import project_devices
-from . import keys
+from . import keys, pictures
 from .devices import PRESS_INTERKEY_DEFAULT
 
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
@@ -129,7 +129,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
         hard[code] = value
 
     buttons, icons = [], []
-    for button in _buttons(activity):
+    for button in screen_buttons(activity, specs):
         if button is None:
             buttons.append(None)
             icons.append(None)
@@ -306,7 +306,7 @@ def _routed_keys(activity: dict, devices, index_of) -> dict:
     return routed
 
 
-def _buttons(activity: dict) -> list[tuple[str, list, str | None] | None]:
+def screen_buttons(activity: dict, specs: list[dict]) -> list[tuple[str, list, str | None] | None]:
     """An activity's on-screen buttons, in order, each with the steps it runs and its
     icon - None for a gap, a place on its page left empty."""
     out = []
@@ -327,6 +327,14 @@ def _buttons(activity: dict) -> list[tuple[str, list, str | None] | None]:
         else:
             label, macro = entry[0], [["command", entry[1], entry[2]]]
             icon = entry[3] if len(entry) > 3 else None
+        # A 900 may show only an icon that the One lacks. Use the command's
+        # display name in its place, without naming a sequence after its first step.
+        if icon and not label and pictures.button_icon(icon) is None:
+            match macro:
+                case [["command", device_id, name, *_]]:
+                    label = next((row[1] for spec in specs if spec.get("id") == device_id
+                                  for row in spec.get("commands") or []
+                                  if len(row) > 1 and row[0] == name and row[1]), name or "")
         out.append((label, macro, icon or None))
     while out and out[-1] is None:          # nothing after the last button
         out.pop()

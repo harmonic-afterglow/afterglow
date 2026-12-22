@@ -970,6 +970,7 @@
         "Transport",
         "Numbers"
       ],
+      "required_if_present": "ControlGroup_HardButtons",
       "_required": "A tab marked required is always on: Numbers. The remote's activity screen (main-ui-group.swf) falls back to numeric-group-1 whenever the screen it should open is not there, so with Numbers off it opens a screen it never loaded and the activity stays a blank blue screen; a corner switched off is also loaded as undefined.swf, which never completes. Logitech turns Numbers on for every activity in both 1100 configurations, Transport for all but radio. Buttons a tab lacks are dimmed.",
       "_start_prefers": "The screen a new activity opens on: the first of these it shows. Every activity in both 1100 configurations that shows Transport opens on it; the two radio activities, which do not, open on Numbers.",
       "side_bars": [

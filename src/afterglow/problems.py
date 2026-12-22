@@ -96,6 +96,9 @@ TEXT = {
         "'{device}' has no command '{command}' any more, but it is still sent here: "
         "{where}. Choose another command there, or add '{command}' back to '{device}'."),
     "build.no_command": "{where} sends nothing to '{device}'. Choose one of its commands.",
+    "build.key_conflict": (
+        "On '{device}', both '{first}' and '{second}' use the {button} key. "
+        "Edit the device and choose a different key for one command or clear its key."),
     "build.favourite_no_number": (
         "The favourite '{favourite}' in {where} has no channel number. Give it one in the "
         "activity's Favourites."),

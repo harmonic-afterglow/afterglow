@@ -12,6 +12,8 @@ Format reference: docs/harmony_one/activities.md
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from . import geometry, keys
 from .pages import (
     ACTIVITY_NUMPAD_FRAME, FIRST_BUTTON_KEY, KEYPAD_FONT, KEYPAD_TEXT_HEIGHT, NUMPAD_FRAME,
@@ -41,10 +43,12 @@ def digits(device: dict) -> list[tuple]:
 
 
 def screen(screens, places: list[tuple], *, title: str, kind: str, back: int,
-           device_list: int):
+           devices_object: int, device_keys: Iterable[tuple] = ()):
     """Reserve and draw a keypad screen in ``screens``. ``places`` are its twelve
     ``(label, object)`` - the object a touch runs, None for a key the device lacks;
-    ``back`` the screen Back and the 123 key return to, ``device_list`` Devices'."""
+    ``back`` the screen Back and the 123 key return to. Devices runs the same object
+    as on the command page. A device keeps its physical keys, including the rows
+    that prevent unbound keys from falling through to a running activity."""
     layout = screens.layout
     rows, zones = [], []
     for slot, (_label, target) in enumerate(places):
@@ -55,7 +59,7 @@ def screen(screens, places: list[tuple], *, title: str, kind: str, back: int,
         x, y = NUMPAD_POSITIONS[slot]
         zones.append(geometry.pixels(x, y, NUMPAD_WIDTH, NUMPAD_HEIGHT, key & 0x7F))
     rows.append((PAGE_ACTIVITIES_KEY, layout.navigation(back), OBJECT_ATOM))
-    rows.append((PAGE_DEVICES_KEY, layout.navigation(device_list), OBJECT_ATOM))
+    rows.append((PAGE_DEVICES_KEY, devices_object, OBJECT_ATOM))
     zones += [dict(SOFTKEY_LEFT_ZONE, tag=PAGE_ACTIVITIES_KEY & 0x7F),
               dict(SOFTKEY_RIGHT_ZONE, tag=PAGE_DEVICES_KEY & 0x7F)]
     labels = [label for label, _target in places]
@@ -77,10 +81,10 @@ def screen(screens, places: list[tuple], *, title: str, kind: str, back: int,
         return screens.softkeys(built, ["back", "devices"])
     # both softkeys lit, Back and Devices: in the activities' colour or the devices'
     lit = "activity-both" if kind == "activity" else kind
-    screens.owned(rows, zones, program, lit, title, keys=opener(layout, back))
+    screens.owned(rows, zones, program, lit, title, keys=with_opener(device_keys, layout, back))
 
 
-def with_opener(rows: list[tuple], layout, ordinal: int) -> list[tuple]:
+def with_opener(rows: Iterable[tuple], layout, ordinal: int) -> list[tuple]:
     """``rows`` with the 123 key opening screen ``ordinal`` in place of any row of theirs
     for the same key - a list binds each key once."""
     opening = opener(layout, ordinal)

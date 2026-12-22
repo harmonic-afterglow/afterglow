@@ -140,16 +140,22 @@ def test_each_kind_has_its_look_and_the_rest_are_plain(box):
     assert log_style.colour("ask", palette) == log_style.colour("warning", palette)
 
 
-def test_a_message_of_several_lines_takes_its_kind_whole(box):
+def test_only_the_first_nonempty_line_of_a_failure_is_bold(box):
     from afterglow.gui import log_style
-    log_style.append(box, "\nThe remote was not found.\n\nPlug it in.", log_style.FAILED)
+    box.setPalette(_palette("#ffffff", "#000000"))
+    log_style.append(box, "\n  \nThe remote was not found.\n\nPlug it in.", log_style.FAILED)
     log_style.append(box, "next")
-    looks = _looks(box)
-    assert [text for text, _b, _c in looks] == [
-        "", "The remote was not found.", "", "Plug it in.", "next"]
-    red = log_style.colour("failed", box.palette())
-    assert looks[1][1:] == (True, red) and looks[3][1:] == (True, red)
-    assert looks[4][1:] == (False, None)
+
+    def check():
+        red = log_style.colour("failed", box.palette())
+        assert _looks(box) == [
+            ("", False, None), ("  ", False, red), ("The remote was not found.", True, red),
+            ("", False, None), ("Plug it in.", False, red), ("next", False, None)]
+
+    check()
+    box.setPalette(_palette("#1e1e1e", "#ffffff"))
+    log_style.recolour(box)
+    check()
 
 
 def test_copied_text_is_plain_and_a_cleared_box_starts_plain(box):

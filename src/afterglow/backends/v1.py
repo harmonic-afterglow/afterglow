@@ -21,6 +21,13 @@ REQUIRED = (
 )
 
 
+def default_out_file(stem: str) -> str:
+    """Reimporting a generated configuration keeps a single trailing _mod."""
+    while stem.endswith("_mod"):
+        stem = stem[:-4]
+    return f"{stem}_mod.ezhex"
+
+
 class Backend:
     """Present a v2 two-operation boundary around an unchanged v1 implementation."""
 
@@ -35,7 +42,7 @@ class Backend:
     def import_project(self, source, profile, context) -> ImportResult:
         # the built file is named after the configuration, not the folder it was read from
         name = context.get("name")
-        out_file = context.get("out_file") or (f"{name}_mod.ezhex" if name else None)
+        out_file = context.get("out_file") or (default_out_file(name) if name else None)
         # A v1 module may also say what its import left out (optional)
         with_notes = getattr(self.module, "import_with_notes", None)
         if with_notes is not None:

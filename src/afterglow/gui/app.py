@@ -590,7 +590,9 @@ class MainWindow(QMainWindow):
         raw = drop_retired_fields(raw)
         native = project_devices.native_only(raw)
         typed = project_devices.typed_values_as_numbers(raw)
-        data = project_devices.normalise_project(raw)
+        from collections import Counter
+        changes = Counter()
+        data = project_devices.normalise_project(raw, changes=changes)
         repaired = recording_repair.repair(data)
         try:
             self.project.clear()
@@ -608,6 +610,8 @@ class MainWindow(QMainWindow):
         _remember_project(self._project_path)
         self._say_dangling()
         converted = native - project_devices.native_only(self.project)
+        updates = [f"{count} {kind}" + ("s" if count != 1 else "")
+                   for kind, count in changes.items()]
         if converted > 0 or repaired > 0 or typed > 0:
             # Commands kept in a remote's own code (an older Afterglow left RC5/RC6 that
             # way) were made portable on reading, and recordings an older Afterglow
@@ -615,7 +619,8 @@ class MainWindow(QMainWindow):
             # what the window does. The save backs the old file up first, as every save does.
             # An earlier version (rewrite=False) is never written over: it is opened as
             # this project's, unsaved, and its caller marks it so.
-            if not rewrite or not self._write_project(path):
+            # A repair must not silently save a change to keys or inputs along with it.
+            if changes or not rewrite or not self._write_project(path):
                 self._mark_dirty()
             from ..applog import LOG
             if converted > 0:
@@ -631,9 +636,19 @@ class MainWindow(QMainWindow):
             counted = [(count, verb) for count, verb in kinds if count > 0]
             count, verb = counted[0] if len(counted) == 1 else (
                 converted + repaired + typed, "Updated")
+            updates.insert(0, f"{verb} {count} command(s)")
+        elif changes and rewrite:
+            self._mark_dirty()
+        if changes:
+            from ..applog import LOG
+            LOG.info("opening %s: %s", path, ", ".join(updates))
             self.status.showMessage(
-                f"{verb} {count} command(s) and saved - the previous version is in "
-                f"Backups", 15000)
+                "On open, project settings changed - save to keep them or see Help > Show log file",
+                15000)
+        elif updates:
+            action = ("save to keep changes" if self._dirty or not rewrite else
+                      "saved the previous version in Backups")
+            self.status.showMessage(updates[0] + " - " + action, 15000)
 
     def _say_dangling(self):
         """Say once, without waiting for an answer, what the opened project names but no
@@ -775,6 +790,7 @@ class MainWindow(QMainWindow):
 
         Flash builds on its own; this is for keeping or sharing the file itself. The
         build is shown on the Flash tab, where its log is."""
+        self.settings_tab.save()
         suggested = self.update_tab.out_path()
         path, _ = QFileDialog.getSaveFileName(
             self, "Export .ezhex", str(suggested), "Harmony Config (*.ezhex)")

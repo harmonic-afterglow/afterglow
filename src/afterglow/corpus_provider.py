@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lazy device lookup and safe materialization from an external Harmony archive.
 
-The optional Logitech archive contains 276,236 devices.  The GUI's shipped library is
+The optional Logitech archive contains 278,220 devices.  The GUI's shipped library is
 small enough to load eagerly; the archive is not.  This provider reads only its compact
 manufacturer index, one selected manufacturer's model index, and finally the one shared
 code set chosen by the user.  Nothing is copied into Afterglow's shipped library.
@@ -191,7 +191,7 @@ class LogitechCatalog:
                         f"{relative} contains a non-object device")
                 filename, model, global_id = (
                     record.get("f"), record.get("m"), record.get("id"))
-                # Three of the 276,236 catalogue devices publish a null model and carry
+                # Three of the 278,220 catalogue devices publish a null model and carry
                 # no code set. They name nothing and can send nothing, so there is
                 # nothing to list - but raising for one of them made the whole
                 # manufacturer unreachable, which hid all 20,006 Sony devices. Skip the

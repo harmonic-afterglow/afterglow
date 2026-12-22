@@ -37,7 +37,7 @@ class SourcePreferences:
     """The independently enabled catalogues shown by Add Device."""
 
     local_devices: bool = True
-    # The Logitech archive is the device catalogue: 276,236 devices, and without it Add
+    # The Logitech archive is the device catalogue: 278,220 devices, and without it Add
     # Device has almost nothing to offer. It reads from Afterglow's own archive, a few
     # files at a time, only for models the user actually opens - so it is on by default
     # while the other online catalogues stay opt-in.

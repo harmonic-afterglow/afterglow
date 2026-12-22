@@ -32,6 +32,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Learn from remote: a key is learned from the device's own remote through the
     Harmony, as on the One. Tried on a 688; the 676, 670, 659 and 620 not yet.
 
+### Fixed
+
+- **Learning on the One, 600, 650, 665, 700 and 5xx: a key not pressed in time says so.**
+  It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
+  wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,
+  instead of five.
+
+## [0.3.0] - 2026-12-22
+
+### Added
+
 - **Afterglow says when a newer release is out.** Once a day, a few seconds after it
   starts, it asks github.com for the newest Afterglow release and, when that is newer,
   shows "Afterglow 0.4.0 is available" in the status bar: click it to open the
@@ -140,10 +151,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- **Learning on the One, 600, 650, 665, 700 and 5xx: a key not pressed in time says so.**
-  It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
-  wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,
-  instead of five.
+- **Change Remote warns when two commands end up on the same physical key.**
+  Both commands stay in the project. Build names the device and the conflicting
+  commands so you can choose which one keeps the key.
+
+- **Flash reports when the remote verified a write.** Flash and Flash a File now
+  say "written and verified" only when the update included a successful check.
+
+- **Harmony 650 and 700 Help commands keep the right device.** A pause between
+  digits of 25.6 seconds or longer could make Help send a command to another
+  device. Afterglow now explains why it cannot build that setting.
+
+- **Harmony 800 keypad navigation follows the current activity.** On a device's
+  keypad, physical buttons control that device. Devices on either keypad returns
+  to the running activity's device list.
+
+- **Harmony 1100 activities keep their number buttons.** The editor and preview
+  show the required Numbers tab even if an older project switched it off.
+  Changing activity type refreshes the screen and Advanced defaults and keeps
+  choices you have already made.
+
+- **Editing inputs keeps more of the original setup.** Cycling inputs retain
+  their online settings through edits and renames. Opening the editor also
+  preserves imported input delays longer than ten seconds.
+
+- **Opening an older project shows when keys or inputs changed.** The project
+  stays unsaved until you choose Save. Help > Show log file lists the changes.
+
+- **Finder shows the version of the macOS build** instead of the version
+  recorded when the app was packaged previously.
+
+- **Import and Export keep the expected file name.** Importing a Harmony 900 or
+  1100 file built by Afterglow leaves a single `_mod` at the end of the suggested
+  name. Export uses the name just typed in Remote Settings, even before saving.
+
+- **The Flash log highlights the first line of a failure in bold red.** The details
+  below it stay red in regular type.
 
 - **Harmony One, 800, 600, 650, 665 and 700: a project with more than 16 devices is
   refused.** These remotes tell devices apart by 4 bits, so a 17th device lost its delays
@@ -169,6 +212,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     board 0.5.0"). The board now follows the model; a wrong one is said plainly.
   - Screen buttons that were an icon alone are no longer blank on remotes that draw
     labels only (600/650/665/700 and 5xx): each shows its command's name.
+  - On the Harmony One, a single-command activity button whose only label was an
+    unavailable icon now shows the command's display name.
   - A Harmony 900 project's favourite logos are drawn on the One and the 800.
   - A Harmony 1100 activity's tabs of buttons become one list on other remotes: the
     side buttons once, not once a tab, and the number pad and play buttons named.

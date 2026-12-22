@@ -138,16 +138,24 @@ def favourite_picture(directory, manifest, pictures, image, position, skipped,
 BUTTON_ICON_BOX = (73, 44)
 
 
+def button_icon(icon: str) -> Path | None:
+    """The same availability check for choosing the button's label and drawing it."""
+    from ... import paths
+
+    path = paths.icons("buttons", f"{icon}.png")
+    return path if path.is_file() else None
+
+
 def button_picture(directory, manifest, pictures, icon, position, skipped,
                    where) -> str | None:
     """An activity button's frame with its icon on it, for the place it is in - its label
     is drawn over it; None, and a note, when there is no such icon. Icons were never drawn on the One:
     the editors offered them and the remote showed the label alone."""
-    from ... import imaging, paths
+    from ... import imaging
     from . import assets, bitmap, row_icons
 
-    path = paths.icons("buttons", f"{icon}.png") if icon else None
-    if path is None or not path.is_file():
+    path = button_icon(icon) if icon else None
+    if path is None:
         if icon:
             skipped.append(f"{where}: no icon {icon!r}; the label is drawn alone")
         return None

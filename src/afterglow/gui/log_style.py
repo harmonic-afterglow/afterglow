@@ -89,7 +89,7 @@ def _format(kind: str | None, palette: QPalette) -> QTextCharFormat:
 
 def append(box, line: str, kind: str | None = None) -> None:
     """`line` at the end of the log box (a QTextEdit), in the look of `kind` - or, given
-    none, of concord's line it is, else plain. A line of several takes one kind whole."""
+    none, of concord's line it is, else plain. Only the first nonblank line of a failure is bold."""
     if kind is None:
         kind = kind_of(line)
     cursor = box.textCursor()
@@ -97,11 +97,19 @@ def append(box, line: str, kind: str | None = None) -> None:
     if not box.document().isEmpty():
         cursor.insertBlock()
     first = cursor.block()
+    headline_pending = kind == FAILED
+    if headline_pending:
+        kind = ERROR
     cursor.insertText(line, _format(kind, box.palette()))
     state = KINDS.index(kind) if kind is not None else -1
     block = first
     while block.isValid():
-        block.setUserState(state)
+        if headline_pending and block.text().strip():
+            block.setUserState(KINDS.index(FAILED))
+            _style_block(block, box.palette())
+            headline_pending = False
+        else:
+            block.setUserState(state)
         if block == cursor.block():
             break
         block = block.next()
@@ -112,18 +120,20 @@ def append(box, line: str, kind: str | None = None) -> None:
     box.ensureCursorVisible()
 
 
+def _style_block(block, palette: QPalette) -> None:
+    cursor = QTextCursor(block)
+    cursor.setPosition(block.position() + block.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+    cursor.setCharFormat(_format(KINDS[block.userState()], palette))
+
+
 def recolour(box) -> None:
     """Give every styled line the colour for the box's palette now: the lightness that
     reads depends on the Base it was chosen against."""
     palette = box.palette()
-    cursor = QTextCursor(box.document())
     block = box.document().begin()
     while block.isValid():
         if 0 <= block.userState() < len(KINDS):
-            cursor.setPosition(block.position())
-            cursor.setPosition(block.position() + block.length() - 1,
-                               QTextCursor.MoveMode.KeepAnchor)
-            cursor.setCharFormat(_format(KINDS[block.userState()], palette))
+            _style_block(block, palette)
         block = block.next()
 
 

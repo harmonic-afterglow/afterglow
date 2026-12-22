@@ -48,9 +48,10 @@ def test_a_read_only_remote_is_a_limit_of_afterglow_not_of_the_project():
     assert not said.fault
 
 
-def test_a_delay_that_is_not_a_number_is_named_as_the_editor_names_it():
+@pytest.mark.parametrize("value", ["500ms", -1, float("inf"), "NaN", "1.5"])
+def test_a_delay_that_is_not_a_number_is_named_as_the_editor_names_it(value):
     with pytest.raises(problems.Problem) as raised:
-        project_devices._milliseconds({"id": "tv", "label": "TV", "press_interkey": "500ms"})
+        project_devices._milliseconds({"id": "tv", "label": "TV", "press_interkey": value})
     said = str(raised.value)
     assert "'Pause between commands'" in said and "press_interkey" not in said
     assert said.startswith("Device 'TV'")
