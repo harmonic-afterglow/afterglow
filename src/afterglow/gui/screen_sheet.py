@@ -905,7 +905,7 @@ class SheetCanvas(QWidget):
         else:
             rect = self.place_rect(index)
             end = False
-        if self.sheet.scrolls:
+        if self.sheet.laid_grid()[0] == 1:
             y = rect.bottom() + SPACING / 2 if end else rect.top() - SPACING / 2
             return QLineF(rect.left() - 3, y, rect.right() + 3, y)
         x = rect.right() + SPACING / 2 if end else rect.left() - SPACING / 2
@@ -1125,7 +1125,7 @@ class ScreenSheet(QScrollArea):
         self.fixed = 0                     # leading places the remote puts there itself
         self.noun = "buttons"              # what the hint calls the tiles after a drop
         self.in_view = None                # pages tiles are sized to keep in view; all
-        # a list the remote scrolls one place at a time (the 688's Media list): one
+        # a list the remote scrolls one place at a time: one
         # column of every place, `grid`'s rows in view, no pages
         self.scrolls = False
         self.drag = None
@@ -1355,7 +1355,7 @@ class ScreenSheet(QScrollArea):
         else:
             rect = self.canvas.place_rect(index)
             # a list's rows stack: the lower half of one is after it
-            drag["after"] = (point.y() >= rect.center().y() if self.scrolls
+            drag["after"] = (point.y() >= rect.center().y() if self.laid_grid()[0] == 1
                              else point.x() >= rect.center().x())
             target = ("insert", index + 1 if drag["after"] else index)
         if source is not None and target[0] == "insert" and target[1] in (source, source + 1):

@@ -286,8 +286,8 @@ class FavouritesSheet(QWizardPage):
         row.addWidget(self.does, 2)
         # its place is the line under the row (said), whole: in the row it was cut
         row.addStretch(1)
-        # a list the remote scrolls goes up and down; pages of tiles read across
-        down = self.sheet.scrolls
+        # A single column reads down, even when it continues on another page.
+        down = self.sheet.laid_grid()[0] == 1
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_upward" if down else "arrow_back"))
         self.earlier_btn.setToolTip(

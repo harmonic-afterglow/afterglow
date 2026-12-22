@@ -263,7 +263,7 @@
   },
   "properties": {},
   "interface": {
-    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. Favourites: a names-only list Media opens on the 688, 676 and 659, scrolled one place at a time, about 3 in view; the build stores each name whole and the firmware draws it, so no build measures cuts. The format holds 254 on an activity (MOST_ROWS - 1). The 670 and 620 have no Media key: there the build puts the favourites after the screen buttons on the activity's page (backends/harmony_688/activities.py). Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it. A device's or an activity's page (screen type 6) shows four buttons at a time, two rows of two under its name: firmware 3.0 gives the name two of the screen's six pages (0x010CFC) and draws the items two pages tall in two columns below it (0x011280). Logitech's pages and ours alike are type 6 with a name, so on every one of these remotes.",
+    "_comment": "No RF, owner name or Advanced pages: the 688 has none of them. Favourites: a names-only list Media opens on the 688, 676 and 659, one column of three names per page; the build stores each name whole and the firmware draws it, so no build measures cuts. The format holds 254 on an activity (MOST_ROWS - 1). The 670 and 620 have no Media key: there the build puts the favourites after the screen buttons on the activity's page (backends/harmony_688/activities.py). Timing offers what the build uses - power-on delay, the gap between keys, Always on. Welcome is Logitech's help after an activity starts and after Off, shown until the user hides it. A device's or an activity's page (screen type 6) shows four buttons at a time, two rows of two under its name: firmware 3.0 gives the name two of the screen's six pages (0x010CFC) and draws the items two pages tall in two columns below it (0x011280). Logitech's pages and ours alike are type 6 with a name, so on every one of these remotes.",
     "tabs": [
       "devices",
       "activities",
@@ -282,7 +282,6 @@
     "favourite_logos": false,
     "favourites": {
       "grid": [1, 3],
-      "scrolls": true,
       "limit": 254,
       "notes": {
         "50": "On this model the favourites follow the screen buttons on the activity's page - it has no Media key.",

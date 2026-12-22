@@ -1,5 +1,5 @@
-"""The 688 family's Favourites page: the shared sheet as the list Media scrolls - names
-only, one column, about 3 in view, at most 254 - with a line on the 670 and 620, which
+"""The 688 family's Favourites page: the shared sheet as Media displays it - names
+only, one column, three per page, at most 254 - with a line on the 670 and 620, which
 keep their favourites after the activity's screen buttons."""
 from __future__ import annotations
 
@@ -30,13 +30,22 @@ def test_the_activity_editor_has_the_page():
 
 
 @pytest.mark.parametrize("skin", [10, 12, 9, 50, 58])
-def test_the_page_is_a_names_only_list_that_scrolls(qapp_or_skip, skin):
-    page = _page(_channels(5), skin)
+def test_ten_favourites_fill_three_pages_and_start_a_fourth(qapp_or_skip, skin):
+    page = _page(_channels(10), skin)
     sheet = page.sheet
-    assert sheet.scrolls and sheet.pages() == 1 and sheet.laid_grid()[0] == 1
-    assert sheet.heading(0) == "About 3 in view - the list scrolls one at a time"
+    assert sheet.laid_grid() == (1, 3) and sheet.pages() == 4
+    assert [sheet.place_of(i) for i in range(10)] == [(i // 3 + 1, i % 3 + 1) for i in range(10)]
+    assert "10 favourites, 4 pages" in page.summary.text()
+    assert sheet.heading(3) == "Page 4"
     assert not page.logos and sheet.fixed == 0
-    assert [entry[0] for entry in page.get_buttons()] == [f"Channel {k}" for k in range(5)]
+    assert page.later_btn.accessibleName() == "Move down"
+    assert sheet.canvas.landing_line(3).dy() == 0
+    sheet.set_current(9)
+    assert page.said.text() == "Page 4, place 1"
+    assert [entry[0] for entry in page.get_buttons()] == [f"Channel {k}" for k in range(10)]
+    sheet.set_current(2)
+    page.later_btn.click()
+    assert page.get_buttons()[3][0] == "Channel 2"
 
 
 def test_add_stops_at_what_the_format_holds(qapp_or_skip):
