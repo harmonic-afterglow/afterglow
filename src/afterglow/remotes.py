@@ -86,7 +86,8 @@ class NotBuildable(PermissionError):
 # `interface` section has to name the subset its remote has - there is no default, since
 # a default is a guess about a remote nobody described.
 TABS = ("devices", "activities", "settings", "flash")
-DEVICE_PAGES = ("search", "identity", "commands", "screen", "inputs", "timing", "advanced")
+DEVICE_PAGES = ("search", "identity", "commands", "screen", "sound", "picture", "inputs",
+                "timing", "advanced")
 ACTIVITY_PAGES = ("identity", "roles", "favourites", "screen_buttons", "hard_buttons",
                   "startup", "power", "advanced")
 SETTINGS_FIELDS = ("output_file", "owner", "language", "rf_blasters", "theme",
@@ -130,6 +131,11 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
         missing = [name for name in required if name not in listed]
         if missing:
             raise ValueError(f"{profile_id}: interface.{key} must include {missing}")
+    if {"sound", "picture"} & set(interface["device_pages"]) and \
+            not interface.get("activity_layouts"):
+        raise ValueError(f"{profile_id}: interface.device_pages lists a device's Sound and "
+                         "Picture pages only on a remote with activity_layouts, which has "
+                         "the two keys")
     grid = interface.get("screen_grid")
     if grid is not None and not (
             isinstance(grid, dict) and set(grid) <= {"device", "activity"} and all(
@@ -472,6 +478,11 @@ class RemoteProfile:
                 int(s) for s in self.interface.get("skins_without_layouts") or ()}:
             return ()
         return ("sound", "picture")
+
+    def device_layout_pages(self, skin=None) -> tuple[str, ...]:
+        """The Sound and Picture pages of its own a device can have arranged on this
+        remote, of ``layout_kinds``: those ``interface.device_pages`` lists."""
+        return tuple(kind for kind in self.layout_kinds(skin) if kind in self.device_pages)
 
     @property
     def favourites_button(self) -> str | None:

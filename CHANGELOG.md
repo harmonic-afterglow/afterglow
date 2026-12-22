@@ -52,6 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A device's page is arranged on its Screen page: which commands it lists, in what
     order, under what text. A configuration reads back with its pages as they were.
   - Sound and Picture layouts for each activity, each edited in a window of its own.
+  - A device's own Sound and Picture pages are arranged in its editor, as its Screen page
+    is: which buttons each shows, in what order, under what text, and whether the device
+    has the page. One nobody arranged says it is the default and shows what the remote
+    will. A configuration reads back with their buttons as they were.
   - An activity can send one command as it is left (a player's Stop), however it is
     left, as Logitech's own 620 and 659 configurations did.
   - Remote settings: how long the backlight stays on, which keys light it, and a welcome

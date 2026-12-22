@@ -21,7 +21,7 @@ A device's own screen has its own Sound and Picture layouts, all of its keys and
 sound or picture settings as buttons; which of the two it has goes by its type
 (`device_kinds`), and ``device["layouts"]``, a list of kinds, says otherwise. The buttons
 are guessed from its commands' names, unless the device keeps its own, as an import
-reads them off Logitech's pages:
+reads them off Logitech's pages or the device editor arranges them:
 
     device["layout_buttons"] = {"sound": [[label, command], ...], "picture": [...]}
 

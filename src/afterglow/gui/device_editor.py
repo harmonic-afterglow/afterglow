@@ -13,6 +13,7 @@ from .. import remotes
 from .device_commands import CommandsPage
 from .device_identity import IdentityPage
 from .device_inputs import DeviceInputsPage
+from .device_layout_page import DeviceLayoutPage, apply_pages
 from .device_not_saved import _cannot_save
 from .device_screen import DeviceScreenPage
 from .device_search import SearchPage
@@ -26,6 +27,7 @@ from .sections import SectionDialog
 # values come from the database or the imported configuration and are right as they are.
 DEVICE_SECTIONS = (("identity", "Device", False), ("commands", "Commands", False),
                    ("screen", "Screen", False),
+                   ("sound", "Sound", False), ("picture", "Picture", False),
                    ("inputs", "Power & inputs", False), ("timing", "Timing", True),
                    ("search", "Change model", True), ("advanced", "Advanced", True))
 
@@ -50,6 +52,12 @@ class DeviceEditor(SectionDialog):
                                           others=(project or {}).get("devices"))
         self.page_screen   = DeviceScreenPage(self._existing, self.page_cmds.get_commands,
                                               remote=self.profile)
+        # its own Sound and Picture pages, on a remote whose profile lists them
+        self.layout_pages  = {
+            kind: DeviceLayoutPage(kind, self._existing, self.page_cmds.get_commands,
+                                   self.page_identity.chosen_type, remote=self.profile)
+            for kind in self.profile.device_layout_pages(
+                ((project or {}).get("settings") or {}).get("skin"))}
         self.page_inputs   = DeviceInputsPage(self._existing, self._command_names)
         self.page_timing   = TimingPage(self._existing,
                                         fields=self.profile.timing_fields,
@@ -64,9 +72,10 @@ class DeviceEditor(SectionDialog):
         pages = {"search": self.page_search, "identity": self.page_identity,
                  "commands": self.page_cmds, "screen": self.page_screen,
                  "inputs": self.page_inputs,
-                 "timing": self.page_timing, "advanced": self.page_props}
+                 "timing": self.page_timing, "advanced": self.page_props,
+                 **self.layout_pages}
         for name, label, seldom in DEVICE_SECTIONS:
-            if name in self.profile.device_pages:
+            if name in pages and name in self.profile.device_pages:
                 self.add_section(name, label, pages[name], seldom=seldom)
 
         self.page_search.template_selected.connect(self._on_template_selected)
@@ -81,10 +90,10 @@ class DeviceEditor(SectionDialog):
     def section_shown(self, name):
         if name == "inputs":
             self.page_inputs.refresh_commands(self.page_cmds.renames())
-        elif name == "screen":
-            self.page_screen.follow(self.page_cmds.renames(), self.page_cmds.removed())
-            self.page_screen.refresh()
-
+        elif name == "screen" or name in self.layout_pages:
+            page = self.layout_pages.get(name, self.page_screen)
+            page.follow(self.page_cmds.renames(), self.page_cmds.removed())
+            page.refresh()
 
     def renames(self) -> dict:
         """{old: new} for the commands renamed in this editor, which the project's
@@ -108,7 +117,8 @@ class DeviceEditor(SectionDialog):
         self.page_props.set_values(t.get("properties") or {})
         self.page_identity.apply_template(t, keep_name=True)
         self.page_cmds.load_template(t)
-        self.page_screen.load(t)
+        for page in (self.page_screen, *self.layout_pages.values()):
+            page.load(t)
         self.page_timing.load_template(t)
         self.page_inputs.load(t)
 
@@ -267,6 +277,9 @@ class DeviceEditor(SectionDialog):
         if "screen" in self.profile.device_pages:
             self.page_screen.follow(renames, cmds.removed())
             self.page_screen.apply(spec)
+        for page in self.layout_pages.values():
+            page.follow(renames, cmds.removed())
+        apply_pages(self.layout_pages, spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())
         _attach_copied(spec, cmds._copied_definitions)
