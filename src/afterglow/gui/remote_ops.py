@@ -351,6 +351,10 @@ class RemoteWorker(QThread):
         mode = self.kwargs.get("mode", concord.LEARN_SINGLE)
         timeout = int(self.kwargs.get("timeout_ms", 5000))
         with self._remote() as remote:
+            if self.kwargs.get("identify"):
+                # Not a point of no return, as before a write: Cancel still stops a learn.
+                remote.on_identified = None
+                remote.identity()    # no progress: 100% stood there while it listened
             # A 900 or 1100 listens as long as it is asked to. A remote without
             # learning modes listens for libconcord's fixed LEARN_ATTEMPT_S, and is
             # asked again until the person has had the 900's LEARN_WINDOW_S.

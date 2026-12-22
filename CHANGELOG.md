@@ -37,6 +37,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A configuration the remote could not start on is refused before anything is sent. After
     a write that stops, Afterglow says what to do for where it stopped; that was learnt in
     an emulator.
+  - A key can be learned from another remote. The 1000 needs its own way of asking, worked
+    out from its firmware and tried in an emulator whose infrared receiver is a stand-in:
+    no real 1000 has learned a key with it yet.
   - Not there yet: RF devices, the remote's built-in tutorial, and a choice of theme.
 - **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software

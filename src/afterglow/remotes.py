@@ -429,6 +429,12 @@ class RemoteProfile:
         return bool(self.interface.get("screen_groups", False))
 
     @property
+    def identify_to_learn(self) -> bool:
+        """Whether libconcord has to know which remote this is before it learns a key from
+        another one: it then learns in a way of that remote's own."""
+        return bool(self.infrared.get("identify_to_learn", False))
+
+    @property
     def start_order(self) -> str:
         """How the remote switches an activity's devices on: `list`, in the order they are
         listed, or `first`, the first of them first and the others in Off's order."""
@@ -953,6 +959,14 @@ def _required_payload(data: dict) -> str:
     return payload.strip()
 
 
+def _infrared(data: dict) -> dict:
+    infrared = data.get("infrared") or {}
+    if not isinstance(infrared.get("identify_to_learn", False), bool):
+        raise ValueError(f"remote profile {data.get('id', '?')!r}: "
+                         "infrared.identify_to_learn is true or false")
+    return infrared
+
+
 def _required_backend(data: dict) -> str:
     """Read the top-level selector, accepting the old infrared location on import."""
     infrared = data.get("infrared") or {}
@@ -1010,7 +1024,7 @@ def _from_json(data: dict) -> RemoteProfile:
         payload=payload, backend=backend,
         status=_status(data),
         capabilities=data.get("capabilities", {}),
-        infrared=data.get("infrared", {}),
+        infrared=_infrared(data),
         vocabulary=data.get("vocabulary", {}),
         vocabulary_properties=data.get("properties", {}),
         interface=data["interface"],

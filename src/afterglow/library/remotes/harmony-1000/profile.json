@@ -43,6 +43,7 @@
       "rc6-mce"
     ],
     "waveform": "carrier-period",
+    "identify_to_learn": true,
     "backend": "harmony-1000",
     "notes": "SsIr is the Harmony 1100's store (one hold sequence per command); docs/harmony_1000/configuration.md. The 1000 (arch 11) is told from the 1100 (also arch 11) by skin."
   },

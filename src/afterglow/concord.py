@@ -1501,6 +1501,8 @@ class Remote:
             self._callback(on_progress), None)
         if err == LC_ERROR_IR_TIMEOUT:
             raise RemoteError(NOTHING_LEARNED)
+        if err == LC_ERROR_CANCELLED or (err and self.cancelled):
+            raise Cancelled("Cancelled.")
         self._check(err, "learn")
         try:
             return carrier.value, [signal[i] for i in range(length.value)]

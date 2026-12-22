@@ -48,6 +48,17 @@ def test_a_garbled_signal_says_how_far_to_hold_the_remote():
     assert "Invalid data" not in said and "Invalid data" in raised.value.details
 
 
+def test_a_cancelled_learn_is_no_failure():
+    """libconcord stops a Harmony 1000's learn when asked to; it read as "Learning
+    stopped part-way ... Unplug the Harmony"."""
+    with pytest.raises(concord.Cancelled):
+        _remote(concord.LC_ERROR_CANCELLED).learn()
+    stopped = _remote(concord.LC_ERROR)
+    stopped.cancelled = True
+    with pytest.raises(concord.Cancelled):
+        stopped.learn()
+
+
 def test_any_other_failure_says_nothing_was_saved_and_keeps_libconcord_s_words():
     with pytest.raises(concord.RemoteError) as raised:
         _remote(concord.LC_ERROR).learn()
