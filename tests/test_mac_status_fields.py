@@ -72,6 +72,9 @@ def test_mac_strip_follows_the_system_turning_dark_and_back(bar, monkeypatch):
     real = bar.setStyleSheet
     monkeypatch.setattr(bar, "setStyleSheet", lambda s: (sheets.append(s), real(s)))
     bar.show()
+    for _ in range(5):
+        app.processEvents()             # a change an earlier test left pending is not counted
+    sheets.clear()
     try:
         for colour in ("#202020", "#f0f0f0"):
             palette = QPalette(before)
