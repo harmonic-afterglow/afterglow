@@ -103,7 +103,7 @@ def test_a_harmony_one_offers_its_themes_by_name_and_a_900_does_not(qapp_or_skip
 def test_the_timing_page_offers_what_the_remote_s_builder_uses(qapp_or_skip):
     # The One's builder uses the power-on delay, the delay between digits and Always on;
     # the 900's pre-silences and hold timings mean nothing to it, so they are not shown.
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
 
     one = {"settings": {"remote": "harmony-one"}, "devices": [], "activities": []}
     editor = DeviceEditor([], None, existing={}, project=one)

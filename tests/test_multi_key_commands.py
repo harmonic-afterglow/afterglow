@@ -94,7 +94,7 @@ def test_editing_a_device_keeps_every_key_a_command_sits_on(qapp_or_skip):
     """The importer was fixed to keep both keys; the editor then threw the second away
     on the way back out. The hard-key button can only show one, so it shows the first
     and carries the rest - `slot[0]` discarded them."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.widgets import load_repo_templates
 
     device = {"id": "40009001", "label": "Set-top Box", "type": "SetTopBox",
@@ -109,7 +109,7 @@ def test_editing_a_device_keeps_every_key_a_command_sits_on(qapp_or_skip):
 
 def test_a_single_key_does_not_become_a_list(qapp_or_skip):
     """The shape has to stay what every other reader expects."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.widgets import load_repo_templates
     device = {"id": "40009001", "label": "TV", "type": "Television",
               "commands": [["Guide", "Guide", "00", "00", "Guide"]]}
@@ -121,7 +121,7 @@ def test_a_single_key_does_not_become_a_list(qapp_or_skip):
 def test_a_donor_survives_being_opened_and_saved(qapp_or_skip, donors):
     """End to end: import a real configuration, open every device, change nothing, and
     no key may come out bound differently."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.widgets import load_repo_templates
     templates = load_repo_templates()
     for path, (project, _work) in donors.items():

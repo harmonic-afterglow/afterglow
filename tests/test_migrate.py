@@ -161,7 +161,7 @@ def test_a_device_saved_in_the_editor_moves_to_a_remote_with_fewer_keys(qapp_or_
     support item assignment": a device saved in the editor kept its command rows as
     tuples, and dropping the colour keys the One has not wrote into them."""
     from afterglow import ir_signal, migrate, remotes
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     signal = ir_signal.protocol_signal("nec1", {"address": 1, "command": 1})
     device = {"schema": "afterglow-project-device/1", "id": "1", "label": "Box",
               "type": "SetTopBox", "mfr": "T", "model": "M",

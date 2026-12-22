@@ -36,7 +36,7 @@ def _learn(editor, monkeypatch, name, capture):
 
 
 def test_a_key_learned_into_an_existing_device_is_built(qapp_or_skip, monkeypatch, build):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     capture = concord.learned_capture(38000, [900, 450] * 16 + [900, 20000], "ServiceMenu")
     device = _device()
     editor = DeviceEditor([], existing=device, project={"devices": [device]})
@@ -107,10 +107,10 @@ def test_a_key_held_for_longer_still_matches_and_keeps_the_frames_both_sent():
 
 
 def test_two_presses_that_differ_are_not_kept(qapp_or_skip, monkeypatch):
-    from afterglow.gui import device_wizard, remote_ops
+    from afterglow.gui import device_editor, remote_ops
     from afterglow.qt.QtWidgets import QInputDialog, QMessageBox
     device = _device()
-    editor = device_wizard.DeviceEditor([], existing=device, project={"devices": [device]})
+    editor = device_editor.DeviceEditor([], existing=device, project={"devices": [device]})
     first = concord.learned_capture(38000, [900, 450] * 16 + [900, 20000], "X")
     second = concord.learned_capture(38000, [900, 1350] * 16 + [900, 20000], "X")
     presses = iter([first, second])
@@ -164,7 +164,7 @@ def test_a_key_the_device_has_is_learned_over_its_code(qapp_or_skip, monkeypatch
     """A tester learned keys their TV already had from the database: each one got a
     second row of the same name, and Save refused the device ("command names must be
     unique"), saying only that nothing was changed."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.qt.QtWidgets import QMessageBox
     asked = []
     monkeypatch.setattr(QMessageBox, "question", staticmethod(
@@ -183,7 +183,7 @@ def test_a_key_the_device_has_is_learned_over_its_code(qapp_or_skip, monkeypatch
 
 def test_a_key_the_device_has_is_kept_when_replacing_is_declined(qapp_or_skip,
                                                                  monkeypatch):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.qt.QtWidgets import QMessageBox
     monkeypatch.setattr(QMessageBox, "question", staticmethod(
         lambda *a, **k: QMessageBox.StandardButton.Cancel))

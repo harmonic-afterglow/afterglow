@@ -67,7 +67,7 @@ def test_removing_a_device_leaves_keys_set_to_do_nothing():
 
 
 def test_the_device_editor_says_how_many_keys_go_back(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = _opened("harmony-900")
     project["activities"][1]["hard_macros"]["Exit"] = []
     editor = DeviceEditor([], existing=project["devices"][2], project=project)

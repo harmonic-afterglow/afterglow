@@ -112,7 +112,7 @@ src/afterglow/
   gui/                    PyQt6 authoring app ONLY
     app.py                MainWindow + main() entry point
     tabs.py               the four tabs: Devices / Activities / Remote Settings / Flash
-    device_wizard.py activity_wizard.py macro.py properties_editor.py ...
+    device_wizard.py device_editor.py activity_wizard.py macro.py properties_editor.py ...
     constants.py          re-exports paths/vocabulary so windows import from one place
   library/                SHAREABLE data - portable protocols and remote profiles (JSON);
                           remotes/*/art.svg is Logitech's drawing (its NOTICE.md)

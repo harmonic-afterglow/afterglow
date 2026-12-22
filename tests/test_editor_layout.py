@@ -16,7 +16,7 @@ TV = {"id": "1", "label": "TV", "type": "Television"}
 
 
 def test_the_device_editor_lists_the_seldom_sections_last(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.sections import SELDOM
     editor = DeviceEditor([], existing=TV, project=ONE)
     assert editor.section_names() == ["identity", "commands", "screen", "inputs", "timing",
@@ -27,7 +27,7 @@ def test_the_device_editor_lists_the_seldom_sections_last(qapp_or_skip):
 
 
 def test_power_is_chosen_with_the_inputs(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     editor = DeviceEditor([], existing=TV, project=ONE)
     assert editor.page_cmds.power_box.parent() is not None
     assert editor.page_inputs.isAncestorOf(editor.page_cmds.power_box)
@@ -46,7 +46,8 @@ def test_adding_a_device_is_finding_it_and_naming_it(qapp_or_skip):
 
 def test_the_one_offers_learning(qapp_or_skip):
     # It was hidden while asking for a learning mode - the 900's alone - failed on the One
-    from afterglow.gui.device_wizard import DeviceEditor, DeviceWizard
+    from afterglow.gui.device_editor import DeviceEditor
+    from afterglow.gui.device_wizard import DeviceWizard
     editor = DeviceEditor([], existing=TV, project=ONE)
     assert not editor.page_cmds.learn_btn.isHidden()
     modes = DeviceWizard([], project=ONE).page_search.search_type
@@ -54,7 +55,7 @@ def test_the_one_offers_learning(qapp_or_skip):
 
 
 def test_the_code_columns_wait_to_be_asked_for(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     editor = DeviceEditor([], existing=TV, project=ONE)
     commands = editor.page_cmds        # kept: a collected editor deletes its pages
     assert commands.table.isColumnHidden(2) and commands.table.isColumnHidden(3)
@@ -153,7 +154,7 @@ def test_every_key_is_on_the_drawing(model):
 
 
 def test_the_picture_shows_which_keys_send_and_which_commands_have_none(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.keys_view import ASSIGNED, FREE
     editor = DeviceEditor([], existing=_with_commands(), project=ONE)
     commands = editor.page_cmds        # kept: a collected editor deletes its pages
@@ -166,7 +167,7 @@ def test_the_picture_shows_which_keys_send_and_which_commands_have_none(qapp_or_
 
 
 def test_picking_a_command_and_clicking_a_key_puts_it_there(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     editor = DeviceEditor([], existing=_with_commands(), project=ONE)
     commands = editor.page_cmds        # kept: a collected editor deletes its pages
     commands.refresh_picture()
@@ -181,8 +182,8 @@ def test_picking_a_command_and_clicking_a_key_puts_it_there(qapp_or_skip):
 def test_the_key_picker_can_put_a_command_on_a_second_key(qapp_or_skip, monkeypatch):
     """A tester wanted one command on two keys and found no way: the Key column's picker
     only moved it. Keeping its other keys adds the key clicked; without, it moves."""
-    from afterglow.gui import device_commands, device_wizard
-    editor = device_wizard.DeviceEditor([], existing=_with_commands(), project=ONE)
+    from afterglow.gui import device_commands, device_editor
+    editor = device_editor.DeviceEditor([], existing=_with_commands(), project=ONE)
     commands = editor.page_cmds        # kept: a collected editor deletes its pages
     [row] = [r for r in range(commands.table.rowCount())
              if commands._row_name(r) == "VolumeUp"]

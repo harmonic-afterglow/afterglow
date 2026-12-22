@@ -549,7 +549,7 @@ def test_every_section_dialog_opens_and_shows_each_section(qapp_or_skip):
     from afterglow import remotes
     from afterglow.gui.activity_layouts_dialog import LayoutDialog
     from afterglow.gui.activity_wizard import ActivityEditor
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.sections import SectionDialog
     activity = {"label": "TV", "power_on_devices": ["1"], "layouts": {}}
     for kind in ("sound", "picture"):

@@ -1177,7 +1177,7 @@ def test_a_household_saved_through_every_editor_page_builds_byte_for_byte_the_sa
     from afterglow import paths
     from afterglow.backends.harmony_555 import generate
     from afterglow.gui.activity_wizard import ActivityEditor
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
 
     found = sorted(donors_of(remote))
     if not found:

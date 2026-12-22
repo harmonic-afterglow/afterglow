@@ -73,9 +73,9 @@ def test_a_flipper_file_is_read_and_what_it_cannot_send_is_named():
 
 
 def test_a_typed_code_reaches_the_device_and_the_remote(qapp_or_skip, monkeypatch, build):
-    from afterglow.gui import code_entry, device_wizard
+    from afterglow.gui import code_entry, device_editor
     device = _device()
-    editor = device_wizard.DeviceEditor([], existing=device, project={"devices": [device]})
+    editor = device_editor.DeviceEditor([], existing=device, project={"devices": [device]})
 
     def typed(dialog):
         dialog.name.setText("Input")
@@ -109,11 +109,11 @@ def test_a_wrong_value_keeps_the_dialog_open_and_says_why(qapp_or_skip):
 
 def test_a_flipper_file_brings_its_commands_in(qapp_or_skip, monkeypatch, tmp_path):
     from afterglow.qt.QtWidgets import QFileDialog, QMessageBox
-    from afterglow.gui import device_wizard
+    from afterglow.gui import device_editor
     path = tmp_path / "amp.ir"
     path.write_text(FLIPPER_FILE.replace("name: Mute", "name: VolumeUp"), encoding="utf-8")
     device = _device()
-    editor = device_wizard.DeviceEditor([], existing=device, project={"devices": [device]})
+    editor = device_editor.DeviceEditor([], existing=device, project={"devices": [device]})
     told = []
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), ""))
     monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[2]))

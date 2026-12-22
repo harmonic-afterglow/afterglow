@@ -118,7 +118,7 @@ def test_a_remote_without_activities_has_no_activities_tab(qapp_or_skip, remote)
 
 
 def test_the_device_editor_shows_only_the_listed_pages(qapp_or_skip, remote):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = remote(_profile(device_pages=["identity", "commands"]))
     editor = DeviceEditor([], existing={"id": "1", "label": "TV"}, project=project)
     assert editor.section_names() == ["identity", "commands"]
@@ -127,7 +127,7 @@ def test_the_device_editor_shows_only_the_listed_pages(qapp_or_skip, remote):
 def test_a_hidden_page_keeps_what_the_device_had(qapp_or_skip, remote):
     """Leaving the Timing page out must not reset the device's timing."""
     from afterglow import ir_signal
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = remote(_profile(device_pages=["identity", "commands"]))
     device = {"schema": "afterglow-project-device/1", "id": "1", "label": "TV",
               "type": "Television", "mfr": "T", "model": "M",

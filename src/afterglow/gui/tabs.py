@@ -20,7 +20,8 @@ from .activity_wizard import ActivityEditor, ActivityWizard, one_activity_a_butt
 from .activity_buttons import know_project_pictures, know_project_settings
 from .icons import pixmap as type_pixmap
 from .constants import user_folder
-from .device_wizard import DeviceEditor, DeviceWizard
+from .device_editor import DeviceEditor
+from .device_wizard import DeviceWizard
 from .rf_routing import rf_get, rf_label, rf_set
 from .drag_rows import RowDragger, moved_list
 from .widgets import bold, sep

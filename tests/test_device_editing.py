@@ -92,7 +92,7 @@ def test_showing_the_code_does_not_lose_the_stored_bytes(templates):
 
 # swapping the model
 def swapped(templates, was, now):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     device = made(templates, was)
     editor = DeviceEditor(templates, existing=device,
                           project={"devices": [device], "settings": {}})
@@ -131,7 +131,7 @@ def test_a_swapped_device_builds(templates, build):
 
 def test_the_editor_can_say_which_commands_activities_rely_on(templates):
     """So a swap that takes one away can be reported rather than discovered later."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     device = {"id": "40009001", "label": "Media Centre", "type": "MediaCenterPC",
               "commands": [["MyTV", "My TV", "00", "00", None]]}
     project = {"devices": [device], "settings": {}, "activities": [
@@ -179,7 +179,7 @@ def test_a_key_button_opens_its_own_row_after_a_row_above_is_removed(
 
 def test_switching_model_keeps_the_device_s_name(templates):
     """The page says the device keeps its name; Change model renamed it to the model."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     device = dict(made(templates, "Captured Controller"), label="Living Room TV")
     editor = DeviceEditor(templates, existing=device,
                           project={"devices": [device], "settings": {}})
@@ -190,7 +190,7 @@ def test_switching_model_keeps_the_device_s_name(templates):
 def test_switching_to_a_model_without_properties_drops_the_old_ones(templates):
     """Change model kept the old model's Advanced properties when the new one has none:
     a disc count stayed with a player that has no changer."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     device = dict(made(templates, "Captured Controller"), properties={"NumDiscs": "5"})
     editor = DeviceEditor(templates, existing=device,
                           project={"devices": [device], "settings": {}})

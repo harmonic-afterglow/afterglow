@@ -143,7 +143,7 @@ def imported_device():
 
 def edited(templates, existing):
     """Open a device in the edit dialog and immediately accept it, unchanged."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     dialog = DeviceEditor(templates, existing=existing,
                           project={"devices": [existing], "settings": {}})
     return dialog._collect()

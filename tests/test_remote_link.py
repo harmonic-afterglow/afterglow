@@ -446,8 +446,8 @@ def test_remote_operations_run_off_the_main_thread():
     # are fine; hand-pumping the event loop is not.
     assert "run_with_progress" in (gui / "device_commands.py").read_text()
     assert "QTimer" in (gui / "blaster_scan.py").read_text()
-    for module in ("device_wizard", "device_search", "device_commands", "rf_routing",
-                   "blaster_scan"):
+    for module in ("device_wizard", "device_editor", "device_search", "device_commands",
+                   "rf_routing", "blaster_scan"):
         source = (gui / f"{module}.py").read_text()
         assert "processEvents" not in source, (
             f"{module} pumps events by hand instead of using a worker or a timer")

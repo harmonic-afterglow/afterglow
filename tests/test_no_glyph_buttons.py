@@ -55,7 +55,7 @@ def test_no_button_is_a_bare_glyph(remote, qapp_or_skip, monkeypatch, tmp_path):
     from afterglow.gui import usb_driver
     from afterglow.gui.activity_wizard import ActivityEditor
     from afterglow.gui.app import MainWindow
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     monkeypatch.setattr(usb_driver, "offer_before_operation", lambda *_a, **_k: None)
     project = projects.project_for(remote)
     profile = remotes.get(remote)

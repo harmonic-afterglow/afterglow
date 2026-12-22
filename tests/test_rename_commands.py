@@ -21,7 +21,7 @@ def _device():
 
 
 def test_a_renamed_command_keeps_its_code_and_its_place(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = {"settings": {"remote": "harmony-one"}, "devices": [_device()],
                "activities": []}
     editor = DeviceEditor([], existing=project["devices"][0], project=project)
@@ -54,10 +54,10 @@ def test_the_activities_follow_a_renamed_command():
 
 
 def test_save_says_why_a_device_cannot_be_saved(qapp_or_skip, monkeypatch, problem_boxes):
-    from afterglow.gui import device_wizard
+    from afterglow.gui import device_editor
     project = {"settings": {"remote": "harmony-one"}, "devices": [_device()],
                "activities": []}
-    editor = device_wizard.DeviceEditor([], existing=project["devices"][0], project=project)
+    editor = device_editor.DeviceEditor([], existing=project["devices"][0], project=project)
     monkeypatch.setattr(editor, "_collect", lambda: (_ for _ in ()).throw(
         ValueError("missing signals for ['X']")))
     editor.accept()
@@ -68,7 +68,7 @@ def test_save_says_why_a_device_cannot_be_saved(qapp_or_skip, monkeypatch, probl
 
 def test_a_command_is_copied_from_another_device_with_its_code(qapp_or_skip):
     """A model's database entry lacked a button the tester's other device had."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     other = dict(_device(), id="8", label="Old TV",
                  commands=[["Picture", "Picture", "", "", None]],
                  signals={"Picture": dict(WAVE, name="Picture")})
@@ -117,7 +117,7 @@ def _codes(names):
 
 
 def _editor(device):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = {"settings": {"remote": "harmony-900"}, "devices": [device], "activities": []}
     return DeviceEditor([], existing=device, project=project)
 
@@ -216,7 +216,7 @@ def test_a_copied_command_brings_its_protocol_definition(qapp_or_skip):
     """A command copied from a device whose protocol only that device carries (a typed
     or Flipper code, a Logitech database protocol) must bring the definition: otherwise
     deleting the source device later leaves the copy with an unknown protocol."""
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     import json
 
     from afterglow import ir_protocol

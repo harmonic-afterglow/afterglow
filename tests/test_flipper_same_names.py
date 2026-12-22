@@ -36,7 +36,7 @@ def test_every_command_of_a_flipper_file_keeps_a_name_of_its_own():
 
 
 def test_a_device_brings_in_all_three_and_says_three(qapp_or_skip, tmp_path, monkeypatch):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.qt import QtWidgets
     path = tmp_path / "remote.ir"
     path.write_text(FILE)

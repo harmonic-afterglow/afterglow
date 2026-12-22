@@ -117,7 +117,7 @@ EDITORS = ["harmony-900", "harmony-1100", "harmony-one", "harmony-650", "harmony
 @pytest.mark.parametrize("remote", EDITORS)
 def test_the_editor_shows_none_chosen_and_saves_none(remote, qapp_or_skip, monkeypatch):
     from afterglow.gui.device_identity import NOT_CHOSEN
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     from afterglow.qt.QtWidgets import QMessageBox
     monkeypatch.setattr(QMessageBox, "warning",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
@@ -134,7 +134,7 @@ def test_the_editor_shows_none_chosen_and_saves_none(remote, qapp_or_skip, monke
 
 
 def test_a_type_picked_in_the_editor_is_saved(qapp_or_skip, monkeypatch):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = _typeless("harmony-900")
     editor = DeviceEditor([], existing=project["devices"][0], project=project)
     combo = editor.page_identity.type_combo
@@ -144,7 +144,7 @@ def test_a_type_picked_in_the_editor_is_saved(qapp_or_skip, monkeypatch):
 
 
 def test_a_device_with_a_type_still_shows_it(qapp_or_skip):
-    from afterglow.gui.device_wizard import DeviceEditor
+    from afterglow.gui.device_editor import DeviceEditor
     project = projects.project_for("harmony-900")
     device = project["devices"][0]
     editor = DeviceEditor([], existing=device, project=project)
