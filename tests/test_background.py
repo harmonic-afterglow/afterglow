@@ -75,3 +75,39 @@ def test_widgets_left_in_a_cycle_are_never_deleted_on_the_worker(qapp_or_skip):
     gc.collect()
     assert len(deleted_on) == 50
     assert set(deleted_on) == {gui}
+
+
+def test_source_check_opens_off_thread_and_reports_on_gui_thread(qapp_or_skip, monkeypatch):
+    from afterglow.gui.source_settings import SourcePreferences, SourceSettingsDialog
+    from afterglow.qt.QtWidgets import QMessageBox
+
+    gui = threading.get_ident()
+    calls = []
+
+    def open_source():
+        calls.append(threading.get_ident())
+        return ["one", "two"]
+
+    def report(parent, title, text):
+        calls.append((threading.get_ident(), title, text))
+
+    monkeypatch.setattr(QMessageBox, "information", report)
+    dialog = SourceSettingsDialog(SourcePreferences())
+    dialog._test_source(open_source, "repository", count_label="devices")
+    assert calls[0] != gui
+    assert calls[1:] == [(gui, "Source Ready", "The repository contains 2 devices.")]
+
+
+def test_cancel_source_check_has_no_result_popup(qapp_or_skip, monkeypatch):
+    from afterglow.gui import background, problem_box
+    from afterglow.gui.source_settings import SourcePreferences, SourceSettingsDialog
+    from afterglow.qt.QtWidgets import QMessageBox
+
+    def cancel(*args, **kwargs):
+        raise background.Cancelled()
+
+    monkeypatch.setattr(background, "call", cancel)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: pytest.fail("success popup"))
+    monkeypatch.setattr(problem_box, "report", lambda *args: pytest.fail("error popup"))
+    dialog = SourceSettingsDialog(SourcePreferences())
+    dialog._test_source(lambda: [], "repository", count_label="devices")

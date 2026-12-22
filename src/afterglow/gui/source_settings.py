@@ -13,7 +13,6 @@ import json
 
 from ..qt.QtCore import QSettings, Qt
 from ..qt.QtWidgets import (
-    QApplication,
     QAbstractItemView,
     QDialog,
     QDialogButtonBox,
@@ -275,9 +274,12 @@ class SourceSettingsDialog(QDialog):
             "online source", count_label="manufacturers")
 
     def _test_source(self, opener, label: str, *, count_label: str):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        from . import background
+
         try:
-            records = opener()
+            records = background.call(self, f"Testing the {label}...", opener)
+        except background.Cancelled:
+            return
         except (OSError, ValueError) as exc:
             from . import problem_box
             problem_box.report(self, "Source Unavailable", exc, "lookup")
@@ -285,5 +287,3 @@ class SourceSettingsDialog(QDialog):
             QMessageBox.information(
                 self, "Source Ready",
                 f"The {label} contains {len(records):,} {count_label}.")
-        finally:
-            QApplication.restoreOverrideCursor()
