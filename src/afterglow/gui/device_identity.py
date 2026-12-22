@@ -162,8 +162,8 @@ class IdentityPage(QWizardPage):
     def apply_template(self, t, keep_name: bool = False):
         """Called by DeviceWizard when SearchPage fires template_selected. `keep_name`:
         Change model in the editor, where the page says the device keeps its name - it
-        was renamed to the new model's."""
-        if t.get("label") and not keep_name:
+        was renamed to the new model's. A name typed by hand is kept in any case."""
+        if t.get("label") and not keep_name and not self._name_typed():
             self.label_edit.setText(t["label"])
         if t.get("type") and t["type"] in self._types:
             index = self.type_combo.findData(t["type"])
@@ -174,10 +174,15 @@ class IdentityPage(QWizardPage):
         self._existing = t
         self.proto_label.setText(self._protocol_text())
 
-    def forget_template(self):
-        """The model picked is given up: the page as it opened."""
+    def _name_typed(self) -> bool:
+        return self.label_edit.isModified() and bool(self.label_edit.text().strip())
+
+    def forget_template(self, keep_name: bool = False):
+        """The model picked is given up: the page as it opened, but for a name typed by
+        hand. `keep_name`: as for apply_template."""
         self._existing, label, mfr, model, device_type = self._opened
-        self.label_edit.setText(label)
+        if not keep_name and not self._name_typed():
+            self.label_edit.setText(label)
         self.mfr_edit.setText(mfr)
         self.model_edit.setText(model)
         self.type_combo.setCurrentIndex(device_type)

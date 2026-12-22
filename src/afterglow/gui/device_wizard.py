@@ -1,10 +1,11 @@
 """Add a device: find it, name it, and learn its commands when no database has it."""
 from .. import remotes
+from . import device_own_work
 from .device_commands import CommandsPage
 from .device_identity import IdentityPage
 from .device_inputs import DeviceInputsPage
 from .device_not_saved import _cannot_save
-from .device_search import SearchPage
+from .device_search import SearchPage, _named
 from .device_spec import _attach_copied, _attach_learned, _carry, _portable_if_possible
 from .device_timing import TimingPage
 from .properties_editor import PropertiesPage
@@ -67,6 +68,7 @@ class DeviceWizard(StepWizard):
         self.page_search.template_selected.connect(self._on_template_selected)
         self.page_search.selection_cleared.connect(self._on_selection_cleared)
         self.page_cmds.learned.connect(self._on_learned)
+        self._filled = device_own_work.state(self)     # the pages before anything is done
 
     def _learning_step(self, *_):
         """The commands step is listed only for a device being learned."""
@@ -96,6 +98,8 @@ class DeviceWizard(StepWizard):
         return [row[0] for row in self.page_cmds.get_commands() if row and row[0]]
 
     def _on_template_selected(self, t):
+        if not self._may_replace(f"Going on with {_named(t)}", f"Use {_named(t)}"):
+            return
         t = _portable_if_possible(t)
         self._loaded_tpl = t
         self._inputs = list(t.get("inputs") or [])
@@ -103,17 +107,26 @@ class DeviceWizard(StepWizard):
         # The type decides which properties are worth offering, so it has to reach the
         # Advanced page before the values do.
         self.page_props.set_kind(t.get("type"))
-        if t.get("properties"):
-            self.page_props.set_values(t["properties"])
+        self.page_props.set_values(t.get("properties") or {})
+        self.page_identity.forget_template()     # nothing of a model picked before
         self.page_identity.apply_template(t)
         self.page_cmds.load_template(t)
         self.page_timing.load_template(t)
         # A model listed without codes, going on to be learned, comes with nothing.
         self.page_identity.show_summary(_summary(t) if t.get("commands") else "")
+        self._filled = device_own_work.state(self)
+
+    def _may_replace(self, doing, button) -> bool:
+        if device_own_work.may_replace(self, self._filled, doing, button):
+            return True
+        self.page_search.keep()
+        return False
 
     def _on_selection_cleared(self):
-        """The model picked is given up for another search: the pages it filled go back
-        to how they opened, so nothing of it reaches the device added in the end."""
+        """A device no source has, to be learned: the pages a model filled go back to how
+        they opened, so nothing of it reaches the device added in the end."""
+        if not self._may_replace("Starting a device that is not listed", "Start a new device"):
+            return
         blank = self._existing
         self._loaded_tpl = None
         self._inputs = list(blank.get("inputs") or [])
@@ -123,6 +136,7 @@ class DeviceWizard(StepWizard):
         self.page_props.set_kind(blank.get("type"))
         self.page_props.set_values(blank.get("properties") or {})
         self.page_identity.forget_template()
+        self._filled = device_own_work.state(self)
 
     def rf_token(self):
         """The IR output the user chose, applied by the caller once the id is known."""

@@ -110,6 +110,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   another the database has no codes for, typing a new search or changing the source left
   Next on, and the first model was added. A model that says no waits of its own also got
   those of the one picked before it.
+- **Another model no longer throws away what you did without asking.** In Add Device and
+  Change model, picking another model silently replaced codes you had learned, typed,
+  copied or read from a file, and your other changes. Afterglow now names them and asks,
+  and keeps them unless you say otherwise. A name you typed stays either way.
+- **Change model: picking a model without codes gives up the one picked before it.** Save
+  still changed the device to that first model. The device now goes back to what it was
+  when the editor opened, and the page says which model it is being changed to.
 - **"Learn its commands" is offered only for the model picked now.** It stayed after
   another model was picked, and still learned the one without codes.
 - **Two commands on one key are warned of as soon as the Commands page opens, for every

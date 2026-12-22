@@ -21,8 +21,9 @@ from .widgets import _SuggestBox, bold, build_repo_index
 
 class SearchPage(QWizardPage):
     """Step 1 - search the device database by typing manufacturer then model."""
+    # Another choice than the one the dialog's pages hold: a model, or none of any
+    # source's. The dialog fills its pages anew, or calls keep() to go on with them.
     template_selected = pyqtSignal(dict)
-    # the model handed on with template_selected is no longer the one picked
     selection_cleared = pyqtSignal()
 
     def __init__(self, templates, existing, parent=None, source_preferences=None,
@@ -53,7 +54,15 @@ class SearchPage(QWizardPage):
         # Next is gated on this. "Not listed" is the one source that needs no selection,
         # because it exists precisely for devices the database does not have.
         self._chosen = False
-        self._handed_on = False         # a model went out with template_selected
+        # The choice the dialog's pages hold: its model if it has one, whether it is
+        # learned, and the source it was made in. Typing or another source changes none
+        # of it, so whatever was done on those pages is there until another choice.
+        self._replacing = replacing
+        self._held = None
+        self._held_learning = False
+        self._held_source = 0
+        self._kept = False
+        self._to_learn = None           # the listed model going on to be learned
         self._about_choice = False      # the status line speaks of a model picked
         # The window answers until the progress dialog of a slow question shows, so
         # another model or source can be picked meanwhile: an answer is used only
@@ -160,6 +169,7 @@ class SearchPage(QWizardPage):
 
         # Confirmation label
         self._status_lbl = QLabel()
+        self._status_lbl.setWordWrap(True)
         self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(False)
         layout.addWidget(self._status_lbl)
@@ -220,9 +230,9 @@ class SearchPage(QWizardPage):
         self.completeChanged.emit()
 
     def _drop_choice(self):
-        """What was picked is no longer what the page asks for: Next goes, what the
-        status line said of it, and what the pages after this one took from it. An
-        answer still on its way for it is not used either."""
+        """What was picked is no longer what the page asks for: Next goes, and what the
+        status line said of it. An answer still on its way for it is not used either.
+        The pages after this one keep what they hold until another choice is made."""
         self._asked += 1
         self._learn_instead = None
         self._learn_instead_btn.setVisible(False)
@@ -231,13 +241,71 @@ class SearchPage(QWizardPage):
             self._status_lbl.setVisible(False)
             self._capabilities.setVisible(False)
         self._set_chosen(False)
-        if self._handed_on:
-            self._handed_on = False
-            self.selection_cleared.emit()
+        self._say_still_changed()
 
     def _hand_on(self, template):
-        self._handed_on = True
-        self.template_selected.emit(template)
+        """Give the dialog the choice made: a model, or None for a device no source has.
+        The one its pages hold already, made again, leaves them as they are."""
+        learning = self.search_type.currentData() == "learn"
+        same = (template == self._held if template is not None
+                else learning and self._held_learning)
+        if not same and not self._offer(template):
+            self._go_back_to_held()
+            return
+        if not same:
+            self._held, self._held_learning = template, learning
+        self._held_source = self.search_type.currentIndex()
+
+    def _offer(self, template) -> bool:
+        """Whether the dialog took the choice."""
+        self._kept = False
+        if template is None:
+            self.selection_cleared.emit()
+        else:
+            self.template_selected.emit(template)
+        return not self._kept
+
+    def keep(self):
+        """The dialog's answer to a choice it does not take: its pages stay as they are."""
+        self._kept = True
+
+    def _go_back_to_held(self):
+        if self._replacing:
+            self._about_choice = True
+            self._say("The device was left as it is.", "done")
+            self._say_still_changed()
+            return
+        if self.search_type.currentIndex() != self._held_source:
+            self.search_type.setCurrentIndex(self._held_source)
+        self._about_choice = True
+        self._say("Your changes are kept - click Next to go on with them.", "done")
+        self._set_chosen(True)
+
+    def _say(self, text, kind):
+        self._status_lbl.setText(text)
+        self._status_lbl.setStyleSheet(log_style.text_colour(kind, self._status_lbl))
+        self._status_lbl.setVisible(True)
+        self._capabilities.setVisible(False)
+
+    def _say_still_changed(self):
+        """In the editor, where Save is always there: which model it would save."""
+        if self._replacing and self._held is not None:
+            self._about_choice = True
+            self._say(f"This device is still being changed to {_named(self._held)}.", "warning")
+
+    def _brings_nothing(self):
+        """The model picked has no codes, or they could not be fetched. Adding, Next is
+        off and nothing is carried on. The editor can always save, so there the change to
+        a model picked before is given up."""
+        if not self._replacing or self._held is None:
+            return
+        why = self._status_lbl.text()
+        if self._offer(None):
+            self._held, self._held_learning = None, False
+            self._say(f"{why} The device keeps the model it had.", "error")
+        else:
+            self._say(f"{why} This device is still being changed to {_named(self._held)}.",
+                      "error")
 
     def isComplete(self):
         """Next is only offered once there is something to carry to the next page.
@@ -272,7 +340,10 @@ class SearchPage(QWizardPage):
         self._learn_note.setVisible(learning)
         self._status_lbl.setVisible(False)
         self._capabilities.setVisible(False)
-        if archive:
+        self._say_still_changed()
+        if learning:
+            self._hand_on(self._to_learn)
+        elif archive:
             self._archive = None
             self._open_archive()
         elif self._external_mode():
@@ -315,7 +386,7 @@ class SearchPage(QWizardPage):
                 self._status_lbl.setStyleSheet(
                     log_style.text_colour("error", self._status_lbl))
                 self._status_lbl.setVisible(True)
-        elif not learning:
+        else:
             self._archive = None
             self._repo_index = self._local_repo_index
             self._mfr_box.set_choices(sorted(self._repo_index.keys()))
@@ -624,6 +695,7 @@ class SearchPage(QWizardPage):
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._capabilities.setVisible(False)
+            self._brings_nothing()
             return
         if asked != self._asked:
             return
@@ -650,19 +722,20 @@ class SearchPage(QWizardPage):
                "remote, or choose another model." if learnable
                else "Choose another model."))
         self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
-        self._status_lbl.setWordWrap(True)
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
         self._learn_instead = dict(device, _template_name=model.name)
         self._learn_instead_btn.setVisible(learnable)
+        self._brings_nothing()
 
     def _learn_listed_model(self):
         """Go on as "Not listed - learn", keeping the listed make, model and type."""
         device = self._learn_instead
         if device is None:
             return
+        self._to_learn = device
         self.search_type.setCurrentIndex(self.search_type.findData("learn"))
-        self._hand_on(device)
+        self._to_learn = None
 
     def _show_capabilities(self, result):
         rows = result["commands"]
@@ -692,6 +765,11 @@ class SearchPage(QWizardPage):
         self._capabilities.setVisible(False)
         self._set_chosen(True)
         self._hand_on(t)
+
+
+def _named(template: dict) -> str:
+    return (project_devices.make_and_model(template.get("mfr"), template.get("model"))
+            or template.get("label") or "another model")
 
 
 def _said(exc, doing: str = "lookup") -> str:

@@ -759,6 +759,13 @@ class CommandsPage(QWizardPage):
                                 f"{len(usable)} command(s) brought in."
                                 + _left_out_text(left_out))
 
+    def brought_in(self) -> list[str]:
+        """The commands whose code the owner brought in here: learned, typed, read from
+        a file or copied from another device."""
+        return [name for r in range(self.table.rowCount())
+                if (name := self._row_name(r))
+                and str(self.table.item(r, 0).data(CODE_KEY) or "").startswith("\x00")]
+
     def learned_captures(self) -> dict:
         """Codes learned, typed or read from a file in this dialog, by the name their row
         has now - one whose row was removed is gone with it."""

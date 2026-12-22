@@ -709,6 +709,7 @@ class DeviceScreenPage(QWizardPage):
         """Start again from another model's page - or from its labels, when it has none."""
         self._explicit = device.get("screen_buttons") is not None
         self._loaded = list(device.get("screen_buttons") or [])
+        self._renamed = {}              # renames of the commands it had before
         self.refresh()
 
     # - Out -------------------------------------------------------------

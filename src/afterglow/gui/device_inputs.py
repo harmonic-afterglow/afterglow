@@ -200,6 +200,7 @@ class DeviceInputsPage(QWizardPage):
 
     def load(self, device: dict) -> None:
         self._loading = True
+        self._renamed = {}              # renames of the commands it had before
         self.refresh_commands()
         inputs = device.get("inputs") or []
         cycle = device.get("input_cycle") or {}

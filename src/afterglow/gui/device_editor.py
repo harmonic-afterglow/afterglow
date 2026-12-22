@@ -10,12 +10,13 @@ import json
 from ..qt.QtWidgets import QMessageBox
 
 from .. import remotes
+from . import device_own_work
 from .device_commands import CommandsPage
 from .device_identity import IdentityPage
 from .device_inputs import DeviceInputsPage
 from .device_not_saved import _cannot_save
 from .device_screen import DeviceScreenPage
-from .device_search import SearchPage
+from .device_search import SearchPage, _named
 from .device_spec import _attach_copied, _attach_learned, _carry, _portable_if_possible
 from .device_timing import TimingPage
 from .properties_editor import PropertiesEditor
@@ -70,6 +71,7 @@ class DeviceEditor(SectionDialog):
                 self.add_section(name, label, pages[name], seldom=seldom)
 
         self.page_search.template_selected.connect(self._on_template_selected)
+        self.page_search.selection_cleared.connect(self._on_model_given_up)
         self.page_cmds.learned.connect(self._on_learned)
         # the device as these pages show it before anything is done in them: on Save,
         # what is still so is written as it was loaded (untouched.as_opened)
@@ -77,6 +79,7 @@ class DeviceEditor(SectionDialog):
             self._opened = json.loads(json.dumps(self._collect(), default=str))
         except Exception:                     # a device the pages cannot say yet
             self._opened = None
+        self._filled = device_own_work.state(self)
 
     def section_shown(self, name):
         if name == "inputs":
@@ -96,21 +99,43 @@ class DeviceEditor(SectionDialog):
         self.page_identity.refresh_protocol()
 
     def _on_template_selected(self, t):
+        if not device_own_work.may_replace(self, self._filled, f"Changing to {_named(t)}",
+                                           f"Change to {_named(t)}"):
+            self.page_search.keep()
+            return
         # Picking a model here replaces the device. Remembering which one is the whole
         # point: without it the pages showed the new model's commands while _collect
         # went on carrying the old model's codes, and the build stopped with dozens of
         # commands that had no code at all.
         self._loaded_tpl = t
+        self._fill(t)
+
+    def _on_model_given_up(self):
+        """The model picked is not wanted after all: the device as it was opened. Its
+        name and IR output are the owner's, as they are when a model is picked."""
+        if self._loaded_tpl is None:
+            return
+        if not device_own_work.may_replace(self, self._filled, "Going back to the old model",
+                                           "Go back"):
+            self.page_search.keep()
+            return
+        self._loaded_tpl = None
+        self._fill(self._existing)
+
+    def _fill(self, t):
         # The type decides which properties are worth offering, so it has to reach the
         # Advanced page before the values do. A model without properties clears the old
         # model's: its disc count stayed with a player that has none.
         self.page_props.set_kind(t.get("type"))
         self.page_props.set_values(t.get("properties") or {})
-        self.page_identity.apply_template(t, keep_name=True)
+        self.page_identity.forget_template(keep_name=True)
+        if self._loaded_tpl is not None:
+            self.page_identity.apply_template(t, keep_name=True)
         self.page_cmds.load_template(t)
         self.page_screen.load(t)
         self.page_timing.load_template(t)
         self.page_inputs.load(t)
+        self._filled = device_own_work.state(self)
 
     def _command_names(self):
         return [row[0] for row in self.page_cmds.get_commands() if row and row[0]]
