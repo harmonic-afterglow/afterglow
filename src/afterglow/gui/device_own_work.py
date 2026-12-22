@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from ..qt.QtWidgets import QMessageBox
 
+from .device_layout_page import apply_pages
+
 # the pages' parts, as the question names them
 PARTS = {"commands": "its commands, keys or power", "inputs": "its inputs or channel numbers",
          "timing": "its timing", "properties": "its advanced settings",
-         "screen": "its page on the screen", "identity": "its type, manufacturer or model"}
+         "screen": "its page on the screen", "layouts": "its Sound or Picture page",
+         "identity": "its type, manufacturer or model"}
 
 
 def state(dialog) -> dict:
@@ -33,6 +36,11 @@ def state(dialog) -> dict:
     if screen is not None:
         out["screen"] = {}
         screen.apply(out["screen"])
+    layouts = getattr(dialog, "layout_pages", None)
+    if layouts:
+        kept = {"type": identity.chosen_type(), "commands": commands.get_commands()}
+        apply_pages(layouts, kept)
+        out["layouts"] = {key: kept.get(key) for key in ("layouts", "layout_buttons")}
     return out
 
 

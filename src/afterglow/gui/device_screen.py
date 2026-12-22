@@ -208,8 +208,9 @@ class DeviceScreenPage(QWizardPage):
         self._title = (existing or {}).get("label") or ""
         # what the remote's build leaves off a page not arranged yet: its own rule
         self._keys_off = remote.device_page_rule if remote is not None else False
-        self._explicit = (existing or {}).get("screen_buttons") is not None
-        self._loaded = list((existing or {}).get("screen_buttons") or [])
+        self._take(existing or {})
+        self._renamed: dict = {}      # {name a command came with: the name followed to}
+        self._dropped: set = set()    # the commands removed whose buttons are gone
         self._entries: list = []
         self._unfolded = False
         self._filling = False
@@ -220,8 +221,12 @@ class DeviceScreenPage(QWizardPage):
         grid = remote.screen_grid("device") if remote is not None else None
         gaps = remote is None or backends.screen_gaps(remote)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.top = QHBoxLayout()               # over the page: a layout page's own row
+        outer.addLayout(self.top)
+        layout = QHBoxLayout()
+        outer.addLayout(layout, 1)
 
         # the commands, to add from
         self.side = QWidget()
@@ -365,18 +370,27 @@ class DeviceScreenPage(QWizardPage):
         return box
 
     # - What is shown --------------------------------------------------
-    def follow(self, renames: dict):
+    def follow(self, renames: dict, removed=()):
         """Keep the page's buttons on commands renamed on the Commands page - {the name
         each came with: its name now}. The page named them by the old name, and a button
-        whose command it could not find was dropped."""
-        applied = getattr(self, "_renamed", {})
+        whose command it could not find was dropped. A rename undone is followed back. The
+        buttons of a command ``removed`` there go first, so another command renamed to its
+        name does not take them over."""
+        applied = self._renamed
+        gone = {applied.get(name, name) for name in removed if name not in self._dropped}
+        self._dropped |= set(removed)
+        if gone:
+            self._loaded = [entry for entry in self._loaded
+                            if entry is None or entry[0] not in gone]
+            self._entries = [entry for entry in self._entries
+                             if entry is None or entry[0] not in gone]
         current = {}
-        for original, now in (renames or {}).items():
+        for original, now in {**{name: name for name in applied if name not in removed},
+                              **(renames or {})}.items():
             last = applied.get(original, original)
             if last != now:
                 current[last] = now
             applied[original] = now
-        self._renamed = applied
         if not current:
             return
         self._loaded = [entry if entry is None or entry[0] not in current
@@ -392,10 +406,19 @@ class DeviceScreenPage(QWizardPage):
             device["screen_buttons"] = self._loaded
         return device
 
+    def _take(self, device: dict):
+        """The page as `device` keeps it: its own buttons, or that it has none."""
+        self._explicit = device.get("screen_buttons") is not None
+        self._loaded = list(device.get("screen_buttons") or [])
+
+    def _shown(self, device: dict) -> list:
+        """The buttons `device`'s page has on the remote: its own, else the default's."""
+        return project_devices.screen_buttons(device, self._keys_off)
+
     def refresh(self):
         """Show the page and the commands as the device has them now."""
         device = self._device()
-        self._entries = project_devices.screen_buttons(device, self._keys_off)
+        self._entries = self._shown(device)
         self.commands.clear()
         # by name, to be found: the device's own order is a catalogue's, or no order
         for row in sorted(device["commands"], key=lambda row: natural(row[0])):
@@ -707,9 +730,8 @@ class DeviceScreenPage(QWizardPage):
 
     def load(self, device: dict):
         """Start again from another model's page - or from its labels, when it has none."""
-        self._explicit = device.get("screen_buttons") is not None
-        self._loaded = list(device.get("screen_buttons") or [])
-        self._renamed = {}              # renames of the commands it had before
+        self._take(device)
+        self._renamed, self._dropped = {}, set()     # those of the commands it had before
         self.refresh()
 
     # - Out -------------------------------------------------------------

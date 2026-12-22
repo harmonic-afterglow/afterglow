@@ -48,7 +48,9 @@ skip their caller's next instruction, are left out together with what they skip.
   with other than both keeps the list (`layouts`). Their rows, in order and under their
   labels, are the device's own Sound and Picture buttons (`layout_buttons`); a command
   only a row sends is named by it (the 659's receiver: Straight, Hall, Jazz...), after
-  the page's, power's and inputs' names and before `Signal n`.
+  the page's, power's and inputs' names and before `Signal n`. Where such a page's OK or
+  arrow keys send another signal than the page's ([platform.md](platform.md), A device),
+  that signal is a command, and the key is read as the page's.
 
 ## Signals
 

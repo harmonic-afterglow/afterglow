@@ -51,7 +51,7 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | Key | Type | Meaning |
 |---|---|---|
 | `tabs` | list | which of `devices`, `activities`, `settings` and `flash` are shown. `devices` and `flash` are required. |
-| `device_pages` | list | the device editor's pages: `search`, `identity`, `commands`, `screen`, `inputs`, `timing`, `advanced` |
+| `device_pages` | list | the device editor's pages: `search`, `identity`, `commands`, `screen`, `sound`, `picture`, `inputs`, `timing`, `advanced`. `sound` and `picture` arrange the pages the Sound and Picture keys show on a device's own page (the 688 family); they need `activity_layouts`, and a skin in `skins_without_layouts` has neither. |
 | `activity_pages` | list | the activity editor's pages: `identity`, `roles`, `favourites`, `screen_buttons`, `hard_buttons`, `startup`, `power`, `advanced`. A move to another remote keeps screen buttons and favourites only where the target lists them (`migrate.py`). |
 | `settings` | list | the Remote Settings rows: `output_file`, `owner`, `language`, `rf_blasters`, `theme`, `background`, `slideshow`, `assistant`, `welcome`, `preferences` |
 | `pictures` | object | the owner's own pictures, for the `background` and `slideshow` rows: `{"background": {"size": [w, h]}, "slideshow": {"size": [w, h], "most": n}}`. A picture chosen is cropped and brought to `size`; `most` is how many there may be (1). |

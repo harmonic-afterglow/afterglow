@@ -275,6 +275,8 @@
       "identity",
       "commands",
       "screen",
+      "sound",
+      "picture",
       "inputs",
       "timing"
     ],

@@ -366,14 +366,17 @@ def _device():
 
 @pytest.fixture()
 def editor(wizard):
+    return _editor(_device(), "harmony-650")
+
+
+def _editor(device, remote):
     import copy
 
     from afterglow.gui.device_editor import DeviceEditor
     from afterglow.gui.source_settings import SourcePreferences
-    device = _device()
     made = DeviceEditor([_model("Local")], existing=device,
                         project={"devices": [copy.deepcopy(device)], "activities": [],
-                                 "settings": {"remote": "harmony-650"}},
+                                 "settings": {"remote": remote}},
                         source_preferences=SourcePreferences(
                             local_devices=True, logitech_online=True,
                             flipper_irdb_online=False, irdb_online=False))
@@ -466,3 +469,40 @@ def test_a_look_at_every_page_is_not_a_change(editor, asked):
         editor.show_section(section)
     _pick(editor, "Other")
     assert not asked and editor._loaded_tpl["model"] == "Other"
+
+
+def _arrange(editor, how):
+    page = editor.layout_pages["sound"]
+    editor.show_section("sound")
+    if how == "buttons":
+        page.commands.item(0).setSelected(True)
+        page._add()
+    else:
+        page.opens_box.click()
+
+
+@pytest.mark.parametrize("how", ["buttons", "switched off or on"])
+def test_a_sound_page_arranged_by_hand_is_asked_about(wizard, asked, how):
+    """The 688 family's own Sound and Picture pages are the owner's work like the rest."""
+    editor = _editor(_device(), "harmony-688")
+    _arrange(editor, how)
+    made = _saved(editor)
+    assert "layouts" in made or "layout_buttons" in made
+    _pick(editor, "Good")
+    assert len(asked) == 1 and "- its Sound or Picture page\n" in asked[0]
+    assert "timing" not in asked[0] and _saved(editor) == made
+    asked.answer = "replace"
+    _pick(editor, "Good")
+    made = _saved(editor)
+    assert made["model"] == "Good" and not {"layouts", "layout_buttons"} & set(made)
+
+
+@pytest.mark.parametrize("how", ["Bare", "Broken", "learn"])
+def test_a_change_given_up_brings_the_sound_page_back(wizard, asked, how):
+    device = dict(_device(), layouts=["sound"], layout_buttons={"sound": [["Louder", "Up"]]})
+    editor = _editor(device, "harmony-688")
+    _pick(editor, "Good")
+    for section in editor.section_names():
+        editor.show_section(section)
+    _give_up(editor, how)
+    assert _saved(editor) == device and not asked

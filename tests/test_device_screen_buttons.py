@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from afterglow import project_devices
+from afterglow import ir_signal, project_devices
 
 from conftest import entries_of
 
@@ -222,6 +222,61 @@ def test_the_screen_page_arranges_a_device_s_buttons(qapp_or_skip):
     page._clear()
     page.apply(spec)
     assert spec["screen_buttons"] == []
+
+
+def _rename(editor, old, new):
+    table = editor.page_cmds.table
+    for row in range(table.rowCount()):
+        if table.item(row, 0).text() == old:
+            table.item(row, 0).setText(new)
+            return
+    raise AssertionError(old)
+
+
+def _delete(editor, name):
+    table = editor.page_cmds.table
+    row = next(r for r in range(table.rowCount()) if table.item(r, 0).text() == name)
+    table.clearSelection()
+    table.selectRow(row)
+    editor.page_cmds._remove_selected()
+
+
+def _edited_page(monkeypatch, change) -> list:
+    """The page of a 900's device with Hall and Mute on it, after its editor was opened,
+    changed and saved."""
+    from afterglow.gui import tabs
+    from test_ok_marks_unsaved import _accepting
+    names = ("Hall", "Mute", "Surround")
+    device = _device([(name, "") for name in names], id=1, label="Amp",
+                     screen_buttons=[["Hall", "Hall"], ["Mute", "Quiet"]],
+                     signals={name: ir_signal.protocol_signal(
+                         "samsung32", {"address": 7, "command": n}, name=name)
+                         for n, name in enumerate(names)})
+    project = project_devices.normalise_project(
+        {"devices": [device], "activities": [], "settings": {"remote": "harmony-900"}})
+    _accepting(monkeypatch, tabs.DeviceEditor, change)
+    tabs.DevicesTab(project, []).edit_device(0)
+    return project["devices"][0]["screen_buttons"]
+
+
+def test_a_rename_undone_keeps_the_page_s_button(qapp_or_skip, monkeypatch):
+    """The page followed the first name and lost the button when it came back."""
+    def change(editor):
+        _rename(editor, "Hall", "Concert")
+        editor.show_section("screen")
+        _rename(editor, "Concert", "Hall")
+    assert _edited_page(monkeypatch, change) == [["Hall", "Hall"], ["Mute", "Quiet"]]
+
+
+@pytest.mark.parametrize("visit", [False, True], ids=["straight", "seen-between"])
+def test_a_command_renamed_to_a_removed_ones_name_does_not_take_its_button(
+        qapp_or_skip, monkeypatch, visit):
+    def change(editor):
+        _delete(editor, "Hall")
+        if visit:
+            editor.show_section("screen")
+        _rename(editor, "Surround", "Hall")
+    assert _edited_page(monkeypatch, change) == [["Mute", "Quiet"]]
 
 
 def test_the_rest_of_the_commands_are_added_and_the_ones_on_the_page_are_grey(

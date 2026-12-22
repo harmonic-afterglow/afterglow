@@ -52,6 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A device's page is arranged on its Screen page: which commands it lists, in what
     order, under what text. A configuration reads back with its pages as they were.
   - Sound and Picture layouts for each activity, each edited in a window of its own.
+  - A device's own Sound and Picture pages are arranged in its editor, as its Screen page
+    is: which buttons each shows, in what order, under what text, and whether the device
+    has the page. One nobody arranged says it is the default and shows what the remote
+    will. A configuration reads back with their buttons as they were.
   - An activity can send one command as it is left (a player's Stop), however it is
     left, as Logitech's own 620 and 659 configurations did.
   - Remote settings: how long the backlight stays on, which keys light it, and a welcome
@@ -86,6 +90,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A device's Screen page keeps its buttons through more renames.** A command renamed and
+  named back lost its button if the page was looked at in between, and a command renamed
+  to a removed one's name took over the removed one's button.
 - **Learning on the One, 600, 650, 665, 700 and 5xx: a key not pressed in time says so.**
   It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
   wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,

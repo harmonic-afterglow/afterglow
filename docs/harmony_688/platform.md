@@ -171,16 +171,21 @@ A device brings, in Logitech's configurations and in a generated one:
   table sends the bound commands, in this order, then `FD`, Help held, shows the key map.
 - **Sound and Picture Mode pages**, type 6, from Sound and Picture (`8A` `A5` on the
   688): the device's name, then "(Sound Mode)" or "(Picture Mode)" as a second title
-  line, then its sound or picture commands. Each keeps the page's key table - on the 676
-  and 670 Logitech sometimes sent another signal from OK there - with its own key going
-  back to the page and the other key to the other mode page; `FD` shows a key map of the
-  same pictures. Logitech gave a TV, player or recorder both, an AV receiver and the
-  Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
+  line, then its sound or picture commands. Each keeps the page's key table, with its
+  own key going back to the page and the other key to the other mode page; `FD` shows a
+  key map of the same pictures. Of the 82 mode pages in ten Logitech configurations
+  (620, 659, 670, 676 and 688), 78 have the page's keys sending the same signals. The
+  other four bind the same keys and send another signal from some: OK on the Sound and
+  Picture pages of one 676 device and the Picture page of another, and OK and the arrows
+  on a 659 receiver's Sound page. A build does not make that difference: a mode page's
+  keys are the page's. Logitech gave a TV, player or recorder both, an AV receiver and
+  the Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
   Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in Picture (none in
   2012). A generated configuration gives them as every remote with the two keys does
   (`activity_layouts.device_kinds`, by the device's type), lists the rows the device
-  keeps (`layout_buttons`, as an import reads them), else its sound or picture settings
-  by name (`activity_layouts.device_buttons`), and shows the page's key map from both.
+  keeps (`layout_buttons`, as an import reads them or its Sound and Picture pages in the
+  device editor arrange them), else its sound or picture settings by name
+  (`activity_layouts.device_buttons`), and shows the page's key map from both.
 - **A key map**, type 3: a picture for each bound key - "Button:", the key, "Action:",
   "IR: " and the command, "-Exit" - in the order of the second table.
 - **The devices list**, type 4, its items in font 0, shown by Devices (`AC`) in the Off
