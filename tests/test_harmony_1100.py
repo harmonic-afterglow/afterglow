@@ -359,3 +359,22 @@ def test_command_and_macro_favourites_survive_an_import(tmp_path, unpacked):
                                ["command", "40009003", "OK"]], None],
         ["BBC", "channel", "12", None]]
     assert activity["channel_confirm"] == "Select"
+
+
+def test_recording_without_frequency_does_not_get_an_invented_carrier():
+    signal = ir_signal.waveform([900, -450, 900, -450])
+    from afterglow.backends.harmony_pk import backend
+    from afterglow.problems import Problem
+
+    with pytest.raises(Problem, match="D1.*Mute.*no carrier frequency"):
+        backend._lower_for_playback([_device("1", {"Mute": signal})], {})
+
+
+def test_unmodulated_protocol_is_refused_instead_of_failing_during_rendering():
+    from afterglow import ir_protocol
+
+    definition = dict(ir_protocol.catalog()["nec1"], modulation={"kind": "unmodulated"})
+    signal = ir_signal.protocol_signal("nec1", {"address": 4, "command": 8})
+    with pytest.raises(ValueError, match="unmodulated"):
+        ssir_sequence.for_signal(signal, press_presilence=1000, hold_presilence=50,
+                                 library={"nec1": definition})

@@ -806,6 +806,9 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
 def _unplayable(signal, exc) -> str:
     """Why a command cannot be played back, in words for the person: the reason the
     renderer gave is for the log."""
+    from .ssir_sequence import MissingCarrier
+    if isinstance(exc, MissingCarrier):
+        return str(exc)
     if signal is None:
         return "no code was saved for it"
     if signal.get("kind") == "backend-opaque":

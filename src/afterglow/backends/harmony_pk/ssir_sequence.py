@@ -296,19 +296,25 @@ def _recorded(recording: dict) -> tuple[list[int], list[int]]:
     return press, repeat
 
 
+class MissingCarrier(ValueError):
+    """The 1100 needs a frequency to create a new carrier descriptor."""
+
+
 def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int]]]]:
     """(carrier Hz, [(press pulses, hold pulses) per toggle state])."""
     from ... import ir_protocol, ir_signal
     if signal["kind"] == "waveform":
         # One variant per recording: a toggling command read from a Harmony One has two,
         # which the 1100 plays in turn as it does a protocol's toggle states.
-        return int(signal.get("carrier_hz") or 38000), [
+        if not signal.get("carrier_hz"):
+            raise MissingCarrier("the recording has no carrier frequency")
+        return int(signal["carrier_hz"]), [
             _recorded(recording) for recording in ir_signal.recordings(signal)]
     if signal["kind"] != "protocol":
         raise ValueError(f"a {signal['kind']} signal has nothing to play back")
     from collections.abc import Mapping
     definitions = library if isinstance(library, Mapping) else ir_protocol.catalog(library)
-    variants, state, carrier = [], None, 38000
+    variants, state, carrier = [], None, None
     for _ in range(_MAX_VARIANTS):
         press, after = ir_protocol.render_transmission(signal, phase="press", state=state,
                                                        library=library)
@@ -316,7 +322,11 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
                                                          state=after, library=library)
         release, _ignored = ir_protocol.render_transmission(signal, phase="release",
                                                             state=after, library=library)
-        carrier = press["carrier_hz"] if press else carrier
+        frame = press or hold or release
+        if frame:
+            carrier = frame.get("carrier_hz")
+            if not carrier:
+                raise MissingCarrier("the protocol is unmodulated")
         pressed = list(press["pulses_us"]) if press else []
         # The hold frames a press must send however short the tap (a protocol's
         # hold_minimum): in the press, as the One sends them and the 900's Code counts
@@ -340,6 +350,8 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
             break                                   # the toggle state has cycled back
         variants.append(pair)
         state = after
+    if carrier is None:
+        raise ValueError("the protocol has no press waveform")
     return carrier, variants
 
 

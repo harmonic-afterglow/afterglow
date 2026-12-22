@@ -95,7 +95,8 @@ command a press and a hold sequence and numbers them as Logitech does: a device 
   per toggle state, until the protocol's state comes back round; a press is the device's
   `PressPreSilence` and one frame; a hold is its `HoldPreSilence` and one frame, then the
   frame repeated while held, where the repeat point is. The carrier descriptor's on-time
-  is half its period, as in every descriptor seen.
+  is half its period, as in every descriptor seen. A new descriptor needs a known
+  frequency. The builder refuses recordings without one and unmodulated protocols.
 
 The table is laid out as Logitech's are - each sequence's waveforms, its carrier
 descriptors, its record; then the device tables; the root last - and a waveform
