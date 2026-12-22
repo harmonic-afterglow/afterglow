@@ -790,6 +790,8 @@ class MainWindow(QMainWindow):
 
         Flash builds on its own; this is for keeping or sharing the file itself. The
         build is shown on the Flash tab, where its log is."""
+        if not self.update_tab.can_build():
+            return
         self.settings_tab.save()
         suggested = self.update_tab.out_path()
         path, _ = QFileDialog.getSaveFileName(

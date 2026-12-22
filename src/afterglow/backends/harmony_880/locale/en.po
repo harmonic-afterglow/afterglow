@@ -1,0 +1,518 @@
+# Translations for harmony-880.
+msgid ""
+msgstr ""
+"Project-Id-Version: harmony-880\n"
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The Activities menu: a screen's title, top left; about 120 pixels in the title font
+msgctxt "activities.title"
+msgid "Choose an Activity"
+msgstr "Choose an Activity"
+
+#. Last in the Activities menu, opens the options: a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "activities.options"
+msgid "System Options"
+msgstr "System Options"
+
+#. The Devices list: a screen's title, top left; about 120 pixels in the title font
+msgctxt "devices.title"
+msgid "Devices"
+msgstr "Devices"
+
+#. An 880 Pro's Sound screen; {name} is an activity or a device: a screen's title, top left; about 120 pixels in the title font
+#, python-brace-format
+msgctxt "layout.sound"
+msgid "{name} (Sound)"
+msgstr "{name} (Sound)"
+
+#. An 880 Pro's Picture screen; {name} is an activity or a device: a screen's title, top left; about 120 pixels in the title font
+#, python-brace-format
+msgctxt "layout.picture"
+msgid "{name} (Picture)"
+msgstr "{name} (Picture)"
+
+#. An activity's favourite channels; {activity} is its name: a screen's title, top left; about 120 pixels in the title font
+#, python-brace-format
+msgctxt "favourites.title"
+msgid "Fav. {activity}:"
+msgstr "Fav. {activity}:"
+
+#. A favourite with neither a name nor a logo: a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#, python-brace-format
+msgctxt "favourites.unnamed"
+msgid "Favorite {number}"
+msgstr "Favorite {number}"
+
+#. While an activity starts, and over the assistant's notes: a screen's title, top left; about 120 pixels in the title font
+#, python-brace-format
+msgctxt "start.title"
+msgid "{activity}:"
+msgstr "{activity}:"
+
+#. While an activity starts: a message in the middle of the screen; about 124 pixels a line
+msgctxt "start.wait"
+msgid "Starting Activity...\nPlease keep the\nremote pointed at your\nsystem."
+msgstr "Starting Activity...\nPlease keep the\nremote pointed at your\nsystem."
+
+#. Over the assistant's notes after Off: a screen's title, top left; about 120 pixels in the title font
+msgctxt "off.title"
+msgid "PowerOff:"
+msgstr "PowerOff:"
+
+#. Over Help's questions after Off: a screen's title, top left; about 120 pixels in the title font
+msgctxt "off.help-title"
+msgid "PowerOff"
+msgstr "PowerOff"
+
+#. When the battery is almost empty; the arrow is the key right of the screen's foot: a message in the middle of the screen; about 124 pixels a line
+msgctxt "battery.low"
+msgid "Battery level low!\nPlace the remote\nin recharging stand to\ncharge battery.\n\nPress \"-->\""
+msgstr "Battery level low!\nPlace the remote\nin recharging stand to\ncharge battery.\n\nPress \"-->\""
+
+#. While the remote is on USB: a message in the middle of the screen; about 124 pixels a line
+msgctxt "usb.connected"
+msgid "USB CONNECTED"
+msgstr "USB CONNECTED"
+
+#. Between a page's number and how many there are; about 14 pixels in the page counter's font, which has no room for accents
+msgctxt "page.of"
+msgid "OF"
+msgstr "OF"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "options.title"
+msgid "System Options:"
+msgstr "System Options:"
+
+#. a row across the screen, centred; about 120 pixels a line, two lines at most
+msgctxt "options.assistant-on"
+msgid "Turn Remote\nAssistant on."
+msgstr "Turn Remote\nAssistant on."
+
+#. a row across the screen, centred; about 120 pixels a line, two lines at most
+msgctxt "options.assistant-off"
+msgid "Turn Remote\nAssistant off."
+msgstr "Turn Remote\nAssistant off."
+
+#. a row across the screen, centred; about 120 pixels a line, two lines at most
+msgctxt "options.slides"
+msgid "Start the Slide Show"
+msgstr "Start the Slide Show"
+
+#. a row across the screen, centred; about 120 pixels a line, two lines at most
+msgctxt "options.time"
+msgid "Set the Current Time"
+msgstr "Set the Current Time"
+
+#. Leaves the options: a row across the screen, centred; about 120 pixels a line, two lines at most
+msgctxt "options.done"
+msgid "I'm Done"
+msgstr "I'm Done"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "time.year"
+msgid "Set Time: Year"
+msgstr "Set Time: Year"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "time.month"
+msgid "Set Time: Month"
+msgstr "Set Time: Month"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "time.day"
+msgid "Set Time: Day"
+msgstr "Set Time: Day"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "time.hour"
+msgid "Set Time: Hour"
+msgstr "Set Time: Hour"
+
+#. a screen's title, top left; about 120 pixels in the title font
+msgctxt "time.minute"
+msgid "Set Time: Minute"
+msgstr "Set Time: Minute"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.0"
+msgid "January"
+msgstr "January"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.1"
+msgid "February"
+msgstr "February"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.2"
+msgid "March"
+msgstr "March"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.3"
+msgid "April"
+msgstr "April"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.4"
+msgid "May"
+msgstr "May"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.5"
+msgid "June"
+msgstr "June"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.6"
+msgid "July"
+msgstr "July"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.7"
+msgid "August"
+msgstr "August"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.8"
+msgid "September"
+msgstr "September"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.9"
+msgid "October"
+msgstr "October"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.10"
+msgid "November"
+msgstr "November"
+
+#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "month.11"
+msgid "December"
+msgstr "December"
+
+#. Over the assistant's words; about 122 pixels
+msgctxt "assistant.heading"
+msgid "Remote Assistant:"
+msgstr "Remote Assistant:"
+
+#. the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.welcome"
+msgid "Welcome to your remote."
+msgstr "Welcome to your remote."
+
+#. After Off: the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.off"
+msgid "The remote thinks that all your devices are off. If any devices are still on, press \"Help\" now."
+msgstr "The remote thinks that all your devices are off. If any devices are still on, press \"Help\" now."
+
+#. After an activity's start: the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.ready"
+msgid "The remote has now set up your system for this Activity."
+msgstr "The remote has now set up your system for this Activity."
+
+#. After an activity's start: the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.help"
+msgid "If any devices are not set up correctly, press \"Help\" now."
+msgstr "If any devices are not set up correctly, press \"Help\" now."
+
+#. Above Yes and No: the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.hide"
+msgid "Do you want to hide the Remote Assistant?"
+msgstr "Do you want to hide the Remote Assistant?"
+
+#. the Remote Assistant's words, from the left, broken into lines of about 122 pixels, seven at most
+msgctxt "assistant.hidden"
+msgid "To permanently hide the Remote Assistant, use the software to update your preferences."
+msgstr "To permanently hide the Remote Assistant, use the software to update your preferences."
+
+#. what the bottom right key does under them; about 120 pixels
+msgctxt "assistant.fine"
+msgid "Everything is OK >"
+msgstr "Everything is OK >"
+
+#. what the bottom right key does under them; about 120 pixels
+msgctxt "assistant.ok"
+msgid "OK >"
+msgstr "OK >"
+
+#. an answer beside one of the two bottom keys; about 30 pixels
+msgctxt "answer.yes"
+msgid "Yes"
+msgstr "Yes"
+
+#. an answer beside one of the two bottom keys; about 30 pixels
+msgctxt "answer.no"
+msgid "No"
+msgstr "No"
+
+#. an answer beside one of the two bottom keys; about 30 pixels
+msgctxt "answer.ok"
+msgid "OK"
+msgstr "OK"
+
+#. Help's question, centred; about 122 pixels a line, four lines at most
+msgctxt "help.fixed"
+msgid "Did that fix the problem?"
+msgstr "Did that fix the problem?"
+
+#. {device} is its name: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.on"
+msgid "Is the {device} on?"
+msgstr "Is the {device} on?"
+
+#. {device} is its name: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.now-on"
+msgid "Now is the {device} on?"
+msgstr "Now is the {device} on?"
+
+#. {device} is its name: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.off"
+msgid "Is the {device} off?"
+msgstr "Is the {device} off?"
+
+#. {device} is its name: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.now-off"
+msgid "Now is the {device} off?"
+msgstr "Now is the {device} off?"
+
+#. {device} is its name: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.ensure-on"
+msgid "Ensure the {device} is on."
+msgstr "Ensure the {device} is on."
+
+#. {device} is its name, {input} its input's: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.ensure-input"
+msgid "Ensure the {device} is set to the {input} input."
+msgstr "Ensure the {device} is set to the {input} input."
+
+#. {device} is its name, {input} its input's: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.input"
+msgid "Is the {device} set to the {input} input?"
+msgstr "Is the {device} set to the {input} input?"
+
+#. {device} is its name, {input} its input's: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.now-input"
+msgid "Now is the {device} set to the {input} input?"
+msgstr "Now is the {device} set to the {input} input?"
+
+#. {device} is its name, {state} one of its states and {value} what it should be: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.state"
+msgid "Is the {device} {state} set to {value}?"
+msgstr "Is the {device} {state} set to {value}?"
+
+#. {device} is its name, {state} one of its states and {value} what it should be: Help's question, centred; about 122 pixels a line, four lines at most
+#, python-brace-format
+msgctxt "help.now-state"
+msgid "Now is the {device} {state} set to {value}?"
+msgstr "Now is the {device} {state} set to {value}?"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.0"
+msgid "Sun"
+msgstr "Sun"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.1"
+msgid "Mon"
+msgstr "Mon"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.2"
+msgid "Tue"
+msgstr "Tue"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.3"
+msgid "Wed"
+msgstr "Wed"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.4"
+msgid "Thu"
+msgstr "Thu"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.5"
+msgid "Fri"
+msgstr "Fri"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "weekday.6"
+msgid "Sat"
+msgstr "Sat"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "clock.am"
+msgid "AM"
+msgstr "AM"
+
+#. the status bar's clock; about 20 pixels in the smallest font
+msgctxt "clock.pm"
+msgid "PM"
+msgstr "PM"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.0"
+msgid "Go to Website\nto update settings"
+msgstr "Go to Website\nto update settings"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.1"
+msgid "USB\nInitialization"
+msgstr "USB\nInitialization"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.2"
+msgid "Bootloader\nLocked"
+msgstr "Bootloader\nLocked"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.3"
+msgid "Real Time Clock"
+msgstr "Real Time Clock"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.4"
+msgid "IR LEDs\nand\nPhotodiode"
+msgstr "IR LEDs\nand\nPhotodiode"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.5"
+msgid "FLASH Memory\nID"
+msgstr "FLASH Memory\nID"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.6"
+msgid "FLASH Memory\nErase"
+msgstr "FLASH Memory\nErase"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.7"
+msgid "FLASH Memory\nWrite"
+msgstr "FLASH Memory\nWrite"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.8"
+msgid "FLASH Memory\nClear"
+msgstr "FLASH Memory\nClear"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.9"
+msgid "LCD Module\nFailed"
+msgstr "LCD Module\nFailed"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.10"
+msgid "PLL Failure"
+msgstr "PLL Failure"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.11"
+msgid "BootRAM\nTruncated"
+msgstr "BootRAM\nTruncated"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.12"
+msgid "Safe Mode"
+msgstr "Safe Mode"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.13"
+msgid "Safe Mode\nRequested"
+msgstr "Safe Mode\nRequested"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.14"
+msgid "Battery Low"
+msgstr "Battery Low"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.15"
+msgid "Battery Fast\nCharge"
+msgstr "Battery Fast\nCharge"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.16"
+msgid "Battery Trickle\nCharge"
+msgstr "Battery Trickle\nCharge"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.17"
+msgid "Battery Charge\nComplete"
+msgstr "Battery Charge\nComplete"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.18"
+msgid "IR Sending"
+msgstr "IR Sending"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.19"
+msgid "Invalid\nConfiguration"
+msgstr "Invalid\nConfiguration"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.20"
+msgid "Bootloader\nBad Image"
+msgstr "Bootloader\nBad Image"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.21"
+msgid "Bootloader\nUpgrade Failed"
+msgstr "Bootloader\nUpgrade Failed"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.22"
+msgid "Battery ADC\nNot Calibrated"
+msgstr "Battery ADC\nNot Calibrated"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.23"
+msgid "LightSense ADC\nNot Calibrated"
+msgstr "LightSense ADC\nNot Calibrated"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.24"
+msgid "Revision ADC\nNot Calibrated"
+msgstr "Revision ADC\nNot Calibrated"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.25"
+msgid "Application\nTerminated"
+msgstr "Application\nTerminated"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.26"
+msgid "Configuration\nCorrupted"
+msgstr "Configuration\nCorrupted"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.27"
+msgid "Missing\nLicense"
+msgstr "Missing\nLicense"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.28"
+msgid "USB Connected"
+msgstr "USB Connected"
+
+#. A notice of the firmware's own: a message in the middle of the screen; about 124 pixels a line
+msgctxt "notice.29"
+msgid "Needs to be\nsetup.\nBattery\nCharging"
+msgstr "Needs to be\nsetup.\nBattery\nCharging"

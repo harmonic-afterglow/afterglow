@@ -150,7 +150,7 @@ class FavouritesSheet(QWizardPage):
         if page:
             self.setTitle("Favourites")
             self.setSubTitle(
-                "Channel logos for the touchscreen. Each one tunes to a channel, sends a "
+                "Channel logos for the screen. Each one tunes to a channel, sends a "
                 "command, or runs a macro." if self.logos else
                 "Favourite channels, by name. Each one tunes to a channel, sends a "
                 "command, or runs a macro.")

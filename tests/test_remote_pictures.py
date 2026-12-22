@@ -38,29 +38,32 @@ def pick(monkeypatch, tmp_path):
     return answer
 
 
+@pytest.mark.parametrize(("remote", "size"), [("harmony-1000", (320, 240)),
+                                              ("harmony-880", (128, 160))])
 def test_a_chosen_background_is_made_the_remote_s_size_and_kept_in_the_project(
-        tab, pick, tmp_path):
-    settings = tab()
+        tab, pick, tmp_path, remote, size):
+    settings = tab(remote)
     pick("red")
     settings.background.choose_btn.click()
     settings.save()
     name = settings.project["settings"]["background_picture"]
     with Image.open(tmp_path / "Logos" / name) as kept:
-        assert kept.size == (320, 240)
+        assert kept.size == size
         assert kept.getpixel((0, 0))[:3] == (255, 0, 0)      # filled, no bars
     settings.background.reset_btn.click()
     settings.save()
     assert "background_picture" not in settings.project["settings"]
 
 
+@pytest.mark.parametrize("remote", ["harmony-1000", "harmony-880"])
 def test_the_slideshow_takes_as_many_pictures_as_the_remote_shows(
-        tab, pick, monkeypatch):
+        tab, pick, monkeypatch, remote):
     from afterglow.gui import remote_pictures
     said = []
     monkeypatch.setattr(remote_pictures.QMessageBox, "information",
                         lambda *a: said.append(a[2]))
-    settings = tab()
-    most = remotes.get("harmony-1000").pictures_most("slideshow")
+    settings = tab(remote)
+    most = remotes.get(remote).pictures_most("slideshow")
     pick(*[(at * 20, 0, 0) for at in range(most + 1)])
     settings.slideshow.add_btn.click()
     settings.save()

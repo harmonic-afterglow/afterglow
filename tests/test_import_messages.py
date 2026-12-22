@@ -60,18 +60,18 @@ def test_an_800_mark_refusal_is_said_for_the_person_not_as_a_fault():
 
 
 def test_a_file_from_a_remote_afterglow_does_not_support_names_the_remote(tmp_path):
-    """The payload sniffer used to answer for an unknown header, so an 880's file came
-    out as a fault; it is the 880 that is not supported yet."""
+    """The payload sniffer used to answer for an unknown header, so a 720's file came
+    out as a fault; it is the 720 that is not supported yet."""
     from afterglow import ezhex
     payload = b"PK\x03\x04" + bytes(200)
-    header = (b"<INFORMATION><INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>15</SKIN>"
+    header = (b"<INFORMATION><INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>44</SKIN>"
               b"</INTENDEDVERSION><BINARYDATASIZE>%d</BINARYDATASIZE><CHECKSUM>%d"
               b"</CHECKSUM></INFORMATION>\r\n") % (len(payload), ezhex.checksum(payload))
-    path = tmp_path / "harmony-880.ezhex"
+    path = tmp_path / "harmony-720.ezhex"
     path.write_bytes(header + payload)
     with pytest.raises(Exception) as raised:
         importer.import_file(path)
     said = problems.explain(raised.value, "import", path)
-    assert said.full.startswith("Afterglow cannot open configurations from the Harmony 880 "
+    assert said.full.startswith("Afterglow cannot open configurations from the Harmony 720 "
                                 "yet.")
     assert not said.fault

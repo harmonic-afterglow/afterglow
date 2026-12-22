@@ -1259,7 +1259,19 @@ class UpdateTab(QWidget):
             path = path.with_name(path.name + ".ezhex")
         return path if path.is_absolute() else user_folder("generated") / path
 
+    def can_build(self) -> bool:
+        """Whether anything can be built for the project's remote; says so when not. A
+        read-only one is opened and edited, and asked about no file and no write."""
+        if self._profile().buildable:
+            return True
+        from ..problems import say
+        QMessageBox.information(self, "Not possible yet",
+                                say("build.read_only", model=self._remote_name()))
+        return False
+
     def _ready_to_build(self) -> bool:
+        if not self.can_build():
+            return False
         # Required settings have no defaults on purpose, so ask rather than invent one.
         self.settings.save()
         missing = self.settings.missing()
@@ -1701,14 +1713,18 @@ class UpdateTab(QWidget):
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Flash to Remote")
         box.setText(f"Build this project and write it to the {profile.model}?")
+        tried = (f"no configuration built for it has run on a real {profile.model} yet, "
+                 "only in an emulator. It may not start, or something may not work." if profile.tried else
+                 "configurations built for it have been tried on only a few remotes, so "
+                 "something may not work.")
         box.setInformativeText(
-            f"Support for the {profile.model} is experimental: configurations built "
-            "for it have been tried on only a few remotes, so something may not work.\n\n"
+            f"Support for the {profile.model} is experimental: {tried}\n\n"
             "Before writing, Afterglow saves what is on the remote now to\n"
             f"{backup}\n\n"
             "If the remote does not work afterwards, put that file back with Settings > "
             "Flash a Configuration File, and please send us a problem report "
-            "(Help > Save a Problem Report).")
+            "(Help > Save a Problem Report)."
+            + (f"\n\n{profile.not_answering}" if profile.not_answering else ""))
         write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()

@@ -64,6 +64,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     drawn as the 670, whose case it shares.
   - Learn from remote: a key is learned from the device's own remote through the
     Harmony, as on the One. Tried on a 688; the 676, 670, 659 and 620 not yet.
+- **Harmony 880, 885 and 880 Pro (experimental).** Configurations are read, edited, built
+  and written. What Afterglow builds has run only in an emulator with the remotes' firmware;
+  **none has been written to a real remote yet**, so keep the backup it takes first.
+  - Devices with every command, their power, inputs and delays, and the order the remote
+    lists them in. A command nothing in the file names keeps a number.
+  - Activities with their devices, inputs, keys, screen buttons and macros, in the order
+    of the Activities menu. The Remote Assistant's notes are read past.
+  - Favourite channels, with their logos; on the 880 Pro, Sound and Picture layouts.
+  - Device and activity types, where the picture in the remote's menus tells one.
+  - The remote's settings: backlight timeout, wake when picked up, 12 or 24 hours, the
+    Remote Assistant, one or two columns in the menus, and whether they have pictures.
+  - Your own background and slide show pictures. Remote Settings shows them, and lets you
+    choose others.
+  - The keys view draws all three remotes, from Danny Bloemendaal's harmony-explorations.
+  - Every file is held against the remote's own rules before it is written, and one that
+    breaks them is refused.
+  - A write that stops, or a remote that no longer answers, is met with how to reach its
+    safe mode. In that mode Afterglow can write to the remote, but cannot save or check
+    what is on it.
 
 ### Fixed
 

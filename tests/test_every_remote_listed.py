@@ -5,6 +5,7 @@ MyHarmony's product catalogue (tests/fixtures/logitech-products.tsv), a European
 with "(EMEA)"."""
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -89,3 +90,19 @@ def test_a_european_skin_says_its_plain_name_on_the_remote():
     assert remotes.model_name(profile, 74) == "Harmony 650 (EMEA)"
     assert remotes.printed_name(profile, 74) == "Harmony 650"
     assert remotes.printed_name(profile, 72) == "Harmony 650"
+
+
+def test_a_remote_only_read_is_listed_as_that_and_cannot_be_chosen(qapp_or_skip, monkeypatch):
+    from afterglow.gui.remote_bar import STATUS_MEANING, ChooseRemoteDialog
+    every = [dataclasses.replace(p, status=remotes.READ_ONLY, tried="")
+             if p.id == "harmony-650" else p for p in remotes.load_all()]
+    monkeypatch.setattr(remotes, "load_all", lambda *_a: every)
+    read_only = [p for p in every if p.status == remotes.READ_ONLY]
+    dialog = ChooseRemoteDialog([p for p in remotes.load_all() if p.buildable],
+                                "Your remote", "")
+    items = {item.text(): item for item in map(dialog.list.item, range(dialog.list.count()))}
+    for profile in read_only:
+        for skin in profile.skins:
+            item = items[f"{remotes.model_name(profile, skin)} - read-only"]
+            assert not item.data(256) and not item.flags()
+            assert item.toolTip() == STATUS_MEANING["read-only"]

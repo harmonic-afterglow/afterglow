@@ -90,8 +90,8 @@ def test_profile_firmware_bounds_are_enforced_for_writes():
 def test_an_unshipped_remote_is_still_named_on_import():
     """Dropping the profiles must not make a foreign config unidentifiable rubbish:
     the skin table still says which remote it belongs to."""
-    header = b"<INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>15</SKIN></INTENDEDVERSION>"
-    with pytest.raises(remotes.UnknownRemote, match="Harmony 880"):
+    header = b"<INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>44</SKIN></INTENDEDVERSION>"
+    with pytest.raises(remotes.UnknownRemote, match="Harmony 720"):
         remotes.identify(header)
 
 
@@ -318,10 +318,13 @@ def test_each_remote_has_a_picture_of_its_own_for_every_type():
         folder, fallback = profile.type_icons
         if folder is None:                  # a remote that draws none: the 650, 700
             continue
+        without = (profile.interface.get("type_icons") or {}).get("without", [])
         for name in profile.device_types:
-            assert (folder / "devices" / f"{name}.png").is_file(), (profile.id, name)
+            assert (folder / "devices" / f"{name}.png").is_file() != (name in without), (
+                profile.id, name)
         for _label, name in profile.activity_types:
-            assert (folder / "activities" / f"{name}.png").is_file(), (profile.id, name)
+            assert (folder / "activities" / f"{name}.png").is_file() != (name in without), (
+                profile.id, name)
         if fallback:
             assert (folder / f"{fallback}.png").is_file(), profile.id
     assert remotes.get("harmony-one").type_icons[0].parts[-4:] == (

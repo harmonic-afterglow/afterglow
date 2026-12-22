@@ -19,18 +19,28 @@ from ..qt.QtWidgets import (
 
 STATUS_COLOURS = {"verified": "#2e7d32", "experimental": "#b26a00"}
 
-# What "verified" and "experimental" after a remote's name mean, wherever it is shown:
-# the words alone said nothing to somebody choosing their remote.
+# What "verified", "experimental" and "read-only" after a remote's name mean, wherever it
+# is shown: the words alone said nothing to somebody choosing their remote.
 STATUS_MEANING = {
     "verified": "Verified: configurations built for it have been written to real remotes "
                 "of this model and worked.",
     "experimental": "Experimental: Afterglow builds for it, but it has been tried on few "
-                    "remotes so far. Writing saves what is on the remote first, so it can "
-                    "be put back.",
+                    "remotes so far, or on none. Writing saves what is on the remote "
+                    "first, so it can be put back.",
+    "read-only": "Read-only: Afterglow opens its configurations, but cannot build or write "
+                 "one for it yet.",
 }
 
 
+# the same, for one whose builds have run on no real remote (the profile's `tried`)
+ONLY_EMULATED = ("Experimental: Afterglow builds for it, but no build has run on a real {} "
+                 "yet, only in an emulator. Writing saves what is on the remote first, so it "
+                 "can be put back.")
+
+
 def status_meaning(profile) -> str:
+    if profile.tried:
+        return ONLY_EMULATED.format(profile.model)
     return STATUS_MEANING.get(profile.status, "")
 
 
@@ -71,6 +81,9 @@ class RemoteBar(QFrame):
         self.status.setToolTip(status_meaning(profile))
         self.note.setText(
             "" if profile.verified else
+            status_meaning(profile) if not profile.buildable else
+            "Experimental: no build has run on a real one yet, only in an emulator."
+            if profile.tried else
             "Experimental: writing saves what is on the remote first, so it can be put "
             "back.")
 
@@ -112,7 +125,7 @@ class ChooseRemoteDialog(QDialog):
             item.setToolTip("\n\n".join(part for part in (
                 profile.notes, status_meaning(profile)) if part))
             self.list.addItem(item)
-        self._header = None
+        self._header, opened = None, _only_opened()
         if others:
             self._header = QListWidgetItem("Not supported yet")
             self._header.setFlags(Qt.ItemFlag.NoItemFlags)
@@ -121,7 +134,10 @@ class ChooseRemoteDialog(QDialog):
             self._header.setFont(font)
             self.list.addItem(self._header)
             for name in others:
-                item = QListWidgetItem(name)
+                item = QListWidgetItem(f"{name} - {opened[name].status}" if name in opened
+                                       else name)
+                if name in opened:
+                    item.setToolTip(status_meaning(opened[name]))
                 item.setFlags(Qt.ItemFlag.NoItemFlags)       # shown, greyed, not chosen
                 self.list.addItem(item)
         if preselect:
@@ -129,8 +145,9 @@ class ChooseRemoteDialog(QDialog):
         self.list.itemDoubleClicked.connect(
             lambda item: self.accept() if item.data(256) else None)
         layout.addWidget(self.list, 1)
-        statuses = [STATUS_MEANING[status] for status in ("verified", "experimental")
-                    if any(profile.status == status for _n, profile, _s in supported)]
+        listed = {profile.status for _n, profile, _s in supported}
+        listed |= {opened[name].status for name in others if name in opened}
+        statuses = [meaning for status, meaning in STATUS_MEANING.items() if status in listed]
         if statuses:
             meaning = QLabel("\n".join(statuses))
             meaning.setWordWrap(True)
@@ -215,6 +232,14 @@ def _models(profiles, known=None) -> tuple[list, list[str]]:
                      and name not in taken_names},
                     key=_natural)
     return supported, others
+
+
+def _only_opened() -> dict:
+    """The models whose configurations open but cannot be built for, by name: listed with
+    the ones not supported, and said to be more than those."""
+    from .. import remotes
+    return {remotes.model_name(profile, skin): profile for profile in remotes.load_all()
+            if not profile.buildable for skin in profile.skins}
 
 
 def _natural(name: str) -> list:

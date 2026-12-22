@@ -1,0 +1,444 @@
+{
+  "id": "harmony-885",
+  "model": "Harmony 885",
+  "identity": {
+    "arch": 8,
+    "skin": 17,
+    "flash": "0x01:0x49",
+    "board": "2.1.0",
+    "software_type": 0,
+    "safe_mode_software_type": 3,
+    "any_revision_opens": true
+  },
+  "payload": "blob",
+  "backend": "harmony-880",
+  "status": "experimental",
+  "tried": "emulator",
+  "capabilities": {
+    "hard_keys": true
+  },
+  "space": {
+    "_comment": "The configuration area, 0x020000 up to where a write stops before the log (docs/harmony_880/image.md).",
+    "measures": [
+      {
+        "id": "image",
+        "true": 1769472
+      }
+    ]
+  },
+  "infrared": {
+    "native_protocols": [],
+    "waveform": "carrier-period",
+    "notes": "Every command is read from its own waveform records and written as such records (docs/harmony_880/image.md). A portable signal is lowered to the same records (ir_lowering.py)."
+  },
+  "notes": "The Harmony 885 (skin 17), the 880 with the four colour keys: architecture 8, a colour 128x160 screen with four keys on each side and no touchscreen. Its configurations open as projects. Experimental: configurations are built from a project alone (backends/harmony_880/generate.py), and every file is held against the firmware's rules before it is written (rules.py). Builds have run only in an emulator, with the 880's firmware under the 885's skin number: none has been written to a real 885, and the Flash tab has not been used on one.",
+  "schema": "afterglow-remote/1",
+  "vocabulary": {
+    "_comment": "Device and activity types are Logitech's, as the other remotes have them; the menus draw a picture for most (scaffolds/harmony-880/NOTICE.md says where each comes from). The keys are its command keys (backends/harmony_880/keys.py) - Activities, Off, Help, Device, Media, Glow and the keys around the screen belong to the remote's own flow.",
+    "device_types": {
+      "Amplifier": "Amplifier",
+      "AudioVideoSwitch": "A/V switch",
+      "CableBox": "Cable box",
+      "Cassette": "Cassette deck",
+      "Cd": "CD player",
+      "CdJukebox": "CD jukebox",
+      "CdRadioCassette": "Radio / CD / cassette",
+      "ClimateControl": "Climate control",
+      "Computer": "Computer",
+      "Dat": "DAT deck",
+      "DvdCd": "DVD / CD player",
+      "DvdCdGame": "DVD / games console",
+      "DvdCdRadio": "DVD / CD / radio",
+      "DvdRecorder": "DVD recorder",
+      "DvdVcr": "DVD / VCR combo",
+      "DvdVcrReceiver": "DVD / VCR receiver",
+      "DvdrVcr": "DVD recorder / VCR",
+      "GameConsole": "Games console",
+      "HomeAppliance": "Home appliance",
+      "Laptop": "Laptop",
+      "Laserdisc": "LaserDisc player",
+      "Light": "Lighting",
+      "MediaCenterPC": "Media centre PC",
+      "Minidisc": "MiniDisc deck",
+      "Monitor": "Monitor",
+      "MusicServer": "Music server",
+      "Projector": "Projector",
+      "Pvr": "Recorder (PVR)",
+      "RadioTuner": "Radio tuner",
+      "Receiver": "AV receiver",
+      "Satellite": "Satellite receiver",
+      "SetTopBox": "Set-top box",
+      "Television": "Television",
+      "TvDvd": "TV / DVD combo",
+      "TvDvdVcr": "TV / DVD / VCR combo",
+      "TvHdd": "TV / hard-disc recorder",
+      "TvVcr": "TV / VCR combo",
+      "Vcr": "VCR"
+    },
+    "activity_types": [
+      [
+        "Listen to the CD Jukebox",
+        "VirtualCdJukebox"
+      ],
+      [
+        "Listen to a CD",
+        "VirtualCdMulti"
+      ],
+      [
+        "Watch a DVD",
+        "VirtualDvd"
+      ],
+      [
+        "Play a Game",
+        "VirtualGameConsole"
+      ],
+      [
+        "Custom / Other",
+        "VirtualGeneric"
+      ],
+      [
+        "Watch a Laserdisc",
+        "VirtualLaserdisc"
+      ],
+      [
+        "Listen to Music (Media Center)",
+        "VirtualMediaCenterMusic"
+      ],
+      [
+        "View Pictures",
+        "VirtualMediaCenterPictures"
+      ],
+      [
+        "Watch TV (Media Center)",
+        "VirtualMediaCenterTv"
+      ],
+      [
+        "Watch Video (Media Center)",
+        "VirtualMediaCenterVideos"
+      ],
+      [
+        "Listen to a MiniDisc",
+        "VirtualMinidisc"
+      ],
+      [
+        "Listen to the Music Server",
+        "VirtualMusicServer"
+      ],
+      [
+        "Give a Presentation",
+        "VirtualPresentation"
+      ],
+      [
+        "Watch the PVR",
+        "VirtualPvr"
+      ],
+      [
+        "Listen to the Radio",
+        "VirtualRadioSimple"
+      ],
+      [
+        "Watch ReplayTV",
+        "VirtualReplayTV"
+      ],
+      [
+        "Listen to Satellite Radio",
+        "VirtualSatelliteMusic"
+      ],
+      [
+        "Listen to a Tape",
+        "VirtualTape"
+      ],
+      [
+        "Teletext",
+        "VirtualTeletext"
+      ],
+      [
+        "Watch TV",
+        "VirtualTelevisionN"
+      ],
+      [
+        "Watch TiVo",
+        "VirtualTiVo"
+      ],
+      [
+        "Watch a Video",
+        "VirtualVcr"
+      ],
+      [
+        "Record to Video",
+        "VirtualVcrRecorder"
+      ]
+    ],
+    "hard_keys": [
+      "Menu",
+      "Guide",
+      "Info",
+      "Exit",
+      "VolumeUp",
+      "VolumeDown",
+      "VolumeMute",
+      "ChannelUp",
+      "ChannelDown",
+      "PrevChannel",
+      "DirectionUp",
+      "DirectionDown",
+      "DirectionLeft",
+      "DirectionRight",
+      "Select",
+      "Red",
+      "Green",
+      "Yellow",
+      "Blue",
+      "SkipBack",
+      "SkipForward",
+      "Rewind",
+      "FastForward",
+      "Play",
+      "Pause",
+      "Stop",
+      "Record",
+      "Number1",
+      "Number2",
+      "Number3",
+      "Number4",
+      "Number5",
+      "Number6",
+      "Number7",
+      "Number8",
+      "Number9",
+      "NumberPlus",
+      "Number0",
+      "NumberEnter"
+    ],
+    "hard_key_aliases": {
+      "Clear": "NumberPlus",
+      "NumberStar": "NumberPlus"
+    },
+    "hard_key_layout": [],
+    "hard_key_labels": {
+      "Menu": "Menu",
+      "Guide": "Guide",
+      "Info": "Info",
+      "Exit": "Exit",
+      "VolumeUp": "Volume +",
+      "VolumeDown": "Volume \u2212",
+      "VolumeMute": "Mute",
+      "ChannelUp": "Channel +",
+      "ChannelDown": "Channel \u2212",
+      "PrevChannel": "Prev",
+      "DirectionUp": "Up",
+      "DirectionDown": "Down",
+      "DirectionLeft": "Left",
+      "DirectionRight": "Right",
+      "Select": "OK",
+      "Red": "Red",
+      "Green": "Green",
+      "Yellow": "Yellow",
+      "Blue": "Blue",
+      "SkipBack": "Replay",
+      "SkipForward": "Skip",
+      "Rewind": "Rewind",
+      "FastForward": "Forward",
+      "Play": "Play",
+      "Pause": "Pause",
+      "Stop": "Stop",
+      "Record": "Record",
+      "Number1": "1",
+      "Number2": "2",
+      "Number3": "3",
+      "Number4": "4",
+      "Number5": "5",
+      "Number6": "6",
+      "Number7": "7",
+      "Number8": "8",
+      "Number9": "9",
+      "NumberPlus": "Clear",
+      "Number0": "0",
+      "NumberEnter": "Enter (E)"
+    }
+  },
+  "properties": {},
+  "interface": {
+    "_comment": "What a configuration is read into and built from: a device's and an activity's page is two columns of four buttons, one beside each key at the screen, with names alone; the menus draw a type's picture, favourites a logo. Timing is what the remote's records hold.",
+    "tabs": [
+      "devices",
+      "activities",
+      "settings",
+      "flash"
+    ],
+    "device_pages": [
+      "search",
+      "identity",
+      "commands",
+      "screen",
+      "inputs",
+      "timing"
+    ],
+    "activity_pages": [
+      "identity",
+      "roles",
+      "favourites",
+      "screen_buttons",
+      "hard_buttons",
+      "startup",
+      "power"
+    ],
+    "type_icons": {
+      "folder": "scaffolds/harmony-880/images/icons",
+      "without": [
+        "VirtualGeneric",
+        "VirtualTeletext"
+      ]
+    },
+    "screen_icons": false,
+    "screen_grid": {
+      "device": [
+        2,
+        4
+      ],
+      "activity": [
+        2,
+        4
+      ]
+    },
+    "favourites": {
+      "form": "pages of buttons, each with a logo or a name",
+      "seen": 16,
+      "logitech": 16,
+      "_counts": "seen: the most favourites one activity has in the configurations held; not a limit. logitech: what its software allowed."
+    },
+    "timing": [
+      "always_on",
+      "power_delay",
+      "press_interkey",
+      "hold_presilence",
+      "hold_interkey",
+      "input_delay",
+      "inter_device_delay"
+    ],
+    "settings": [
+      "output_file",
+      "language",
+      "background",
+      "slideshow",
+      "assistant",
+      "preferences"
+    ],
+    "languages": [
+      [
+        "English",
+        "enu"
+      ]
+    ],
+    "favourite_logo_size": [
+      64,
+      32
+    ],
+    "pictures": {
+      "_comment": "The owner's own pictures fill the screen; the slide show holds as many as the most seen in one configuration.",
+      "background": {
+        "size": [
+          128,
+          160
+        ]
+      },
+      "slideshow": {
+        "size": [
+          128,
+          160
+        ],
+        "most": 8
+      }
+    },
+    "timing_defaults": {
+      "press_interkey": 100,
+      "hold_presilence": 50,
+      "hold_interkey": 100,
+      "inter_device_delay": 500
+    }
+  },
+  "preferences": {
+    "_comment": "Built into the configuration; the keys and values are the other remotes' where they have the same choice, so moving a project keeps it.",
+    "time_format": {
+      "compiled": true,
+      "label": "Clock",
+      "default": "Civilian",
+      "choices": [
+        [
+          "12-hour",
+          "Civilian"
+        ],
+        [
+          "24-hour",
+          "Military"
+        ]
+      ]
+    },
+    "backlight_timeout": {
+      "compiled": true,
+      "label": "Backlight timeout (s)",
+      "default": "20",
+      "range": [
+        1,
+        300
+      ]
+    },
+    "tilt": {
+      "compiled": true,
+      "label": "Wake when picked up",
+      "default": "on",
+      "choices": [
+        [
+          "On",
+          "on"
+        ],
+        [
+          "Off",
+          "off"
+        ]
+      ]
+    },
+    "menu_columns": {
+      "_comment": "The Activities menu and the lists of devices; the pages of commands always have two columns.",
+      "compiled": true,
+      "label": "Menus",
+      "default": "2",
+      "choices": [
+        [
+          "Two columns",
+          "2"
+        ],
+        [
+          "One wide column",
+          "1"
+        ]
+      ]
+    },
+    "menu_icons": {
+      "compiled": true,
+      "label": "Pictures in the menus",
+      "default": "on",
+      "choices": [
+        [
+          "On",
+          "on"
+        ],
+        [
+          "Off",
+          "off"
+        ]
+      ]
+    }
+  },
+  "write_stopped": {
+    "_comment": "Read in the 880's firmware and seen with it in an emulator, not on a real remote (docs/harmony_880/image.md, When a write goes wrong). The old configuration is erased first. Without a whole one the remote starts on a small one of its own and answers over USB as usual; the safe mode is for one that no longer answers.",
+    "finishing": "Writing stopped at its last step. The old configuration is already gone.\n\nLeave the remote plugged in. If it still answers, {again}\n\nIf it still does not answer, start it in its safe mode: take the battery out, hold the Off key, put the battery back in while holding it, and keep holding until the screen says \"Safe Mode Requested!\". Then plug it in and write from there. In that mode Afterglow can write to the remote but cannot save what is on it.\n\nThese steps come from the Harmony 880's software running in an emulator, which the 885's is taken to match. They have not been tried on a real remote.",
+    "sending": "The configuration did not reach the remote whole, and the old one is already gone. Until a whole one is written, the remote can only say \"Go to Website to update settings\".\n\nLeave the remote plugged in and {again}\n\nIf it does not answer, unplug it, take its battery out for a few seconds, put it back, plug it in and try again.\n\nIf it still does not answer, start it in its safe mode: take the battery out, hold the Off key, put the battery back in while holding it, and keep holding until the screen says \"Safe Mode Requested!\". Then plug it in and write from there. In that mode Afterglow can write to the remote but cannot save what is on it.\n\nThese steps come from the Harmony 880's software running in an emulator, which the 885's is taken to match. They have not been tried on a real remote."
+  },
+  "not_answering": "If the remote does not answer at all afterwards, start it in its safe mode: take the battery out, hold the Off key, put the battery back in while holding it, and keep holding until the screen says \"Safe Mode Requested!\". Then plug it in and write from there. In that mode Afterglow can write to the remote but cannot save what is on it. These steps come from the Harmony 880's software running in an emulator, which the 885's is taken to match. They have not been tried on a real remote.",
+  "usb": {
+    "_comment": "Seen in an emulator that runs the 880's firmware, with libconcord writing to it. The application starts its clock from the time the configuration was built. The boot block answers a read in packets libconcord takes for another remote's, so a backup read there is wrong and a check after a write fails.",
+    "clock_after_restart": true,
+    "safe_mode_reads": false
+  }
+}

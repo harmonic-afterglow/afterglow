@@ -323,6 +323,8 @@ LC_FILE_TYPE_CONFIGURATION = 2
 # interrupted or a bad write, or none yet. Concordance itself only warns about it, since a
 # remote in that state is exactly the one that needs a configuration written.
 LC_ERROR = 1
+# what was read back after a write is not what was sent
+LC_ERROR_VERIFY = 7
 LC_ERROR_UNSUPP = 15
 LC_ERROR_INVALID_CONFIG = 16
 # A learn that heard nothing in the remote's own ten seconds. Builds before the fork's
@@ -377,6 +379,16 @@ def _in_safe_mode(identity: dict) -> bool:
     except (OSError, ValueError):
         return False
     return any(p.in_safe_mode(identity) and p.matches(identity) for p in profiles)
+
+
+def _usb_of(identity: dict) -> dict:
+    """The profile's `usb` for a remote with this skin, whatever its board: what a write
+    or a read has to know of its firmware's USB side."""
+    from . import remotes
+    try:
+        return next((p.usb for p in remotes.load_all() if identity.get("skin") in p.skins), {})
+    except (OSError, ValueError):
+        return {}
 
 
 def file_mismatches(path, identity: dict) -> list[str]:
@@ -794,6 +806,12 @@ class Remote:
     cancelled = False
     on_identified = None
     on_wait = None
+    # Set by a write that finished and could not be read back to check it.
+    last_write_unchecked = False
+    # From identity(): the profile's `usb`, and whether what the remote answers to a read
+    # means nothing in the mode it is in.
+    _usb: dict = {}
+    _unread = False
 
     def __init__(self):
         self.lib = _load()
@@ -1136,8 +1154,17 @@ class Remote:
         if not identity["config_valid"]:
             identity["config_used"] = 0
         identity["safe_mode"] = _in_safe_mode(identity)
+        self._read_as(identity)
         identity["model"] = _model_name(identity)
         return identity
+
+    def _read_as(self, identity: dict) -> None:
+        """What the profile's `usb` says of a remote like this one, and that it cannot be
+        read where the answers mean nothing."""
+        self._usb = _usb_of(identity)
+        self._unread = identity["safe_mode"] and self._usb.get("safe_mode_reads") is False
+        if self._unread:
+            identity["can_read"] = False
 
     def _read_blob(self, on_progress):
         """`read_config_from_remote`: the blob, to be freed with `delete_blob`, and
@@ -1302,7 +1329,7 @@ class Remote:
     def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
         path = Path(path)
-        self.last_write_verified = False
+        self.last_write_verified = self.last_write_unchecked = False
         # the envelope and the backend's validator (prewrite), on every write, forced or
         # not, and on the first-write tool's own apply and restore
         _validate_payload(path)
@@ -1346,16 +1373,35 @@ class Remote:
                     self.lib.lc_strerror(error) or b"").decode() or f"error {error}"
                 LOG.warning("the configuration was written; setting the remote's clock "
                             "failed: %s", self.last_clock_error)
+            elif error == LC_ERROR_VERIFY and self._unread \
+                    and getattr(self, "_last_stage", None) == STAGE_VERIFY_CONFIG:
+                # The remote took every packet, and what libconcord then reads back means
+                # nothing (the profile's `usb.safe_mode_reads`): written, and not checked.
+                LOG.warning("the configuration was written in Safe Mode, where this "
+                            "remote cannot be read back to check it")
+                self.last_write_unchecked = True
             else:
                 self._check(error, "write" if self._flash_may_have_changed() else
                             "write_unstarted")
             # A planned stage alone proves nothing. Record the observed stage only
             # after the update succeeded, before restart resets the callback state.
-            self.last_write_verified = self._saw_verify
+            self.last_write_verified = self._saw_verify and not self.last_write_unchecked
         finally:
             self.lib.delete_opfile_obj()
         if reset:
-            self.restart(on_progress)
+            back = self.restart(on_progress)
+            if self._usb.get("clock_after_restart"):
+                self.last_clock_error = self._set_clock() if back else (
+                    "the remote was not seen after its restart")
+
+    def _set_clock(self) -> str | None:
+        """Set the remote's clock; what went wrong, if it did. For a remote that starts
+        with the time its configuration was built: libconcord sets the clock before the
+        restart, which loses it."""
+        error = self.lib.set_time(self._callback(None), None)
+        if not error:
+            return None
+        return (self.lib.lc_strerror(error) or b"").decode() or f"error {error}"
 
     def _flash_may_have_changed(self) -> bool:
         """After a failed update: False only when libconcord's stages say the remote's

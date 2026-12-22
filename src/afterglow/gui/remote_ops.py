@@ -43,6 +43,43 @@ SAFE_MODE_NOTE = ("The remote is in Safe Mode. It can still be read, and writing
                   "with a backup - is how it is brought back.")
 
 
+# The same for a remote that cannot be read there (the profile's `usb.safe_mode_reads`)
+SAFE_MODE_UNREAD_NOTE = (
+    "The remote is in Safe Mode. Writing a configuration to it - Settings > Flash a "
+    "Configuration File with a backup, or Flash - is how it is brought back. What is on it "
+    "cannot be read or backed up in this mode, and what is written cannot be checked.")
+
+
+def _safe_mode_note(identity: dict) -> str:
+    return SAFE_MODE_UNREAD_NOTE if identity.get("can_read") is False else SAFE_MODE_NOTE
+
+
+def _unreadable_note(identity: dict) -> str:
+    return SAFE_MODE_UNREAD_NOTE if identity.get("safe_mode") else UNREADABLE_CONFIG_NOTE
+
+
+def _not_a_way_back(backup) -> str | None:
+    """What to say of a backup no write would take, or None. A write that stopped leaves
+    part of a configuration that still says how long it is, so it is read and saved like
+    a whole one."""
+    try:
+        concord._validate_payload(Path(backup))
+    except concord.RemoteError:
+        return ("The backup just saved cannot be put back: as far as Afterglow can tell, "
+                "what was on the remote is not a whole configuration. A write that stopped "
+                "leaves that - keep the backup from before it.")
+    return None
+
+
+def _not_answering(identity: dict) -> str:
+    """What this remote's profile says to do when it does not answer after a write
+    (`not_answering`), as a paragraph of its own; "" where it says nothing."""
+    from .. import remotes
+    text = next((p.not_answering for p in remotes.load_all()
+                 if identity.get("skin") in p.skins), "")
+    return f"\n\n{text}" if text else ""
+
+
 def _check_backup(path: Path) -> None:
     """A backup that could not be put back is no backup: whole, and checksummed."""
     from .. import ezhex
@@ -164,10 +201,10 @@ class RemoteWorker(QThread):
         self.log.emit(f"{identity['mfg']} {identity['model']} "
                       f"(skin {identity['skin']}, firmware {identity['firmware']})")
         if identity.get("safe_mode"):
-            self.warning.emit(SAFE_MODE_NOTE)
+            self.warning.emit(_safe_mode_note(identity))
         if identity.get("config_valid") is False:
             self.warning.emit(DAMAGED_CONFIG_NOTE)
-        if identity.get("can_read") is False:
+        if identity.get("can_read") is False and not identity.get("safe_mode"):
             self.warning.emit(UNREADABLE_CONFIG_NOTE)
         used, total = identity["config_used"], identity["config_total"]
         # libconcord cannot learn the size of the configuration region on the usbnet
@@ -186,11 +223,11 @@ class RemoteWorker(QThread):
         with self._remote() as remote:
             identity = remote.identity(self._on_progress)
             if identity.get("safe_mode"):
-                self.warning.emit(SAFE_MODE_NOTE)
+                self.warning.emit(_safe_mode_note(identity))
             if identity.get("config_valid") is False:
                 raise concord.RemoteError(DAMAGED_CONFIG_NOTE)
             if identity.get("can_read") is False:
-                raise concord.RemoteError(f"{UNREADABLE_CONFIG_NOTE} Nothing was changed.")
+                raise concord.RemoteError(f"{_unreadable_note(identity)} Nothing was changed.")
             self.log.emit(f"Reading from {identity['model']}...")
             size = remote.save_config(target, self._on_progress)
         self.log.emit(f"Saved {target}")
@@ -207,7 +244,7 @@ class RemoteWorker(QThread):
             # whether it may be written at all, before a backup is taken for it
             remote.check_write(path, identity, **accept)
             if identity.get("safe_mode"):
-                self.warning.emit(SAFE_MODE_NOTE)
+                self.warning.emit(_safe_mode_note(identity))
             from .. import prewrite
             blocker = prewrite.backup_blocker(identity)
             if backup and blocker == "damaged":
@@ -219,7 +256,8 @@ class RemoteWorker(QThread):
             if backup and blocker == "unreadable":
                 # nothing can be saved first: say so, and write anyway, as Logitech's
                 # software did - a written 1000 recovers through its Safe Mode
-                self.warning.emit(UNREADABLE_CONFIG_NOTE)
+                if not identity.get("safe_mode"):           # said above
+                    self.warning.emit(UNREADABLE_CONFIG_NOTE)
                 self.warning.emit("No backup was taken: this remote's configuration cannot "
                               "be read.")
                 backup = None
@@ -242,6 +280,9 @@ class RemoteWorker(QThread):
                         problems.say("write.no_backup_read"),
                         details=f"{why.text}\n{why.details}") from exc
                 self.log.emit(f"Backed up to {backup}")
+                if refused := _not_a_way_back(backup):
+                    self.warning.emit(refused)
+                    backup = None
             self._welcome(remote, identity, backup)
             self.log.emit(f"Writing {path.name} to {identity['model']}...")
             try:
@@ -268,7 +309,8 @@ class RemoteWorker(QThread):
             if getattr(remote, "last_clock_error", None):
                 self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
-        self._written(missed_restart, getattr(remote, "last_write_verified", False))
+        self._written(missed_restart, getattr(remote, "last_write_verified", False),
+                      getattr(remote, "last_write_unchecked", False), identity)
 
     def _welcome(self, remote, identity, backup) -> None:
         """On "first flash only", build the welcome in when what the remote holds now is
@@ -305,7 +347,7 @@ class RemoteWorker(QThread):
         with self._remote() as remote:
             identity = remote.identity(self._on_progress)
             if identity.get("safe_mode"):
-                self.warning.emit(SAFE_MODE_NOTE)
+                self.warning.emit(_safe_mode_note(identity))
             if identity.get("config_valid") is False:
                 self.warning.emit(DAMAGED_CONFIG_NOTE)
             self.log.emit(f"Writing {path.name} to {identity['model']}"
@@ -324,11 +366,14 @@ class RemoteWorker(QThread):
             if getattr(remote, "last_clock_error", None):
                 self.warning.emit("(the configuration was written; setting the remote's clock "
                               f"failed: {remote.last_clock_error}. Set it on the remote.)")
-        self._written(missed_restart, getattr(remote, "last_write_verified", False))
+        self._written(missed_restart, getattr(remote, "last_write_verified", False),
+                      getattr(remote, "last_write_unchecked", False), identity)
 
-    def _written(self, missed_restart, verified):
+    def _written(self, missed_restart, verified, unchecked=False, identity=None):
         result = ("The configuration was written and verified." if verified else
-                  "The configuration was written.")
+                  "The configuration was written. It could not be checked, because the "
+                  "remote was in Safe Mode: see whether the remote starts as it should."
+                  if unchecked else "The configuration was written.")
         if missed_restart:
             self.warning.emit(f"(the remote stopped answering while it rebooted: "
                           f"{missed_restart})")
@@ -343,7 +388,8 @@ class RemoteWorker(QThread):
                            "restarting and dropped off USB before it came back, which "
                            "does not affect what was written. Give it a few seconds; if "
                            "it has not reappeared after 20 seconds, unplug it and plug "
-                           "it back in." + hao.linux_link_note())
+                           "it back in." + hao.linux_link_note()
+                           + _not_answering(identity or {}))
             return
         self.done.emit(True, result)
 

@@ -86,22 +86,42 @@ def _same(label: str, asked: str) -> bool:
     return "".join(label.split()).casefold() == "".join(asked.split()).casefold()
 
 
+def screens(reader, hooks: dict, *, help_key: int, entered: int, answers):
+    """The text of each screen of an activity's Help, from its Help key along the answers.
+    ``hooks`` is what the activity's keys and events do; the rest as `read` has them."""
+    image = reader.image
+
+    def bound(screen, where):
+        entries = (screen["slots"][0]["entries"] if where == "soft"
+                   else screen["header_entries"])
+        return {entry["key_code"]: image.row(entry) for entry in entries
+                if entry["category"]}
+
+    start = [step[1] for step in hooks.get(help_key, []) if step[0] == MODE]
+    queue, seen = list(start), set()
+    while queue and len(seen) < 400:
+        number = queue.pop()
+        if number in seen or not 0 <= number < len(image.screens) \
+                or not image.screens[number]["slots"]:
+            continue
+        seen.add(number)
+        screen = image.screens[number]
+        soft = bound(screen, "soft")
+        yield " ".join(" ".join(item["text"] for slot in screen["slots"]
+                                for item in image.page_text(slot["program_offset"])).split())
+        # on along the answers only: a screen with other keys (the activity's own,
+        # where Help ends) is not followed into, but the first ones Help opens are
+        if number in start or set(soft) <= set(answers):
+            rows = list(soft.values()) + [bound(screen, "header").get(entered, [])]
+            queue += [step[1] for row in rows for step in row if step[0] == MODE]
+
+
 def read(reader, *, enter: int, help_key: int, entered: int, answers, questions) -> dict:
     """``{(device index, input value): name}`` from each activity's Help.
 
     ``reader`` is a backend's Activities reader: ``starts()``, ``hooks(context)``,
     ``contexts``, ``variables`` ({property: (device index, kind)}), ``devices`` and
     ``image`` (``screens``, ``page_text``, ``row``)."""
-    image = reader.image
-    screens = image.screens
-
-    def bound(ordinal, where):
-        screen = screens[ordinal]
-        entries = (screen["slots"][0]["entries"] if where == "soft"
-                   else screen["header_entries"])
-        return {entry["key_code"]: image.row(entry) for entry in entries
-                if entry["category"]}
-
     named: dict[tuple[int, int], str] = {}
     for ordinal in reader.starts():
         hooks = reader.hooks(reader.contexts[ordinal])
@@ -112,29 +132,14 @@ def read(reader, *, enter: int, help_key: int, entered: int, answers, questions)
                   and reader.variables[step[1]][1] == "input"}
         if not values:
             continue
-        start = [step[1] for step in hooks.get(help_key, []) if step[0] == MODE]
-        queue, seen = list(start), set()
-        while queue and len(seen) < 400:
-            screen = queue.pop()
-            if screen in seen or not 0 <= screen < len(screens) \
-                    or not screens[screen]["slots"]:
-                continue
-            seen.add(screen)
-            soft = bound(screen, "soft")
-            text = " ".join(" ".join(item["text"] for slot in screens[screen]["slots"]
-                                     for item in image.page_text(slot["program_offset"]))
-                            .split())
+        for text in screens(reader, hooks, help_key=help_key, entered=entered,
+                            answers=answers):
             for pattern in questions:
                 for match in pattern.finditer(text):
                     for device, value in values.items():
                         label = reader.devices[device].get("label") or ""
                         if label and _same(label, match["device"]):
                             named.setdefault((device, value), match["input"].strip())
-            # on along the answers only: a screen with other keys (the activity's own,
-            # where Help ends) is not followed into, but the first ones Help opens are
-            if screen in start or set(soft) <= set(answers):
-                rows = list(soft.values()) + [bound(screen, "header").get(entered, [])]
-                queue += [step[1] for row in rows for step in row if step[0] == MODE]
     return named
 
 

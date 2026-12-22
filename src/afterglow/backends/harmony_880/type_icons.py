@@ -1,0 +1,101 @@
+"""Which type a menu row's picture stands for.
+
+Logitech's menus draw a picture behind the name of each activity and device, by its type,
+and keep no other record of the type. `SHOWN` has each of its pictures by the start of the
+SHA-256 of its stored bytes - never its pixels - with the type its name in the
+configurations gives it. A build of this program draws the scaffold's pictures, which are
+known by the same sum.
+
+One picture may stand for several types here: then the one Logitech drew it for is read,
+and `Found.others` names the rest, for the import to say.
+
+Format reference: docs/harmony_880/image.md, "Type icons"
+"""
+from __future__ import annotations
+
+import functools
+import hashlib
+from collections import defaultdict
+from dataclasses import dataclass
+
+from ... import paths
+from . import artwork
+
+DEVICES, ACTIVITIES = "devices", "activities"
+SCAFFOLD = "harmony-880"
+# a row with nothing but the line below it draws no more than this many rows of pixels
+LINE_ROWS = 3
+
+SHOWN = {
+    "activities/VirtualCdJukebox": "0729bf8f665cfff2",
+    "activities/VirtualCdMulti": "49f7787a73cb59d3 7f0a4bd7261d19b2",
+    "activities/VirtualDvd": "075f869bd2ab1fbe 28fb195148300df5 54e9bf7f12249d3b",
+    "activities/VirtualGameConsole": "e8032a3292e5b0d2 e8fd256fbaa722a8",
+    "activities/VirtualPvr": "13a7c68a847bc9bb",
+    "activities/VirtualRadioSimple": "00672622f34c5562 dc1104c8e3fd67ae",
+    "activities/VirtualTape": "7586bb8776078ddb",
+    "activities/VirtualTelevisionN": "36c3f6a169d1895d 3771b2ab0fa5c822 e4426368c07f1bf5",
+    "activities/VirtualVcr": "639a1645354b5aba",
+    "devices/Amplifier": "7a8bfafaf2a13069 c4e51b9f14fc6697",
+    "devices/Cassette": "4ddde16757065ad5",
+    "devices/Cd": "e29deb6869259529",
+    "devices/ClimateControl": "fcd5605291421b89",
+    "devices/DvdCd": "4eaeb45a2985a360 9b9801a210af45ee cff488e4439f2154",
+    "devices/DvdCdRadio": "e8d8e730437fbed3",
+    "devices/DvdRecorder": "bb77afe90b790637",
+    "devices/GameConsole": "391b8ab6996a313b 7955cbfa2bff72bc",
+    "devices/Light": "fc56c4757753a931",
+    "devices/MediaCenterPC": "28a94752260d03bd 4d875275a3ff5e99 afe86d7483a516a7",
+    "devices/Projector": "4843af22315496da",
+    "devices/Pvr": "b8612e64b3bcc267",
+    "devices/Receiver": "7d725ba6404add2c cf156928fab66db9",
+    "devices/Satellite": "a7f86a5d04127411",
+    "devices/SetTopBox": "49b252d502484a90",
+    "devices/Television": "3e762d939dd7c111 d10f8f4a92d38219 f50325ef40a22ddb",
+    "devices/Vcr": "1f3f4a508d710b99 c124eed0a0e385b2",
+}
+
+
+@dataclass(frozen=True)
+class Found:
+    """A row's picture: its ``type``, None for a picture of no type; the ``others`` it may
+    as well stand for."""
+    type: str | None
+    others: tuple[str, ...] = ()
+
+
+def digest(body: bytes) -> str:
+    return hashlib.sha256(body).hexdigest()[:16]
+
+
+@functools.lru_cache(maxsize=1)
+def _logitech() -> dict[str, str]:
+    return {mark: role for role, marks in SHOWN.items() for mark in marks.split()}
+
+
+@functools.lru_cache(maxsize=1)
+def scaffold() -> artwork.Pictures:
+    folder = paths.scaffolds() / SCAFFOLD
+    return artwork.Pictures(folder, artwork.manifest(folder)["pictures"])
+
+
+@functools.lru_cache(maxsize=1)
+def _own() -> dict[str, tuple[str, ...]]:
+    """The scaffold's pictures, by their stored bytes: the types each is drawn for."""
+    pictures, out = scaffold(), defaultdict(list)
+    for role in pictures.entries:
+        if role.startswith("icons/"):
+            out[digest(pictures.body(role))].append(role.removeprefix("icons/"))
+    return {mark: tuple(roles) for mark, roles in out.items()}
+
+
+def find(mark: str, kind: str) -> Found:
+    """What a picture on a row of ``kind`` stands for."""
+    role = _logitech().get(mark)
+    if role is not None:
+        return Found(role.partition("/")[2] if role.startswith(kind) else None)
+    roles = [role for role in _own().get(mark, ()) if role.startswith(f"{kind}/")]
+    # the type Logitech's own files show the picture for, before any that borrows it
+    roles.sort(key=lambda role: (role not in SHOWN, role))
+    names = [role.partition("/")[2] for role in roles]
+    return Found(names[0], tuple(names[1:])) if names else Found(None)
