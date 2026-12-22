@@ -64,9 +64,18 @@ def _carry(base: dict) -> dict:
     return spec
 
 
+def _still_sent(definitions, signals: dict) -> dict:
+    """The definitions a command of ``signals`` is sent with."""
+    used = {signal.get("protocol") for signal in signals.values()}
+    return {name: definition for name, definition in (definitions or {}).items()
+            if name in used}
+
+
 def _attach_copied(spec: dict, copied: dict) -> None:
     """The definitions of protocols copied in with commands from another device, under
-    any the device has itself (its own win where both name one)."""
+    any the device has itself (its own win where both name one). One whose commands are
+    gone again, removed or with a model picked in their place, is left out."""
+    copied = _still_sent(copied, spec.get("signals") or {})
     if copied:
         spec["portable_protocol_definitions"] = {
             **copied, **(spec.get("portable_protocol_definitions") or {})}
@@ -87,4 +96,5 @@ def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
     if carried:
         spec["portable_protocol_definitions"] = {
             **(spec.get("portable_protocol_definitions")
-               or existing.get("portable_protocol_definitions") or {}), **carried}
+               or _still_sent(existing.get("portable_protocol_definitions"), signals)),
+            **carried}

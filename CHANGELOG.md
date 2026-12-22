@@ -116,6 +116,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   key a command is on.** Only a command's first key was looked at, and only after a
   change. The warning said the last command in the list wins; no configuration can be
   built with such a key, and it and the picture of the remote now say so.
+- **Change model no longer saves protocol definitions nothing uses.** One copied in with
+  a command from another device stayed when another model took that command's place. A
+  definition a command still needs is kept.
 
 ## [0.3.0] - 2026-12-22
 

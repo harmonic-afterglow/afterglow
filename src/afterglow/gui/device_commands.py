@@ -321,6 +321,7 @@ class CommandsPage(QWizardPage):
         self.table.setRowCount(0)
         self._signals = dict(t.get("signals") or {})
         self._learned = {}
+        self._copied_definitions = {}       # what was copied in went with the rows
         self._definitions = dict(t.get("portable_protocol_definitions") or {})
         for cmd in t.get("commands", []):
             self._add_row(*self._with_signal_fields(cmd))
@@ -840,10 +841,17 @@ class CommandsPage(QWizardPage):
         device is still in the project."""
         import copy
         taken = {name for name, *_rest in self.get_commands()}
+        codes = (self._signals.get(self.table.item(row, 0).data(CODE_KEY)) or {}
+                 for row in range(self.table.rowCount()))
+        in_use = {code.get("protocol") for code in codes}
         for name, signal, *definition in picked or []:
             protocol = signal.get("protocol")
             if definition and definition[0] and protocol:
+                # one left by copies removed again gives way to the one copied now
+                if protocol not in in_use:
+                    self._copied_definitions[protocol] = copy.deepcopy(definition[0])
                 self._copied_definitions.setdefault(protocol, copy.deepcopy(definition[0]))
+                in_use.add(protocol)
             new, number = name, 2
             while new in taken:
                 new, number = f"{name} ({number})", number + 1
