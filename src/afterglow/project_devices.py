@@ -432,6 +432,25 @@ def remove_inputs(project: dict, device_id, names) -> list[str]:
     return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
+def key_conflicts(device: dict, profile):
+    """Two commands assigned to one physical key, including older spellings of it."""
+    from .problems import say
+    aliases = profile.hard_key_aliases
+    keys = set(profile.hard_keys)
+    assigned = {}
+    for row in device.get("commands") or []:
+        if len(row) < 5 or not row[4]:
+            continue
+        for slot in row[4] if isinstance(row[4], (list, tuple)) else [row[4]]:
+            key = aliases.get(slot, slot)
+            if key not in keys:
+                continue
+            first = assigned.setdefault(key, row[0])
+            if first != row[0]:
+                yield say("build.key_conflict", device=device.get("label") or device.get("id"),
+                          button=profile.key_label(key), first=first, second=row[0])
+
+
 def command_rows(device: dict) -> list[list]:
     """A device's command rows as lists, made so in place, for code that changes them.
 

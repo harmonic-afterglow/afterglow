@@ -223,18 +223,30 @@ def _screen_groups_xml(act, screen_groups):
     return "".join(groups), action_lists
 
 
-def _favourite_numbers(favourites) -> list[str]:
-    """Each favourite's <Number>, one per favourite and no two alike.
+def _favourite_numbers(favourites, activity="Activity") -> list[str]:
+    """Each favourite's <Number>, shared only by repeats of the same station.
 
     A tap sends the remote only the number (SendChannel), and the remote keeps an
     activity's favourites in a table by number (Activity.lua), so two alike are one
-    favourite: both run whichever came last. A channel is its own number; a command or
+    favourite: both run whichever came last. Logitech repeats a station on several
+    pages with different pictures. Those slots share the same activity-wide dial
+    settings and can safely share a number. A channel is its own number; a command or
     a macro has none, so it goes by its label - " 2", " 3" added where that is taken,
     by another favourite or by a channel of that number. The remote shows the logo or
     the label, never this.
     """
-    taken = {str(payload) for _label, kind, payload, _image in favourites
-             if kind == "channel"}
+    # A suffix would change the digits dialled through Numeric. Reserve the real
+    # numbers before allocating names for macros, regardless of their slot order.
+    from ....problems import Problem, say
+    channels = {}
+    for label, kind, payload, _image in favourites:
+        if kind == "channel":
+            number = str(payload)
+            if number in channels and channels[number] != label:
+                raise Problem(say("build.channel_conflict", activity=activity,
+                                  first=channels[number], second=label, number=number))
+            channels[number] = label
+    taken = set(channels)
     out = []
     for label, kind, payload, _image in favourites:
         if kind == "channel":
@@ -451,7 +463,7 @@ def _gen_activity(act, by_id, remote=None, numerics=None):
                           in image_buttons if kind == "channel")
     if image_buttons:
         entries = []
-        numbers = _favourite_numbers(image_buttons)
+        numbers = _favourite_numbers(image_buttons, act.get("label") or act.get("id"))
         for slot, (label, atype, payload, image) in enumerate(image_buttons):
             # Slot is 1-BASED + contiguous: convertChannelList gap-fills missing slots with blank
             # channels seeding "previous"=0, so slot+1 avoids 7 ghost favorites being prepended.

@@ -98,6 +98,11 @@ class ConfigBuildService:
         project, left_out = migrate.without_unsendable(project, profile)
         for line in left_out:
             self.log(line)                        # a whole sentence, "was left out"
+        for device in project.get("devices") or []:
+            conflict = next(project_devices.key_conflicts(device, profile), None)
+            if conflict:
+                from .problems import Problem
+                raise Problem(conflict)
         # what the remote's format can hold: a project over any of it is refused, each
         # place named (limits.py) - here, unless the backend's own build counts it as
         # it goes (LIMITS_IN_BUILD), which would otherwise build twice
