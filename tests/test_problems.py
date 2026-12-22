@@ -51,15 +51,15 @@ def test_a_count_limit_is_not_called_a_fault():
 
 
 # a remote Afterglow does not support
-def _unknown(skin=15, model="Harmony 880"):
+def _unknown(skin=44, model="Harmony 720"):
     return remotes.UnknownRemote("no profile for identity {...}",
                                  identity={"arch": 8, "skin": skin}, model=model)
 
 
 def test_an_unsupported_remote_on_import_names_it_says_the_file_is_fine_and_what_to_do():
-    said = problems.explain(_unknown(), "import", "my-880.ezhex")
+    said = problems.explain(_unknown(), "import", "my-720.ezhex")
     first = said.full.split(". ")[0]
-    assert first == "Afterglow cannot open configurations from the Harmony 880 yet"
+    assert first == "Afterglow cannot open configurations from the Harmony 720 yet"
     assert "Your file is fine" in said.full and "nothing was changed" in said.full
     assert "Discord or GitHub" in said.full
     assert "identity" not in said.full and "skin" not in said.full
@@ -82,15 +82,15 @@ def test_a_file_that_names_no_remote_says_to_read_the_remote_again():
 
 def test_writing_a_file_for_an_unsupported_remote_says_nothing_was_written():
     said = problems.explain(_unknown(), "flash_file", "backup.ezhex")
-    assert "Harmony 880" in said.full and "Nothing was written" in said.full
+    assert "Harmony 720" in said.full and "Nothing was written" in said.full
 
 
 def test_the_real_identify_names_the_model_from_the_catalogue():
-    header = b"<INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>15</SKIN></INTENDEDVERSION>"
+    header = b"<INTENDEDVERSION><PROTOCOL>8</PROTOCOL><SKIN>44</SKIN></INTENDEDVERSION>"
     exc = _raised(lambda: remotes.identify(header))
-    assert isinstance(exc, remotes.UnknownRemote) and exc.model == "Harmony 880"
+    assert isinstance(exc, remotes.UnknownRemote) and exc.model == "Harmony 720"
     assert problems.explain(exc, "import", "a.ezhex").full.startswith(
-        "Afterglow cannot open configurations from the Harmony 880 yet.")
+        "Afterglow cannot open configurations from the Harmony 720 yet.")
 
 
 # files
@@ -178,9 +178,9 @@ def test_the_unsupported_remote_box_shows_the_backup_hint_under_show_details(
     boxes = []
     monkeypatch.setattr(problem_box, "_present", lambda box, _modal, _said: boxes.append(box))
     problem_box.show(None, "Import Failed",
-                     problems.explain(_unknown(), "import", "my-880.ezhex"))
+                     problems.explain(_unknown(), "import", "my-720.ezhex"))
     box, = boxes
-    assert box.text().startswith("Afterglow cannot open configurations from the Harmony 880")
+    assert box.text().startswith("Afterglow cannot open configurations from the Harmony 720")
     assert "Settings > Flash a Configuration File" in box.detailedText()
     assert problem_box.REPORT_BUTTON not in [button.text() for button in box.buttons()]
 

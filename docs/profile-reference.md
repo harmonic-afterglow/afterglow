@@ -18,15 +18,18 @@ what its remote has is refused. It never inherits the Harmony 900's answer.
 |---|---|
 | `id` | the folder's name, `harmony-650` |
 | `model` | what the remote is called; shared by all its skins: `Harmony 600 / 650 / 665` |
-| `identity` | `arch`, `skin`, `other_skins`, `flash`, `board`, `software_type`: what a configuration's `<INTENDEDVERSION>` must say. Leave out a field the remote does not state. |
+| `identity` | `arch`, `skin`, `other_skins`, `flash`, `board`, `software_type`: what a configuration's `<INTENDEDVERSION>` must say. Leave out a field the remote does not state. `other_boards`: other board revisions of the same remote. `any_revision_opens`: `true` where a file that names a board or flash chip nobody has seen is still this remote's; it opens, and a write to a remote with one asks first as always. `safe_mode_software_type`: the software type the remote reports in its Safe Mode. |
 | `payload` | the container format, `pk` or `blob` (`payloads/`) |
 | `backend` | the backend that builds and imports it (`backends/<name>/`) |
 | `status` | `read-only`, `experimental` or `verified`. This is a safety gate, not a label. **Anyone** can write an experimental remote from the Flash tab. See AGENTS.md §2b and `docs/first-write.md`. |
+| `tried` | `emulator`, on an experimental remote whose builds have run in an emulator and on no real remote: the interface then says so before a write. Left out once a real remote has run one |
+| `not_answering` | how to reach the remote when it does not answer after a write that finished, such as the keys of its safe mode; shown before an experimental write and after a restart nothing saw. Optional |
 | `default` | `true` on the one remote a project that names none is for: the Harmony 900, whose projects came before remotes were named. Not a status: several remotes can be verified. |
 | `capabilities` | what the remote has: `hard_keys`, `touchscreen`, `keyboard`, `ir_learning`, `rf_blaster`, `first_time_setup`, `device_models` (its configuration keeps each device's maker and model, so an import does not offer to look them up in the IR database) |
 | `infrared` | what the backend can send natively |
-| `usb` | how the remote appears on USB, where a platform has to know. `windows_keep_awake`: the USB ids (`["0400:C359"]`) of a HID remote that Windows suspends and that does not answer again until it is plugged in again; Afterglow then offers to switch that suspend off for the one device (Settings > Remote connection). Leave it out unless that was seen on the remote. A remote with no profile yet has the same key in `models.json`. |
+| `usb` | how the remote appears on USB, where a platform has to know. `windows_keep_awake`: the USB ids (`["0400:C359"]`) of a HID remote that Windows suspends and that does not answer again until it is plugged in again; Afterglow then offers to switch that suspend off for the one device (Settings > Remote connection). Leave it out unless that was seen on the remote. A remote with no profile yet has the same key in `models.json`. `"safe_mode_reads": false`: in Safe Mode the remote takes a configuration, and what libconcord reads from it there is wrong; Afterglow then takes no backup in that mode, and calls a finished write written but not checked. `"clock_after_restart": true`: the remote starts with the time its configuration was built, so Afterglow sets its clock again after the restart. |
 | `looks` | `{skin: scaffold}`: a model with a look of its own, such as `{"71": "harmony-600"}`, the 600's grey pictures and light levels. A theme's changed pictures win over the look's |
+| `write_stopped` | what to do after a write that stopped, where the usual advice (leave it plugged in, flash again) would be wrong: `finishing`, stopped at the last step, and `sending`, stopped before it. `{again}` in a text becomes where the configuration to put back is. Optional |
 | `vocabulary` | device types, activity types, hard keys, their aliases, layout and labels |
 | `properties` | the `<Property>` entries a device or activity can carry (the 900 / 1100) |
 | `preferences` | the remote's own settings files, offered on Remote Settings |
@@ -81,6 +84,6 @@ Coordinates are the guide page's points, the same as `art.svg`'s.
 | `cut` | `[top, bottom, widen]`: a band left out of the editors' picture and closed up over, so the keys fit a smaller window. `widen` scales what is above it to meet the case below (the 650's screen). |
 | `joins` | `[y, ...]`: where the drawing itself had a band left out and closed up (the 688's screen). The picture fades into the background across each, as it does across `cut`, to show that something is left out there. |
 | `cropped` | `["top"]`, `["bottom"]` or both: the ends of the case `view` leaves out (the One's screen, the 800's chin). The picture fades out towards each, over what more of the drawing there is beyond it where it has some. |
-| `source` | the recipe `tools/remote_art.py` redraws `art.svg` from: `guide`, `page`, `region`, `drop` (callout colours to leave out), `erase` (rectangles), `recolour`, `screen` (a mock-up screen to empty), and `marks`. Marks are paths printed on the keys, such as the colour keys' colours and labels as letter outlines, so the drawing needs no font. |
+| `source` | the recipe `tools/remote_art.py` redraws `art.svg` from: `guide`, `page`, `region`, `drop` (callout colours to leave out), `erase` (rectangles), `recolour`, `screen` (a mock-up screen to empty), and `marks`. Marks are paths printed on the keys, such as the colour keys' colours and labels as letter outlines, so the drawing needs no font. A drawing no guide gave names where it came from and the tool that wrote it. |
 
 Run `python3 tools/remote_art.py --help` for how to redraw one.

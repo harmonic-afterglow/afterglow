@@ -3,7 +3,7 @@
 Every failure Afterglow shows says, in this order:
 
 1. **What happened, in the person's words, naming the exact thing:** the file name, the
-   remote by model ("Harmony 880"), the device, activity or command by the label the person
+   remote by model ("Harmony 720"), the device, activity or command by the label the person
    gave it. Never an id, an exception class, a field or format name (skin, GSPM, SsIr,
    libconcord), an offset, or a byte count nobody can act on.
 2. **What is safe:** "Nothing was sent to the remote." / "The remote was not changed." /
@@ -49,7 +49,7 @@ Every failure Afterglow shows says, in this order:
 
 | Before | After |
 |---|---|
-| `no profile for identity {'arch': 8, 'skin': 15, ...} (skin 15 is a Harmony 880). Afterglow has profiles for: ...` | Afterglow cannot open configurations from the Harmony 880 yet. Your file is fine, and nothing was changed. If you share the file with us (Discord or GitHub), it helps us add the Harmony 880. |
+| `no profile for identity {'arch': 8, 'skin': 44, ...} (skin 44 is a Harmony 720). Afterglow has profiles for: ...` | Afterglow cannot open configurations from the Harmony 720 yet. Your file is fine, and nothing was changed. If you share the file with us (Discord or GitHub), it helps us add the Harmony 720. |
 | `FAILED: learning an IR code: Invalid data received from remote` | The Harmony heard a signal but could not read it. Nothing was saved. Hold the original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony, pointing at it, press the key briefly once, and try again. |
 | `FAILED: build did not complete` / `'.'` | The configuration was not built - nothing was sent to the remote. This is a fault in Afterglow, not something you did. Please send us a problem report: Help > Save a Problem Report, then send that file on Discord or GitHub. |
 

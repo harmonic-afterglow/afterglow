@@ -27,12 +27,16 @@ already-implemented architecture is adding a file, not editing code:
                  experimental and saves what is on the remote to Dumps/ first
     verified     configs have been built AND flashed to this remote successfully
 
+A profile's `tried` says where an experimental remote's builds have run, where that is no
+real remote: "emulator". What the interface says of the remote then says so.
+
 `experimental` is a promise to every user, not a developer switch: anyone can flash an
 experimental remote from the Flash tab. Getting a config wrong can strand hardware that
 cannot be re-flashed from a vendor server any more, so a new profile defaults to
 `read-only`, and is committed as `experimental` only once a build has been flashed with
 the first-write tool on a developer's checkout and the remote booted it
-(docs/first-write.md).
+(docs/first-write.md) - or, by the maintainer's decision for one remote, once its builds
+ran on the remote's own firmware in an emulator, with `tried` saying it.
 
 The skin id identifies the model (`library/remotes/models.json`, indexed by skin,
 from Concordance's table). Identity is read straight out of a config's
@@ -54,6 +58,7 @@ VERIFIED = "verified"
 EXPERIMENTAL = "experimental"
 READ_ONLY = "read-only"
 UNTESTED = "untested"  # legacy profile value; loaded as READ_ONLY
+EMULATOR = "emulator"  # a profile's `tried`: its builds have run in one, on no real remote
 STATUSES = frozenset({READ_ONLY, EXPERIMENTAL, VERIFIED})
 
 
@@ -85,7 +90,7 @@ DEVICE_PAGES = ("search", "identity", "commands", "screen", "inputs", "timing", 
 ACTIVITY_PAGES = ("identity", "roles", "favourites", "screen_buttons", "hard_buttons",
                   "startup", "power", "advanced")
 SETTINGS_FIELDS = ("output_file", "owner", "language", "rf_blasters", "theme",
-                   "assistant", "welcome", "preferences")
+                   "background", "slideshow", "assistant", "welcome", "preferences")
 # The device Timing page's fields, by the project key each one sets.
 TIMING_FIELDS = ("always_on", "power_delay", "press_presilence", "press_interkey",
                  "hold_presilence", "hold_interkey", "input_delay", "app_power_delay",
@@ -133,13 +138,14 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                          "with the group it shows and the property that turns it on")
     icons = interface.get("type_icons")
     if icons is not None and icons is not False and not (
-            isinstance(icons, dict) and set(icons) <= {"folder", "fallback"}
+            isinstance(icons, dict) and set(icons) <= {"folder", "fallback", "without"}
             and isinstance(icons.get("folder"), str)
+            and isinstance(icons.get("without", []), list)
             and isinstance(icons.get("fallback", ""), str)):
         raise ValueError(f"{profile_id}: interface.type_icons names the folder of the "
                          "remote's device and activity icons, and optionally the one it "
-                         "draws for a type it has none for - or is false, for a remote "
-                         "that draws none")
+                         "draws for a type it has none for, or \"without\", the types it "
+                         "draws none for - or is false, for a remote that draws none")
     buttons = interface.get("activity_buttons")
     if buttons is not None and not (
             isinstance(buttons, list) and all(
@@ -172,6 +178,17 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                          "most Logitech's software let one have, \"limit\" the most the "
                          "remote holds, \"scrolls\" true for a list that scrolls one at "
                          "a time, \"notes\" a line per skin (\"50\": text)")
+    pictures = interface.get("pictures", {})
+    offered = {"background", "slideshow"} & set(interface["settings"])
+    if not (isinstance(pictures, dict) and offered <= set(pictures) and all(
+            isinstance(spec, dict) and isinstance(spec.get("size"), list)
+            and len(spec["size"]) == 2
+            and all(isinstance(n, int) and n > 0 for n in spec["size"])
+            and isinstance(spec.get("most", 1), int)
+            for name, spec in pictures.items() if not name.startswith("_"))):
+        raise ValueError(f"{profile_id}: interface.pictures gives the size of the owner's "
+                         "own \"background\" and \"slideshow\" pictures as {\"size\": "
+                         "[width, height]}, and \"most\" how many")
     for flag in ("favourite_logos", "screen_icons", "screen_groups", "activity_layouts",
                  "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
@@ -244,6 +261,11 @@ class RemoteProfile:
     payload: str = ""          # required in the JSON; see load()
     backend: str = ""          # implementation selector, separate from capabilities
     status: str = READ_ONLY
+    # Where an experimental remote's builds have run, when on no real one: EMULATOR
+    tried: str = ""
+    # How to reach a remote that does not answer after a write that finished, where it is
+    # not what every remote needs: said before a write and after a restart nothing saw.
+    not_answering: str = ""
     capabilities: dict = field(default_factory=dict)
     # IR meaning is portable; reproduction is not. This records which semantic
     # protocols the backend can lower and what kind of waveform evidence it requires.
@@ -267,6 +289,10 @@ class RemoteProfile:
     # Other board revisions of the same remote (the Harmony 1100 is board 0.3 and 0.5).
     # Matched like `board`.
     other_boards: tuple = ()
+    # A file whose header names another board or flash chip is still this remote's: it
+    # opens, and is checked by this profile before a write. A write to a remote with one
+    # asks first, as for every profile.
+    any_revision_opens: bool = False
     notes: str = ""
     # How the remote appears on USB, where a platform needs to know: `windows_keep_awake`
     # lists the USB ids (`0400:C359`) of a HID remote Windows must not suspend
@@ -279,6 +305,11 @@ class RemoteProfile:
     # before remotes were named are the Harmony 900's. Not a status: several remotes can
     # be verified, only one can be the default.
     default: bool = False
+    # What to do after a write that stopped, where the remote's own way back differs from
+    # the usual one (problems.py, "remote.write_stopped"): "finishing", stopped at the
+    # last step with everything sent, and "sending", stopped before that. {again} in them
+    # is where the configuration to put back is.
+    write_stopped: dict = field(default_factory=dict)
     # The remote's own folder (`<id>/profile.json`), which holds what belongs to this
     # remote alone - its drawing. None for a profile that is a bare JSON file.
     folder: Path | None = None
@@ -326,6 +357,14 @@ class RemoteProfile:
     @property
     def settings_fields(self) -> tuple:
         return self._offered("settings")
+
+    def picture_size(self, kind: str) -> tuple[int, int]:
+        """What the owner's own "background" or "slideshow" picture is brought to."""
+        return tuple(self.interface["pictures"][kind]["size"])
+
+    def pictures_most(self, kind: str) -> int:
+        """How many of that picture there may be."""
+        return int(self.interface["pictures"][kind].get("most", 1))
 
     @property
     def timing_fields(self) -> tuple:
@@ -594,7 +633,8 @@ class RemoteProfile:
         for a type it has none for or None). The folder holds `devices/<Type>.png` and
         `activities/<Type>.png`; the profile's `interface.type_icons` names it inside the
         package (a Harmony One's and 800's are in their scaffolds), and a profile that
-        does not has the Harmony 900's and 1100's, `icons/`, with no stand-in. (None,
+        does not has the Harmony 900's and 1100's, `icons/`, with no stand-in. A type the
+        remote draws nothing for is in the profile's `without`. (None,
         None) for a remote that draws no such icons - the 650's and 700's menus are
         names alone - so nothing shows one."""
         if self.interface.get("type_icons") is False:
@@ -839,16 +879,20 @@ class RemoteProfile:
                    if self.firmware_min or self.firmware_max else {}),
                 **({"other_skins": list(self.other_skins)} if self.other_skins else {}),
                 **({"other_boards": list(self.other_boards)} if self.other_boards else {}),
+                **({"any_revision_opens": True} if self.any_revision_opens else {}),
                 **({"safe_mode_software_type": self.safe_mode_software_type}
                    if self.safe_mode_software_type is not None else {}),
             },
             "payload": self.payload, "backend": self.backend, "status": self.status,
+            **({"tried": self.tried} if self.tried else {}),
+            **({"not_answering": self.not_answering} if self.not_answering else {}),
             "capabilities": self.capabilities,
             "infrared": {k: v for k, v in self.infrared.items() if k != "backend"},
             "vocabulary": self.vocabulary,
             "properties": self.vocabulary_properties, "interface": self.interface,
             "preferences": self.preference_definitions, "notes": self.notes,
             **({"space": self.space} if self.space else {}),
+            **({"write_stopped": self.write_stopped} if self.write_stopped else {}),
         }
 
 
@@ -902,6 +946,14 @@ def _version(value: str) -> tuple[int, ...]:
     return parts + (0,) * (4 - len(parts))
 
 
+def _tried(data: dict) -> str:
+    """The profile's `tried`, checked: a value nothing words would go unsaid."""
+    tried = data.get("tried", "")
+    if tried not in ("", EMULATOR):
+        raise ValueError(f"{data.get('id')}: tried is \"{EMULATOR}\" or left out")
+    return tried
+
+
 def _from_json(data: dict) -> RemoteProfile:
     if data.get("schema") != SCHEMA:
         raise ValueError(f"expected schema {SCHEMA!r}, got {data.get('schema')!r}")
@@ -925,6 +977,8 @@ def _from_json(data: dict) -> RemoteProfile:
         firmware_min=firmware.get("min"), firmware_max=firmware.get("max"),
         payload=payload, backend=backend,
         status=_status(data),
+        tried=_tried(data),
+        not_answering=data.get("not_answering", ""),
         capabilities=data.get("capabilities", {}),
         infrared=data.get("infrared", {}),
         vocabulary=data.get("vocabulary", {}),
@@ -933,12 +987,25 @@ def _from_json(data: dict) -> RemoteProfile:
         preference_definitions=data.get("preferences", {}),
         other_skins=tuple(ident.get("other_skins") or ()),
         other_boards=tuple(ident.get("other_boards") or ()),
+        any_revision_opens=bool(ident.get("any_revision_opens")),
         notes=data.get("notes", ""),
         usb=dict(data.get("usb") or {}),
         looks={int(skin): scaffold for skin, scaffold in (data.get("looks") or {}).items()},
         default=data.get("default") is True,
+        write_stopped=_write_stopped(data.get("id"), data.get("write_stopped")),
         space=_space(data.get("id"), data.get("space")),
     )
+
+
+def _write_stopped(profile_id, texts) -> dict:
+    """The profile's `write_stopped`, checked: both texts or none, so a write that stops
+    is never answered with half of the advice."""
+    texts = {k: v for k, v in (texts or {}).items() if not k.startswith("_")}
+    if texts and (set(texts) != {"finishing", "sending"}
+                  or not all(isinstance(v, str) and "{again}" in v for v in texts.values())):
+        raise ValueError(f"{profile_id}: write_stopped needs a \"finishing\" and a "
+                         "\"sending\" text, each with {again}")
+    return texts
 
 
 def _space(profile_id, space) -> dict:
@@ -1229,6 +1296,10 @@ def identify(header: bytes, library: Path | str = LIBRARY) -> RemoteProfile:
             identity=identity)
     for profile in load_all(library):
         if profile.matches(identity):
+            return profile
+    revision = {k: v for k, v in identity.items() if k not in ("board", "flash")}
+    for profile in load_all(library):
+        if profile.any_revision_opens and profile.matches(revision):
             return profile
     known = models(library).get(str(identity.get("skin")), {}).get("model")
     have = ", ".join(sorted({profile.model for profile in load_all(library)}))

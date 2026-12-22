@@ -787,6 +787,15 @@ class SettingsTab(QWidget):
         self.theme_row = theme_row
         form.addRow("Theme:", theme_row)
 
+        # Pictures of the owner's own for the whole remote (the Harmony 1000)
+        from .remote_pictures import BackgroundPicture, SlideshowPictures
+        self.background = BackgroundPicture()
+        self.background.changed.connect(self.changed)
+        form.addRow("Background picture:", self.background)
+        self.slideshow = SlideshowPictures()
+        self.slideshow.changed.connect(self.changed)
+        form.addRow("Slideshow:", self.slideshow)
+
         # The Remote Assistant's notes after an activity starts and after Off. Every
         # write starts them again from the welcome, which someone flashing often tires of.
         self.assistant = QCheckBox("Show the Remote Assistant's notes after an activity "
@@ -853,12 +862,18 @@ class SettingsTab(QWidget):
         shown = profile.settings_fields if profile else ()
         for widget, field in ((self.first_name, "owner"), (self.last_name, "owner"),
                               (self.locale, "language"), (self.blaster_row, "rf_blasters"),
-                              (self.theme_row, "theme"), (self.assistant, "assistant"),
+                              (self.theme_row, "theme"), (self.background, "background"),
+                              (self.slideshow, "slideshow"), (self.assistant, "assistant"),
                               (self.welcome, "welcome"), (self.prefs_box, "preferences")):
             self.form.setRowVisible(widget, field in shown)
         if profile is None or profile.id == self._profile_id:
             return
         self._profile_id = profile.id
+        if "background" in shown:
+            self.background.size_ = profile.picture_size("background")
+        if "slideshow" in shown:
+            self.slideshow.size_ = profile.picture_size("slideshow")
+            self.slideshow.most = profile.pictures_most("slideshow")
         self.locale.clear()
         for name, code in profile.languages:
             self.locale.addItem(name, code)
@@ -967,6 +982,14 @@ class SettingsTab(QWidget):
                 settings["theme_folder"] = theme
             else:
                 settings.pop("theme_folder", None)
+        for field, key, value in (
+                ("background", "background_picture", self.background.name),
+                ("slideshow", "slideshow_pictures", self.slideshow.names())):
+            if field in shown:
+                if value:
+                    settings[key] = value
+                else:
+                    settings.pop(key, None)
         if "welcome" in shown:
             if self.welcome.currentData() == "first":
                 settings.pop("welcome", None)
@@ -1015,6 +1038,8 @@ class SettingsTab(QWidget):
         self.first_name.setText(s.get("first_name", ""))
         self.last_name.setText(s.get("last_name", ""))
         self._fill_themes(profile, s.get("theme_folder", ""))
+        self.background.show_name(s.get("background_picture"))
+        self.slideshow.show_names(s.get("slideshow_pictures"))
         # "false" is how an 1100 project kept it while it was one of the remote's preferences
         self.assistant.setChecked(s.get("remote_assistant", True) not in (False, "false"))
         from .. import welcome
@@ -1231,7 +1256,19 @@ class UpdateTab(QWidget):
             path = path.with_name(path.name + ".ezhex")
         return path if path.is_absolute() else user_folder("generated") / path
 
+    def can_build(self) -> bool:
+        """Whether anything can be built for the project's remote; says so when not. A
+        read-only one is opened and edited, and asked about no file and no write."""
+        if self._profile().buildable:
+            return True
+        from ..problems import say
+        QMessageBox.information(self, "Not possible yet",
+                                say("build.read_only", model=self._remote_name()))
+        return False
+
     def _ready_to_build(self) -> bool:
+        if not self.can_build():
+            return False
         # Required settings have no defaults on purpose, so ask rather than invent one.
         self.settings.save()
         missing = self.settings.missing()
@@ -1673,14 +1710,18 @@ class UpdateTab(QWidget):
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle("Flash to Remote")
         box.setText(f"Build this project and write it to the {profile.model}?")
+        tried = (f"no configuration built for it has run on a real {profile.model} yet, "
+                 "only in an emulator. It may not start, or something may not work." if profile.tried else
+                 "configurations built for it have been tried on only a few remotes, so "
+                 "something may not work.")
         box.setInformativeText(
-            f"Support for the {profile.model} is experimental: configurations built "
-            "for it have been tried on only a few remotes, so something may not work.\n\n"
+            f"Support for the {profile.model} is experimental: {tried}\n\n"
             "Before writing, Afterglow saves what is on the remote now to\n"
             f"{backup}\n\n"
             "If the remote does not work afterwards, put that file back with Settings > "
             "Flash a Configuration File, and please send us a problem report "
-            "(Help > Save a Problem Report).")
+            "(Help > Save a Problem Report)."
+            + (f"\n\n{profile.not_answering}" if profile.not_answering else ""))
         write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()
