@@ -728,3 +728,54 @@ def test_a_device_label_with_two_spaces_keeps_its_pages(tmp_path):
         assert spaced["devices"][0].get(field) == plain["devices"][0].get(field), field
     assert [row[4] for row in spaced["devices"][0]["commands"]] == \
         [row[4] for row in plain["devices"][0]["commands"]]
+
+
+def test_icon_only_command_does_not_turn_the_page_into_favourites(tmp_path):
+    watch = dict(PROJECT["activities"][0], soft_buttons=[
+        ["", "tv", "Guide", "teletext_red_default"], ["Menu", "tv", "Menu"]])
+    project = dict(PROJECT, activities=[watch])
+    imported = _imported(generate.build(project)["image"], tmp_path)
+    activity = imported["activities"][0]
+    tv = imported["devices"][0]["id"]
+    assert activity["soft_buttons"] == [
+        ["", tv, "Guide", "teletext_red_default"], ["Menu", tv, "Menu"]]
+    assert not activity.get("image_buttons")
+
+
+def _keypad_project(**activity) -> dict:
+    tv = dict(PROJECT["devices"][0])
+    signals, commands = dict(tv["signals"]), [list(row) for row in tv["commands"]]
+    named = {row[4] for row in commands}
+    for digit in range(10):
+        name = f"Number{digit}"
+        signals.setdefault(name, signals["Menu"])
+        if name not in named:
+            commands.append([name, "", "", "", name])
+    tv.update(signals=signals, commands=commands)
+    return dict(PROJECT, devices=[tv, *PROJECT["devices"][1:]],
+                activities=[dict(PROJECT["activities"][0], **activity)])
+
+
+KEYPAD = [[str(digit), "tv", f"Number{digit}"] for digit in (*range(1, 10), 0)]
+
+
+def test_a_keypad_on_an_activity_s_pages_stays_buttons(tmp_path):
+    project = _keypad_project(soft_buttons=[["Menu", "tv", "Menu"], *KEYPAD])
+    activity = _imported(generate.build(project)["image"], tmp_path)["activities"][0]
+    assert [button[0] for button in activity["soft_buttons"]] == \
+        ["Menu", *(button[0] for button in KEYPAD)]
+    assert not activity.get("image_buttons")
+
+
+def test_favourites_and_a_keypad_come_back_as_the_two_sets_they_are(tmp_path):
+    # the second page of favourites dials nothing, and the buttons hold digits and a button
+    # with a name of its own that sends one
+    favourites = [[f"Station {number}", "channel", str(number), None] for number in range(11, 17)]
+    favourites.append(["Guide", "command", ["tv", "Guide"], None])
+    project = _keypad_project(soft_buttons=[*KEYPAD, ["One", "tv", "Number1"]],
+                              image_buttons=favourites)
+    activity = _imported(generate.build(project)["image"], tmp_path)["activities"][0]
+    assert [button[0] for button in activity["soft_buttons"]] == \
+        [*(button[0] for button in KEYPAD), "One"]
+    assert [(item[0], item[1]) for item in activity["image_buttons"]] == \
+        [(item[0], item[1]) for item in favourites]

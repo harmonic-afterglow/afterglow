@@ -1655,3 +1655,39 @@ def test_a_pause_of_a_tenth_comes_back_as_100_ms_and_builds_no_wait(tmp_path):
                                         remotes.get("harmony-650"), {"name": "t"})
         assert result.project["devices"][0]["press_interkey"] == pause
         assert (pause > activities.SEND_GATE_MS) is waits
+
+
+@pytest.mark.parametrize("remote", ["harmony-650", "harmony-700"])
+@pytest.mark.parametrize("with_favourites", [True, False])
+def test_digit_on_commands_page_stays_a_button(tmp_path, remote, with_favourites):
+    from afterglow.backends.harmony_650 import compose
+
+    project = _household()
+    tv = project["devices"][0]
+    tv["signals"]["Number7"] = _nec(4, 47)
+    tv["commands"].append(["Number7", "", "", "", "Number7"])
+    watch = project["activities"][0]
+    watch["soft_buttons"].append(["7", "tv", "Number7"])
+    if with_favourites:
+        watch["image_buttons"] = [["News", "channel", "7", None]]
+    built = compose.build(project, directory=paths.scaffolds(remote))
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    result = backend.import_project(str(tmp_path), remotes.get(remote), {"name": "t"})
+    activity = result.project["activities"][0]
+    assert activity["soft_buttons"][-1] == ["7", result.project["devices"][0]["id"], "Number7"]
+    assert activity.get("image_buttons", []) == watch.get("image_buttons", [])
+
+
+def test_a_named_station_on_an_activity_s_own_page_is_a_favourite(tmp_path):
+    # Logitech's 600 and 700 files hold these: "ABC News Radio" sends 1
+    from afterglow.backends.harmony_650 import compose
+
+    project = _household()
+    tv = project["devices"][0]
+    tv["signals"]["Number7"] = _nec(4, 47)
+    tv["commands"].append(["Number7", "", "", "", "Number7"])
+    project["activities"][0]["soft_buttons"].append(["Radio 7", "tv", "Number7"])
+    built = compose.build(project, directory=paths.scaffolds("harmony-650"))
+    payloads.get("blob").unpack(built["image"], str(tmp_path))
+    result = backend.import_project(str(tmp_path), remotes.get("harmony-650"), {"name": "t"})
+    assert result.project["activities"][0]["image_buttons"] == [["Radio 7", "channel", "7", None]]

@@ -37,6 +37,11 @@ three household configurations and on generated ones:
   Off turns off what is on, by tests, rather than writing a list.
 - **A favourite's logo is a picture of its own** in Logitech's images, drawn over the
   button's frame; this backend composes it onto the frame, inside a centred 73x42 box.
+- **Favourites are a set of pages, told from the activity's buttons.** The side strips join
+  a set's pages. In this backend's images the left softkey (`0xAB`) goes between the two
+  sets and the favourites are the first. With one set, or Logitech's image, a button that
+  dials a channel or is a logo with no name makes its set favourites; an icon of this
+  backend's, or a digit named as itself, does not.
 - **A held code is a repeat count** in Logitech's images - the low byte of a command
   object's device field, 1 for a tap - and a record of its own in this backend's: the press,
   its repeat frame until the hold has lasted, then a gap.

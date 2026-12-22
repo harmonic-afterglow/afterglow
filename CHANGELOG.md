@@ -38,6 +38,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
   wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,
   instead of five.
+- **Harmony One, 600, 650, 665 and 700: an activity's screen buttons stay screen buttons
+  when a configuration is read back.** A page with an icon and no name on the One, or a
+  digit, came back as favourites. Named stations are still favourites, and a One's
+  favourites that run a macro stay with the others.
+- **Harmony 1100: a recording with no carrier frequency is reported** instead of being
+  built at a guessed 38 kHz.
+- **Checking a source in Device Sources no longer freezes the window.**
 
 ## [0.3.0] - 2026-12-22
 

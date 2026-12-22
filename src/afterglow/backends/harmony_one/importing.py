@@ -30,7 +30,8 @@ from . import (
     activity_index, bitmap, command_index, font_index, gspm, ir_lowering, keys, labels,
     named_index, ui_index)
 from .pages import (
-    BUTTON_POSITIONS, FRAME_WIDTH, MENU_FRAME_XY, MENU_ICON_XY, PAD_ROOM, TITLE_XY, pad_words)
+    BUTTON_POSITIONS, FRAME_WIDTH, MENU_FRAME_XY, MENU_ICON_XY, PAD_ROOM, PAGE_ACTIVITIES_KEY,
+    TITLE_XY, pad_words)
 
 SEND, WAIT, WRITE, MODE, CONTEXT, SWITCH = "send", "wait", "write", "mode", "context", "switch"
 OBJECT, COMMAND, DEVICE_OR_WAIT, ENTER_MODE = 0x7F, 0x7D, 0x7C, 0x7E
@@ -1443,14 +1444,15 @@ class Activities:
             return not (title.endswith("..")
                         and any(other != label and _same_title(title, other)
                                 for other in self._names))
+        # each screen's pages, each its buttons as (place, label, macro, icon)
+        found_pages = {}
         for ordinal, screen in enumerate(self.image.screens):
             # a device's own pages, when the activity has the device's name
             if ordinal in self.device_pages and any(
                     _same_title(label, device) or _same_title(device, label)
                     for device in self.device_labels if device):
                 continue
-            # the screen's pages, each its buttons as (place, label, macro)
-            pages_here = []
+            pages_here = found_pages[ordinal] = []
             for slot in screen["slots"]:
                 items = self.image.page_text(slot["program_offset"])
                 if not any((item["x"], item["y"]) == TITLE_XY and titled(item["text"])
@@ -1477,19 +1479,16 @@ class Activities:
                     lines = _button_label(items, position)
                     macro = self.macro(steps)
                     if macro:
-                        page.append((position, " ".join(item["text"] for item in lines)
-                                     if lines else None, macro))
+                        text = " ".join(item["text"] for item in lines) if lines else None
+                        icon = self._button_icon(slot, position) if text is None else None
+                        page.append((position, text, macro, icon))
                 pages_here.append((slot, page))
-            # Favourites have a screen of their own: where one button on it dials a
-            # channel or is a logo with no name, all of them are favourites. Asked of each
-            # button alone, a favourite that dials "8", "Space", "3" (a channel with a
-            # separator) or runs a macro was taken for one of the activity's buttons.
-            favourite_screen = any(self._channel(macro) or text is None
-                                   for _slot, page in pages_here
-                                   for _position, text, macro in page)
+        favourite_screens = self._favourite_screens(found_pages)
+        for ordinal, pages_here in found_pages.items():
+            favourite_screen = ordinal in favourite_screens
             for slot, page in pages_here:
                 on_page = False
-                for position, text, macro in page:
+                for position, text, macro, icon in page:
                     if favourite_screen:
                         logo = None if text else self._logo(slot, position)
                         favourites.append((text, macro, logo))
@@ -1497,14 +1496,59 @@ class Activities:
                         # a place before this one with nothing in it was left empty
                         while len(buttons) < pages * len(BUTTON_POSITIONS) + position:
                             buttons.append(None)
-                        buttons.append([text, *macro[0][1:]] if _plain_send(macro)
-                                       else {"label": text, "macro": macro})
+                        if _plain_send(macro):
+                            buttons.append([text, *macro[0][1:]] if not icon else
+                                           ["", *macro[0][1:], icon])
+                        else:
+                            button = {"label": text or "", "macro": macro}
+                            if icon:
+                                button["icon"] = icon
+                            buttons.append(button)
                         on_page = True
                 pages += on_page
         out = {"soft_buttons": buttons}
         if favourites:
             out.update(self.favourites(favourites))
         return out
+
+    def _favourite_screens(self, found_pages: dict[int, list]) -> set[int]:
+        """The screens among an activity's that hold its favourites. Favourites are a set
+        of their own: all of a set's buttons are favourites or none is. Asked of each
+        button alone, a favourite that dials "8", "Space", "3" (a channel with a
+        separator) or runs a macro was taken for one of the activity's buttons."""
+        shown = {ordinal for ordinal, pages in found_pages.items()
+                 if any(page for _slot, page in pages)}
+        set_of = {ordinal: {ordinal} for ordinal in shown}
+        others = set()                # screens whose left softkey opens the other set
+        for ordinal in sorted(shown):
+            for slot in self.image.screens[ordinal]["slots"]:
+                for entry in slot["entries"]:
+                    target = _navigation(self.image, entry)
+                    if target not in shown:
+                        continue
+                    if entry["key_code"] in SIDE_STRIPS and target not in set_of[ordinal]:
+                        joined = set_of[ordinal] | set_of[target]
+                        set_of.update(dict.fromkeys(joined, joined))
+                    elif entry["key_code"] == PAGE_ACTIVITIES_KEY:
+                        others.add((ordinal, target))
+        # this backend's activity with both sets: its favourites are the first
+        for ordinal, target in sorted(others):
+            if set_of[ordinal] is not set_of[target]:
+                return set(min(set_of[ordinal], set_of[target], key=min))
+        # else one button that is a favourite says it for its set
+        return {member for ordinal in shown
+                if any(self._is_favourite(*button[1:])
+                       for _slot, page in found_pages[ordinal] for button in page)
+                for member in set_of[ordinal]}
+
+    def _is_favourite(self, text: str | None, macro: list[list], icon: str | None) -> bool:
+        """A button only a favourite can be: one that dials a channel, or a logo with no
+        name. A known button glyph is a command, and so is a digit named as itself: a
+        keypad's "1"."""
+        if icon:
+            return False
+        channel = self._channel(macro)
+        return text is None or bool(channel) and not (_plain_send(macro) and text == channel[0])
 
     def _channel(self, macro: list[list]) -> tuple[str, str | None] | None:
         """A macro that dials digits - with waits between - and perhaps confirms: its
@@ -1551,6 +1595,21 @@ class Activities:
         if confirm:
             result["channel_confirm"] = confirm
         return result
+
+    def _button_icon(self, slot: dict, position: int) -> str | None:
+        """Only an exact match to a button drawn by this backend identifies its icon."""
+        payload = self.image.payload
+        try:
+            program = ui_index.drawing_program(payload, slot["program_offset"])
+            targets = [item["target"] for item in program["instructions"]
+                       if item["opcode"] == "bitmap"
+                       and (item["x"], item["y"]) == BUTTON_POSITIONS[position]]
+        except ValueError:
+            return None
+        if len(targets) != 1:
+            return None
+        return next((icon for body, icon in _button_icons(position).items()
+                     if payload.startswith(body, targets[0])), None)
 
     def _logo(self, slot: dict, position: int) -> list[list] | None:
         """The logo a favourite's button draws, as rows of RGBA pixels. Logitech draws it
@@ -1732,6 +1791,23 @@ def _shade(pixel, under) -> int | None:
     if any(pixel[i] > under[i] + 6 for i in range(3)):
         return None
     return round((1 - sum(ratios) / len(ratios)) * 255)
+
+
+@lru_cache(maxsize=len(BUTTON_POSITIONS))
+def _button_icons(position: int) -> dict[bytes, str]:
+    """The shipped icons composed over the button frame at this position."""
+    from ... import paths
+    from . import assets, pictures
+
+    directory = paths.scaffolds("harmony-one")
+    manifest = assets.read_manifest(directory)
+    rendered, names = {}, {}
+    for path in sorted(paths.icons("buttons").glob("*.png")):
+        role = pictures.button_picture(directory, manifest, rendered, path.stem,
+                                       position, [], "activity button")
+        if role:
+            names[rendered[role]] = path.stem
+    return names
 
 
 @lru_cache(maxsize=None)

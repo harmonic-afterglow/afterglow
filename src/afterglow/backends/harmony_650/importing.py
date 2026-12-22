@@ -1890,8 +1890,11 @@ class Activities:
                         continue
                     text = self.image.join(lines) if lines else None
                     # a button that dials a channel is a favourite, named or with a logo;
-                    # one with a logo and no name is too
-                    if self._channel(macro) or text is None or ordinal in opened:
+                    # one with a logo and no name is too. A digit named as itself is a
+                    # keypad's "1"; "ABC News Radio" that sends 1 is a favourite
+                    channel = self._channel(macro)
+                    digit = _plain_send(macro) and channel and text == channel[0]
+                    if ordinal in opened or text is None or channel and not digit:
                         logo = None if text else self._logo(slot, position)
                         favourites.append((text, macro, logo))
                     else:
