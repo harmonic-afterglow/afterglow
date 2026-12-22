@@ -101,7 +101,7 @@ def test_a_renamed_command_is_followed_into_sequences_and_states():
     assert device["control_states"][0]["next"] == [{"command": "Wide", "hold_ms": None}]
 
 
-# A code is the row's, not the name's (device_wizard.CODE_KEY).
+# A code is the row's, not the name's (device_commands.CODE_KEY).
 
 def _recording(number):
     """A captured code, told apart by its last space; a captured code has no address

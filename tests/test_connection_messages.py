@@ -39,7 +39,8 @@ def test_the_usb_link_not_answering_says_so_without_an_address():
 
 
 @pytest.mark.parametrize("name", ["gui/app.py", "gui/usb_driver.py", "hao.py", "usb_link.py",
-                                  "gui/device_wizard.py", "gui/device_search.py"])
+                                  "gui/device_wizard.py", "gui/device_search.py",
+                                  "gui/device_commands.py"])
 def test_no_arrow_or_curly_quote_in_what_these_modules_say(name):
     text = (SOURCE / name).read_text(encoding="utf-8")
     for glyph in ("\\u2192", "\\u2018", "\\u2019"):

@@ -65,7 +65,7 @@ def test_a_generated_command_stays_editable(templates):
 def test_semantic_signal_parameters_fill_the_hex_cells_and_edits_reach_the_signal(
         qapp_or_skip):
     from afterglow import ir_signal
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
 
     existing = {
         "commands": [["Youtube", "YouTube", "", "", None]],
@@ -164,7 +164,7 @@ def test_a_key_button_opens_its_own_row_after_a_row_above_is_removed(
         qapp_or_skip, monkeypatch):
     """Each key button kept the row number it was made with; after Remove every later
     button opened the picker for the wrong row, and the key went to another command."""
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
 
     page = CommandsPage({"commands": [["A", "A", "", "", None], ["B", "B", "", "", None],
                                       ["C", "C", "", "", None]], "signals": {}})

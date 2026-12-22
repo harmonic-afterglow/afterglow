@@ -63,7 +63,7 @@ def test_learning_without_libconcord_says_why_instead_of_greying_out(qapp_or_ski
                                                                      monkeypatch):
     from afterglow.qt.QtWidgets import QMessageBox
 
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
     told = []
     monkeypatch.setattr(concord, "available", lambda: False)
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: told.append(a[1]))
@@ -142,7 +142,7 @@ def test_a_learned_key_a_known_protocol_renders_is_kept_as_that_protocol():
 
 def test_the_learned_box_says_protocol_or_waveform(qapp_or_skip, monkeypatch):
     from afterglow import ir_protocol, ir_signal
-    from afterglow.gui import device_wizard, remote_ops
+    from afterglow.gui import device_commands, remote_ops
     from afterglow.qt.QtWidgets import QInputDialog, QMessageBox
     sent = ir_signal.protocol_signal("samsung32", {"address": 7, "command": 2}, name="Up")
     frame = ir_protocol.render(sent)["pulses_us"]
@@ -154,7 +154,7 @@ def test_the_learned_box_says_protocol_or_waveform(qapp_or_skip, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: told.append(a[2]))
     monkeypatch.setattr(remote_ops, "run_with_progress",
                         lambda *a, **k: (True, "", next(presses)))
-    page = device_wizard.CommandsPage(_device())
+    page = device_commands.CommandsPage(_device())
     page.learn_btn.click()
     assert told == ["Learning was successful. Saved as protocol."]
     assert page.learned_captures()["Up"]["protocol"] == "samsung32"

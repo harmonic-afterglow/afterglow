@@ -107,7 +107,7 @@ def test_the_900_sends_its_own_codes_and_leaves_nothing_out():
 
 
 def test_the_commands_page_marks_a_command_the_remote_cannot_send(qapp_or_skip):
-    from afterglow.gui.device_wizard import CommandsPage, UNSENDABLE_COLOUR
+    from afterglow.gui.device_commands import CommandsPage, UNSENDABLE_COLOUR
     device = _tv(Mystery=_native(POWER, "0123456789ab", "Mystery"))
     page = CommandsPage(device, remote=remotes.get("harmony-650"))
     rows = {page.table.item(row, 0).text(): row for row in range(page.table.rowCount())}

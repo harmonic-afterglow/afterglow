@@ -67,7 +67,7 @@ def test_the_learn_button_does_as_the_remote_s_profile_says(qapp_or_skip, monkey
     from afterglow.qt.QtWidgets import QInputDialog
 
     from afterglow.gui import problem_box, remote_ops
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
     asked = []
     monkeypatch.setattr(concord, "available", lambda: True)
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Menu", True))

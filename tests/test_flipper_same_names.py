@@ -28,7 +28,7 @@ command: 0A 00 00 00
 
 
 def test_every_command_of_a_flipper_file_keeps_a_name_of_its_own():
-    from afterglow.gui.device_wizard import _distinct_names
+    from afterglow.gui.device_commands import _distinct_names
     commands = public_ir_sources.flipper_file(FILE)
     names = [entry["name"] for entry in _distinct_names(commands)]
     assert names == ["Power", "power (2)", "Power (3)"]

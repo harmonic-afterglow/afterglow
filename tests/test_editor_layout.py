@@ -181,7 +181,7 @@ def test_picking_a_command_and_clicking_a_key_puts_it_there(qapp_or_skip):
 def test_the_key_picker_can_put_a_command_on_a_second_key(qapp_or_skip, monkeypatch):
     """A tester wanted one command on two keys and found no way: the Key column's picker
     only moved it. Keeping its other keys adds the key clicked; without, it moves."""
-    from afterglow.gui import device_wizard
+    from afterglow.gui import device_commands, device_wizard
     editor = device_wizard.DeviceEditor([], existing=_with_commands(), project=ONE)
     commands = editor.page_cmds        # kept: a collected editor deletes its pages
     [row] = [r for r in range(commands.table.rowCount())
@@ -193,7 +193,7 @@ def test_the_key_picker_can_put_a_command_on_a_second_key(qapp_or_skip, monkeypa
             dialog.keep.setChecked(keep)
             dialog._pick(key)
             return True
-        monkeypatch.setattr(device_wizard.RemotePickerDialog, "exec", run)
+        monkeypatch.setattr(device_commands.RemotePickerDialog, "exec", run)
         commands._open_picker(row)
         return {r[0]: r[4] for r in commands.get_commands()}["VolumeUp"]
     assert pick("Menu", keep=True) == ["VolumeUp", "Menu"]

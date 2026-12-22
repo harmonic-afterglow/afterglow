@@ -228,7 +228,7 @@ def test_the_commands_page_says_where_the_device_page_is_arranged(qapp_or_skip, 
     """It sent a 650's owner to a Screen page the 650 did not have then; a remote with
     none is told its page is the labelled commands in order."""
     import json
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
     if remote == "no screen page":
         data = json.loads(remotes.profile_path("harmony-650").read_text())
         data["interface"]["device_pages"].remove("screen")

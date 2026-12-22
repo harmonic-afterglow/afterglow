@@ -359,7 +359,7 @@ def test_the_gui_learning_button_reaches_the_corrected_ssir_encoder(
     from afterglow.build_service import ConfigBuildService
     from afterglow.gui import remote_ops
     from afterglow.gui.device_spec import _attach_learned
-    from afterglow.gui.device_wizard import CommandsPage
+    from afterglow.gui.device_commands import CommandsPage
 
     capture = concord.learned_capture(
         37944, [8934, 4563, 543, 576], "VolumeUp")
@@ -444,9 +444,10 @@ def test_remote_operations_run_off_the_main_thread():
     # Learning is a single blocking call, so it goes on a worker thread. The blaster
     # window is a minute of waiting with a visible clock, so it is timer-driven. Both
     # are fine; hand-pumping the event loop is not.
-    assert "run_with_progress" in (gui / "device_wizard.py").read_text()
+    assert "run_with_progress" in (gui / "device_commands.py").read_text()
     assert "QTimer" in (gui / "blaster_scan.py").read_text()
-    for module in ("device_wizard", "rf_routing", "blaster_scan"):
+    for module in ("device_wizard", "device_search", "device_commands", "rf_routing",
+                   "blaster_scan"):
         source = (gui / f"{module}.py").read_text()
         assert "processEvents" not in source, (
             f"{module} pumps events by hand instead of using a worker or a timer")
