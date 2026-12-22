@@ -39,7 +39,7 @@ def test_the_usb_link_not_answering_says_so_without_an_address():
 
 
 @pytest.mark.parametrize("name", ["gui/app.py", "gui/usb_driver.py", "hao.py", "usb_link.py",
-                                  "gui/device_wizard.py"])
+                                  "gui/device_wizard.py", "gui/device_search.py"])
 def test_no_arrow_or_curly_quote_in_what_these_modules_say(name):
     text = (SOURCE / name).read_text(encoding="utf-8")
     for glyph in ("\\u2192", "\\u2018", "\\u2019"):
@@ -98,6 +98,6 @@ def test_a_usb_link_that_would_not_start_gives_no_os_text(monkeypatch, tmp_path)
 
 def test_a_device_source_that_fails_is_said_in_the_wizard_s_words():
     from afterglow import problems
-    from afterglow.gui import device_wizard
-    said = device_wizard._said(problems.Problem(problems.say("sources.timeout"), "git"))
+    from afterglow.gui import device_search
+    said = device_search._said(problems.Problem(problems.say("sources.timeout"), "git"))
     assert said.startswith("The external device database did not answer in time")

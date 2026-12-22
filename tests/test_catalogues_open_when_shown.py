@@ -30,7 +30,7 @@ def _counting(monkeypatch, fail=False):
 
 
 def _page():
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
     prefs = SourcePreferences(local_devices=True, logitech_online=True,
                               flipper_irdb_online=False, irdb_online=False)

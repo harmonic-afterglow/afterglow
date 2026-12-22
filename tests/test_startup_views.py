@@ -132,7 +132,7 @@ def test_next_is_refused_until_a_device_is_selected(qapp_or_skip,
     the wizard can report, just an empty form the user has to work out. "Not listed" is
     exempt: it exists for devices no source has.
     """
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
 
     page = SearchPage(synthetic_device_templates, existing={})
 

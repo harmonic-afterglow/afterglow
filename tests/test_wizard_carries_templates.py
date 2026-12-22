@@ -269,7 +269,7 @@ def test_every_add_button_in_the_activity_pages_survives_a_press(qapp_or_skip,
 
 
 def test_search_page_active_sources_chips_and_all_sources_merge(qapp_or_skip):
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
 
     prefs = SourcePreferences(local_devices=True, logitech_online=True)
@@ -289,7 +289,7 @@ def test_search_page_active_sources_chips_and_all_sources_merge(qapp_or_skip):
 
 def test_search_page_deduplicates_by_source_dominance(qapp_or_skip):
     from dataclasses import dataclass
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
 
     @dataclass

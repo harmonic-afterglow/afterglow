@@ -96,9 +96,9 @@ def test_a_misspelt_maker_is_not_called_a_fault(catalog):
 
 
 def test_failing_to_use_a_chosen_model_does_not_say_the_search_failed():
-    from afterglow.gui import device_wizard
-    said = device_wizard._said(KeyError("template"), "use_model")
+    from afterglow.gui import device_search
+    said = device_search._said(KeyError("template"), "use_model")
     assert said.startswith("The chosen model's commands were not brought in.")
     assert "could not be searched" not in said
-    assert device_wizard._said(OSError("timed out"), "use_model").startswith(
+    assert device_search._said(OSError("timed out"), "use_model").startswith(
         "Afterglow could not reach the online IR database")

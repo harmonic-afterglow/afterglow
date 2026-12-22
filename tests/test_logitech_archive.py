@@ -554,7 +554,7 @@ def test_add_device_lists_only_enabled_catalogues(tmp_path, qapp_or_skip, monkey
     })
     from afterglow import afterglow_sources
     from afterglow.afterglow_sources import ExternalRepository
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
 
     monkeypatch.setattr(afterglow_sources, "sync_repository", lambda _repository: root)
@@ -586,7 +586,7 @@ def test_add_device_lists_only_enabled_catalogues(tmp_path, qapp_or_skip, monkey
 
 def test_source_setup_keeps_online_descriptions_compact(qapp_or_skip):
     from afterglow.qt.QtWidgets import QLabel
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences, SourceSettingsDialog
 
     sources = SourcePreferences(
@@ -615,7 +615,7 @@ def test_online_logitech_search_loads_and_materializes_a_device(
         tmp_path, qapp_or_skip, monkeypatch):
     root = _fixed_waveform_archive(tmp_path)
     from afterglow import corpus_provider
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
 
     monkeypatch.setattr(
@@ -1282,7 +1282,7 @@ def test_all_sources_merges_offline_catalogues_and_prefers_the_local_one(tmp_pat
     make typing a manufacturer's name unpredictably slow, which is why the online
     catalogues keep their own entries in the list.
     """
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     from afterglow.gui.source_settings import SourcePreferences
 
     local = [{"mfr": "Sony", "model": "KDL-40W2000", "commands": []}]

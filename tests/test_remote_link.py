@@ -282,7 +282,7 @@ def test_learning_is_offered_where_the_device_is_looked_up(qapp_or_skip):
     """Learning is what you do when the library has nothing for your hardware, so it
     belongs among the ways of identifying a device - not behind a device that does not
     exist yet, and not as a separate button elsewhere."""
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     page = SearchPage([], {})
     options = [page.search_type.itemData(i) for i in range(page.search_type.count())]
     assert "learn" in options, "no way to say the device is not in the library"
@@ -291,7 +291,7 @@ def test_learning_is_offered_where_the_device_is_looked_up(qapp_or_skip):
 def test_choosing_to_learn_hides_the_search_boxes(qapp_or_skip):
     """Searching a database that cannot contain the device is noise; and switching
     back must restore what was there."""
-    from afterglow.gui.device_wizard import SearchPage
+    from afterglow.gui.device_search import SearchPage
     page = SearchPage([], {})
     learn = [page.search_type.itemData(i)
              for i in range(page.search_type.count())].index("learn")
