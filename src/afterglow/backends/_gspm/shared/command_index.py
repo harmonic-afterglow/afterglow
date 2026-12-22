@@ -19,6 +19,8 @@ from . import gspm
 
 # an imported device with no name of its own; a member may say its model
 DEVICE_NAME = "Harmony One device {index}"
+# the backend an imported signal names as where it came from; a member may name itself
+BACKEND = "harmony-one"
 
 
 MAX_WAVEFORM_WORDS = 4096
@@ -445,8 +447,8 @@ def portable_devices(
                 carrier_hz=native["carrier_hz"],
                 sections=sections,
                 alternate=alternate,
-                provenance={"kind": "structural-native-import", "backend": "harmony-one"},
-                native={"harmony-one": evidence},
+                provenance={"kind": "structural-native-import", "backend": BACKEND},
+                native={BACKEND: evidence},
             )
             commands.append([name, name, "00", "00", None])
         index = native_device["device_index"]
@@ -469,14 +471,14 @@ def portable_devices(
         )
         devices.append({
             "schema": "afterglow-project-device/1",
-            "id": f"harmony-one-{index}",
+            "id": f"{BACKEND}-{index}",
             "label": label,
             "manufacturer": "",
             "model": "",
             "type": "Unknown",
             "commands": commands,
             "signals": signals,
-            "native": {"harmony-one": native_evidence},
+            "native": {BACKEND: native_evidence},
         })
     return devices
 

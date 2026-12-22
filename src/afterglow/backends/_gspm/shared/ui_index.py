@@ -22,6 +22,13 @@ SIDE_STRIP_TAGS = frozenset((0x2E, 0x2F))
 DEVICE_LABEL_X = 0x3F
 DEVICE_ROW_CENTERS = (57, 111, 165)
 ROW_TOLERANCE = 12
+# A screen slot opens with a touch template's number; a member with no touch screen sets
+# this to 0 and its slots are the key register and the program alone.
+SLOT_LEAD = 1
+# Drawing opcodes a member reads its own way: opcode to ``reader(payload, at, cursor)``,
+# which returns the instruction and the cursor after it, or None where the image is cut
+# short. An opcode the member does not have is given None in place of a reader.
+OWN_OPCODES = {}
 
 
 def _u24(payload: bytes, offset: int) -> int:
@@ -66,6 +73,19 @@ def drawing_program(payload: bytes, offset: int, *, limit: int = 400) -> dict:
             instructions.append({"offset": at, "opcode": "end"})
             stopped = "end"
             break
+        if opcode in OWN_OPCODES:
+            reader = OWN_OPCODES[opcode]
+            if reader is None:
+                instructions.append({"offset": at, "opcode": "unknown", "value": opcode})
+                stopped = "unknown_opcode"
+                break
+            read = reader(payload, at, cursor)
+            if read is None:
+                stopped = "truncated"
+                break
+            instructions.append(read[0])
+            cursor = read[1]
+            continue
         if opcode == 0x17:
             instructions.append({"offset": at, "opcode": "return"})
             stopped = "return"
@@ -519,11 +539,11 @@ def screen_slots(payload: bytes) -> list[dict]:
         for index in range(slot_count):
             offset = _relative(payload, trailer + 6 + 3 * index,
                                f"screen {ordinal} slot {index}")
-            if offset + 7 > len(payload):
+            if offset + SLOT_LEAD + 6 > len(payload):
                 raise ValueError(f"screen {ordinal} slot {index} is truncated")
-            key_register = _relative(payload, offset + 1,
+            key_register = _relative(payload, offset + SLOT_LEAD,
                                      f"screen {ordinal} slot {index} key register")
-            program = _relative(payload, offset + 4,
+            program = _relative(payload, offset + SLOT_LEAD + 3,
                                 f"screen {ordinal} slot {index} program")
             entry_count = payload[key_register]
             if key_register + 1 + 4 * entry_count > len(payload):
@@ -538,7 +558,8 @@ def screen_slots(payload: bytes) -> list[dict]:
                     "offset": at,
                 })
             slots.append({
-                "index": index, "offset": offset, "template": payload[offset],
+                "index": index, "offset": offset,
+                "template": payload[offset] if SLOT_LEAD else None,
                 "key_register_offset": key_register, "program_offset": program,
                 "entries": entries,
             })

@@ -17,6 +17,9 @@ import struct
 
 from . import command_index, gspm
 
+# as in ui_index: 0 for a member whose screen slots name no touch template
+SLOT_LEAD = 1
+
 
 def _u24(payload: bytes, offset: int) -> int:
     return int.from_bytes(payload[offset:offset + 3], "little")
@@ -84,14 +87,14 @@ def inspect(payload: bytes, ownership: dict | None = None) -> dict:
             slot_offset = _relative(
                 payload, trailer + 6 + 3 * slot,
                 f"screen {screen} slot {slot}")
-            if slot_offset + 7 > len(payload):
+            if slot_offset + SLOT_LEAD + 6 > len(payload):
                 raise ValueError(f"screen {screen} slot {slot} is truncated")
-            template = payload[slot_offset]
+            template = payload[slot_offset] if SLOT_LEAD else None
             key_register = _relative(
-                payload, slot_offset + 1,
+                payload, slot_offset + SLOT_LEAD,
                 f"screen {screen} slot {slot} key register")
             program = _relative(
-                payload, slot_offset + 4,
+                payload, slot_offset + SLOT_LEAD + 3,
                 f"screen {screen} slot {slot} program")
             entry_count = payload[key_register]
             if key_register + 1 + 4 * entry_count > len(payload):

@@ -216,3 +216,32 @@ def encode(rows: list[list[tuple[int, int, int, int]]]) -> bytes:
                                           TRUECOLOUR_ALPHA, 0, 0, 0))
             + _chunk(b"IDAT", zlib.compress(bytes(raw), 9))
             + _chunk(b"IEND", b""))
+
+
+def scale(rows: list[list[tuple]], width: int, height: int) -> list[list[tuple]]:
+    """``rows`` resampled to ``width`` x ``height`` by averaging the area each new pixel
+    covers, weighted by alpha so a transparent pixel lends no colour to its neighbours."""
+    source_h, source_w = len(rows), len(rows[0])
+    out = []
+    for y in range(height):
+        top, bottom = y * source_h / height, (y + 1) * source_h / height
+        line = []
+        for x in range(width):
+            left, right = x * source_w / width, (x + 1) * source_w / width
+            total = red = green = blue = alpha = 0.0
+            for sy in range(int(top), min(source_h, int(-(-bottom // 1)))):
+                cover_y = min(bottom, sy + 1) - max(top, sy)
+                for sx in range(int(left), min(source_w, int(-(-right // 1)))):
+                    cover = cover_y * (min(right, sx + 1) - max(left, sx))
+                    r, g, b, a = rows[sy][sx]
+                    weight = cover * a
+                    red, green, blue = red + r * weight, green + g * weight, blue + b * weight
+                    alpha += weight
+                    total += cover
+            if alpha:
+                line.append((round(red / alpha), round(green / alpha), round(blue / alpha),
+                             round(alpha / total)))
+            else:
+                line.append((0, 0, 0, 0))
+        out.append(line)
+    return out
