@@ -1258,13 +1258,19 @@ class Remote:
                 raise RemoteError(text, details="; ".join(problems))
         self._apply_config(path, on_progress=on_progress)
 
-    def _authorize_experimental_config(self, path, expected_identity: dict) -> None:
+    def _authorize_experimental_config(self, path, expected_identity: dict, *,
+                                       allow_safe_mode: bool = False) -> None:
         """Repeat every read-only first-write check on the current connection.
 
         Recovery capture, artifact validation, change review and confirmation live in
         ``afterglow.first_write``. It calls this before durably recording that a write is
         about to start, so a missing remote or identity mismatch cannot leave an
         ambiguous report despite no write having been attempted.
+
+        ``allow_safe_mode`` is for putting the remote's own configuration back: a remote
+        that does not start what was written is reached in Safe Mode, whose skin and
+        firmware may be its boot block's and not the remote's (the 688 family). There the
+        chips and the board are compared, and the skin as every write compares it.
         """
         from . import remotes
 
@@ -1276,7 +1282,10 @@ class Remote:
                 f"the development write path requires an experimental profile, got "
                 f"{profile.status!r}")
         problems = []
-        for field in ("arch", "skin", "flash", "board", "software_type", "firmware"):
+        fields = ("arch", "skin", "flash", "board", "software_type", "firmware")
+        if allow_safe_mode and profile.in_safe_mode(identity):
+            fields = ("arch", "flash", "board")
+        for field in fields:
             if identity.get(field) != expected_identity.get(field):
                 problems.append(
                     f"{field} changed from {expected_identity.get(field)!r} to "

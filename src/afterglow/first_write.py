@@ -18,6 +18,7 @@ remove the USB interface; a delayed reconnection must never look like a failed f
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -178,6 +179,24 @@ def _load_report(path) -> tuple[Path, dict]:
     return path, data
 
 
+@contextmanager
+def _reviewed_copy(recorded: dict, profile, changed: str):
+    """A private copy of a file the report names, holding the bytes the report was made
+    of. What is checked is what is written: the file itself could be replaced while the
+    confirmation waits."""
+    path = Path(recorded["path"])
+    with tempfile.TemporaryDirectory(prefix="afterglow-first-write-") as folder:
+        copy = Path(folder) / path.name
+        try:
+            copy.write_bytes(path.read_bytes())
+        except OSError as exc:
+            raise FirstWriteError(f"cannot read {path}: {exc}") from exc
+        current, _payload = _artifact(copy, profile)
+        if current["sha256"] != recorded["sha256"]:
+            raise FirstWriteError(changed)
+        yield copy
+
+
 def _revalidate_report(data: dict, profile) -> None:
     for name in ("artifact", "recovery"):
         current, _payload = _artifact(Path(data[name]["path"]), profile)
@@ -196,6 +215,12 @@ def apply(report, *, ask=input, remote_factory=concord.Remote) -> dict:
     if profile.status != remotes.EXPERIMENTAL:
         raise FirstWriteError("the profile is no longer experimental")
     _revalidate_report(data, profile)
+    with _reviewed_copy(data["artifact"], profile,
+                        "artifact changed after the report was prepared") as artifact:
+        return _apply(report_path, data, artifact, ask, remote_factory)
+
+
+def _apply(report_path: Path, data: dict, artifact: Path, ask, remote_factory) -> dict:
     phrase = data["confirmation"]
     if ask(f"Type {phrase!r} to write: ").strip() != phrase:
         raise FirstWriteError("confirmation did not match; nothing was written")
@@ -204,15 +229,14 @@ def apply(report, *, ask=input, remote_factory=concord.Remote) -> dict:
         with remote_factory() as remote:
             # Connection and identity checks are read-only, so do them while the report
             # can still truthfully remain prepared.
-            remote._authorize_experimental_config(
-                data["artifact"]["path"], data["identity"])
+            remote._authorize_experimental_config(str(artifact), data["identity"])
             # Persist this immediately before the first mutating call. If the process or
             # USB link disappears now, rerunning `apply` is refused; readback determines
             # what happened instead of risking a second write.
             data["status"] = "write-started"
             data["write_started_at"] = datetime.now(timezone.utc).isoformat()
             _write_json(report_path, data)
-            remote._apply_config(data["artifact"]["path"])
+            remote._apply_config(str(artifact))
             restart_error = remote.last_restart_error
     except Exception as exc:
         if data.get("status") != "write-started":
@@ -273,9 +297,10 @@ def readback(report, out, *, remote_factory=concord.Remote) -> dict:
 
 
 # Anything after preparation. A prepared report has written nothing, so there is nothing
-# to restore; every later state may need the remote's own configuration back.
+# to restore; every later state may need the remote's own configuration back - a restore
+# cut off part-way (a crash, the power) included.
 RESTORABLE = {"write-started", "write-outcome-unknown", "written-awaiting-readback",
-              "readback-verified", "restore-outcome-unknown", "restored"}
+              "readback-verified", "restore-started", "restore-outcome-unknown", "restored"}
 
 
 def restore(report, *, ask=input, remote_factory=concord.Remote) -> dict:
@@ -285,7 +310,8 @@ def restore(report, *, ask=input, remote_factory=concord.Remote) -> dict:
     Configuration File.
     Only the recovery recorded in the report can be written, after its digest and the
     attached remote's identity are checked again. Unlike `apply`, an uncertain restore
-    may be repeated: putting the remote's own configuration back is the recovery itself.
+    may be repeated, and the remote may be in Safe Mode: putting the remote's own
+    configuration back is the recovery itself.
     """
     report_path, data = _load_report(report)
     if data.get("status") not in RESTORABLE:
@@ -293,19 +319,23 @@ def restore(report, *, ask=input, remote_factory=concord.Remote) -> dict:
             f"report status is {data.get('status')!r}; nothing was written, so there is "
             "nothing to restore")
     profile = remotes.get(data["profile"])
-    recovery = Path(data["recovery"]["path"])
-    current, _payload = _artifact(recovery, profile)
-    if current["sha256"] != data["recovery"]["sha256"]:
-        raise FirstWriteError(
+    with _reviewed_copy(
+            data["recovery"], profile,
             "the recovery changed after it was captured; use the second copy at "
-            f"{data['recovery_copy']['path']}")
+            f"{data['recovery_copy']['path']}") as recovery:
+        return _restore(report_path, data, profile, recovery, ask, remote_factory)
+
+
+def _restore(report_path: Path, data: dict, profile, recovery: Path, ask,
+             remote_factory) -> dict:
     phrase = f"RESTORE {profile.id} {data['recovery']['sha256'][:12]}"
     if ask(f"Type {phrase!r} to restore: ").strip() != phrase:
         raise FirstWriteError("confirmation did not match; nothing was written")
 
     try:
         with remote_factory() as remote:
-            remote._authorize_experimental_config(str(recovery), data["identity"])
+            remote._authorize_experimental_config(str(recovery), data["identity"],
+                                                  allow_safe_mode=True)
             data["status"] = "restore-started"
             data["restore_started_at"] = datetime.now(timezone.utc).isoformat()
             _write_json(report_path, data)

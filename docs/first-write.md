@@ -40,8 +40,12 @@ its payload hash with the candidate. Only an exact match changes the report to
 
 `restore` writes back only the recovery recorded in the report, after checking its digest and
 the attached remote's identity again, and requires its own phrase. It is the way back
-when the remote does not boot what was written. Unlike `apply`, an uncertain restore may be repeated: writing the remote's own
-configuration again is the recovery itself.
+when the remote does not boot what was written, so the remote may be in Safe Mode: its chips
+and board must still match the report. Unlike `apply`, an uncertain or interrupted restore may
+be repeated: writing the remote's own configuration again is the recovery itself.
+
+Both write from a private copy of the file made as its digest is checked, so a file replaced
+while the phrase is awaited is not what reaches the remote.
 
 The report is evidence for review, not an automatic promotion. Set a profile to `verified` only
 after the remote also boots and the changed controls work on real equipment.

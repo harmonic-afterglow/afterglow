@@ -12,7 +12,7 @@ import zipfile
 
 import pytest
 
-from afterglow import ezhex, first_write, remotes
+from afterglow import concord, ezhex, first_write, remotes
 
 
 def _project():
@@ -70,12 +70,13 @@ class FakeRemote:
     def save_config(self, target):
         shutil.copyfile(self.source, target)
 
-    def _authorize_experimental_config(self, path, expected_identity):
+    def _authorize_experimental_config(self, path, expected_identity, *,
+                                       allow_safe_mode=False):
         assert expected_identity == {
             field: self._identity.get(field) for field in first_write.IDENTITY_FIELDS}
 
     def _apply_config(self, path):
-        self.writes.append(Path(path))
+        self.writes.append(Path(path).read_bytes())
 
 
 def _prepared(tmp_path, build, monkeypatch):
@@ -133,7 +134,7 @@ def test_apply_then_readback_closes_the_report(tmp_path, build, monkeypatch):
     written = first_write.apply(
         report, ask=lambda _prompt: prepared["confirmation"], remote_factory=factory)
     assert written["status"] == "written-awaiting-readback"
-    assert writes == [Path(artifact).resolve()]
+    assert writes == [Path(artifact).read_bytes()]
 
     verified = first_write.readback(
         report, tmp_path / "readback.ezhex", remote_factory=factory)
@@ -263,7 +264,7 @@ def test_restore_writes_back_only_the_captured_recovery(tmp_path, build, monkeyp
 
     restored = first_write.restore(report, ask=lambda _p: phrase, remote_factory=factory)
     assert restored["status"] == "restored"
-    assert writes[-1] == Path(prepared["recovery"]["path"])
+    assert writes[-1] == Path(prepared["recovery"]["path"]).read_bytes()
 
 
 def test_an_uncertain_restore_may_be_repeated(tmp_path, build, monkeypatch):
@@ -298,7 +299,7 @@ def test_a_tampered_recovery_is_not_written(tmp_path, build, monkeypatch):
     with pytest.raises(first_write.FirstWriteError):
         first_write.restore(report, ask=lambda _p: pytest.fail("must not prompt"),
                             remote_factory=factory)
-    assert writes == [Path(prepared["artifact"]["path"]).resolve()]
+    assert writes == [Path(prepared["artifact"]["path"]).read_bytes()]
 
 
 def _one_build(tmp_path, label, name):
@@ -321,7 +322,8 @@ class OneRemote(FakeRemote):
     """Reads back what was last written to it, as a remote does."""
 
     def save_config(self, target):
-        shutil.copyfile(self.writes[-1] if self.writes else self.source, target)
+        Path(target).write_bytes(self.writes[-1] if self.writes
+                                 else self.source.read_bytes())
 
 
 def test_test_write_runs_through_on_the_harmony_one(tmp_path, monkeypatch):
@@ -364,3 +366,62 @@ def test_every_remote_written_by_test_write_can_say_what_a_write_changes():
         if profile.status == remotes.EXPERIMENTAL:
             assert callable(getattr(backends.for_profile(profile), "compare_payloads",
                                     None)), profile.id
+
+
+def test_what_is_written_is_what_was_checked(tmp_path, build, monkeypatch):
+    """The file was checked, and read again to be written once the phrase was typed."""
+    artifact, profile, _identity_data, writes, factory, report, prepared = \
+        _prepared(tmp_path, build, monkeypatch)
+    recovery = Path(prepared["recovery"]["path"])
+    reviewed = {path: path.read_bytes() for path in (Path(artifact), recovery)}
+
+    def replaced_while_asking(path, phrase):
+        def ask(_prompt):
+            path.write_bytes(b"something else")
+            return phrase
+        return ask
+
+    first_write.apply(report, remote_factory=factory, ask=replaced_while_asking(
+        Path(artifact), prepared["confirmation"]))
+    first_write.restore(report, remote_factory=factory, ask=replaced_while_asking(
+        recovery, f"RESTORE {profile.id} {prepared['recovery']['sha256'][:12]}"))
+    assert writes == list(reviewed.values())
+
+
+def test_a_restore_cut_off_part_way_may_be_repeated(tmp_path, build, monkeypatch):
+    """A crash leaves the report at restore-started, with no outcome recorded."""
+    _artifact, profile, _identity_data, writes, factory, report, prepared = \
+        _prepared(tmp_path, build, monkeypatch)
+    data = json.loads(report.read_text())
+    report.write_text(json.dumps({**data, "status": "restore-started"}))
+    phrase = f"RESTORE {profile.id} {prepared['recovery']['sha256'][:12]}"
+    assert first_write.restore(
+        report, ask=lambda _p: phrase, remote_factory=factory)["status"] == "restored"
+    assert len(writes) == 1
+
+
+@pytest.mark.parametrize("remote_id, skin, safe", [
+    ("harmony-900", 61, {"software_type": 4, "firmware": "7.0"}),
+    # the 688 family's boot block says skin 10 and firmware 3.0 whatever the remote is
+    ("harmony-688", 12, {"software_type": 3, "skin": 10, "firmware": "3.0"}),
+])
+def test_a_restore_reaches_the_remote_in_safe_mode(monkeypatch, remote_id, skin, safe):
+    profile = replace(remotes.get(remote_id), status=remotes.EXPERIMENTAL)
+    normal = {"arch": profile.arch, "skin": skin, "flash": profile.flash,
+              "board": profile.board, "software_type": profile.software_type,
+              "firmware": "9.9", "model": profile.model, "can_write": True}
+    remote = object.__new__(concord.Remote)
+    monkeypatch.setattr(remote, "_verify_intended_for", lambda *_a, **_k: profile)
+
+    def authorize(live, **options):
+        monkeypatch.setattr(remote, "identity", lambda: live)
+        remote._authorize_experimental_config("recovery.ezhex", normal, **options)
+
+    in_safe_mode = {**normal, **safe}
+    authorize(in_safe_mode, allow_safe_mode=True)
+    with pytest.raises(concord.RemoteError, match="software_type changed"):
+        authorize(in_safe_mode)                         # a first write is not made there
+    with pytest.raises(concord.RemoteError, match="board changed"):
+        authorize({**in_safe_mode, "board": "9.9.9"}, allow_safe_mode=True)
+    with pytest.raises(concord.RemoteError, match="firmware changed"):
+        authorize({**normal, "firmware": "1.0"}, allow_safe_mode=True)
