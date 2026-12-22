@@ -26,7 +26,7 @@ what its remote has is refused. It never inherits the Harmony 900's answer.
 | `capabilities` | what the remote has: `hard_keys`, `touchscreen`, `keyboard`, `ir_learning`, `rf_blaster`, `first_time_setup`, `device_models` (its configuration keeps each device's maker and model, so an import does not offer to look them up in the IR database) |
 | `infrared` | what the backend can send natively |
 | `usb` | how the remote appears on USB, where a platform has to know. `windows_keep_awake`: the USB ids (`["0400:C359"]`) of a HID remote that Windows suspends and that does not answer again until it is plugged in again; Afterglow then offers to switch that suspend off for the one device (Settings > Remote connection). Leave it out unless that was seen on the remote. A remote with no profile yet has the same key in `models.json`. |
-| `looks` | `{skin: scaffold}`: a model with a look of its own, such as `{"71": "harmony-600"}`, the 600's grey pictures and light levels |
+| `looks` | `{skin: scaffold}`: a model with a look of its own, such as `{"71": "harmony-600"}`, the 600's grey pictures and light levels. A theme's changed pictures win over the look's |
 | `vocabulary` | device types, activity types, hard keys, their aliases, layout and labels |
 | `properties` | the `<Property>` entries a device or activity can carry (the 900 / 1100) |
 | `preferences` | the remote's own settings files, offered on Remote Settings |

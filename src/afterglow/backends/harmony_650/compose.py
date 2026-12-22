@@ -402,13 +402,22 @@ class Image:
         self.wiring = load_json(directory, WIRING_FILE)
         self.constants = load_json(directory, PLATFORM_FILE)
         # a remote sold under this one's firmware with a look of its own - the Harmony
-        # 600, skins 71 and 73: its pictures and light levels over the scaffold's
+        # 600, skins 71 and 73: its pictures and light levels over the scaffold's. A
+        # theme starts as a copy of the scaffold, so a picture it changed is the owner's
+        # choice and stays; one it left as it was is the look's
         self.model = model
         if look is not None:
             folder = Path(paths.scaffolds(look))
             manifest = load_json(folder, LOOK_FILE)
             loaded, _notes = assets.load_pictures(folder, manifest["pictures"])
-            self.pictures.update({role: item["body"] for role, item in loaded.items()})
+            base = Path(paths.scaffolds(manifest["over"]))
+            plain = assets.read_manifest(base)["pictures"]
+            shipped, _notes = assets.load_pictures(
+                base, {role: plain[role] for role in loaded if role in plain})
+            self.pictures.update({
+                role: item["body"] for role, item in loaded.items()
+                if role not in self.pictures or role not in shipped
+                or self.pictures[role] == shipped[role]["body"]})
             self.constants = dict(self.constants, tail=manifest["tail"])
         self.stamp_fields = stamp_fields
         self.fw = len(self.system["screens"])

@@ -45,6 +45,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Harmony 1100: a recording with no carrier frequency is reported** instead of being
   built at a guessed 38 kHz.
 - **Checking a source in Device Sources no longer freezes the window.**
+- **Harmony 600: a theme's own pictures are used.** The 600's grey pictures were drawn
+  over them. Pictures the theme leaves as they were stay grey.
 
 ## [0.3.0] - 2026-12-22
 

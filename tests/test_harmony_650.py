@@ -1433,6 +1433,38 @@ def test_a_600_is_built_in_its_own_grey_look_and_light_levels():
     assert bytes.fromhex("012c00040a00140008002000") in image
 
 
+def test_a_theme_s_own_pictures_win_over_the_600_s_grey_ones(tmp_path):
+    """A theme starts as a copy of the 650's scaffold: the picture its owner changed is
+    drawn, and those left as they were are the 600's grey ones, not the 650's."""
+    import shutil
+    Image = pytest.importorskip("PIL.Image")
+    from afterglow.backends.harmony_650 import assets, compose
+
+    base, grey_folder = paths.scaffolds("harmony-650"), paths.scaffolds("harmony-600")
+    theme = tmp_path / "Mine"
+    shutil.copytree(base, theme)
+    pictures = json.loads((theme / "assets.json").read_text("utf-8"))["pictures"]
+    look = json.loads((grey_folder / "look.json").read_text("utf-8"))["pictures"]
+
+    def bodies(folder, entries):
+        roles = {role: entries[role] for role in ("backdrop", "softkey")}
+        return {role: item["body"]
+                for role, item in assets.load_pictures(folder, roles)[0].items()}
+
+    def built(directory):
+        return compose.build(dict(_household(), settings={"skin": 71}), directory=directory,
+                             stamp_fields=(0, 0, 12, 0, 0, 2026), look="harmony-600")["image"]
+    grey, plain = bodies(grey_folder, look), bodies(base, pictures)
+    assert built(theme) == built(base)                  # nothing changed: all grey
+
+    path = theme / pictures["backdrop"]["file"]
+    width, height = pictures["backdrop"]["size"]
+    Image.new("RGBA", (width, height), (200, 30, 30, 255)).save(path)
+    image, own = built(theme), bodies(theme, pictures)
+    assert own["backdrop"] in image and grey["backdrop"] not in image
+    assert grey["softkey"] in image and plain["softkey"] not in image
+
+
 @pytest.mark.parametrize("scaffold", ["harmony-650", "harmony-700"])
 def test_a_page_of_several_buttons_has_its_lines(scaffold):
     """Logitech draws lines between a page's buttons - the Activities menu's rows too - and

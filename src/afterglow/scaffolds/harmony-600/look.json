@@ -1,6 +1,7 @@
 {
   "schema": "afterglow-harmony-650-look/1",
   "_comment": "The Harmony 600's look, for the 650 backend's builds that state skin 71 or 73: Logitech's grey pictures and the 600's light levels (section 15's tail), drawn from a Polish 600's configuration (tools/arch14_extract_assets.py, its three Help pages named by eye). Everything else - wiring, firmware screens, fonts - is the 650's (scaffolds/harmony-650).",
+  "over": "harmony-650",
   "skins": [
     71,
     73
