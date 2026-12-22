@@ -94,7 +94,7 @@ def test_the_maker_is_said_once(maker, model, line):
 
 
 def test_a_logitech_protocol_is_named_as_logitech_named_it():
-    from afterglow.gui.device_wizard import _protocol_name
+    from afterglow.gui.protocol_names import _protocol_name
     device = {"portable_protocol_definitions": {"logitech-476-379492f53de8": {
         "provenance": {"source_name": "Sharp 48 Bit 2"}}}}
     assert _protocol_name("logitech-476-379492f53de8", device) == \
@@ -122,7 +122,7 @@ def _read_off_the_remote(change_header=False):
 
 
 def test_codes_read_off_the_remote_are_named_by_the_protocol_they_are():
-    from afterglow.gui.device_wizard import _protocol_name
+    from afterglow.gui.protocol_names import _protocol_name
     assert _protocol_name("structural-0123456789ab", _read_off_the_remote()) == \
         "NEC1 (read from the remote)"
     assert _protocol_name("structural-0123456789ab", _read_off_the_remote(True)) == \
@@ -132,7 +132,7 @@ def test_codes_read_off_the_remote_are_named_by_the_protocol_they_are():
 
 def test_a_typed_code_is_named_by_its_protocol():
     from afterglow import irp_portable, public_ir_sources
-    from afterglow.gui.device_wizard import _protocol_name
+    from afterglow.gui.protocol_names import _protocol_name
     signal = public_ir_sources.typed_signal("Sony20", {"D": 1, "S": 2, "F": 3})
     device = {"signals": {"Input": signal},
               "portable_protocol_definitions": irp_portable.definitions_for([signal])}

@@ -23,6 +23,7 @@ from .device_inputs import DeviceInputsPage
 from .device_screen import DeviceScreenPage
 from .device_spec import _attach_copied, _attach_learned, _carry, _portable_if_possible
 from .properties_editor import PropertiesEditor, PropertiesPage
+from .protocol_names import _protocol_name
 from .keys_view import ASSIGNED, FREE, KeysViewChoice, RemoteKeys, legend
 from .learned_codes import common_capture, learned_signal
 from .sections import SectionDialog, StepWizard
@@ -798,52 +799,6 @@ class SearchPage(QWizardPage):
         self._capabilities.setVisible(False)
         self._set_chosen(True)
         self.template_selected.emit(t)
-def _protocol_name(protocol, device) -> str:
-    """A protocol as a person reads it: a protocol carried from Logitech's database by
-    the name Logitech gave it ("NEC1 (Logitech database)"), not its identifier
-    "logitech-476-379492f53de8", which said nothing on the Device page."""
-    protocol = protocol or ""
-    definition = ((device or {}).get("portable_protocol_definitions") or {}).get(protocol)
-    if protocol.startswith("structural-"):
-        return _read_from_remote(protocol, definition, device)
-    if protocol.startswith("irp-") and (definition or {}).get("name"):
-        return definition["name"]                    # a typed or Flipper code: "Sony20 (IRP)"
-    if not protocol.startswith("logitech-"):
-        return protocol
-    name = ((definition or {}).get("provenance") or {}).get("source_name")
-    return f"{name} (Logitech database)" if name else "Logitech database"
-
-
-def _read_from_remote(protocol, definition, device) -> str:
-    """Codes a 900 or 1100 import read off the remote's own config: their protocol is
-    rebuilt from the timings ("structural-a0bd3b0376bc"), which said nothing on the
-    Device page. Named after the protocol every one of them renders back as ("NEC1 (read
-    from the remote)"), or by their carrier when not all of them are one Afterglow knows."""
-    from .. import ir_protocol, ir_recognise, ir_signal
-    try:
-        spec = ir_protocol.Protocol(definition or {})
-        carrier = spec.carrier_hz
-    except (ValueError, TypeError, KeyError):
-        return "Read from the remote"
-    names = set()
-    catalog = ir_protocol.catalog()
-    for signal in ((device or {}).get("signals") or {}).values():
-        if signal.get("protocol") != protocol:
-            continue
-        try:
-            press, _state = spec.transmission(signal.get("parameters") or {}, "press",
-                                              sequence=signal.get("transmission"))
-            known = ir_recognise.recognise(ir_signal.waveform(press, carrier_hz=carrier))
-        except (ValueError, TypeError, KeyError):
-            known = None
-        if known is None:
-            names = set()
-            break
-        names.add((catalog.get(known["protocol"]) or {}).get("name") or known["protocol"])
-    if names:
-        return " / ".join(sorted(names)) + " (read from the remote)"
-    return f"Read from the remote ({round(carrier / 1000)} kHz)" if carrier else \
-        "Read from the remote"
 
 
 # what the Type box shows for a device that has none
