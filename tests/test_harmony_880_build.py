@@ -567,6 +567,14 @@ def test_the_line_below_a_right_hand_icon_starts_where_logitechs_does():
     assert [x for x in range(128) if under[x] == line] == [*range(61), *range(64, 128)]
 
 
+@pytest.mark.parametrize("remote", OURS)
+def test_every_key_of_the_remote_is_on_its_drawing(remote):
+    profile = remotes.get(remote)
+    art = profile.hard_key_art
+    assert art["svg"].is_file() and set(art["keys"]) == set(profile.hard_keys)
+    assert not set(art["unassignable"]) & set(profile.hard_keys)
+
+
 # --- real configurations
 
 @needs_configs
