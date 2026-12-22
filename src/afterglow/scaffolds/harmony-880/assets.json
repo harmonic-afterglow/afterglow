@@ -1,0 +1,989 @@
+{
+ "schema": "afterglow-scaffold-assets/1",
+ "remote": "harmony-880",
+ "extractor": "tools/harmony_880_extract_assets.py",
+ "layout": {
+  "bar": {
+   "height": 12,
+   "title": [
+    3,
+    10
+   ],
+   "clock": {
+    "y": 1,
+    "width": 73,
+    "weekday": 3,
+    "minute": 40,
+    "half": 52
+   },
+   "usb": [
+    69,
+    0
+   ],
+   "signal": [
+    90,
+    0
+   ],
+   "battery": [
+    108,
+    0
+   ],
+   "battery_blink": [
+    108,
+    1
+   ]
+  },
+  "footer": {
+   "top": 152,
+   "arrow_left": 25,
+   "number_right": 53,
+   "of": [
+    53,
+    22
+   ],
+   "total": 75,
+   "arrow_right": 88
+  },
+  "cell": {
+   "top": 24,
+   "size": [
+    64,
+    32
+   ],
+   "margin": 3,
+   "right": 125,
+   "room": 59,
+   "lines": {
+    "1": [
+     18
+    ],
+    "2": [
+     5,
+     18
+    ]
+   },
+   "icon_corner": [
+    61,
+    31
+   ],
+   "icon_line": {
+    "at": [
+     0,
+     31
+    ],
+    "size": [
+     3,
+     1
+    ],
+    "colour": [
+     98,
+     153,
+     230
+    ]
+   }
+  },
+  "row": {
+   "room": 126,
+   "lines": {
+    "1": [
+     13
+    ],
+    "2": [
+     0,
+     13
+    ]
+   }
+  },
+  "message": {
+   "line": 14,
+   "middle": 80,
+   "battery_low": 52,
+   "starting": 66,
+   "notice_colour": [
+    0,
+    0,
+    255
+   ]
+  },
+  "note": {
+   "margin": 3,
+   "heading": 25,
+   "top": 39,
+   "line": 14,
+   "go_on": [
+    127,
+    139
+   ]
+  },
+  "question": {
+   "top": 41,
+   "lines": [
+    [
+     5,
+     15
+    ],
+    [
+     6,
+     13
+    ]
+   ],
+   "room": 122
+  },
+  "answer": {
+   "pictures": 120,
+   "text": 134,
+   "only": [
+    33,
+    28
+   ],
+   "yes": [
+    29,
+    30
+   ],
+   "no": [
+    70,
+    38
+   ],
+   "no_picture": 64
+  }
+ },
+ "pictures": {
+  "arrow-left": {
+   "file": "images/arrow-left.png",
+   "size": [
+    15,
+    8
+   ],
+   "mode": "runs"
+  },
+  "arrow-right": {
+   "file": "images/arrow-right.png",
+   "size": [
+    15,
+    8
+   ],
+   "mode": "runs"
+  },
+  "background": {
+   "file": "images/background.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "footer": {
+   "file": "images/footer.png",
+   "size": [
+    128,
+    8
+   ],
+   "mode": "raw"
+  },
+  "frame-left": {
+   "file": "images/frame-left.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "runs"
+  },
+  "frame-right": {
+   "file": "images/frame-right.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "runs"
+  },
+  "frame-wide": {
+   "file": "images/frame-wide.png",
+   "size": [
+    128,
+    32
+   ],
+   "mode": "runs"
+  },
+  "help-no": {
+   "file": "images/help-no.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "raw"
+  },
+  "help-yes": {
+   "file": "images/help-yes.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "raw"
+  },
+  "help": {
+   "file": "images/help.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "icons/activities/VirtualCdJukebox": {
+   "file": "images/icons/activities/VirtualCdJukebox.png",
+   "size": [
+    30,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualCdMulti": {
+   "file": "images/icons/activities/VirtualCdMulti.png",
+   "size": [
+    43,
+    31
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualDvd": {
+   "file": "images/icons/activities/VirtualDvd.png",
+   "size": [
+    37,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualGameConsole": {
+   "file": "images/icons/activities/VirtualGameConsole.png",
+   "size": [
+    35,
+    31
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualLaserdisc": {
+   "file": "images/icons/activities/VirtualLaserdisc.png",
+   "size": [
+    27,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMediaCenterMusic": {
+   "file": "images/icons/activities/VirtualMediaCenterMusic.png",
+   "size": [
+    50,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMediaCenterPictures": {
+   "file": "images/icons/activities/VirtualMediaCenterPictures.png",
+   "size": [
+    45,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMediaCenterTv": {
+   "file": "images/icons/activities/VirtualMediaCenterTv.png",
+   "size": [
+    45,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMediaCenterVideos": {
+   "file": "images/icons/activities/VirtualMediaCenterVideos.png",
+   "size": [
+    50,
+    30
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMinidisc": {
+   "file": "images/icons/activities/VirtualMinidisc.png",
+   "size": [
+    27,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualMusicServer": {
+   "file": "images/icons/activities/VirtualMusicServer.png",
+   "size": [
+    35,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualPresentation": {
+   "file": "images/icons/activities/VirtualPresentation.png",
+   "size": [
+    36,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualPvr": {
+   "file": "images/icons/activities/VirtualPvr.png",
+   "size": [
+    50,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualRadioSimple": {
+   "file": "images/icons/activities/VirtualRadioSimple.png",
+   "size": [
+    38,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualReplayTV": {
+   "file": "images/icons/activities/VirtualReplayTV.png",
+   "size": [
+    50,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualSatelliteMusic": {
+   "file": "images/icons/activities/VirtualSatelliteMusic.png",
+   "size": [
+    46,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualTape": {
+   "file": "images/icons/activities/VirtualTape.png",
+   "size": [
+    35,
+    25
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualTelevisionN": {
+   "file": "images/icons/activities/VirtualTelevisionN.png",
+   "size": [
+    45,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualTiVo": {
+   "file": "images/icons/activities/VirtualTiVo.png",
+   "size": [
+    50,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualVcr": {
+   "file": "images/icons/activities/VirtualVcr.png",
+   "size": [
+    34,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/activities/VirtualVcrRecorder": {
+   "file": "images/icons/activities/VirtualVcrRecorder.png",
+   "size": [
+    45,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Amplifier": {
+   "file": "images/icons/devices/Amplifier.png",
+   "size": [
+    27,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/AudioVideoSwitch": {
+   "file": "images/icons/devices/AudioVideoSwitch.png",
+   "size": [
+    48,
+    22
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/CableBox": {
+   "file": "images/icons/devices/CableBox.png",
+   "size": [
+    45,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Cassette": {
+   "file": "images/icons/devices/Cassette.png",
+   "size": [
+    44,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Cd": {
+   "file": "images/icons/devices/Cd.png",
+   "size": [
+    27,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/CdJukebox": {
+   "file": "images/icons/devices/CdJukebox.png",
+   "size": [
+    42,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/CdRadioCassette": {
+   "file": "images/icons/devices/CdRadioCassette.png",
+   "size": [
+    38,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/ClimateControl": {
+   "file": "images/icons/devices/ClimateControl.png",
+   "size": [
+    36,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Computer": {
+   "file": "images/icons/devices/Computer.png",
+   "size": [
+    20,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Dat": {
+   "file": "images/icons/devices/Dat.png",
+   "size": [
+    44,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdCd": {
+   "file": "images/icons/devices/DvdCd.png",
+   "size": [
+    39,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdCdGame": {
+   "file": "images/icons/devices/DvdCdGame.png",
+   "size": [
+    32,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdCdRadio": {
+   "file": "images/icons/devices/DvdCdRadio.png",
+   "size": [
+    38,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdRecorder": {
+   "file": "images/icons/devices/DvdRecorder.png",
+   "size": [
+    43,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdVcr": {
+   "file": "images/icons/devices/DvdVcr.png",
+   "size": [
+    50,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdVcrReceiver": {
+   "file": "images/icons/devices/DvdVcrReceiver.png",
+   "size": [
+    48,
+    22
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/DvdrVcr": {
+   "file": "images/icons/devices/DvdrVcr.png",
+   "size": [
+    43,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/GameConsole": {
+   "file": "images/icons/devices/GameConsole.png",
+   "size": [
+    32,
+    28
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/HomeAppliance": {
+   "file": "images/icons/devices/HomeAppliance.png",
+   "size": [
+    36,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Laptop": {
+   "file": "images/icons/devices/Laptop.png",
+   "size": [
+    46,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Laserdisc": {
+   "file": "images/icons/devices/Laserdisc.png",
+   "size": [
+    27,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Light": {
+   "file": "images/icons/devices/Light.png",
+   "size": [
+    18,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/MediaCenterPC": {
+   "file": "images/icons/devices/MediaCenterPC.png",
+   "size": [
+    45,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Minidisc": {
+   "file": "images/icons/devices/Minidisc.png",
+   "size": [
+    27,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Monitor": {
+   "file": "images/icons/devices/Monitor.png",
+   "size": [
+    45,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/MusicServer": {
+   "file": "images/icons/devices/MusicServer.png",
+   "size": [
+    35,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Projector": {
+   "file": "images/icons/devices/Projector.png",
+   "size": [
+    36,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Pvr": {
+   "file": "images/icons/devices/Pvr.png",
+   "size": [
+    37,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/RadioTuner": {
+   "file": "images/icons/devices/RadioTuner.png",
+   "size": [
+    38,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Receiver": {
+   "file": "images/icons/devices/Receiver.png",
+   "size": [
+    48,
+    22
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Satellite": {
+   "file": "images/icons/devices/Satellite.png",
+   "size": [
+    46,
+    29
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/SetTopBox": {
+   "file": "images/icons/devices/SetTopBox.png",
+   "size": [
+    45,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Television": {
+   "file": "images/icons/devices/Television.png",
+   "size": [
+    45,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/TvDvd": {
+   "file": "images/icons/devices/TvDvd.png",
+   "size": [
+    50,
+    30
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/TvDvdVcr": {
+   "file": "images/icons/devices/TvDvdVcr.png",
+   "size": [
+    50,
+    30
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/TvHdd": {
+   "file": "images/icons/devices/TvHdd.png",
+   "size": [
+    45,
+    24
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/TvVcr": {
+   "file": "images/icons/devices/TvVcr.png",
+   "size": [
+    50,
+    26
+   ],
+   "mode": "runs"
+  },
+  "icons/devices/Vcr": {
+   "file": "images/icons/devices/Vcr.png",
+   "size": [
+    45,
+    27
+   ],
+   "mode": "runs"
+  },
+  "icons/system-options": {
+   "file": "images/icons/system-options.png",
+   "size": [
+    31,
+    28
+   ],
+   "mode": "runs"
+  },
+  "note-no": {
+   "file": "images/note-no.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "raw"
+  },
+  "note-yes": {
+   "file": "images/note-yes.png",
+   "size": [
+    64,
+    32
+   ],
+   "mode": "raw"
+  },
+  "note": {
+   "file": "images/note.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "slide-1": {
+   "file": "images/slide-1.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "slide-2": {
+   "file": "images/slide-2.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "slide-3": {
+   "file": "images/slide-3.png",
+   "size": [
+    128,
+    160
+   ],
+   "mode": "raw"
+  },
+  "status/battery-charged": {
+   "file": "images/status/battery-charged.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/battery-empty": {
+   "file": "images/status/battery-empty.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/battery-full": {
+   "file": "images/status/battery-full.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/battery-half": {
+   "file": "images/status/battery-half.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/battery-low": {
+   "file": "images/status/battery-low.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/battery-most": {
+   "file": "images/status/battery-most.png",
+   "size": [
+    17,
+    10
+   ],
+   "mode": "runs"
+  },
+  "status/signal-idle": {
+   "file": "images/status/signal-idle.png",
+   "size": [
+    16,
+    10
+   ],
+   "mode": "raw"
+  },
+  "status/signal-sending": {
+   "file": "images/status/signal-sending.png",
+   "size": [
+    16,
+    10
+   ],
+   "mode": "raw"
+  },
+  "status/usb-off": {
+   "file": "images/status/usb-off.png",
+   "size": [
+    18,
+    10
+   ],
+   "mode": "raw"
+  },
+  "status/usb-on": {
+   "file": "images/status/usb-on.png",
+   "size": [
+    19,
+    10
+   ],
+   "mode": "raw"
+  },
+  "status-bar": {
+   "file": "images/status-bar.png",
+   "size": [
+    128,
+    24
+   ],
+   "mode": "raw"
+  }
+ },
+ "fonts": {
+  "title": {
+   "height": 14,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": null,
+    "bold": true
+   }
+  },
+  "clock": {
+   "height": 11,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": null,
+    "bold": false
+   }
+  },
+  "notice": {
+   "height": 14,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": [
+     0,
+     0,
+     0
+    ],
+    "bold": false
+   }
+  },
+  "label": {
+   "height": 13,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": [
+     0,
+     0,
+     0
+    ],
+    "bold": true,
+    "space": 3
+   }
+  },
+  "counter": {
+   "height": 8,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": [
+     0,
+     0,
+     0
+    ],
+    "bold": false
+   }
+  },
+  "question": {
+   "height": 15,
+   "look": {
+    "colour": [
+     0,
+     0,
+     0
+    ],
+    "shadow": null,
+    "bold": true
+   }
+  },
+  "answer": {
+   "height": 14,
+   "look": {
+    "colour": [
+     0,
+     0,
+     0
+    ],
+    "shadow": [
+     255,
+     255,
+     255
+    ],
+    "bold": true
+   }
+  },
+  "heading": {
+   "height": 14,
+   "look": {
+    "colour": [
+     255,
+     222,
+     0
+    ],
+    "shadow": [
+     0,
+     0,
+     0
+    ],
+    "bold": true
+   }
+  },
+  "note": {
+   "height": 14,
+   "look": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "shadow": [
+     0,
+     0,
+     0
+    ],
+    "bold": true
+   }
+  }
+ },
+ "typeface": {
+  "regular": "fonts/galmuri/GalmuriAfterglow9.bdf.gz",
+  "bold": "fonts/galmuri/GalmuriAfterglow9-Bold.bdf.gz",
+  "large": "fonts/galmuri/GalmuriAfterglow11-Bold.bdf.gz",
+  "small": "fonts/galmuri/GalmuriAfterglow7.bdf.gz"
+ }
+}

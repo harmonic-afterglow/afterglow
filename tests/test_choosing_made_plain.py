@@ -169,8 +169,12 @@ def test_experimental_and_verified_are_explained(qapp_or_skip):
     from afterglow.gui.remote_bar import ChooseRemoteDialog, status_meaning
     from afterglow.qt.QtWidgets import QLabel
     from afterglow.gui.default_remote import remote_profiles
-    experimental = next(p for p in remotes.load_all() if p.status == "experimental")
-    assert "tried on few remotes" in status_meaning(experimental)
+    experimental = [p for p in remotes.load_all() if p.status == "experimental"]
+    for profile in experimental:
+        assert ("only in an emulator" if profile.tried else "tried on few remotes") \
+            in status_meaning(profile), profile.id
+    assert {p.id for p in experimental if p.tried} == {
+        "harmony-880", "harmony-885", "harmony-880-pro"}
     dialog = ChooseRemoteDialog(remote_profiles(), "Your remote", "Which?")
     texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
     assert "Experimental:" in texts and "Verified:" in texts

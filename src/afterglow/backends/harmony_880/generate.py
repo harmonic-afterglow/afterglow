@@ -1,0 +1,718 @@
+"""A Harmony 880, 885 or 880 Pro configuration from a project: the platform the scaffold's
+wiring describes, and the project's devices and activities with every screen that shows
+them.
+
+`Builder` fills the image's tables; the blocks name one another, and linking.py lays them
+out. The order of the first contexts, screens, programs and variables is the firmware's
+(docs/harmony_880/image.md); everything after them has a place only for its name's sake.
+
+Format reference: docs/harmony_880/image.md
+"""
+from __future__ import annotations
+
+import datetime
+
+from ... import limits, project_devices
+from . import (activities, artwork, catalogue, clock, devices, gspm, helping, keys, rules,
+               wiring)
+from .linking import Image, Node, Number, link
+from .pages import CELLS, ROWS, Pages
+from .typeset import MOST_CODES, Fonts
+
+IDENTITY_VERSION = 13
+LOG_AREA = {"records": 15360, "start": 0x1E0000, "end": 0x1FE000}
+NOTICES = 30                     # the firmware's own, by its events' numbers
+FIRST_NOTICE = 4
+SCREENS_FIRST = ("battery-low", "usb-connected", "blank", "blank-menu")
+SLIDES, MOST_SLIDES = 3, 8        # the remote's own, and the most an owner can have
+SCREEN_PIXELS = (128, 160)
+GLOW = {"seconds": 20, "range": (1, 300)}
+ASSISTANT = "assistant"
+TILT_STEP, TILT_KEY = "3F:F101", "01/17"
+SCREEN_CODES = tuple(keys.code(scan) for scan in keys.SCREEN_KEYS)
+# Keys a device's own screen leaves to what is behind it.
+FLOW_ON_DEVICES = ("Activities", "Off", "Help", "Device", "ScreenPrev", "ScreenNext", "Glow")
+LAYOUTS = (("sound", "Sound"), ("picture", "Picture"))
+# Return and Home are on Logitech's device pages even when a key sends them.
+ON_PAGE_ANYWAY = ("Return", "Home")
+MOST_ROWS = 0xFF
+MOST_DEVICES = 16                # the most one of Logitech's own configurations has
+
+
+def off_device_page(keypad: keys.Keypad, command: str, bound) -> bool:
+    """Whether a device's page leaves a command off: one of its keys sends it already."""
+    return command not in ON_PAGE_ANYWAY and any(
+        key in keypad.command_keys for key in bound)
+
+
+def _plays(step: tuple) -> bool:
+    return step[0] == "send" and step[2].removesuffix(" (press)") == "Play"
+
+
+class Builder:
+    """One image being built. ``skipped`` collects what the remote cannot do."""
+
+    def __init__(self, project: dict, directory, skin: int, *, words=None, library=None,
+                 when: datetime.datetime | None = None):
+        self.project = project
+        self.settings = project.get("settings") or {}
+        self.keypad, self.skin = keys.SKINS[skin], skin
+        self.words = words or catalogue.load(self.settings.get("locale"))
+        self.stamp = clock.stamp(when or datetime.datetime.now())
+        self.year = (when or datetime.datetime.now()).year
+        self.image = Image()
+        source, manifest = artwork.source(directory), artwork.manifest(directory)
+        self.pictures = artwork.Pictures(source, manifest["pictures"])
+        self.fonts = Fonts(source, manifest)
+        self.pages = Pages(self.image, self.fonts, self.pictures, self.words,
+                           manifest["layout"])
+        self.devices = devices.read(project)
+        self.sender = devices.Sender(self.image, self.devices,
+                                     devices.protocol_library(project, library))
+        planner = activities.Planner(project, self.devices, self.keypad)
+        self.activities, self.off = planner.activities(), planner.switched_off()
+        self.skipped = planner.skipped
+        self.skipped += [
+            f"device {device.label!r}: this remote does not wait for a television's apps to "
+            "start; its online inputs are chosen like the others"
+            for device in self.devices
+            if device.spec.get("online_inputs") and device.spec.get("app_power_delay")]
+        if self.words.fell_back:
+            self.skipped.append("the remote's own words are in English: there is no "
+                                "translation for the project's language yet"
+                                + (", but for the clock's weekdays"
+                                   if self.words.fell_back in catalogue.WEEKDAYS_IN else ""))
+        self.assistant = self.settings.get("remote_assistant", True) not in (False, "false")
+        self.one_column = str(self.settings.get("menu_columns", "2")) == "1"
+        self.icons = str(self.settings.get("menu_icons", "on")) != "off"
+        self.twelve = self.settings.get("time_format", "Civilian") != "Military"
+        self.background = self._background()
+        self.slides = self._slides()
+        source_wiring = wiring.with_keys(
+            wiring.with_slides(wiring.load(source), len(self.slides)),
+            [self._key(name) for name in self.keypad.scans])
+        tilt = str(self.settings.get("tilt", "on")) != "off"
+        instead = {} if self.assistant else {
+            "assistant-start": ["map activities by location"], "after-usb": []}
+        self.wiring = wiring.Wiring(self.image, source_wiring,
+                                    () if tilt else (TILT_STEP,), instead)
+        self.tilt = tilt
+
+    # --- small parts
+
+    def do(self, steps) -> tuple:
+        return self.wiring.do(steps)
+
+    def _background(self) -> Node:
+        """What the menus and pages are drawn on: the owner's picture, or the remote's."""
+        name = self.settings.get("background_picture")
+        path = artwork.find(name, self.project.get("assets")) if name else None
+        if name and path is None:
+            self.skipped.append(f"there is no background picture {name!r}; the remote's own "
+                                "is used")
+        return self.pictures["background"] if path is None else self.pictures.owned(
+            path, SCREEN_PIXELS, fill=True)
+
+    def page(self, background: Node | None, title: str, header: bool = True):
+        """A drawing begun with its background and header."""
+        on = self.pages.drawing()
+        if background is not None:
+            on.picture(background, 0, 0)
+        if header:
+            self.pages.header(on, title, self.do("run tick"))
+        return on
+
+    def screen(self, name: str, rows, pages: list[tuple], *, kind: int = 0,
+               own=None) -> None:
+        """A screen: its keys, and its pages as ``(rows, drawing)``. A page's drawing goes
+        on at ``own``, the screen's own program, when that is given; else the first page's
+        is the screen's own."""
+        # a list with two tags to a key: the first says whether others hear the key too
+        wide = any("/" in row[0] for row in rows)
+        bindings = self.bindings([*rows, ("00/2d" if wide else "2d", "draw signal")], wide)
+        if own is not None:
+            own = own.end(after=bindings)
+        targets = []
+        for page_rows, on in pages:
+            program = on if isinstance(on, Node) else \
+                on.end(then=own) if own is not None else on.end(after=bindings)
+            targets.append(Node("page", {"bindings": self.bindings(page_rows),
+                                         "program": program}))
+        self.image.tables["screen"].put(name, Node("screen", {
+            "kind": kind, "bindings": bindings, "targets": targets}))
+
+    def bindings(self, rows, wide: bool = False) -> Node:
+        made = self.wiring.rows(rows, wide)
+        limits.count("rows_per_screen", "keys on one screen", len(made), MOST_ROWS, "", "")
+        # a count of nothing says a wide list follows, so an empty one is always wide
+        return Node("bindings", {"wide": wide or not made, "rows": made})
+
+    def list_screen(self, name: str, title: str, rows, cells, *, kind: int = 0,
+                    words: bool = False, wide: bool = False) -> None:
+        """A screen of cells, eight to a page: each a text, or ``(text, icon, logo)``,
+        and what its key does; None for a place left empty. ``wide`` puts four entries to
+        a page, one under another, each on the keys at both its ends."""
+        pages, own = [], self.pages.drawing()
+        most = CELLS // 2 if wide else CELLS
+        chunks = [cells[at:at + most] for at in range(0, len(cells), most)] or [[]]
+        many = len(chunks) > 1
+        for number, chunk in enumerate(chunks):
+            on = self.page(self.background, title, header=not many)
+            placed = [(place, *(cell or ("", None))) for place, cell in enumerate(chunk)]
+            for place, shown, _steps in placed:
+                text, icon, logo = (shown, None, None) if isinstance(shown, str) else shown
+                if wide:
+                    self.pages.wide_cell(on, place, text, icon=icon)
+                else:
+                    self.pages.cell(on, place, text, icon=icon, logo=logo, words=words)
+            self.pages.footer(on, number, len(chunks))
+            pages.append(([(" ".join(f"{code:02x}" for code in (
+                SCREEN_CODES[2 * place:2 * place + 2] if wide else SCREEN_CODES[place:place + 1]
+                )), steps) for place, _shown, steps in placed if steps is not None], on))
+        if many:
+            self.pages.header(own, title, self.do("run tick"))
+        self.screen(name, rows, pages, kind=kind, own=own if many else None)
+
+    def icon(self, kind: str, name: str | None) -> Node | None:
+        role = f"icons/{kind}/{name}" if name else f"icons/{kind}"
+        return self.pictures[role] if self.icons and role in self.pictures else None
+
+    def map(self, name: str, cases: dict[int, list], ranges=()) -> None:
+        """What each value of a variable runs."""
+        def runs(steps):
+            on = self.pages.drawing()
+            on.act(self.do(steps))
+            return on.end()
+        self.image.tables["map"].put(name, Node("value map", {
+            "lead": 2, "cases": [(value, runs(steps)) for value, steps in cases.items()],
+            "ranges": [(low, high, runs(steps)) for low, high, steps in ranges]}))
+
+    # --- what steps of the project do
+
+    def variable(self, device: devices.Device, kind: str) -> str:
+        return device.variables[kind]
+
+    def write(self, device: int, kind: str, value: int) -> tuple:
+        return (value, Number("variable", self.devices[device].variables[kind]))
+
+    def input_steps(self, device: devices.Device, value: int) -> tuple[list, bool]:
+        """What Help sends to choose an input again, and whether that is safe unasked."""
+        if "direct" in device.inputs:
+            steps = list(device.inputs["direct"][value] or [])
+            while steps and steps[-1][0] == "wait":
+                steps.pop()          # nothing Help sends comes after it
+            return self.sender.steps(device, steps), True
+        return [step for part in ("start", "next", "finish")
+                for step in self.sender.steps(device, device.inputs.get(part) or [])], False
+
+    def macro(self, steps, key: bool = False) -> list:
+        """An activity's steps as instructions; a key's one command may repeat."""
+        alone = key and len(steps) == 1
+        out = []
+        for step in steps:
+            if step[0] == "send":
+                out.append(self.sender.send(step[1], step[2], key=alone and len(step) < 4,
+                                            held_ms=step[3] if len(step) > 3 else None))
+            elif step[0] == "wait":
+                out += self.sender.wait(step[1], step[2])
+            elif step[0] == "state":
+                out.append(self.write(step[1], f"state:{step[2]}", step[3]))
+            else:
+                out.append(self.write(step[1], "input", step[2]))
+        return out
+
+    # --- the whole
+
+    def build(self) -> bytes:
+        self.compose()
+        return link(self.image, self.header())
+
+    def compose(self) -> None:
+        limits.count("devices", "devices", len(self.devices), MOST_DEVICES, "The project",
+                     "Remove devices. Logitech's software allowed 15.")
+        self._reserve()
+        self._platform()
+        self._notices()
+        self._status_programs()
+        self._devices()
+        self._menus()
+        for number, activity in enumerate(self.activities):
+            self._activity(number, activity)
+        self._off()
+        self._options()
+        self._transitions()
+        self._count()
+
+    def _reserve(self) -> None:
+        """The places the firmware knows by number, before anything else has one."""
+        tables = self.image.tables
+        for name in (*SCREENS_FIRST, *(f"notice-{n}" for n in range(NOTICES))):
+            tables["screen"].reserve(name)
+        for number in range(len(self.wiring.wiring["contexts"])):
+            tables["context"].reserve(f"platform-{number}")
+        for number in range(len(self.activities)):
+            tables["context"].reserve(f"activity-{number}")
+        tables["context"].reserve("off")
+        for name in ("usb", "battery", "clock", "signal"):
+            tables["program"].reserve(name)
+        # a wide variable has to be the last: the platform's, then the devices', then it
+        *narrow, wide = self.wiring.wiring["variables"]
+        for name in narrow:
+            if name != ASSISTANT or self.assistant:
+                tables["variable"].reserve(name)
+        self.variable_names = {"location": "CurrentLocation_1",
+                               "activity": f"CurrentActivityState_0_{len(self.activities) + 1}"}
+        for device in self.devices:
+            for kind, shown, count in devices.variables(device):
+                name = f"{device.index}:{kind}"
+                device.variables[kind] = name
+                self.variable_names[name] = shown
+                on = kind == "power" and bool(device.spec.get("always_on"))
+                tables["variable"].put(name, Node("variable", {
+                    "first": int(on), "highest": count - 1, "after_count": 0, "transitions": []}))
+        tables["variable"].reserve(wide)
+
+    def _platform(self) -> None:
+        """Logitech's own contexts, timers, variables and status screens."""
+        source, tables = self.wiring.wiring, self.image.tables
+        glow = str(self.settings.get("backlight_timeout") or GLOW["seconds"]).strip()
+        for number, context in enumerate(source["contexts"]):
+            rows = [row for row in context["rows"] if self.tilt or row[0] != TILT_KEY]
+            tables["context"].put(f"platform-{number}", self.bindings(rows, context["wide"]))
+        for name in source["timers"]:
+            tables["timer"].reserve(name)
+        for name, (seconds, steps) in source["timers"].items():
+            tables["timer"].put(name, Node("timer", {
+                "kind": 1, "seconds": int(glow) if name == "glow" else seconds,
+                "instruction": self.do(steps)}))
+        last = len(self.activities)
+        own = {**{name: {"first": value} for name, value in self.stamp.items()},
+               "year": {"first": self.stamp["year"],
+                        "highest": self.stamp["year"] + clock.YEARS_AHEAD},
+               "location": {"first": 0, "highest": 0},
+               "activity": {"first": last, "highest": last}}
+        for name, entry in source["variables"].items():
+            if name not in tables["variable"].names:
+                continue
+            made = {**entry, **own.get(name, {})}
+            tables["variable"].put(name, Node("variable", {
+                "first": made["first"], "highest": made["highest"], "after_count": 0,
+                "transitions": [(_from(source_), _from(to), self.do(steps))
+                                for source_, to, steps in entry["changes"]]}))
+        for name, rows in source["screens"].items():
+            kind, _dash, number = name.rpartition("-")
+            on = self.pages.drawing()
+            if name == "battery-low":
+                on = self.page(self.background, "")
+                self.pages.message(on, self.words("battery.low"), "battery_low")
+                self.pages.footer(on)
+            elif name == "usb-connected":
+                self.pages.plain(on)
+                self.pages.header(on, "", self.do("run tick"))
+                self.pages.message(on, self.words("usb.connected"))
+            else:
+                self.pages.slide(on, self.slides[int(number) - 1]
+                                 if kind.endswith("slide") else None)
+            rows = [row for row in rows if row[0] != "2d"]
+            self.screen(name, rows, [([], on)])
+
+    def _slides(self) -> list[Node]:
+        """The slide show's pictures: the owner's, or the remote's own. One alone follows
+        itself."""
+        own, names = [], self.settings.get("slideshow_pictures") or []
+        if len(names) > MOST_SLIDES:
+            self.skipped.append(f"the slide show takes {MOST_SLIDES} pictures; the last "
+                                f"{len(names) - MOST_SLIDES} were left out")
+        for name in names[:MOST_SLIDES]:
+            path = artwork.find(name, self.project.get("assets"))
+            if path is None:
+                self.skipped.append(f"there is no slideshow picture {name!r}")
+            else:
+                own.append(self.pictures.owned(path, SCREEN_PIXELS, fill=True))
+        if len(own) == 1:
+            own *= 2
+        return own or [self.pictures[f"slide-{number + 1}"] for number in range(SLIDES)]
+
+    def _notices(self) -> None:
+        for number in range(NOTICES):
+            bindings = self.bindings([])
+            program = self.pages.notice(self.words(f"notice.{number}"), bindings)
+            self.image.tables["screen"].put(f"notice-{number}", Node("screen", {
+                "kind": 0, "bindings": bindings,
+                "targets": [Node("page", {"bindings": self.bindings([]),
+                                          "program": program})]}))
+
+    def _status_programs(self) -> None:
+        """What the status bar draws: the clock, the USB mark, the battery, the signal."""
+        put, places = self.image.tables["program"].put, self.pages.layout["bar"]
+
+        def picture(role, place, act=None):
+            on = self.pages.drawing()
+            on.picture(self.pictures[f"status/{role}"], *places[place])
+            if act:
+                on.act(self.do(act))
+            return on.end()
+
+        def switch(variable, cases, ranges=(), act=None):
+            on = self.pages.drawing()
+            on.switch(variable, cases, ranges)
+            if act:
+                on.act(self.do(act))
+            return on.end()
+        put("clock", clock.program(self.pages, self.twelve))
+        put("usb", switch("usb-power", [(0, picture("usb-off", "usb")),
+                                       (1, picture("usb-on", "usb"))]))
+        drawn = {role: picture(f"battery-{role}", "battery") for role in (
+            "empty", "low", "half", "most", "full", "charged")}
+
+        def every(period, *roles):
+            """The roles in turn, ``period`` seconds each."""
+            return switch("second", [], [
+                (at, at + period - 1, drawn[roles[at // period % len(roles)]])
+                for at in range(0, 60, period)])
+        level = switch("battery", [(0, drawn["empty"]), (3, drawn["half"]), (4, drawn["most"])],
+                       [(1, 2, drawn["low"]), (5, 7, drawn["full"])])
+        charging = switch("battery", [(0, picture("battery-empty", "battery_blink")),
+                                      (3, every(1, "full", "half", "most"))],
+                          [(1, 2, every(4, "low", "empty")), (4, 7, every(4, "most", "full"))])
+        put("battery", switch("charging", [(0, level), (3, drawn["charged"])],
+                              [(1, 2, charging)]))
+        put("signal", switch("sending", [(0, picture("signal-idle", "signal", "07:FFFA"))],
+                             [(1, 3, picture("signal-sending", "signal", "07:FFFA"))],
+                             "07:FFFA"))
+
+    # --- devices
+
+    def _devices(self) -> None:
+        """Each device's own screen, and on an 880 Pro its Sound and Picture screens."""
+        for device in self.devices:
+            name, bound = f"device-{device.index}", self._device_keys(device)
+            shown = self._device_page(device, bound)
+            opened = self._device_layouts(device, name, bound)
+            self._command_screen(name, device.label, bound, shown, opened)
+
+    def _device_keys(self, device) -> dict[str, list]:
+        out = {}
+        for command, slots in device.keys().items():
+            for slot in slots:
+                if slot in self.keypad.command_keys and command in device.spec["signals"]:
+                    out.setdefault(slot, [("send", device.index, command)])
+        return out
+
+    def _device_page(self, device, bound) -> list[tuple[str, list]]:
+        """The commands beside the screen's keys: the project's own page, else every one
+        with a label that no hard key sends."""
+        spec, known = device.spec, device.spec["signals"]
+        if spec.get("screen_buttons") is not None:
+            rows = [entry and (entry[1] or entry[0], entry[0])
+                    for entry in project_devices.screen_buttons(spec)]
+        else:
+            sent = {steps[0][2]: key for key, steps in bound.items()}
+            listed = [entry for entry in spec.get("commands") or [] if entry[0] in known]
+            if not spec.get("commands"):
+                listed = [[name, name] for name in known]
+            rows = [(entry[0], entry[0]) for entry in listed
+                    if (len(entry) < 2 or entry[1] != "") and not off_device_page(
+                        self.keypad, entry[0], [sent[entry[0]]] if entry[0] in sent else [])]
+        return [row and (row[0], [("send", device.index, row[1])]) for row in rows
+                if row is None or row[1] in known]
+
+    def _device_layouts(self, device, name, bound) -> dict[str, str]:
+        from ... import activity_layouts
+        if self.keypad.by_name("Sound") is None:
+            return {}
+        kinds = activity_layouts.device_kinds(device.spec)
+        out = {kind: f"{name}-{kind}" for kind in kinds}
+        for kind in kinds:
+            layout = activity_layouts.device_layout(device.spec, kind)
+            buttons = [(row[0], [("send", device.index, row[2])]) for row in
+                       layout["soft_buttons"] if row[2] in device.spec["signals"]]
+            self._command_screen(
+                out[kind], self.words(f"layout.{kind}", name=device.label), bound, buttons,
+                {**out, kind: name}, over=True)
+        return out
+
+    def _command_screen(self, name, title, bound, buttons, opened, over=False) -> None:
+        """A device's screen: its buttons, its keys, and nothing for the keys it has none
+        for, which would do what the activity behind it does. On a Sound or Picture screen
+        (``over``) they do just that, as on Logitech's."""
+        rows = [("06", "start tick-device"), ("07", "stop tick-device")]
+        used = set(FLOW_ON_DEVICES)
+        for key, steps in bound.items():
+            rows.append((self._key(key), self.macro(steps, key=True)))
+            used.add(key)
+        for kind, key in LAYOUTS:
+            if kind in opened:
+                rows.append((self._key(key), f"screen {opened[kind]}"))
+                used.add(key)
+        if not over:
+            silent = [self._key(key) for key in self.keypad.scans if key not in used]
+            silent += [f"{code:02x}" for code in SCREEN_CODES]
+            rows.append((" ".join(silent), "00:0000"))
+        self.list_screen(name, title, rows, self._buttons(buttons))
+
+    def _key(self, name: str) -> str:
+        return f"{self.keypad.by_name(name):02x}"
+
+    def _device_list(self, name: str, first=()) -> None:
+        """The Devices list, those ``first`` before the others."""
+        order = [self.devices[index] for index in dict.fromkeys(
+            [*first, *range(len(self.devices))])]
+        self.list_screen(
+            name, self.words("devices.title"),
+            [(self._key("Device"), "map home by location"), ("06", "start tick-menu"),
+             ("07", "stop tick-menu")],
+            [((device.label, self.icon("devices", device.spec.get("type")), None),
+              [f"screen device-{device.index}", "set menu 1"]) for device in order],
+            words=True, wide=self.one_column)
+
+    # --- activities
+
+    def _menus(self) -> None:
+        count = len(self.activities)
+        self._device_list("devices")
+        cells = [((activity.label, self.icon("activities", activity.type), None),
+                  [f"context activity-{number}", "set menu 0"])
+                 for number, activity in enumerate(self.activities)]
+        cells.append(((self.words("activities.options"), self.icon("system-options", None),
+                       None), "screen options"))
+        self.list_screen("activities", self.words("activities.title"), [
+            ("81", "map home by location"), ("06", "start tick-menu"),
+            ("07", "stop tick-menu")], cells, words=True, wide=self.one_column)
+        self.map("activities", {0: "screen activities"})
+        self.map("home", {0: "map home-of-activity by activity"})
+        self.map("home-of-activity", {
+            **{number: f"screen home-{number}" for number in range(count)},
+            count: "map activities by location"})
+        self.map("leave-activity", {0: f"set activity {count}"})
+        self.map("resume", {0: "map context-of-activity by activity"})
+        # none for Off: a note that shows when the cable comes out stays
+        self.map("context-of-activity", {
+            number: f"context activity-{number}" for number in range(count)})
+        on = {}
+        for cell in range(CELLS):
+            mark = self.pages.drawing()
+            mark.invert(*self.pages.corner(cell), *self.pages.layout["cell"]["size"])
+            on[cell] = mark.end()
+        self.image.tables["map"].put("highlight", Node("value map", {
+            "lead": 2, "cases": list(on.items()), "ranges": []}))
+
+    def _activity(self, number: int, activity) -> None:
+        name, home = f"activity-{number}", f"screen home-{number}"
+        title = self.words("start.title", activity=activity.label)
+        starting = self.page(self.background, title)
+        self.pages.message(starting, self.words("start.wait"), "starting")
+        self.pages.footer(starting)
+        every = [self._key(key) for key in self.keypad.scans] + [
+            f"{code:02x}" for code in SCREEN_CODES]
+        self.screen(f"{name}-starting", [
+            (" ".join(dict.fromkeys(every)), "00:0000"), ("06", "start tick-main"),
+            ("07", "stop tick-main")], [([], starting)])
+        # the device it plays through, then the others it uses
+        self._device_list(f"{name}-devices", [
+            *([] if activity.control is None else [activity.control]), *activity.needs])
+        shows = helping.activity_notes(self, name, title, home) if self.assistant else home
+        ends = ["byte 2", ["either battery <= byte", "run show-battery-low", shows]]
+        inputs = [self.write(device, "input", value) for device, value in activity.inputs]
+        start = [f"screen {name}-starting",
+                 [self.write(device, "power", 1) for device in activity.on],
+                 *inputs, *self.macro(activity.enter),
+                 [self.write(device, "power", 0) for device in activity.off],
+                 f"set activity {number}", ["3F:D000", ends]]
+        # started once more it sends the same, but does not play again what is playing
+        repeated = activity.enter[:-1] if activity.enter and _plays(activity.enter[-1]) \
+            else activity.enter
+        again = self.macro(repeated)
+        help_ = helping.place(self, f"help-{number}", activity.label, home,
+                              helping.questions(self, activity))
+        rows = [("01", start), ("02", self.macro(activity.leave)), ("05", [*inputs, *again, ends]),
+                (self._key("Device"), [f"screen {name}-devices", "set menu 1"]),
+                (helping.HELP, help_)]
+        if activity.favourites:
+            self._favourites(number, activity)
+            rows.append((self._key("Media"), f"screen favourites-{number}"))
+        for key, steps in activity.keys.items():
+            rows.append((self._key(key), self.macro(steps, key=True)))
+        self.image.tables["context"].put(name, self.bindings(rows))
+        own = [("06", "start tick-menu"), ("07", "stop tick-menu")]
+        opened = []
+        for kind, key in LAYOUTS:
+            if kind in activity.layouts:
+                layout, screen = activity.layouts[kind], f"home-{number}-{kind}"
+                opened.append((self._key(key), f"screen {screen}"))
+                self.list_screen(
+                    screen, self.words(f"layout.{kind}", name=activity.label),
+                    [*own, (self._key(key), home),
+                     *((self._key(bound), self.macro(steps, key=True))
+                       for bound, steps in layout["keys"].items())],
+                    self._buttons(layout["buttons"]))
+        self.list_screen(f"home-{number}", activity.label, [*own, *opened],
+                         self._buttons(activity.buttons))
+
+    def _buttons(self, buttons) -> list:
+        return [button and (button[0], self.macro(button[1], key=True))
+                for button in buttons]
+
+    def _favourites(self, number: int, activity) -> None:
+        cells = []
+        for place, entry in enumerate(activity.favourites, start=1):
+            path = artwork.find(entry["image"], self.project.get("assets"))
+            logo = None
+            if path is not None:
+                logo = self.pictures.owned(path, self.pages.layout["cell"]["size"])
+            elif entry["image"]:
+                self.skipped.append(f"favourite {entry['label']!r}: no logo "
+                                    f"{entry['image']!r}; its name is drawn instead")
+            text = "" if logo else entry["label"] or self.words(
+                "favourites.unnamed", number=place)
+            cells.append(((text, None, logo), self.macro(entry["steps"], key=True)))
+        self.list_screen(f"favourites-{number}", self.words(
+            "favourites.title", activity=activity.label), [
+                ("06", "start tick-menu"), ("07", "stop tick-menu"), ("29", "07:FFF7"),
+                (self._key("Media"), f"screen home-{number}")], cells, kind=1, words=True)
+
+    # --- Off and the options
+
+    def _off(self) -> None:
+        if self.assistant:
+            helping.off_notes(self)
+        shown = "run assistant-start"
+        self.map("help-off", {0: helping.place(
+            self, "help-off", self.words("off.help-title"), "map activities by location",
+            helping.off_questions(self))})
+        powers = [self.write(index, "power", 0) for index in self.off]
+        self.map("power-off", {0: [powers] if powers else "00:0000"})
+        # the tags matter only where a note over Off has keys of its own
+        tag = "00/" if self.assistant else ""
+        rows = [(f"{tag}01", ["map leave-activity by location",
+                           ["byte 1", ["either usb-power == byte", "75:4664", shown]],
+                           "map power-off by location"]),
+                (f"{tag}05", [["byte 2", ["either battery <= byte", "run show-battery-low",
+                                       shown]], "map power-off by location"]),
+                (f"{tag}{self._key('Device')}", ["screen devices", "set menu 1"]),
+                (f"{tag}{helping.HELP}", "map help-off by location")]
+        if self.assistant:
+            rows.append((f"01/{helping.ACTIVITIES}", "set assistant 1"))
+        self.image.tables["context"].put("off", self.bindings(rows, wide=self.assistant))
+
+    def _options(self) -> None:
+        """System Options: the assistant on or off, the slide show, the time, and out."""
+        words = self.words
+        first = clock.place(self, self.year, self.twelve)
+        choices = [(words("options.slides"), ["07:FFFB", [["07:FFFF", "set light 0"],
+                                                          "screen menu-slide-1"]]),
+                   (words("options.time"), f"screen {first}"),
+                   (words("options.done"), "07:FFFE")]
+        on = self.page(self.background, words("options.title"))
+        rest = self.pages.drawing()
+        for place, (text, _steps) in enumerate(choices, start=int(self.assistant)):
+            self.pages.row(rest, place, text)
+        self.pages.footer(rest)
+        after = None
+        if self.assistant:
+            rest = rest.end()
+            branches = {}
+            for state in ("on", "off"):
+                branch = self.pages.drawing()
+                self.pages.row(branch, 0, words(f"options.assistant-{state}"))
+                branches[state] = branch.end(then=rest)
+            on.switch("assistant", [(3, branches["on"])], [(0, 2, branches["off"])])
+            after = rest
+            choices.insert(0, ("", "map toggle-assistant by assistant"))
+            self.map("toggle-assistant", {3: ["set assistant 1", "07:FFF7"]},
+                     [(0, 2, ["set assistant 3", "07:FFF7"])])
+        else:
+            on.items += rest.items
+        rows = [("06", "start tick-options"), ("07", "stop tick-options"), ("83", "00:0000")]
+        keys_ = [(f"{SCREEN_CODES[2 * place]:02x} {SCREEN_CODES[2 * place + 1]:02x}", steps)
+                 for place, (_text, steps) in enumerate(choices[:ROWS])]
+        bindings = self.bindings([*rows, ("2d", "draw signal")])
+        self.image.tables["screen"].put("options", Node("screen", {
+            "kind": 0, "bindings": bindings, "targets": [Node("page", {
+                "bindings": self.bindings(keys_),
+                "program": on.end(then=after, after=bindings)})]}))
+
+    # --- the rest of the image
+
+    def _transitions(self) -> None:
+        """What changing each device's variables sends."""
+        for device in self.devices:
+            for kind, name in device.variables.items():
+                table = self.image.tables["variable"]
+                table.nodes[table.names[name]].fields["transitions"] = devices.transitions(
+                    device, kind, self.sender)
+
+    def _count(self) -> None:
+        limits.count("state_memory", "bytes of states, the remote's own among them",
+                     len(self.image.tables["variable"].nodes) + 1,        # the last has two
+                     rules.VARIABLE_BYTES, "The project",
+                     "Remove devices, or states of theirs.")
+        for name, table in self.image.tables.items():
+            limits.count(f"{name}s", f"{name}s of the image", len(table.nodes), table.most,
+                         "The whole configuration", "Remove activities or devices.")
+        limits.count("characters", "different characters on the screens",
+                     len(self.fonts.codes), MOST_CODES, "The whole configuration",
+                     "Use fewer different letters in names.")
+
+    def header(self) -> Node:
+        """The header: the platform's keys behind it, and every section."""
+        tables, source = self.image.tables, self.wiring.wiring
+
+        def table(kind, name):
+            return Node(kind, {"targets": tables[name].nodes})
+        variables, wide = tables["variable"].nodes, 1
+        sections = {
+            0: self._names(), 1: Node("identity", {"skin": self.skin,
+                                                   "version": IDENTITY_VERSION}),
+            2: Node("log area", dict(LOG_AREA)), 3: Node("build date", dict(self.stamp)),
+            4: Node("event map", {
+                "fallback": Number("screen", "notice-0"),
+                "rows": [(event, Number("screen", f"notice-{event}"))
+                         for event in range(NOTICES)]}),
+            5: Node("device table", {"targets": [
+                Node("command table", {"targets": device.records})
+                for device in self.devices]}),
+            6: table("screen table", "screen"), 7: Node("font table", {"targets": []}),
+            9: Node("actions", {"atoms": [self.do(source["opening"])]}),
+            10: table("context table", "context"), 12: table("program table", "program"),
+            13: table("timer table", "timer"),
+            14: Node("variables", {"narrow": len(variables) - wide, "wide": wide,
+                                   "again": len(variables) - wide, "targets": variables}),
+            15: table("value map table", "map"),
+            16: Node("parameter table", {"targets": [
+                Node("parameters", {"values": values})
+                for values in source["parameters"]]}),
+            17: Node("number sender table", {"targets": []}), 18: Node("digit entries", {})}
+        header = Node("header", {"constant": gspm.HEADER_CONSTANT, "sections": []})
+        every = self.bindings(source["every_screen"])
+        every.after = header
+        # last, once every list and every letter is known
+        sections[7].fields["targets"] = self.fonts.nodes()
+        sections[11] = table("action table", "list")
+        header.fields["sections"] = [sections.get(number)
+                                     for number in range(gspm.SECTION_COUNT)]
+        header.fields["keys"] = every          # not a pointer the header has: they follow it
+        return header
+
+    def _names(self) -> Node:
+        records = [(0, 0, "Root"), (0, 1, "State"), (0, 2, "HarmonyAssistant")]
+        numbers = self.image.tables["variable"].names
+        records += sorted((1, numbers[name], shown)
+                          for name, shown in self.variable_names.items())
+        records += [(2, 0, "AssistantMenu"), (2, 1, "Show")]
+        encoded = [(kind, number, shown.encode("latin-1", "replace").hex())
+                   for kind, number, shown in records]
+        size = 2 + 3 + sum(7 + len(raw) // 2 for _k, _n, raw in encoded) + 2
+        return Node("names", {"records": encoded, "declared": size - 2})
+
+
+def _from(value) -> int:
+    return devices.FROM_ANY if value == "any" else value
+
+
+def build(project: dict, directory, skin: int, **options) -> dict:
+    """The image of a project, checked by the firmware's rules, and what was left out."""
+    builder = Builder(project, directory, skin, **options)
+    image = builder.build()
+    rules.check(image)
+    return {"image": image, "skipped": builder.skipped}

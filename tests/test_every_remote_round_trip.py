@@ -29,11 +29,12 @@ GSPM = ("harmony-one", "harmony-650", "harmony-700", "harmony-800", *FIVE_XX)
 
 SMALL_GSPM = ("harmony-one", "harmony-650", "harmony-700", *FIVE_XX)   # all but the 800
 ARCH_7 = ("harmony-688",)
+ARCH_8 = ("harmony-880", "harmony-885", "harmony-880-pro")
 
 # (remotes, fact patterns, reason): one entry per loss. A fact is "<device or activity
 # name>/<what>" as `facts` names it; the patterns are fnmatch patterns over it.
 KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
-    ((*SMALL_GSPM, *ARCH_7), ("*/manufacturer", "*/model"),
+    ((*SMALL_GSPM, *ARCH_7, *ARCH_8), ("*/manufacturer", "*/model"),
      "the file has no place for a device's maker and model"),
     (ARCH_7, ("*/type",),
      "the file has no device types, and an activity's type is only the activity key that "
@@ -45,21 +46,23 @@ KNOWN_LOSSES: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
      "is left out, with a note"),
     (("harmony-650", "harmony-700", *FIVE_XX), ("*/type",),
      "a device or activity type is only a row icon there; it comes back generic"),
-    (SMALL_GSPM, ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
+    (ARCH_8, ("*/type",),
+     "a type is only its picture in the menus, and this household has those off"),
+    ((*SMALL_GSPM, *ARCH_8), ("Living Room TV/command [0-9]/*", "AV Receiver/command Mute/*"),
      "a command on a hard key comes back named after the key (\"0\" -> Number0, "
      "Mute -> VolumeMute): the file keeps the key, not the command's own name"),
-    (("harmony-550", "harmony-555"), ("Watch TV/layout sound", "Watch a Movie in the Living Room/layout sound",
+    (("harmony-550", "harmony-555", "harmony-880-pro"), ("Watch TV/layout sound", "Watch a Movie in the Living Room/layout sound",
                "Listen to Music/layout sound"),
      "the same rename seen through the Sound layout: its Mute key sends the receiver's "
      "Mute, which comes back as VolumeMute"),
     # Help asks after every input an activity sets, by its own name, and that name comes
     # back; one no activity sets is asked after nowhere, and keeps its command's name
-    ((*SMALL_GSPM, *ARCH_7), ("AV Receiver/inputs",),
+    ((*SMALL_GSPM, *ARCH_7, *ARCH_8), ("AV Receiver/inputs",),
      "an input no activity selects comes back named after its command"),
-    ((*SMALL_GSPM, *ARCH_7), ("*/power_off_devices",),
+    ((*SMALL_GSPM, *ARCH_7, *ARCH_8), ("*/power_off_devices",),
      "not stored: these remotes switch off every device an activity neither switches on "
      "nor leaves as it is, so the switch-off list is implied and a rebuild does the same"),
-    (("harmony-650", "harmony-700", *FIVE_XX, *ARCH_7), ("Off/devices",),
+    (("harmony-650", "harmony-700", *FIVE_XX, *ARCH_7, *ARCH_8), ("Off/devices",),
      "not stored when the Off list names every device with power: that is what no list "
      "means to these builders, so a rebuild switches off the same devices"),
     (FIVE_XX, ("*/name",),
