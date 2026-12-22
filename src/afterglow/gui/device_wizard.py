@@ -4,7 +4,6 @@ import copy
 import json
 import logging
 from collections import Counter
-from pathlib import Path
 
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QLineEdit, QComboBox,
@@ -22,6 +21,7 @@ from .rf_routing import rf_get, rf_options, rf_receivers
 from .icons import populate as populate_types
 from .device_inputs import DeviceInputsPage
 from .device_screen import DeviceScreenPage
+from .device_spec import _attach_copied, _attach_learned, _carry, _portable_if_possible
 from .properties_editor import PropertiesEditor, PropertiesPage
 from .keys_view import ASSIGNED, FREE, KeysViewChoice, RemoteKeys, legend
 from .learned_codes import common_capture, learned_signal
@@ -2046,63 +2046,6 @@ class TimingPage(QWizardPage):
                 widget.setValue(int(t[key]))
 
 
-# Keys that describe where a library entry came from rather than what the device is.
-# They belong to the library file format and mean nothing to a project or the builder.
-_LIBRARY_ONLY = frozenset({
-    "names", "fingerprint", "source", "notes", "manufacturer", "encoding",
-    "remote_models", "_template_name", "_source_file", "_database_root",
-})
-
-# Power is stored either as one toggle command or as a discrete on/off pair, so the
-# keys belonging to the mode that was not chosen have to go before the chosen one is
-# written - otherwise switching a device from toggle to discrete leaves both behind.
-_POWER_KEYS = ("power_cmd", "power_on_cmd", "power_off_cmd")
-
-
-def _portable_if_possible(device):
-    """Accept old project/library records only at the UI's input edge.
-
-    Normal application callers already provide portable devices. This defensive
-    migration keeps an old saved project editable without letting native fields flow
-    through the widgets or back into a newly saved project.
-    """
-    if not device:
-        return device
-    from .. import device_json, project_devices
-
-    if project_devices.is_portable(device):
-        return project_devices.clean(device)
-    try:
-        root = device.get("_database_root")
-        return device_json.to_project_device(
-            device,
-            str(device.get("id") or ""),
-            library=Path(root) if root else None,
-        )
-    except (KeyError, LookupError, TypeError, ValueError):
-        # A partially entered device may not have enough IR evidence to migrate yet.
-        # Keep it inspectable; collection gives the precise missing-signal error.
-        return device
-
-
-def _carry(base: dict) -> dict:
-    """The starting point for a device spec: everything the base already said.
-
-    Both editors used to assemble a fresh dictionary out of named widget values, which
-    meant anything not named was dropped on the floor. Raw codes, inputs, properties,
-    numeric and states were each lost that way, found one at a time and months apart,
-    and every field the library gains would have been next.
-
-    Starting from the base and overwriting only what the widgets own inverts the
-    default: a field nobody here recognises survives instead of vanishing.
-    """
-    spec = {key: copy.deepcopy(value) for key, value in (base or {}).items()
-            if key not in _LIBRARY_ONLY}
-    for key in _POWER_KEYS:
-        spec.pop(key, None)
-    return spec
-
-
 def _named(signal: dict, name: str, key: str) -> dict:
     """A row's code under the name the row has now: a copy, its own `name` (if it says
     one) made the row's; one kept under that very name is handed back as it was."""
@@ -2131,32 +2074,6 @@ def _distinct_names(entries: list[dict]) -> list[dict]:
         taken.add(name.lower())
         out.append(dict(entry, name=name) if name != entry["name"] else entry)
     return out
-
-
-def _attach_copied(spec: dict, copied: dict) -> None:
-    """The definitions of protocols copied in with commands from another device, under
-    any the device has itself (its own win where both name one)."""
-    if copied:
-        spec["portable_protocol_definitions"] = {
-            **copied, **(spec.get("portable_protocol_definitions") or {})}
-
-
-def _attach_learned(spec: dict, existing: dict, learned: dict) -> None:
-    """Fold the codes this dialog brought in - learned, typed, from a file - into the
-    device's signal map, with the definitions of any protocol only an IRP defines."""
-    if not learned:
-        return
-    from .. import irp_portable
-
-    signals = dict(spec.get("signals") or existing.get("signals") or {})
-    for name, capture in learned.items():
-        signals[name] = capture
-    spec["signals"] = signals
-    carried = irp_portable.definitions_for(learned.values())
-    if carried:
-        spec["portable_protocol_definitions"] = {
-            **(spec.get("portable_protocol_definitions")
-               or existing.get("portable_protocol_definitions") or {}), **carried}
 
 
 def _left_out_text(left_out: list[dict]) -> str:

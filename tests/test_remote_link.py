@@ -185,7 +185,7 @@ def test_learned_codes_reach_the_build_spec():
     """A learned command points into the capture table with 0xFFFF<index>00; if the
     two halves disagree the command silently does nothing."""
     pytest.importorskip("afterglow.qt.QtWidgets")
-    from afterglow.gui.device_wizard import _attach_learned
+    from afterglow.gui.device_spec import _attach_learned
     from afterglow import backends, project_devices, remotes
 
     spec = {"schema": project_devices.SCHEMA, "id": "7", "label": "Test",
@@ -209,7 +209,7 @@ def test_learning_does_not_disturb_existing_captures():
     """Adding a learned key to a device that already has recorded ones must not
     renumber the others out from under their commands."""
     pytest.importorskip("afterglow.qt.QtWidgets")
-    from afterglow.gui.device_wizard import _attach_learned
+    from afterglow.gui.device_spec import _attach_learned
     old = ir_signal.waveform(
         [100, -100], native={"harmony-pk": {
             "ssir_prefix_hex": "3c7f0000", "status": "observed"}})
@@ -316,7 +316,7 @@ def test_a_purely_learned_device_builds_from_its_measured_carriers(tmp_path, qap
     import zipfile
     from conftest import ROOT
     from afterglow.build_service import ConfigBuildService
-    from afterglow.gui.device_wizard import _attach_learned
+    from afterglow.gui.device_spec import _attach_learned
 
     spec = {"id": "40009001", "label": "Yamaha RAV16", "type": "Receiver",
             "codec": "donor", "protocol": None, "power_cmd": "PowerToggle",
@@ -358,7 +358,8 @@ def test_the_gui_learning_button_reaches_the_corrected_ssir_encoder(
     from conftest import ROOT
     from afterglow.build_service import ConfigBuildService
     from afterglow.gui import remote_ops
-    from afterglow.gui.device_wizard import CommandsPage, _attach_learned
+    from afterglow.gui.device_spec import _attach_learned
+    from afterglow.gui.device_wizard import CommandsPage
 
     capture = concord.learned_capture(
         37944, [8934, 4563, 543, 576], "VolumeUp")
