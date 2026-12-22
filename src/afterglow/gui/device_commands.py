@@ -575,7 +575,7 @@ class CommandsPage(QWizardPage):
                 out[key] = name
         return out
 
-    # - Flipper import ------------------------------------------------
+    # - Codes brought in: learned, typed, from a Flipper file ----------
     def _learn_command(self):
         """Learn one command straight off the original remote.
 
@@ -710,6 +710,7 @@ class CommandsPage(QWizardPage):
         self._put_code(name, signal, "typed", "Typed by hand: "
                        + str((signal.get("provenance") or {}).get("protocol", "")))
 
+    # - Flipper import ------------------------------------------------
     def _flipper_file(self):
         """Every command of a Flipper ``.ir`` file the owner has, read as the online
         Flipper-IRDB's are. One that cannot be sent is left out and named."""
