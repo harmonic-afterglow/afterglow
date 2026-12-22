@@ -84,11 +84,10 @@ def test_a_device_whose_every_command_is_on_a_key_still_builds(remote, tmp_path)
     project = projects.project_for(remote)
     tv = project["devices"][0]
     tv.pop("screen_buttons", None)
-    keys = ["Info", "Guide", "Menu", "Exit", "Select", "Play", "Pause", "Stop", "Record",
-            "Rewind", "FastForward", "SkipBack", "SkipForward", "DirectionUp",
-            "DirectionDown", "DirectionLeft", "DirectionRight", "ChannelUp", "ChannelDown",
-            "VolumeUp", "VolumeDown", "VolumeMute", "PrevChannel"]
-    tv["commands"] = [(list(row) + [None] * 5)[:4] + [[keys[at % len(keys)]]]
+    from afterglow import remotes
+    keys = remotes.get(remote).hard_keys
+    assert len(set(keys)) >= len(tv["commands"])
+    tv["commands"] = [(list(row) + [None] * 5)[:4] + [[keys[at]]]
                       for at, row in enumerate(tv["commands"])]
     project["settings"]["out_file"] = str(tmp_path / "all-keys.ezhex")
     with contextlib.redirect_stdout(io.StringIO()):
