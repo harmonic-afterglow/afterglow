@@ -27,7 +27,7 @@ NUMBERED = re.compile(r"Command ([0-9A-F]{2})")
 
 
 # What a device that does not say waits after switching on, and between the digits of a
-# channel - what the device editor shows for one (gui/device_wizard.py), so a build never
+# channel - what the device editor shows for one (gui/device_timing.py), so a build never
 # does other than what the editor showed.
 POWER_DELAY_DEFAULT, PRESS_INTERKEY_DEFAULT = 1500, 500
 

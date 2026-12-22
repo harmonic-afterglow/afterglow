@@ -20,7 +20,7 @@ SEND, WAIT = 0x7D, 0x7C
 NATIVE = "harmony-880"           # as a signal read from one of these remotes says
 SHORTEST = 1                     # a code's length in milliseconds with no repeat in it
 SILENT = (0xFFFF, 0x07)          # the next write fires no transition
-# what the device editor shows for a device that does not say (gui/device_wizard.py)
+# what the device editor shows for a device that does not say (gui/device_timing.py)
 POWER_DELAY, INTER_DEVICE_DELAY = 1500, 500
 HELD_LEAD_IN = 50                # the silence before a code that repeats, in milliseconds
 PLAIN_WAIT = 100                 # what a code waits when its device does not say

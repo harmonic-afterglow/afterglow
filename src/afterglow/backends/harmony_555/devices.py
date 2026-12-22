@@ -16,7 +16,7 @@ from .structures import OBJECT_ATOM
 # the name an import gives a command nothing else names: its ordinal (command_index.py)
 NUMBERED = re.compile(r"Command ([0-9A-F]{2})")
 # What a device that does not say waits after switching on - what the device editor shows
-# for one (gui/device_wizard.py), so a build never does other than what the editor showed.
+# for one (gui/device_timing.py), so a build never does other than what the editor showed.
 POWER_DELAY_DEFAULT = 1500
 # "From any value": it runs on every write, the same value included, which is how picking
 # the running activity again re-sends its inputs.

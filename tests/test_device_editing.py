@@ -151,7 +151,7 @@ def test_saving_a_device_adds_no_timing_its_remote_does_not_have(qapp_or_skip):
     """The One's builder uses a few of the timing fields; a save used to write all nine
     at their defaults, which a move to the 900 would take for the owner's."""
     from afterglow import remotes
-    from afterglow.gui.device_wizard import TimingPage
+    from afterglow.gui.device_timing import TimingPage
     fields = remotes.get("harmony-one").interface["timing"]
     page = TimingPage({"power_delay": 2000, "hold_interkey": 80}, fields=fields)
     values = page.values()
@@ -219,7 +219,7 @@ def test_a_timing_longer_than_the_box_offers_survives_a_save(qapp_or_skip):
     """An imported device can carry a longer wait than the editor's box offers - a
     projector's 45 s warm-up. Saving the device for any other reason must not cut it to
     the box's maximum."""
-    from afterglow.gui.device_wizard import TimingPage
+    from afterglow.gui.device_timing import TimingPage
     long = {"power_delay": 45000, "press_interkey": 2500, "inter_device_delay": 40000,
             "input_delay": 31000}
     values = TimingPage(dict(long), fields=None).values()
@@ -233,7 +233,7 @@ def test_the_650s_pause_between_digits_shows_what_its_build_waits(qapp_or_skip):
     of this family hold. The editor showed 500 ms, and a save wrote 500 into the device.
     It shows 100, and a device that named none still names none after a save."""
     from afterglow import remotes
-    from afterglow.gui.device_wizard import TimingPage
+    from afterglow.gui.device_timing import TimingPage
     profile = remotes.get("harmony-650")
     page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
     assert page.inter_key.value() == 100
@@ -247,7 +247,7 @@ def test_the_650s_pause_between_digits_shows_what_its_build_waits(qapp_or_skip):
 
 def test_a_remote_whose_build_waits_500_still_shows_500(qapp_or_skip):
     from afterglow import remotes
-    from afterglow.gui.device_wizard import TimingPage
+    from afterglow.gui.device_timing import TimingPage
     profile = remotes.get("harmony-one")
     page = TimingPage({}, fields=profile.timing_fields, defaults=profile.timing_defaults)
     assert page.inter_key.value() == 500
