@@ -1,0 +1,116 @@
+{
+  "_comment": "The Harmony 1000 drawn from the site's front cutout (afterglow-site/_sources/cutouts/harmony-1000.png), squared up and scaled to the 1100's width, by afterglow-research/1000-tools/art.py, the maker's mark left out. We hold no user guide that draws it. UpArrow is < and DownArrow is >, as on the 1100; which is which is not yet checked on a remote. The d-pad's directions are wedges of its ring, as six numbers: their corners.",
+  "svg": "art.svg",
+  "view": [
+    -1.0,
+    -1.0,
+    248.0,
+    184.49
+  ],
+  "keys": {
+    "ChannelUp": [
+      185.94,
+      9.69,
+      12.03,
+      15.38
+    ],
+    "ChannelDown": [
+      185.94,
+      25.07,
+      12.03,
+      15.38
+    ],
+    "VolumeUp": [
+      214.85,
+      9.69,
+      12.03,
+      15.38
+    ],
+    "VolumeDown": [
+      214.85,
+      25.07,
+      12.03,
+      15.38
+    ],
+    "DirectionUp": [
+      207.03,
+      81.89,
+      186.97,
+      61.83,
+      227.08,
+      61.83
+    ],
+    "DirectionLeft": [
+      207.03,
+      81.89,
+      186.97,
+      101.94,
+      186.97,
+      61.83
+    ],
+    "DirectionRight": [
+      207.03,
+      81.89,
+      227.08,
+      61.83,
+      227.08,
+      101.94
+    ],
+    "DirectionDown": [
+      207.03,
+      81.89,
+      227.08,
+      101.94,
+      186.97,
+      101.94
+    ],
+    "Select": [
+      200.01,
+      74.87,
+      14.04,
+      14.04
+    ],
+    "PrevChannel": [
+      185.97,
+      46.46,
+      12.03,
+      12.03
+    ],
+    "VolumeMute": [
+      215.32,
+      46.46,
+      12.03,
+      12.03
+    ],
+    "UpArrow": [
+      185.94,
+      105.62,
+      12.03,
+      12.03
+    ],
+    "DownArrow": [
+      215.18,
+      105.62,
+      12.03,
+      12.03
+    ]
+  },
+  "unassignable": {
+    "Off": [
+      7.69,
+      5.35,
+      9.36,
+      9.36
+    ],
+    "Activities": [
+      70.76,
+      126.01,
+      36.1,
+      11.36
+    ]
+  },
+  "source": {
+    "cutout": "afterglow-site/_sources/cutouts/harmony-1000.png",
+    "tool": "afterglow-research/1000-tools/art.py"
+  }
+}
