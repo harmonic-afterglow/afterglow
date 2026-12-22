@@ -15,7 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     been used on a 1000, and nothing built since has been on one.
   - Activities, devices and their pages, Off in the order chosen on the Devices tab, the
     Help flow and the Remote Assistant, in English or Portuguese. A command the 1000 cannot
-    send is left out by name.
+    send is left out by name. Of the devices an activity switches on, the first can be
+    chosen; the 1000 starts the others in Off's order, and the Power page says so.
   - An activity has Logitech's screens: play, pause and the rest on one, the digits on
     another, a page of buttons, and commands down both sides, all arranged on the
     activity's Screen buttons page. "Starting Activity" shows while the devices switch on.

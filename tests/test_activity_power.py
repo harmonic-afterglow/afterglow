@@ -15,6 +15,34 @@ def test_a_new_activity_follows_its_roles(qapp_or_skip):
     assert "power_on_devices" not in spec and "power_off_devices" not in spec
 
 
+def test_the_page_promises_only_the_start_order_the_remote_keeps(qapp_or_skip):
+    """The 1000 starts the first device first and the others in Off's order, though the
+    page said "from the top down" for every remote."""
+    from afterglow import remotes
+    from afterglow.gui.activity_wizard import ActivityWizard
+    said = {}
+    for profile in remotes.load_all():
+        if "power" not in profile.interface["activity_pages"]:
+            continue
+        page = ActivityWizard(DEVICES, existing={"id": "1", "label": "TV"},
+                              remote=profile.id).power_page
+        first_only = profile.start_order == "first"
+        assert ("from the top down" in page.note.text()) is not first_only, profile.id
+        assert ("power-off order" in page.note.text()) is first_only, profile.id
+        assert ("in the order they start" in page.subTitle()) is not first_only, profile.id
+        said[profile.id] = first_only
+    assert said["harmony-1000"] and not all(said.values())
+
+
+def test_an_unknown_start_order_is_refused():
+    import pytest
+
+    from afterglow import remotes
+    interface = dict(next(iter(remotes.load_all())).interface, start_order="last")
+    with pytest.raises(ValueError, match="start_order"):
+        remotes._check_interface("x", interface, {})
+
+
 def test_an_imported_plan_comes_back_exactly_as_it_was(qapp_or_skip):
     """Order included: Logitech's lists are kept in the order the configuration had."""
     from afterglow.gui.activity_power import ActivityPowerPage

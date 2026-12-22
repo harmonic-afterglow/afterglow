@@ -953,6 +953,7 @@
         "pt"
       ]
     ],
+    "start_order": "first",
     "screen_groups": true,
     "screen_icons": false,
     "activity_screens": {

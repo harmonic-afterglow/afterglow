@@ -198,6 +198,9 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
                  "keys_off_device_page"):
         if not isinstance(interface.get(flag, True), bool):
             raise ValueError(f"{profile_id}: interface.{flag} is true or false")
+    if interface.get("start_order", "list") not in ("list", "first"):
+        raise ValueError(f"{profile_id}: interface.start_order is \"list\", or \"first\" "
+                         "for a remote that starts only the first device of the list first")
     without = interface.get("skins_without_layouts", [])
     if not isinstance(without, list) or not all(isinstance(s, int) for s in without):
         raise ValueError(f"{profile_id}: interface.skins_without_layouts lists the skins "
@@ -424,6 +427,12 @@ class RemoteProfile:
         """Whether the build writes an activity's buttons in the 1100's groups of them
         (`screen_groups`); elsewhere a move makes them one list (`migrate._screen`)."""
         return bool(self.interface.get("screen_groups", False))
+
+    @property
+    def start_order(self) -> str:
+        """How the remote switches an activity's devices on: `list`, in the order they are
+        listed, or `first`, the first of them first and the others in Off's order."""
+        return self.interface.get("start_order", "list")
 
     @property
     def activity_layouts(self) -> bool:

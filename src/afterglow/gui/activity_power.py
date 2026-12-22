@@ -29,11 +29,14 @@ ON, OFF, LEAVE = "on", "off", "leave"
 
 
 class ActivityPowerPage(QWizardPage):
-    def __init__(self, devices, existing, parent=None):
+    def __init__(self, devices, existing, parent=None, remote=None):
         super().__init__(parent)
+        # Some remotes keep only the first device of the list first (`start_order`).
+        first_only = getattr(remote, "start_order", "list") == "first"
         self.setTitle("Power")
-        self.setSubTitle("Which devices this activity switches on - in the order they "
-                         "start - which it switches off, and which it leaves as they are.")
+        self.setSubTitle("Which devices this activity switches on"
+                         + (", " if first_only else " - in the order they start - ")
+                         + "which it switches off, and which it leaves as they are.")
         self.devices = {str(d["id"]): d for d in devices}
         self._participating: list[str] = []
         # The devices the activity used when it was opened, and those since added to
@@ -70,9 +73,14 @@ class ActivityPowerPage(QWizardPage):
         # Only the devices switched on have an order: they are dragged by their grip.
         self.dragger = RowDragger(self.table, self._dragged, movable=self._orderable)
 
-        note = QLabel("Devices switched on start from the top down; drag one by its grip "
-                      "to start it earlier or later. A device marked Always on (in its "
-                      "Timing) is never switched by the remote, whatever is chosen here.")
+        order = ("The device at the top starts first; drag one there by its grip. The "
+                 "others follow in the power-off order (chosen on the Devices tab): those "
+                 "after it in that order, then those before it." if first_only else
+                 "Devices switched on start from the top down; drag one by its grip to "
+                 "start it earlier or later.")
+        note = self.note = QLabel(
+            f"{order} A device marked Always on (in its Timing) is never switched by the "
+            "remote, whatever is chosen here.")
         note.setWordWrap(True)
         note.setStyleSheet("color: gray;")
         layout.addWidget(note)

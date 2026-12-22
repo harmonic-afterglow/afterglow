@@ -99,7 +99,7 @@ class ActivityWizard(StepWizard):
         self.screen_buttons = screen_page(devices, e, profile)
         self.hard_buttons = ActivityHardButtonsPage(devices, e, remote=profile)
         self.startup = ActivityMacrosPage(devices, e)
-        self.power_page = ActivityPowerPage(devices, e)
+        self.power_page = ActivityPowerPage(devices, e, remote=profile)
         self.advanced = PropertiesPage("activity", e.get("properties"),
                                        kind=e.get("type"), remote=profile)
         # Naming it, its devices and their inputs - of the pages this remote's profile
@@ -970,7 +970,7 @@ class ActivityEditor(SectionDialog):
         self.p4 = ActivityHardButtonsPage(devices, e, remote=profile)
         self.p5 = ActivityMacrosPage(devices, e)
 
-        self.power = ActivityPowerPage(devices, e)
+        self.power = ActivityPowerPage(devices, e, remote=profile)
         self.p6 = PropertiesEditor("activity", (existing or {}).get("properties"),
                                    kind=(existing or {}).get("type"), remote=profile)
         # Only the sections this remote's profile lists; see ActivityWizard.
