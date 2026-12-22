@@ -1,0 +1,1336 @@
+{
+  "id": "harmony-1000",
+  "model": "Harmony 1000",
+  "identity": {
+    "arch": 11,
+    "skin": 49,
+    "other_skins": [
+      52,
+      53
+    ],
+    "flash": "0x01:0x49",
+    "board": "1.10.2",
+    "other_boards": [
+      "1.10.0"
+    ],
+    "software_type": 0,
+    "safe_mode_software_type": 4
+  },
+  "payload": "blob",
+  "backend": "harmony-1000",
+  "status": "experimental",
+  "default": false,
+  "capabilities": {
+    "rf_blaster": false,
+    "touchscreen": true,
+    "ir_learning": true,
+    "hard_keys": true,
+    "first_time_setup": false
+  },
+  "infrared": {
+    "native_protocols": [
+      "nec1",
+      "nec1-toshiba",
+      "nec-ext",
+      "nec2",
+      "nec2-ext",
+      "samsung32",
+      "sony12",
+      "sony15",
+      "sony20",
+      "jvc16",
+      "rc5-13",
+      "rc6-mce"
+    ],
+    "waveform": "carrier-period",
+    "backend": "harmony-1000",
+    "notes": "SsIr is the Harmony 1100's store (one hold sequence per command); docs/harmony_1000/configuration.md. The 1000 (arch 11) is told from the 1100 (also arch 11) by skin."
+  },
+  "notes": "Identity from two dumps of skin 49 (board 1.10.0) and a tester's remote of skin 53 (board 1.10.2). Its configuration is a serialised-toolkit jar, not the 1100's XML; the backend generates a whole one from a project and reads one back. Experimental. Seen on hardware: one build, of 27 November 2026, was written to a skin 49 remote (firmware 5.0, board 1.10.0) with concordance on the command line, in the short Update.EZHex header; it read back identical and the remote started on it. Not tried on any remote: writing from the Flash tab, every build made since, and any write to skin 52 or 53. We hold configurations of skin 49 alone: 52 and 53 are built for as the same remote, which is an inference. Derived, in no Logitech file we hold: favourite channels' screen, and the other parts docs/harmony_1000/activity-screens.md marks so. Recovery from a bad write was learnt from the firmware in an emulator, not on a remote (docs/harmony_1000/configuration.md).",
+  "schema": "afterglow-remote/1",
+  "vocabulary": {
+    "_comment": "The 1000 accepts Logitech's device and activity types, each drawn as one of its eight device icons or four activity icons (generate.py). Its keys are the hard keys it routes; it has no transport, number or Menu keys, so none is offered: those commands are places on an activity's screens (interface.activity_screens).",
+    "device_types": {
+      "Amplifier": "Amplifier",
+      "AudioVideoSwitch": "A/V switch",
+      "CableBox": "Cable box",
+      "Cassette": "Cassette deck",
+      "Cd": "CD player",
+      "CdJukebox": "CD jukebox",
+      "CdRadioCassette": "Radio / CD / cassette",
+      "ClimateControl": "Climate control",
+      "Computer": "Computer",
+      "Dat": "DAT deck",
+      "DvdCd": "DVD / CD player",
+      "DvdCdGame": "DVD / games console",
+      "DvdCdRadio": "DVD / CD / radio",
+      "DvdRecorder": "DVD recorder",
+      "DvdVcr": "DVD / VCR combo",
+      "DvdVcrReceiver": "DVD / VCR receiver",
+      "DvdrVcr": "DVD recorder / VCR",
+      "GameConsole": "Games console",
+      "HomeAppliance": "Home appliance",
+      "Laptop": "Laptop",
+      "Laserdisc": "LaserDisc player",
+      "Light": "Lighting",
+      "MediaCenterPC": "Media centre PC",
+      "Minidisc": "MiniDisc deck",
+      "Monitor": "Monitor",
+      "MusicServer": "Music server",
+      "Projector": "Projector",
+      "Pvr": "Recorder (PVR)",
+      "RadioTuner": "Radio tuner",
+      "Receiver": "AV receiver",
+      "Satellite": "Satellite receiver",
+      "SetTopBox": "Set-top box",
+      "Television": "Television",
+      "TvDvd": "TV / DVD combo",
+      "TvDvdVcr": "TV / DVD / VCR combo",
+      "TvHdd": "TV / hard-disc recorder",
+      "TvVcr": "TV / VCR combo",
+      "Vcr": "VCR"
+    },
+    "activity_types": [
+      [
+        "Listen to the CD Jukebox",
+        "VirtualCdJukebox"
+      ],
+      [
+        "Listen to a CD",
+        "VirtualCdMulti"
+      ],
+      [
+        "Watch a DVD",
+        "VirtualDvd"
+      ],
+      [
+        "Play a Game",
+        "VirtualGameConsole"
+      ],
+      [
+        "Custom / Other",
+        "VirtualGeneric"
+      ],
+      [
+        "Watch a Laserdisc",
+        "VirtualLaserdisc"
+      ],
+      [
+        "Listen to Music (Media Center)",
+        "VirtualMediaCenterMusic"
+      ],
+      [
+        "View Pictures",
+        "VirtualMediaCenterPictures"
+      ],
+      [
+        "Watch TV (Media Center)",
+        "VirtualMediaCenterTv"
+      ],
+      [
+        "Watch Video (Media Center)",
+        "VirtualMediaCenterVideos"
+      ],
+      [
+        "Listen to a MiniDisc",
+        "VirtualMinidisc"
+      ],
+      [
+        "Listen to the Music Server",
+        "VirtualMusicServer"
+      ],
+      [
+        "Give a Presentation",
+        "VirtualPresentation"
+      ],
+      [
+        "Watch the PVR",
+        "VirtualPvr"
+      ],
+      [
+        "Listen to the Radio",
+        "VirtualRadioSimple"
+      ],
+      [
+        "Watch ReplayTV",
+        "VirtualReplayTV"
+      ],
+      [
+        "Listen to Satellite Radio",
+        "VirtualSatelliteMusic"
+      ],
+      [
+        "Listen to a Tape",
+        "VirtualTape"
+      ],
+      [
+        "Teletext",
+        "VirtualTeletext"
+      ],
+      [
+        "Watch TV",
+        "VirtualTelevisionN"
+      ],
+      [
+        "Watch TiVo",
+        "VirtualTiVo"
+      ],
+      [
+        "Watch a Video",
+        "VirtualVcr"
+      ],
+      [
+        "Record to Video",
+        "VirtualVcrRecorder"
+      ]
+    ],
+    "hard_keys": [
+      "VolumeUp",
+      "VolumeDown",
+      "VolumeMute",
+      "ChannelUp",
+      "ChannelDown",
+      "PrevChannel",
+      "DirectionUp",
+      "DirectionDown",
+      "DirectionLeft",
+      "DirectionRight",
+      "Select",
+      "UpArrow",
+      "DownArrow"
+    ],
+    "hard_key_labels": {
+      "VolumeUp": "Volume +",
+      "VolumeDown": "Volume -",
+      "VolumeMute": "Mute",
+      "ChannelUp": "Channel +",
+      "ChannelDown": "Channel -",
+      "PrevChannel": "Previous channel",
+      "DirectionUp": "Up",
+      "DirectionDown": "Down",
+      "DirectionLeft": "Left",
+      "DirectionRight": "Right",
+      "Select": "OK",
+      "UpArrow": "Page up",
+      "DownArrow": "Page down"
+    }
+  },
+  "properties": {
+    "_comment": "Which properties this model has, and what its own firmware does with each. applies_to is measured from real configurations of this model; when_absent is read out of its behaviour layer. A property missing here is not offered for this remote at all.",
+    "device": {
+      "AudioSwitch": {
+        "applies_to": [
+          "AudioVideoSwitch"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 2
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "AutoPower": {
+        "applies_to": [
+          "Television"
+        ],
+        "optional": "on 3 of 20 televisions in 18 configurations - a model's property, not the type's",
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "false": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "RecordMedia Removable Dvd": {
+        "applies_to": [
+          "DvdRecorder"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 1
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "RecordMedia Removable Videotape": {
+        "applies_to": [
+          "Vcr"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 18
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "RevertInput": {
+        "applies_to": [
+          "Television"
+        ],
+        "optional": "on 3 of 20 televisions in 18 configurations - a model's property, not the type's",
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "VideoSwitch": {
+        "applies_to": [
+          "AudioVideoSwitch"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 2
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "AlwaysOn": {
+        "applies_to": "all",
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "false": 27,
+          "true": 2
+        },
+        "read_by": "remote",
+        "when_absent": "skipped: the device is neither switched on nor off by an activity"
+      },
+      "Dimmer": {
+        "applies_to": [
+          "Light"
+        ],
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "false": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HasBands": {
+        "applies_to": [
+          "CdRadioCassette",
+          "MediaCenterPC",
+          "Receiver"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 8
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HasPresets": {
+        "applies_to": [
+          "CdRadioCassette",
+          "MediaCenterPC",
+          "Receiver"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 8
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "IsDisplayDevice": {
+        "applies_to": [
+          "MediaCenterPC",
+          "Projector",
+          "Television"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 7
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "IsNewDevice": {
+        "applies_to": [
+          "DvdCd",
+          "Receiver"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 7
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ManualPower": {
+        "applies_to": "all",
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "True": 2,
+          "false": 29
+        },
+        "read_by": "remote",
+        "when_absent": "false"
+      },
+      "MenuOnDevice": {
+        "applies_to": [
+          "DvdCd",
+          "DvdCdGame"
+        ],
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "false": 6
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "NumCassettes": {
+        "applies_to": [
+          "CdRadioCassette"
+        ],
+        "default": "1",
+        "default_from": "observed",
+        "observed": {
+          "1": 2
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "NumDiscs": {
+        "applies_to": [
+          "CdRadioCassette",
+          "DvdCd",
+          "DvdCdGame",
+          "MediaCenterPC"
+        ],
+        "default": "1",
+        "default_from": "observed",
+        "observed": {
+          "1": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "NumLights": {
+        "applies_to": [
+          "Light"
+        ],
+        "default": "1",
+        "default_from": "observed",
+        "observed": {
+          "1": 2,
+          "10": 1
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "OnScreenGuide": {
+        "applies_to": [
+          "SetTopBox"
+        ],
+        "default": "false",
+        "default_from": "observed",
+        "observed": {
+          "false": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "PvrType": {
+        "applies_to": [
+          "MediaCenterPC",
+          "Pvr"
+        ],
+        "default": "Generic",
+        "default_from": "observed",
+        "observed": {
+          "Generic": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "RecordMedia Fixed Disc": {
+        "applies_to": [
+          "MediaCenterPC",
+          "Pvr"
+        ],
+        "default": "true",
+        "default_from": "observed",
+        "observed": {
+          "true": 3
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "Scart": {
+        "applies_to": "all",
+        "default": "false",
+        "default_from": "inferred - never seen in any configuration",
+        "read_by": "remote",
+        "when_absent": "false"
+      },
+      "TunerInput": {
+        "applies_to": [
+          "CdRadioCassette",
+          "MediaCenterPC",
+          "Projector",
+          "Pvr",
+          "Receiver",
+          "SetTopBox",
+          "Television"
+        ],
+        "default": "Tuner",
+        "default_from": "observed",
+        "observed": {
+          "Tuner": 17
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      }
+    },
+    "activity": {
+      "HideModeListen": {
+        "applies_to": [
+          "VirtualRadioSimple"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 16
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ActivityStartPage": {
+        "applies_to": "all",
+        "default": "Numbers",
+        "default_from": "observed",
+        "observed": {
+          "Numbers": 3,
+          "Transport": 5
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown",
+        "_comment": "The 1000's own files name no property: these are the opening screens of the eight activities in our two configurations that have more than one."
+      },
+      "ChannelButtonBehaviour": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualSatelliteMusic",
+          "VirtualTelevisionN"
+        ],
+        "default": "BasicChannels",
+        "default_from": "observed",
+        "observed": {
+          "BasicChannels": 15
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ControlGroup_Hard Buttons": {
+        "applies_to": "all",
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 23
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ControlGroup_Soft Buttons": {
+        "applies_to": [
+          "VirtualDvd",
+          "VirtualGameConsole",
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 16
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "EnableSmartMenu": {
+        "applies_to": [
+          "VirtualDvd",
+          "VirtualPvr"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 6
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "EnableSmartZoom": {
+        "applies_to": [
+          "VirtualDvd"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 5
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "GuideButtonMode": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "TunerProgramGuide",
+        "default_from": "observed",
+        "observed": {
+          "TunerProgramGuide": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideModeControl": {
+        "applies_to": "all",
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 20
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideModeNavigate": {
+        "applies_to": [
+          "VirtualDvd",
+          "VirtualPvr",
+          "VirtualSatelliteMusic",
+          "VirtualTelevisionN"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 17
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideModePlay": {
+        "applies_to": [
+          "VirtualCdMulti",
+          "VirtualDvd",
+          "VirtualPvr"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 8
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideModePlayMode": {
+        "applies_to": [
+          "VirtualCdMulti"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 2
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideSurfAllChannels": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideSurfAllShows": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideSurfFavoriteChannels": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "HideSurfFavoriteShows": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "MaxTvContentDays": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualSatelliteMusic",
+          "VirtualTelevisionN"
+        ],
+        "default": "14",
+        "default_from": "observed",
+        "observed": {
+          "14": 12
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "MediaButtonMode": {
+        "applies_to": [
+          "VirtualDvd",
+          "VirtualPvr",
+          "VirtualSatelliteMusic",
+          "VirtualTelevisionN"
+        ],
+        "default": "ShowMedia",
+        "default_from": "observed",
+        "observed": {
+          "ShowMedia": 17
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "PlayOnEnter": {
+        "applies_to": [
+          "VirtualCdMulti",
+          "VirtualDvd"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 7
+        },
+        "read_by": "remote",
+        "when_absent": "false"
+      },
+      "PowerOffUnusedDevices": {
+        "applies_to": "all",
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "False": 2,
+          "True": 21
+        },
+        "read_by": "remote",
+        "when_absent": "false"
+      },
+      "RetainStop": {
+        "applies_to": [
+          "VirtualPvr"
+        ],
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 1
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ScrollChannelsByPage": {
+        "applies_to": [
+          "VirtualPvr",
+          "VirtualTelevisionN"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 10
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ScrollShowsByPage": {
+        "applies_to": [
+          "VirtualTelevisionN"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 9
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "StopOnExit": {
+        "applies_to": [
+          "VirtualCdMulti",
+          "VirtualDvd"
+        ],
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "True": 7
+        },
+        "read_by": "remote",
+        "when_absent": "false"
+      },
+      "TrainingWheels": {
+        "applies_to": "all",
+        "default": "True",
+        "default_from": "observed",
+        "observed": {
+          "False": 1,
+          "True": 19
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "UnusedDevicesHelp": {
+        "applies_to": "all",
+        "default": "False",
+        "default_from": "observed",
+        "observed": {
+          "False": 20
+        },
+        "read_by": "touchscreen",
+        "when_absent": "unknown"
+      },
+      "ControlGroup_Transport": {
+        "applies_to": [
+          "VirtualCdJukebox",
+          "VirtualCdMulti",
+          "VirtualDvd",
+          "VirtualLaserdisc",
+          "VirtualMediaCenterMusic",
+          "VirtualMediaCenterPictures",
+          "VirtualMediaCenterTv",
+          "VirtualMediaCenterVideos",
+          "VirtualMinidisc",
+          "VirtualMusicServer",
+          "VirtualPvr",
+          "VirtualReplayTV",
+          "VirtualTape",
+          "VirtualTelevisionN",
+          "VirtualTiVo",
+          "VirtualVcr",
+          "VirtualVcrRecorder"
+        ],
+        "default": "True",
+        "default_from": "in the two configurations we hold, on Watch TV, Watch the PVR, Watch a DVD and the Media Center activities; other types derived",
+        "read_by": "remote",
+        "when_absent": "the screen is left out"
+      },
+      "ControlGroup_Numbers": {
+        "applies_to": [
+          "VirtualCdJukebox",
+          "VirtualCdMulti",
+          "VirtualDvd",
+          "VirtualLaserdisc",
+          "VirtualMediaCenterMusic",
+          "VirtualMediaCenterPictures",
+          "VirtualMediaCenterTv",
+          "VirtualMediaCenterVideos",
+          "VirtualMinidisc",
+          "VirtualMusicServer",
+          "VirtualPvr",
+          "VirtualRadioSimple",
+          "VirtualReplayTV",
+          "VirtualSatelliteMusic",
+          "VirtualTeletext",
+          "VirtualTelevisionN",
+          "VirtualTiVo",
+          "VirtualVcr",
+          "VirtualVcrRecorder"
+        ],
+        "default": "True",
+        "default_from": "in the two configurations we hold, on Watch TV, Watch the PVR, Watch a DVD and the Media Center activities; other types derived",
+        "read_by": "remote",
+        "when_absent": "the screen is left out"
+      },
+      "ControlGroup_Favorites": {
+        "applies_to": [],
+        "default": "True",
+        "default_from": "derived: an activity with favourite channels has the screen, as on a photo of a remote",
+        "read_by": "remote",
+        "when_absent": "the screen is left out"
+      },
+      "ControlGroup_Misc": {
+        "applies_to": "all",
+        "default": "True",
+        "default_from": "every activity in the two configurations we hold has it",
+        "read_by": "remote",
+        "when_absent": "the screen is left out"
+      }
+    }
+  },
+  "interface": {
+    "_comment": "What Afterglow shows for the 1000. RF is not built, so it is not offered; the Remote Assistant is a build setting.",
+    "tabs": [
+      "devices",
+      "activities",
+      "settings",
+      "flash"
+    ],
+    "screen_grid": {
+      "device": [
+        3,
+        3
+      ],
+      "activity": [
+        3,
+        3
+      ]
+    },
+    "device_pages": [
+      "search",
+      "identity",
+      "commands",
+      "screen",
+      "inputs",
+      "timing"
+    ],
+    "activity_pages": [
+      "identity",
+      "roles",
+      "screen_buttons",
+      "hard_buttons",
+      "startup",
+      "power"
+    ],
+    "timing": [
+      "always_on",
+      "power_delay",
+      "press_interkey",
+      "hold_presilence",
+      "input_delay"
+    ],
+    "settings": [
+      "output_file",
+      "language",
+      "background",
+      "slideshow",
+      "assistant"
+    ],
+    "languages": [
+      [
+        "English",
+        "en"
+      ],
+      [
+        "Portuguese",
+        "pt"
+      ]
+    ],
+    "screen_groups": true,
+    "screen_icons": false,
+    "activity_screens": {
+      "_comment": "Logitech's screens, measured in both configurations we hold (docs/harmony_1000/activity-screens.md): Transport, Numbers and the page of buttons, picked with the icons in the corners. Favourites is derived: no configuration we hold has one.",
+      "start_property": "ActivityStartPage",
+      "start_prefers": [
+        "Transport",
+        "Numbers",
+        "Misc"
+      ],
+      "start_by_type": {
+        "Numbers": [
+          "VirtualTelevisionN",
+          "VirtualRadioSimple",
+          "VirtualSatelliteMusic",
+          "VirtualTeletext"
+        ]
+      },
+      "_start_by_type": "Watch TV opens on the number pad and Watch the PVR, Watch a DVD and Media Center on Transport in both configurations; radio and teletext are derived.",
+      "side_bars": [
+        "SideBarLeft1",
+        "SideBarLeft2",
+        "SideBarLeft3",
+        "SideBarLeft4",
+        "SideBarRight1",
+        "SideBarRight2",
+        "SideBarRight3",
+        "SideBarRight4"
+      ],
+      "side_bar_draws": [
+        "label"
+      ],
+      "side_bar_fill": [
+        {
+          "types": [
+            "VirtualGeneric",
+            "VirtualGameConsole",
+            "VirtualPresentation"
+          ],
+          "places": {
+            "SideBarRight1": [],
+            "SideBarRight2": [],
+            "SideBarRight3": [],
+            "SideBarRight4": []
+          }
+        },
+        {
+          "types": [
+            "VirtualDvd",
+            "VirtualLaserdisc"
+          ],
+          "places": {
+            "SideBarRight1": [
+              "Menu"
+            ],
+            "SideBarRight2": [
+              "TopMenu",
+              "Title"
+            ],
+            "SideBarRight3": [
+              "Exit"
+            ],
+            "SideBarRight4": [
+              "Eject",
+              "OpenClose"
+            ]
+          }
+        },
+        {
+          "places": {
+            "SideBarRight1": [
+              "Menu"
+            ],
+            "SideBarRight2": [
+              "Guide"
+            ],
+            "SideBarRight3": [
+              "Info"
+            ],
+            "SideBarRight4": [
+              "Exit"
+            ]
+          }
+        },
+        {
+          "types": [
+            "VirtualTelevisionN",
+            "VirtualPvr",
+            "VirtualTiVo",
+            "VirtualReplayTV"
+          ],
+          "groups": [
+            "Transport"
+          ],
+          "places": {
+            "SideBarLeft1": [
+              "List"
+            ],
+            "SideBarLeft2": [
+              "A"
+            ],
+            "SideBarLeft3": [
+              "B"
+            ],
+            "SideBarLeft4": [
+              "C"
+            ]
+          }
+        },
+        {
+          "types": [
+            "VirtualTelevisionN",
+            "VirtualPvr",
+            "VirtualTiVo",
+            "VirtualReplayTV"
+          ],
+          "groups": [
+            "Numbers"
+          ],
+          "places": {
+            "SideBarLeft1": [
+              "LiveTv",
+              "LiveTV"
+            ]
+          }
+        },
+        {
+          "types": [
+            "VirtualMediaCenterMusic",
+            "VirtualMediaCenterPictures",
+            "VirtualMediaCenterTv",
+            "VirtualMediaCenterVideos"
+          ],
+          "groups": [
+            "Transport",
+            "Numbers"
+          ],
+          "places": {
+            "SideBarLeft1": [
+              "Start"
+            ],
+            "SideBarLeft2": [
+              "Back"
+            ],
+            "SideBarLeft3": [
+              "LiveTv",
+              "LiveTV"
+            ],
+            "SideBarLeft4": [
+              "RecordedTv",
+              "RecordedTV"
+            ]
+          }
+        }
+      ],
+      "_side_bar_fill": "What a side-bar place an activity does not set sends: the first of these commands its main device has, from the first rule for the activity's type and the screen that names the place. The words are those on Logitech's places in the two configurations; several were assigned nothing there, so the commands behind them are a reading of the words.",
+      "tabs": [
+        {
+          "group": "Transport",
+          "flag": "ControlGroup_Transport",
+          "corner": 1,
+          "layout": [
+            [
+              null,
+              "Play",
+              null
+            ],
+            [
+              "Rewind",
+              null,
+              "FastForward"
+            ],
+            [
+              "SkipBack",
+              "Pause",
+              "SkipForward"
+            ],
+            [
+              "Record",
+              null,
+              "FrameAdvance"
+            ],
+            [
+              null,
+              "Stop",
+              null
+            ]
+          ],
+          "fill": {
+            "SkipBack": [
+              "SkipBackward",
+              "PreviousTrack",
+              "ChapterPrev",
+              "Replay"
+            ],
+            "SkipForward": [
+              "NextTrack",
+              "ChapterNext",
+              "Skip",
+              "Advance"
+            ],
+            "FrameAdvance": [
+              "Slow",
+              "SlowForward",
+              "SlowMotion"
+            ]
+          },
+          "draws": [],
+          "unset": "left out"
+        },
+        {
+          "group": "Numbers",
+          "flag": "ControlGroup_Numbers",
+          "corner": 2,
+          "layout": [
+            [
+              "Number1",
+              "Number2",
+              "Number3"
+            ],
+            [
+              "Number4",
+              "Number5",
+              "Number6"
+            ],
+            [
+              "Number7",
+              "Number8",
+              "Number9"
+            ],
+            [
+              "NumberStar",
+              "Number0",
+              "NumberInput"
+            ]
+          ],
+          "draws": [],
+          "fill": {
+            "Number0": [
+              "0"
+            ],
+            "Number1": [
+              "1"
+            ],
+            "Number2": [
+              "2"
+            ],
+            "Number3": [
+              "3"
+            ],
+            "Number4": [
+              "4"
+            ],
+            "Number5": [
+              "5"
+            ],
+            "Number6": [
+              "6"
+            ],
+            "Number7": [
+              "7"
+            ],
+            "Number8": [
+              "8"
+            ],
+            "Number9": [
+              "9"
+            ],
+            "NumberStar": [
+              "*",
+              "Clear"
+            ],
+            "NumberInput": [
+              "#",
+              "NumberEnter",
+              "Enter"
+            ]
+          },
+          "unset": "left out"
+        },
+        {
+          "group": "Favorites",
+          "flag": "ControlGroup_Favorites",
+          "corner": 3,
+          "channels": true,
+          "side_bars": false
+        },
+        {
+          "group": "Misc",
+          "flag": "ControlGroup_Misc",
+          "corner": 4,
+          "grid": [
+            3,
+            3
+          ],
+          "required": true,
+          "required_note": "Every activity has this screen: its Devices button is the only way to the device list."
+        }
+      ],
+      "corners": {
+        "1": "Top left",
+        "2": "Bottom left",
+        "3": "Top right",
+        "4": "Bottom right"
+      }
+    },
+    "favourites": {
+      "seen": 0,
+      "grid": [
+        2,
+        4
+      ],
+      "logitech": 24,
+      "_counts": "seen: neither configuration we hold has favourites. logitech: Logitech's support page for the 1000, 'The maximum number of possible favorites on a Harmony 1000 is 24' (support.logi.com, 360023210634, read 2026-12-22): its software's rule, not a measured limit of the remote; its product catalogue says 0 for every 1000, so it says nothing. The grid is 8 a page, from a photo of a remote (docs/harmony_1000/activity-screens.md)."
+    },
+    "favourite_logo_size": [
+      36,
+      32
+    ],
+    "_favourite_logo_size": "36 by 32 pixels: Logitech's support page for the 1000's favourite icons (support.logi.com, 360023385853, read 2026-12-22).",
+    "pictures": {
+      "_comment": "The owner's own pictures. background: one of the two configurations we hold has its owner's, a 320x240 PNG behind every screen but the tutorial's. slideshow: neither has one; the three pictures of the theme are shown by a chain of screens, one each, and a review of the remote says up to eight of one's own could be used (remotecentral.com/reviews/harmony_1000/index14.htm, read 2026-12-22). Each shows for three seconds in both configurations; the wait is a number in each of the screens, and the range offered is Afterglow's.",
+      "background": {
+        "size": [
+          320,
+          240
+        ]
+      },
+      "slideshow": {
+        "size": [
+          320,
+          240
+        ],
+        "most": 8,
+        "seconds": {
+          "range": [
+            1,
+            60
+          ],
+          "default": 3
+        }
+      }
+    }
+  },
+  "limits": {
+    "_comment": "Research: afterglow-research/1000-limits-2026-12-14.md. pictures = pixels of every picture, decoded into RAM at start; 2.4 million run in Logitech's own configuration, no end is known, so past it a build only says so. Counts: rcsCore sends device, sequence and delay (tenths) as one byte each; 60 activities is the builder's. The sizes are under space.",
+    "pictures": {
+      "safe": 2400000,
+      "unit": "pixels"
+    },
+    "devices": 256,
+    "commands_per_device": 256,
+    "delay_ms": 25500,
+    "activities": 60
+  },
+  "space": {
+    "_comment": "memory = bytes of the 50 largest data/menu/*.bin + data/userconfiguration.bin (10 MB Java heap, 50-screen cache). Safe: what Logitech's toolkit held on a desktop at -Xmx10m. True: the remote's own firmware in an emulator opened every screen with 2.43 MB held and froze with 2.7 to 3.2 MB (afterglow-research/cognac-emu/STATUS.md); no real 1000 has run more than the safe value yet. unpacked = the jar + what the remote unpacks beside it (SsIr, SsRf, sound/*, image/*) in 1 KiB clusters, against /fs/etfs after the system (64 MiB NAND, 14 MiB raw, 5% reserve; inferred). Research: afterglow-research/1000-limits-2026-12-14.md.",
+    "measures": [
+      {
+        "id": "memory",
+        "safe": 1620000,
+        "true": 2400000,
+        "estimated": true,
+        "basis": "emulator",
+        "unit": "bytes of screens and setup",
+        "reason": "The remote would run out of memory while its screens are opened, and stop answering."
+      },
+      {
+        "id": "unpacked",
+        "safe": 28600000,
+        "true": 29500000,
+        "estimated": true
+      }
+    ]
+  },
+  "write_stopped": {
+    "_comment": "Learnt from the remote's own firmware in an emulator, not from a real remote (docs/harmony_1000/configuration.md). finishing: the old configuration is gone; sending: it is still there, but every write is refused until a restart.",
+    "finishing": "Writing stopped at its last step, so the remote has no configuration it can start with now. The old one is already gone.\n\nDo not unplug the remote or take its battery out. While it still answers, {again}\n\nIf the remote no longer answers, start it in Safe Mode and write from there. It then asks you to calibrate its screen: touch the four corners as it shows them, then the middle.",
+    "sending": "The configuration did not reach the remote whole. The remote should still have its old configuration, but it takes no other until it has restarted.\n\nRestart it first: unplug it, take its battery out for a few seconds, put it back and wait for the remote to start. Then plug it in and write again. If it does not start, {again}\n\nIf it does not answer at all, start it in Safe Mode and write from there. It then asks you to calibrate its screen: touch the four corners as it shows them, then the middle."
+  }
+}

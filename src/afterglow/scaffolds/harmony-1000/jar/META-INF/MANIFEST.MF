@@ -1,0 +1,11 @@
+Manifest-Version: 1.0
+Firmware: 0x01:0x49
+Flash: 0x01:0x49
+Ant-Version: Apache Ant 1.7.1
+Protocol: 11
+Created-By: 1.6.0-b105 (Sun Microsystems Inc.)
+Architecture: 11
+BuildDate: 12/12/10 9:12 AM
+MemoryModel: 64 MB Cognac
+Skin: 49
+

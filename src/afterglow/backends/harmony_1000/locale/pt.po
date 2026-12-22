@@ -1,0 +1,268 @@
+# Portuguese (Portugal) translations for harmony-1000.
+msgid ""
+msgstr ""
+"Project-Id-Version: harmony-1000\n"
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The device list, opened with the Devices key: a screen's title, centred at the top; about 175 pixels in 14-pixel bold
+msgctxt "devices.title"
+msgid "Devices"
+msgstr "Dispositivos"
+
+#. On the Activities screen: the top bar's Help button; about 70 pixels in 14-pixel bold
+msgctxt "topbar.help"
+msgid "Help"
+msgstr "Ajuda"
+
+#. On a device's screen, back to the activity that is running; two lines of about 90 pixels in 11-pixel bold
+msgctxt "device.current-activity"
+msgid "Current Activity"
+msgstr "Actividade actual"
+
+#. The button under an activity's page of buttons, which opens the device list; about 105 pixels in 11-pixel bold
+msgctxt "activity.devices"
+msgid "Devices"
+msgstr "Dispositivos"
+
+#. While an activity switches its devices on: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "activity.starting"
+msgid "Starting Activity... \n Please keep your remote pointed at your system."
+msgstr "A iniciar a Actividade... \n Mantenha o controlo remoto apontado para o seu sistema."
+
+#. At the right of an activity's screens, where its devices have no such command: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.menu"
+msgid "Menu"
+msgstr "Menu"
+
+#. The same: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.guide"
+msgid "Guide"
+msgstr "Guia"
+
+#. The same: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.info"
+msgid "Info"
+msgstr "Info"
+
+#. The same: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.exit"
+msgid "Exit"
+msgstr "Sair"
+
+#. The same, watching a disc: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.top-menu"
+msgid "TopMenu"
+msgstr "Menu Principal"
+
+#. The same, watching a disc: a button at the edge of the screen; about 50 pixels in 11-pixel bold
+msgctxt "slot.eject"
+msgid "Eject"
+msgstr "Ejectar"
+
+#. The page counter beside a screen of buttons: %# is the page shown, %$ how many there are; keep both. About 40 pixels in 14-pixel bold
+msgctxt "pages.format"
+msgid "%# of %$"
+msgstr "%# de %$"
+
+#. While Off switches the devices off: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "power-off.stopping"
+msgid "Turning system off... \n Please keep your remote pointed at your system."
+msgstr "A desligar o sistema...\nMantenha o controlo remoto apontado para os dispositivos."
+
+#. While the remote is connected to a computer: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "usb.connected"
+msgid "USB Connected.\nDo not disconnect until instructed by the remote control software."
+msgstr "USB ligado.\nNão desligue o controlo remoto até o software o indicar."
+
+#. After the remote has been updated over USB: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "usb.update-done"
+msgid "Update Successful"
+msgstr "Actualização concluída"
+
+#. While a configuration is written over USB: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "usb.updating"
+msgid "Update in progress"
+msgstr "A actualizar..."
+
+#. While the remote learns a code from another remote: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "usb.learning"
+msgid "Learning..."
+msgstr "A captar..."
+
+#. While the remote's firmware is written over USB: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "usb.firmware"
+msgid "Firmware upgrade in progress"
+msgstr "A actualizar o firmware..."
+
+#. When the batteries run low: a notice centred on the screen; about 250 pixels a line in 14-pixel bold, three or four lines; a line break is \n
+msgctxt "battery.low"
+msgid "Battery Low!\n Please Charge Remote"
+msgstr "Pilhas fracas!\nCarregue o controlo remoto."
+
+#. Accepts a settings screen or a notice: a button at the bottom of a settings screen; about 100 pixels in 14-pixel bold
+msgctxt "common.ok"
+msgid "OK"
+msgstr "OK"
+
+#. Leaves a settings screen unchanged: a button at the bottom of a settings screen; about 100 pixels in 14-pixel bold
+msgctxt "common.cancel"
+msgid "Cancel"
+msgstr "Cancelar"
+
+#. Options: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "options.slideshow"
+msgid "Slideshow"
+msgstr "Apresentação de diapositivos"
+
+#. Options, and the title of the screen it opens: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "options.remote-settings"
+msgid "Remote Settings"
+msgstr "Definições do Controlo Remoto"
+
+#. Options: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "options.devices"
+msgid "Devices"
+msgstr "Dispositivos"
+
+#. The title of Options: a screen's title, centred at the top; about 175 pixels in 14-pixel bold
+msgctxt "options.harmony-settings"
+msgid "Harmony Settings"
+msgstr "Definições Harmony"
+
+#. Remote Settings, and the title of the screen it opens: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "settings.volume"
+msgid "Volume"
+msgstr "Volume"
+
+#. Remote Settings, and the title of the screen it opens: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "settings.backlight"
+msgid "Backlight"
+msgstr "Luz de fundo"
+
+#. Remote Settings: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "settings.calibrate"
+msgid "Calibrate Screen"
+msgstr "Calibrar ecrã"
+
+#. Remote Settings, and the title of the screen it opens: a row of the settings list; about 250 pixels in 14-pixel bold
+msgctxt "settings.assistant"
+msgid "Remote Assistant"
+msgstr "Assistente do Controlo Remoto"
+
+#. The Volume screen's switch for the remote's sounds: a caption on a settings screen; about 250 pixels in 12-pixel type
+msgctxt "volume.mute"
+msgid "Mute"
+msgstr "Sem som"
+
+#. The Backlight screen, over its brightness slider: a caption on a settings screen; about 250 pixels in 12-pixel type
+msgctxt "backlight.brightness"
+msgid "Brightness"
+msgstr "Brilho"
+
+#. The Backlight screen, over the slider for how long the screen stays lit: a caption on a settings screen; about 250 pixels in 12-pixel type
+msgctxt "backlight.timeout"
+msgid "Timeout Duration (seconds)"
+msgstr "Desliga-se após (segundos)"
+
+#. The Remote Assistant screen, above its switch; about 250 pixels a line in 12-pixel type, five lines
+msgctxt "assistant.explain"
+msgid "For help with correcting a problem, turn on the Remote Assistant, which will ask you for feedback."
+msgstr "Para obter ajuda quando algo não liga, active o Assistente do Controlo Remoto: pergunta se tudo funcionou."
+
+#. A Help step's yes button: a button at the bottom of a settings screen; about 100 pixels in 14-pixel bold
+msgctxt "common.yes"
+msgid "Yes"
+msgstr "Sim"
+
+#. A Help step's no button: a button at the bottom of a settings screen; about 100 pixels in 14-pixel bold
+msgctxt "common.no"
+msgid "No"
+msgstr "Não"
+
+#. The top-bar button that leaves the Help flow: the top bar's Help button; about 70 pixels in 14-pixel bold
+msgctxt "help.close"
+msgid "Close"
+msgstr "Fechar"
+
+#. A Help step: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.power-on"
+msgid "Is the %$ on?"
+msgstr "%$ encontra-se ligado?"
+
+#. A Help step, after resending the power code: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.power-on-now"
+msgid "Now is the %$ on?"
+msgstr "%$ encontra-se agora ligado?"
+
+#. A Help step for a device that is always on: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.power-on-sure"
+msgid "Make sure %$ is on."
+msgstr "Assegure que %$ esteja ligado."
+
+#. A Help step while turning off: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.power-off"
+msgid "Is the %$ off?"
+msgstr "%$ encontra-se desligado?"
+
+#. A Help step while turning off, after resending: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.power-off-now"
+msgid "Now is the %$ off?"
+msgstr "%$ encontra-se agora desligado?"
+
+#. A Help step: the question on a Help step for a device input; about 250 pixels a line in 14-pixel bold. %$ is the device, %# the input; keep both
+msgctxt "help.input"
+msgid "Is the %$ set to the %# input?"
+msgstr "%$ encontra-se definido para a entrada %#?"
+
+#. A Help step, after resending the input code: the question on a Help step for a device input; about 250 pixels a line in 14-pixel bold. %$ is the device, %# the input; keep both
+msgctxt "help.input-now"
+msgid "Now is the %$ set to the %# input?"
+msgstr "%$ encontra-se agora definido para a entrada %#?"
+
+#. A Help step for an input the remote cannot re-send: the question on a Help step for a device input; about 250 pixels a line in 14-pixel bold. %$ is the device, %# the input; keep both
+msgctxt "help.input-sure"
+msgid "Make sure %$ is now set to the %# input."
+msgstr "Assegure que %$ esteja agora definido para a entrada %#."
+
+#. The last question of a Help step: the question on a Help step; about 250 pixels a line in 14-pixel bold, one or two lines. %$ is the device's name; keep it
+msgctxt "help.resolved"
+msgid "Did that fix the problem?"
+msgstr "Resolveu o problema?"
+
+#. The title on the Help steps for turning everything off: a screen's title, centred at the top; about 175 pixels in 14-pixel bold
+msgctxt "help.off-title"
+msgid "PowerOff"
+msgstr "Desligar"
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.configured"
+msgid "Remote Assistant:\n The remote has now set up your system for this Activity."
+msgstr "Assistente do Controlo Remoto:\n O controlo remoto configurou agora o seu sistema para esta Actividade."
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.welcome"
+msgid "Remote Assistant:\n Welcome to your remote."
+msgstr "Assistente do Controlo Remoto:\n Bem-vindo ao seu controlo remoto."
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.check-devices"
+msgid "Remote Assistant:\n If any devices are not set up correctly, press \"Help\" now."
+msgstr "Assistente de Controlo Remoto:\n Se existirem dispositivos que não estão correctamente configurados, prima \"Ajuda\" agora."
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.check-off"
+msgid "Remote Assistant:\n The remote thinks that all your devices are off.  If any devices are still on, press \"Help\" now."
+msgstr "Assistente do Controlo Remoto:\n O controlo remoto pensa que todos os seus dispositivos estão desligados. Caso ainda existam dispositivos ligados, prima \"Ajuda\" agora."
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.hide"
+msgid "Remote Assistant:\n Do you want to hide the Remote Assistant?"
+msgstr "Assistente do Controlo Remoto:\n Pretende ocultar o Assistente do Controlo Remoto?"
+
+#. a Remote Assistant prompt, centred; about 250 pixels a line in 14-pixel bold, up to about eight lines; a line break is \n
+msgctxt "assistant.hide-info"
+msgid "Remote Assistant:\n To permanently hide the Remote Assistant, use the software to update your preferences."
+msgstr "Assistente do Controlo Remoto:\n Para ocultar permanentemente o Assistente de Controlo Remoto, utilize o software para actualizar as suas preferências."

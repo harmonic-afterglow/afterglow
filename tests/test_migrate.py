@@ -432,3 +432,31 @@ def test_key_alias_collision_requires_a_choice_before_build(tmp_path):
     assert moved["devices"][0]["commands"][0][4] == ["NumberPlus", "VolumeUp"]
     with pytest.raises(Problem, match="PowerOn.*PowerOff"):
         ConfigBuildService(tmp_path).build(moved)
+
+
+def test_favourites_come_along_to_a_remote_that_shows_them_on_the_activity_s_screen():
+    """The 1100 and the 1000 have no editor page of favourites: they are a corner of the
+    activity's screen. A move dropped them, saying the remote has none."""
+    project = _screen_project("harmony-one")
+    for target in ("harmony-1100", "harmony-1000"):
+        migrated, report = migrate.migrate(project, target)
+        assert migrated["activities"][0]["image_buttons"][0][:3] == [
+            "BBC One", "channel", "101"], target
+        assert not any("favourites" in row["detail"] for row in report)
+
+
+def test_an_imported_activity_gets_the_tabs_of_a_remote_that_has_them():
+    """A 900's import says its properties are complete. On the 1000 that read as an
+    activity with none of its screens: a page of buttons alone, its favourites hidden."""
+    from afterglow import remotes
+    project = _screen_project("harmony-900")
+    project["activities"][0].update(type="VirtualTelevisionN", properties_complete=True,
+                                    properties={})
+    migrated, _report = migrate.migrate(project, "harmony-1000")
+    shown = [tab["group"] for tab in remotes.get("harmony-1000").shown_tabs(
+        migrated["activities"][0])]
+    assert shown == ["Transport", "Numbers", "Favorites", "Misc"]
+    # one that came from a remote with tabs keeps exactly the ones it had
+    project["activities"][0]["properties"] = {"ControlGroup_Misc": "True"}
+    migrated, _report = migrate.migrate(project, "harmony-1000")
+    assert migrated["activities"][0]["properties_complete"] is True
