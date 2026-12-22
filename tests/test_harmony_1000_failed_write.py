@@ -164,8 +164,9 @@ def test_the_advice_names_the_backup_and_never_a_key_combination_for_safe_mode()
     remote = _Remote(None)
     for stage in (11, 13):
         remote._last_stage = stage
-        said = remote_ops._write_stopped(remote, IDENTITY, Path("/home/x/Backups/a.ezhex"))
-        assert "'a.ezhex'" in said and "/home/x/Backups" in said and said.isascii()
+        backup = Path("/home/x/Backups/a.ezhex")
+        said = remote_ops._write_stopped(remote, IDENTITY, backup)
+        assert "'a.ezhex'" in said and str(backup.parent) in said and said.isascii()
         assert "{" not in said and "touch the four corners" in said
         safe_mode = said[said.index("Safe Mode"):]
         assert "press" not in safe_mode.lower() and "hold" not in safe_mode.lower()
