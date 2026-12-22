@@ -224,6 +224,8 @@ class SearchPage(QWizardPage):
         status line said of it, and what the pages after this one took from it. An
         answer still on its way for it is not used either."""
         self._asked += 1
+        self._learn_instead = None
+        self._learn_instead_btn.setVisible(False)
         if self._about_choice:
             self._about_choice = False
             self._status_lbl.setVisible(False)
@@ -269,7 +271,6 @@ class SearchPage(QWizardPage):
         self._model_section.setVisible(not learning and self._model_section_wanted)
         self._learn_note.setVisible(learning)
         self._status_lbl.setVisible(False)
-        self._learn_instead_btn.setVisible(False)
         self._capabilities.setVisible(False)
         if archive:
             self._archive = None

@@ -171,3 +171,32 @@ def test_a_catalogue_that_opens_late_does_not_replace_the_source_picked_since(
     page.search_type.setCurrentIndex(page.search_type.findData("logitech_online"))
     assert page.search_type.currentData() == "device"
     assert page._archive is None and page._mfr_box._choices == ["Sony"]
+
+
+@pytest.mark.parametrize("then", ["Good", "Broken", None])
+def test_learn_its_commands_goes_with_the_model_it_was_offered_for(wizard, then):
+    """The button stayed when another model was picked, and still took the one without
+    codes to learning."""
+    page = wizard.page_search
+    _pick(wizard, "Bare")
+    assert not page._learn_instead_btn.isHidden()
+    if then:
+        _pick(wizard, then)
+    else:
+        page._mfr_box.edit.setText("Yam")
+    assert page._learn_instead_btn.isHidden()
+    page._learn_listed_model()                      # and there is nothing left to learn
+    assert page.search_type.currentData() == "logitech_online"
+    assert (wizard._loaded_tpl or {}).get("model") == ("Good" if then == "Good" else None)
+
+
+def test_learn_its_commands_takes_the_model_it_names(wizard):
+    page = wizard.page_search
+    _pick(wizard, "Good")
+    _pick(wizard, "Bare")
+    page._learn_instead_btn.click()
+    assert page.search_type.currentData() == "learn" and page.isComplete()
+    assert page._learn_instead_btn.isHidden()
+    assert wizard._loaded_tpl["model"] == "Bare"
+    assert wizard.page_identity.model_edit.text() == "Bare"
+    assert wizard.page_cmds.get_commands() == []
