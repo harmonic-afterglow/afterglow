@@ -57,6 +57,7 @@
   "infrared": {
     "native_protocols": [],
     "waveform": "carrier-period",
+    "identify_to_learn": true,
     "notes": "No protocol programs: the firmware plays stored sequences (IRQueue.lua ir_send_device_ir). playback=device-sequence makes the build render every command into press and hold sequences in SsIr.bin, one variant per toggle state.",
     "playback": "device-sequence"
   },

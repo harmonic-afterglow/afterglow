@@ -83,8 +83,8 @@ def test_a_word_for_identify_to_learn_is_refused():
         remotes._infrared({"id": "x", "infrared": {"identify_to_learn": "yes"}})
 
 
-def test_only_the_1000_learns_in_its_own_way():
-    """Its firmware's learning differs; the 900's and 1100's requests stay as they were
-    when their learning worked on real remotes."""
+def test_the_remotes_that_share_the_1000_s_way_in_are_identified_too():
+    """With a 900 or 1100 project open and a 1000 plugged in, libconcord otherwise asked
+    the 1000 as a 900, and the learn never ended."""
     assert {profile.id for profile in remotes.load_all() if profile.identify_to_learn} == {
-        "harmony-1000"}
+        "harmony-900", "harmony-1000", "harmony-1100"}
