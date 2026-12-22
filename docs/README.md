@@ -13,6 +13,7 @@ Reference documentation for supported remote architectures and configuration for
 | [harmony_5xx/](harmony_5xx/ahcm.md) | Harmony 510-555 and Xbox 360 (`harmony-555`) | arch-9 `AHCM`: where it differs from arch 14 |
 | [harmony_880/](harmony_880/image.md) | Harmony 880 and 885 (not supported yet) | arch-8 `TPTP`: where it differs from the One's (work in progress) |
 | [harmony_688/](harmony_688/README.md) | Harmony 688, 676, 670, 659 and 620 (`harmony-688`) | arch-7 `BMBM` configuration: a program for the remote's interpreter |
+| [harmony_1000/](harmony_1000/configuration.md) | Harmony 1000 and 1000i (`harmony-1000`) | arch-11 `Config.EzHex` jar: Logitech's Java toolkit and serialised data |
 
 ### Harmony 900 (`harmony_pk`) Format Documents
 
@@ -67,3 +68,12 @@ Reference documentation for supported remote architectures and configuration for
 - [screens.md](harmony_688/screens.md) — How the firmware lays out and draws a screen's lines, items and pictures
 - [platform.md](harmony_688/platform.md) — The layer every configuration holds: clock, global keys, Off mode, Activities list, layout order
 - [import.md](harmony_688/import.md) — Reading a configuration back as a project: devices, commands, power, inputs, activities
+
+### Harmony 1000 (`harmony-1000`) Format Documents
+
+- [configuration.md](harmony_1000/configuration.md) — The `Config.EzHex` jar: the toolkit, the serialised Context and screens, what the remote checks, the action model
+- [generating.md](harmony_1000/generating.md) — How a build generates a whole configuration from a project
+- [activity-screens.md](harmony_1000/activity-screens.md) — An activity's screens (Transport, Numbers, favourites, buttons), the "Starting Activity" screen and the owner's own pictures: what is observed and what is derived
+- [text.md](harmony_1000/text.md) — How a label's lines are broken and placed the way the remote draws them
+- [help.md](harmony_1000/help.md) — The Help flow (Synchronize steps) and the Remote Assistant a build adds to each activity and to Off
+- [importing.md](harmony_1000/importing.md) — Reading a configuration back into a project: what is recovered, and what the configuration does not keep

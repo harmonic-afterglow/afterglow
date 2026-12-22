@@ -1674,7 +1674,8 @@ class CommandsPage(QWizardPage):
                     self, "learn", "Learning",
                     f"Point the original remote at the front of the Harmony and "
                     f"{attempt} '{name}' - briefly...",
-                    name=name)
+                    name=name, identify=getattr(self._remote, "identify_to_learn",
+                                                   False))
                 if not ok or not capture:
                     from .problem_box import show_text
                     show_text(self, "Learning failed",

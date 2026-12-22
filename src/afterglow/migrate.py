@@ -71,6 +71,7 @@ def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
     if source is not None:
         _preferences(out, source, target, report)
     _properties(out, source, target, report)
+    _tabs(out, target)
     _signals(out, target, report)
     # `_vital` is not run here, nor on opening a project: neither drops anything a
     # device cannot do without. Opening only says what is missing (dangling_said in
@@ -190,6 +191,13 @@ def _model(project, target, report, chosen=None):
     if settings.get("theme_folder") and "theme" not in target.settings_fields:
         _row(report, "Theme", "removed",
              f"{target.model} has no themes; {settings.pop('theme_folder')!r} is not used")
+    for key, field, said in (("background_picture", "background", "a background picture"),
+                             ("slideshow_pictures", "slideshow", "a slideshow")):
+        if settings.get(key) and field not in target.settings_fields:
+            del settings[key]
+            _row(report, "Your own pictures", "removed", f"{target.model} does not have {said}")
+    if "slideshow" not in target.settings_fields:
+        settings.pop("slideshow_seconds", None)
 
 
 def _screen(project, target, report):
@@ -254,7 +262,7 @@ def _screen(project, target, report):
                      f"gaps between screen buttons closed up: {target.model} leaves "
                      "no place on its screen empty")
         favourites = [key for key in ("image_buttons", "channels") if activity.get(key)]
-        if favourites and "favourites" not in pages:
+        if favourites and not target.has_favourites:
             for key in favourites:
                 count = len(activity.pop(key))
                 _row(report, where, "removed",
@@ -408,7 +416,7 @@ def _favourites_form(project, source, target, report):
     """Favourites that are another thing on the target: a Media list becoming pages of
     logo buttons, pages becoming a list of names. Each profile says what its are
     (interface.favourites.form); nothing is said where either says nothing."""
-    if "favourites" not in target.activity_pages:
+    if not target.has_favourites:
         return                                  # removed instead (_screen)
     was = (source.interface.get("favourites") or {}).get("form")
     now = (target.interface.get("favourites") or {}).get("form")
@@ -478,6 +486,18 @@ def _properties(project, source, target, report):
                 del values[name]
                 _row(report, f"{scope.title()} {item.get('label')!r}", "removed",
                      f"property {name}: {target.model} does not have it")
+
+
+def _tabs(project, target):
+    """An imported activity's properties are all it has (`properties_complete`), said of
+    the remote it came from. Where that one's activities have no tabs and the target's
+    do, none of the tabs is among them: the activity would show its page of buttons alone,
+    with its favourites nowhere. It gets the target's own for its type instead."""
+    flags = {tab["flag"] for tab in (target.activity_screens or {}).get("tabs") or []}
+    for activity in project.get("activities") or []:
+        if flags and activity.get("properties_complete") and \
+                not flags & set(activity.get("properties") or {}):
+            del activity["properties_complete"]
 
 
 def _capability(target):

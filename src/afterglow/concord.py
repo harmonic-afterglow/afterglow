@@ -107,6 +107,8 @@ TRACE_LOG = logging.getLogger("afterglow.libconcord")
 LOG = logging.getLogger("afterglow.concord")
 # libconcord's LC_CB_STAGE_SET_TIME: the last step of a configuration update
 STAGE_SET_TIME = 19
+# libconcord's LC_CB_STAGE_FINALIZE_UPDATE: everything is sent, the remote stores it
+STAGE_FINALIZE_UPDATE = 13
 # libconcord's callback stages before a HID remote's flash is touched: the list of stages
 # (NUM_STAGES, sent first) and INITIALIZE_UPDATE. Its first change to the remote is
 # INVALIDATE_FLASH, whose callback comes before the change is sent.
@@ -1365,6 +1367,12 @@ class Remote:
                     and getattr(self, "_last_stage", None) in (STAGE_NUM_STAGES,
                                                                STAGE_INITIALIZE_UPDATE))
 
+    def write_stopped_at(self) -> str:
+        """After a failed update, where it stopped: "finishing" once everything had been
+        sent, else "sending". A profile's `write_stopped` says what each asks for."""
+        return ("finishing" if getattr(self, "_last_stage", None) == STAGE_FINALIZE_UPDATE
+                else "sending")
+
     def restart(self, on_progress=None) -> bool:
         """Reboot the remote. True if it was seen coming back, False if it was not.
 
@@ -1432,9 +1440,10 @@ class Remote:
             remotes.comparable("skin", skin) in known_skins else \
             [problem for problem in remote_problems + disagreements
              if problem.split(" ", 1)[0] == "skin"]
-        # A skin no profile has but the catalogue names as another model is that model:
-        # an 1100 build on a Harmony 1000 is not "the same remote under another number".
-        other = remotes.listed_as_other_model(profile, skin) if unknown_skin else None
+        # A skin the catalogue names as another model is that model, with a profile of its
+        # own or not: an 1100 build on a Harmony 1000 is not "the same remote under another
+        # number", and "skin is 49 (expected 63)" alone does not say which remote it is.
+        other = remotes.listed_as_other_model(profile, skin)
         if other:
             problems = problems + [f"skin {skin} is a {other}"]
             unknown_skin = []
@@ -1492,6 +1501,8 @@ class Remote:
             self._callback(on_progress), None)
         if err == LC_ERROR_IR_TIMEOUT:
             raise RemoteError(NOTHING_LEARNED)
+        if err == LC_ERROR_CANCELLED or (err and self.cancelled):
+            raise Cancelled("Cancelled.")
         self._check(err, "learn")
         try:
             return carrier.value, [signal[i] for i in range(length.value)]

@@ -113,6 +113,9 @@ class PropertiesEditor(QWidget):
         while self.form.count():
             item = self.form.takeAt(0)
             if item.widget():
+                # hidden at once: rows dropped before the dialog opens are not deleted while
+                # it is open, and were drawn over the new ones
+                item.widget().hide()
                 item.widget().deleteLater()
         self._rows.clear()
         self._build()

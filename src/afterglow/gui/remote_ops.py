@@ -53,6 +53,20 @@ def _check_backup(path: Path) -> None:
                                details=f"{path.name} came back incomplete")
 
 
+def _write_stopped(remote, identity: dict, backup=None) -> str | None:
+    """What this remote's profile says to do after a write that stopped where this one
+    did (`write_stopped`), or None: the usual advice fits it."""
+    from .. import remotes
+    texts = next((p.write_stopped for p in remotes.load_all()
+                  if identity.get("skin") in p.skins), None)
+    if not texts:
+        return None
+    again = (problems.say("remote.again_backup", backup=f"'{Path(backup).name}'",
+                          folder=Path(backup).parent) if backup
+             else problems.say("remote.again_file"))
+    return f"{texts[remote.write_stopped_at()].format(again=again)}\n\n{problems.REPORT}"
+
+
 class RemoteWorker(QThread):
     """One remote operation. `log` for the transcript, `done` for the outcome."""
 
@@ -233,13 +247,15 @@ class RemoteWorker(QThread):
             try:
                 remote.write_config(path, self._on_progress, **accept)
             except concord.RemoteError as exc:
-                if exc.operation != "write" or not backup:
+                own = (_write_stopped(remote, identity, backup)
+                       if exc.operation == "write" else None)
+                if exc.operation != "write" or not (backup or own):
                     raise
                 # stopped part-way: say where the backup to put back is
                 raise concord.RemoteError(
-                    problems.say("remote.write_stopped_backup",
-                                 backup=f"'{Path(backup).name}'",
-                                 folder=Path(backup).parent),
+                    own or problems.say("remote.write_stopped_backup",
+                                        backup=f"'{Path(backup).name}'",
+                                        folder=Path(backup).parent),
                     code=exc.code, operation=exc.operation,
                     details=f"{exc}\n{exc.details}".strip()) from exc
             # The write succeeded or write_config would have raised. Only the restart
@@ -301,7 +317,8 @@ class RemoteWorker(QThread):
                     raise
                 # no backup was taken here: the file itself is what to write again
                 raise concord.RemoteError(
-                    problems.say("remote.write_stopped_file", file=f"'{path.name}'"),
+                    _write_stopped(remote, identity)
+                    or problems.say("remote.write_stopped_file", file=f"'{path.name}'"),
                     code=exc.code, operation=exc.operation, details=exc.details) from exc
             missed_restart = remote.last_restart_error
             if getattr(remote, "last_clock_error", None):
@@ -334,6 +351,10 @@ class RemoteWorker(QThread):
         mode = self.kwargs.get("mode", concord.LEARN_SINGLE)
         timeout = int(self.kwargs.get("timeout_ms", 5000))
         with self._remote() as remote:
+            if self.kwargs.get("identify"):
+                # Not a point of no return, as before a write: Cancel still stops a learn.
+                remote.on_identified = None
+                remote.identity()    # no progress: 100% stood there while it listened
             # A 900 or 1100 listens as long as it is asked to. A remote without
             # learning modes listens for libconcord's fixed LEARN_ATTEMPT_S, and is
             # asked again until the person has had the 900's LEARN_WINDOW_S.

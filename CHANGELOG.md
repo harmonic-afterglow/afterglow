@@ -8,6 +8,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **New, experimental: the Harmony 1000.** Afterglow builds a whole configuration for it
+  from a project, on Logitech's own platform, and reads one back into a project.
+  - Tried on a remote so far: one build, of 27 November, written with concordance from the
+    command line. The remote read back identical and started on it. The Flash tab has not
+    been used on a 1000, and nothing built since has been on one.
+  - Activities, devices and their pages, Off in the order chosen on the Devices tab, the
+    Help flow and the Remote Assistant, in English or Portuguese. A command the 1000 cannot
+    send is left out by name. Of the devices an activity switches on, the first can be
+    chosen; the 1000 starts the others in Off's order, and the Power page says so.
+  - An activity has Logitech's screens: play, pause and the rest on one, the digits on
+    another, a page of buttons, and commands down both sides, all arranged on the
+    activity's Screen buttons page. "Starting Activity" shows while the devices switch on.
+  - Favourite channels, with logos. No Logitech file we have for the 1000 holds one, so
+    their screen follows a photo of a remote. It has been seen in an emulator that runs the
+    1000's own firmware, not on a remote.
+  - Pictures of your own behind the screens and in the slideshow, and how long each
+    picture shows, on Remote Settings.
+  - A held key repeats its command as Logitech's configurations do, a command an activity
+    or Off sends goes out once, and a step of a sequence can hold a command for a time.
+  - A configuration, Logitech's or Afterglow's, reads back as a project: its devices,
+    inputs, waits, each activity's own keys, screens, favourites and steps, the devices it
+    leaves as they are, Off's, and the owner's pictures. The bare file copied off the
+    remote can be imported too.
+  - A project with more than the 1000 can count is refused with each place named. The space
+    bar shows how full its memory and storage would be; those sizes are estimates, the
+    larger of them from an emulator.
+  - A configuration the remote could not start on is refused before anything is sent. After
+    a write that stops, Afterglow says what to do for where it stopped; that was learnt in
+    an emulator.
+  - A key can be learned from another remote. The 1000 needs its own way of asking, worked
+    out from its firmware and tried in an emulator whose infrared receiver is a stand-in:
+    no real 1000 has learned a key with it yet.
+  - Not there yet: RF devices, the remote's built-in tutorial, and a choice of theme.
 - **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software
   wrote: each device's and activity's page, key map and Help, the Activities and Devices
@@ -42,9 +75,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   when a configuration is read back.** A page with an icon and no name on the One, or a
   digit, came back as favourites. Named stations are still favourites, and a One's
   favourites that run a macro stay with the others.
+- **Moving a project to a Harmony 1100 keeps its favourites.** They were removed with "has
+  no favourites", though the 1100 has a screen for them.
+- **Harmony 900 and 1100: an activity's Advanced page no longer shows old rows over the
+  new ones.** The rows it had before the activity's type was filled in stayed on top while
+  the window was open.
 - **Harmony 1100: a recording with no carrier frequency is reported** instead of being
   built at a guessed 38 kHz.
 - **Checking a source in Device Sources no longer freezes the window.**
+- **Writing a configuration to a different remote says which remote is attached** ("skin 49
+  is a Harmony 1000"), not only how the numbers differ.
 - **Harmony 600: a theme's own pictures are used.** The 600's grey pictures were drawn
   over them. Pictures the theme leaves as they were stay grey.
 

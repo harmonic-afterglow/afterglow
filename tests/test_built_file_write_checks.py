@@ -52,9 +52,10 @@ def test_a_built_file_passes_the_checks_a_write_makes(tmp_path, remote, skin):
 
 
 def test_an_1100_build_on_a_harmony_1000_is_another_remote(tmp_path):
-    """The 1000 has no profile, so its skin was asked about as "probably the same
+    """While the 1000 had no profile its skin was asked about as "probably the same
     remote under another number", and one "Write anyway" wrote an 1100 build to it.
-    models.json names skin 49 a Harmony 1000: that is another remote."""
+    models.json names skin 49 a Harmony 1000: that is another remote, and the message
+    says which one, with a profile or without."""
     path = Path(_build(tmp_path, "harmony-1100", 63))
     profile = remotes.get("harmony-1100")
     # a 1000 reports the 1100's arch and flash; only its skin and board differ

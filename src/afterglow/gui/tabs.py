@@ -787,6 +787,15 @@ class SettingsTab(QWidget):
         self.theme_row = theme_row
         form.addRow("Theme:", theme_row)
 
+        # Pictures of the owner's own for the whole remote (the Harmony 1000)
+        from .remote_pictures import BackgroundPicture, SlideshowPictures
+        self.background = BackgroundPicture()
+        self.background.changed.connect(self.changed)
+        form.addRow("Background picture:", self.background)
+        self.slideshow = SlideshowPictures()
+        self.slideshow.changed.connect(self.changed)
+        form.addRow("Slideshow:", self.slideshow)
+
         # The Remote Assistant's notes after an activity starts and after Off. Every
         # write starts them again from the welcome, which someone flashing often tires of.
         self.assistant = QCheckBox("Show the Remote Assistant's notes after an activity "
@@ -853,12 +862,19 @@ class SettingsTab(QWidget):
         shown = profile.settings_fields if profile else ()
         for widget, field in ((self.first_name, "owner"), (self.last_name, "owner"),
                               (self.locale, "language"), (self.blaster_row, "rf_blasters"),
-                              (self.theme_row, "theme"), (self.assistant, "assistant"),
+                              (self.theme_row, "theme"), (self.background, "background"),
+                              (self.slideshow, "slideshow"), (self.assistant, "assistant"),
                               (self.welcome, "welcome"), (self.prefs_box, "preferences")):
             self.form.setRowVisible(widget, field in shown)
         if profile is None or profile.id == self._profile_id:
             return
         self._profile_id = profile.id
+        if "background" in shown:
+            self.background.size_ = profile.picture_size("background")
+        if "slideshow" in shown:
+            self.slideshow.size_ = profile.picture_size("slideshow")
+            self.slideshow.most = profile.pictures_most("slideshow")
+            self.slideshow.offer_seconds(profile.picture_seconds("slideshow"))
         self.locale.clear()
         for name, code in profile.languages:
             self.locale.addItem(name, code)
@@ -967,6 +983,15 @@ class SettingsTab(QWidget):
                 settings["theme_folder"] = theme
             else:
                 settings.pop("theme_folder", None)
+        for field, key, value in (
+                ("background", "background_picture", self.background.name),
+                ("slideshow", "slideshow_pictures", self.slideshow.names()),
+                ("slideshow", "slideshow_seconds", self.slideshow.seconds())):
+            if field in shown:
+                if value:
+                    settings[key] = value
+                else:
+                    settings.pop(key, None)
         if "welcome" in shown:
             if self.welcome.currentData() == "first":
                 settings.pop("welcome", None)
@@ -1015,6 +1040,9 @@ class SettingsTab(QWidget):
         self.first_name.setText(s.get("first_name", ""))
         self.last_name.setText(s.get("last_name", ""))
         self._fill_themes(profile, s.get("theme_folder", ""))
+        self.background.show_name(s.get("background_picture"))
+        self.slideshow.show_names(s.get("slideshow_pictures"))
+        self.slideshow.show_seconds(s.get("slideshow_seconds"))
         # "false" is how an 1100 project kept it while it was one of the remote's preferences
         self.assistant.setChecked(s.get("remote_assistant", True) not in (False, "false"))
         from .. import welcome

@@ -35,6 +35,8 @@ Nothing is sent anywhere.
   the `Dumps` folder, and **Settings > Flash a Configuration File** puts it back.
   - Harmony 1100
   - Harmony 688, 676, 670, 659 and 620 (development builds only, starting after v0.3.0)
+  - Harmony 1000 (development builds only, starting after v0.3.0) - one early build has been
+    written to one remote, from the command line; the Flash tab is untried on it
   - Harmony 600, 650, 665 and 700
   - Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox 360
   - Harmony 800 - a prototype Logitech never sold
