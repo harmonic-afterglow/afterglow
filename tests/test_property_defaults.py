@@ -323,3 +323,15 @@ def test_always_on_still_comes_from_the_timing_checkbox(build, unpacked):
     value = ET.parse(tree / "userconfig" / "UserConfiguration.xml").getroot().find(
         './/Device/Properties/Property[@name="AlwaysOn"]')
     assert value is not None and value.text == "true"
+
+
+def test_rows_a_new_type_replaces_are_not_drawn_over_the_new_ones(qapp_or_skip):
+    # a row dropped before the window opened was still shown on top of the page while it
+    # was open
+    from afterglow.gui.properties_editor import PropertiesEditor
+    editor = PropertiesEditor("activity", {}, kind="VirtualTelevisionN")
+    old = [editor.form.itemAt(i).widget() for i in range(editor.form.count())]
+    assert any(old)
+    editor.set_kind("VirtualDvd")
+    assert all(widget.isHidden() for widget in old if widget is not None)
+    editor.deleteLater()
