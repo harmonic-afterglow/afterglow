@@ -80,7 +80,7 @@ def test_type_is_offered_only_where_the_remote_has_types(qapp_or_skip, monkeypat
     """A remote with no types offered an empty Type list, and a device moved there from
     a 900 still said "Receiver". What a device or activity already has is kept."""
     from afterglow.gui.activity_wizard import ActivityIdentityPage
-    from afterglow.gui.device_wizard import IdentityPage
+    from afterglow.gui.device_identity import IdentityPage
     _typeless(monkeypatch)
     project = _project(remote)
     device = IdentityPage(project["devices"][0], project=project)

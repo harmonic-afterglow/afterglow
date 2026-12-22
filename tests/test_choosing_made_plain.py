@@ -66,7 +66,7 @@ def test_a_new_activity_takes_the_type_its_name_says_until_one_is_chosen(qapp_or
 
 
 def test_the_device_type_list_is_in_label_order(qapp_or_skip):
-    from afterglow.gui.device_wizard import IdentityPage
+    from afterglow.gui.device_identity import IdentityPage
     project = {"devices": [], "settings": {"remote": "harmony-900"}}
     page = IdentityPage({"label": "Box", "type": "SetTopBox"}, project=project)
     texts = [page.type_combo.itemText(i) for i in range(page.type_combo.count())]

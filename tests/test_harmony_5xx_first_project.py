@@ -34,7 +34,7 @@ def test_a_5xx_offers_no_wait_it_does_not_build(remote):
 
 
 def test_a_550_offers_no_type(qapp_or_skip):
-    from afterglow.gui.device_wizard import IdentityPage
+    from afterglow.gui.device_identity import IdentityPage
     project = {"devices": [], "activities": [], "settings": {"remote": "harmony-550"}}
     page = IdentityPage({"id": "1", "type": "Receiver"}, project=project)
     assert not page._form.isRowVisible(page.type_combo)

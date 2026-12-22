@@ -116,7 +116,8 @@ EDITORS = ["harmony-900", "harmony-1100", "harmony-one", "harmony-650", "harmony
 
 @pytest.mark.parametrize("remote", EDITORS)
 def test_the_editor_shows_none_chosen_and_saves_none(remote, qapp_or_skip, monkeypatch):
-    from afterglow.gui.device_wizard import NOT_CHOSEN, DeviceEditor
+    from afterglow.gui.device_identity import NOT_CHOSEN
+    from afterglow.gui.device_wizard import DeviceEditor
     from afterglow.qt.QtWidgets import QMessageBox
     monkeypatch.setattr(QMessageBox, "warning",
                         staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))

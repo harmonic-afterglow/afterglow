@@ -269,7 +269,7 @@ def test_unreachable_remote_gives_the_same_advice_as_every_other_link_failure():
 def test_pairing_is_not_behind_a_device(qapp_or_skip):
     """A blaster is paired with the REMOTE. Putting the button on a device's Edit page
     meant you could not add your first blaster until you had invented a device."""
-    from afterglow.gui.device_wizard import IdentityPage
+    from afterglow.gui.device_identity import IdentityPage
     from afterglow.gui.tabs import SettingsTab
     settings = SettingsTab({"settings": {}})
     assert hasattr(settings, "add_blaster_btn"), "Remote Settings has no pairing button"
@@ -421,7 +421,7 @@ def test_a_device_with_no_protocol_is_not_called_nec(qapp_or_skip):
     """`None` meant "not set". Folding it in with legacy index 0 labelled every
     learned or half-filled device NEC - the same wrong-timing trap the builder
     refuses elsewhere."""
-    from afterglow.gui.device_wizard import IdentityPage
+    from afterglow.gui.device_identity import IdentityPage
     page = IdentityPage({})
     assert "NEC" not in page.proto_label.text()
     learned = IdentityPage({"signals": {
