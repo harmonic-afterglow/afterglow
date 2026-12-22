@@ -6,7 +6,6 @@ code comes with the model, or is learned from the original remote, typed, read f
 Flipper file or copied from another device of the project.
 """
 import copy
-from collections import Counter
 
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QCheckBox,
@@ -16,8 +15,9 @@ from ..qt.QtWidgets import (
 from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QColor, QCursor
 
-from .. import problems
-from .keys_view import ASSIGNED, FREE, KeysViewChoice, RemoteKeys, legend
+from .. import problems, project_devices, remotes
+from . import log_style
+from .keys_view import ASSIGNED, CHANGED, FREE, KeysViewChoice, RemoteKeys, legend
 from .learned_codes import common_capture, learned_signal
 from .protocol_names import _protocol_name
 from .ui_helpers import FilterCombo
@@ -154,6 +154,9 @@ class CommandsPage(QWizardPage):
         hint.setStyleSheet("color: gray;")
         side.addWidget(hint)
         side.addWidget(legend([(ASSIGNED, "Sends a command"), (FREE, "Nothing")]))
+        self.clash_legend = legend([(CHANGED, "More than one command")])
+        self.clash_legend.setVisible(False)
+        side.addWidget(self.clash_legend)
         picture.addLayout(side, 2)
         layout.addWidget(self.picture, 1)
 
@@ -186,9 +189,10 @@ class CommandsPage(QWizardPage):
         self._show_code_columns(False)
         self.view_choice.changed.connect(self._show_picture)
 
-        # Duplicate warning label
+        # What stops a build: a key more than one command is on
         self._dup_lbl = QLabel()
-        self._dup_lbl.setStyleSheet("color: orange;")
+        self._dup_lbl.setWordWrap(True)
+        self._dup_lbl.setStyleSheet(log_style.text_colour("error", self._dup_lbl))
         self._dup_lbl.setVisible(False)
         layout.addWidget(self._dup_lbl)
 
@@ -205,6 +209,7 @@ class CommandsPage(QWizardPage):
         self.remove_btn.clicked.connect(self._remove_selected)
         self.learn_btn.clicked.connect(self._learn_command)
         self._show_picture(self.view_choice.is_picture())
+        self._keys_changed()
 
     # - The picture --------------------------------------------------
     def _show_picture(self, picture):
@@ -216,23 +221,46 @@ class CommandsPage(QWizardPage):
             self.refresh_picture()
 
     def _key_owners(self) -> dict:
-        """{key: row of the command on it}."""
+        """{key: the rows of the commands on it}."""
         owners = {}
         for row in range(self.table.rowCount()):
-            for key in self._hard_slots(row):
-                owners.setdefault(key, row)
+            for slot in self._hard_slots(row):
+                owners.setdefault(self._key_of(slot), []).append(row)
         return owners
+
+    def _profile(self):
+        return self._remote or remotes.default()
+
+    def _key_of(self, slot):
+        """The key a row's key name means on this remote, whichever spelling it has."""
+        return self._profile().hard_key_aliases.get(slot, slot)
+
+    def _clashes(self) -> dict:
+        """{key: its commands} for every key more than one command is on. A build
+        refuses these on every remote, by the same rule, once it has left out the
+        commands the remote cannot send."""
+        rows = []
+        for row in range(self.table.rowCount()):
+            slots, name = self._hard_slots(row), self._row_name(row)
+            code = self._signals.get(self.table.item(row, 0).data(CODE_KEY)) or {}
+            if slots and name and not self._cannot_send(code):
+                rows.append([name, "", "", "", slots])
+        return project_devices.keys_in_conflict({"commands": rows}, self._profile())
 
     def _row_name(self, row):
         return (self.table.item(row, 0) or QTableWidgetItem("")).text().strip()
 
     def refresh_picture(self):
-        owners = self._key_owners()
+        owners, clashes = self._key_owners(), self._clashes()
         label = self.keys_view.label
         self.keys_view.set_states({
-            key: ((ASSIGNED, f"{label(key)}: sends {self._row_name(owners[key])}")
+            key: ((CHANGED, f"{label(key)}: {_listed(clashes[key])}. "
+                            "No configuration can be built until it has one command.")
+                  if key in clashes else
+                  (ASSIGNED, f"{label(key)}: sends {self._row_name(owners[key][0])}")
                   if key in owners else (FREE, f"{label(key)}: nothing"))
             for key in self.keys_view.keys()})
+        self.clash_legend.setVisible(bool(clashes))
         self.unplaced.clear()
         for row in range(self.table.rowCount()):
             name = self._row_name(row)
@@ -260,7 +288,7 @@ class CommandsPage(QWizardPage):
             if name:
                 action = menu.addAction(name)
                 action.setCheckable(True)
-                action.setChecked(owners.get(key) == row)
+                action.setChecked(row in owners.get(key, ()))
                 rows[action] = row
         chosen = menu.exec(QCursor.pos())
         if chosen is clear:
@@ -270,16 +298,19 @@ class CommandsPage(QWizardPage):
 
     def _place(self, key, row):
         """Put a key on a command's row - or on none - taking it off any other."""
+        self._take_off_others(key, row)
+        if row is not None and key not in map(self._key_of, self._hard_slots(row)):
+            self._set_hard_key_btn(row, self._hard_slots(row) + [key], keep_extra=False)
+        self.keys_view.select(key)
+        self._keys_changed()
+
+    def _take_off_others(self, key, row):
+        """A key holds one command: taken from every other row that has it."""
         for other in range(self.table.rowCount()):
             slots = self._hard_slots(other)
-            if key in slots and other != row:
-                self._set_hard_key_btn(other, [s for s in slots if s != key] or None,
-                                       keep_extra=False)
-        if row is not None and key not in self._hard_slots(row):
-            self._set_hard_key_btn(row, self._hard_slots(row) + [key], keep_extra=False)
-        self._check_duplicates()
-        self.keys_view.select(key)
-        self.refresh_picture()
+            left = [slot for slot in slots if self._key_of(slot) != key]
+            if other != row and left != slots:
+                self._set_hard_key_btn(other, left or None, keep_extra=False)
 
     def _show_code_columns(self, shown):
         for column in (2, 3):
@@ -295,6 +326,7 @@ class CommandsPage(QWizardPage):
             self._add_row(*self._with_signal_fields(cmd))
         self._refresh_pwr_combo(t.get("power_cmd"), on=t.get("power_on_cmd"),
                                 off=t.get("power_off_cmd"))
+        self._keys_changed()
 
     # - Row management -----------------------------------------------
     def _add_empty(self):
@@ -442,7 +474,7 @@ class CommandsPage(QWizardPage):
         rows = sorted({i.row() for i in self.table.selectedItems()}, reverse=True)
         for r in rows:
             self.table.removeRow(r)
-        self._check_duplicates()
+        self._keys_changed()
         self._refresh_pwr_combo()
 
     # - Remote picker ------------------------------------------------
@@ -463,46 +495,33 @@ class CommandsPage(QWizardPage):
         dlg = RemotePickerDialog(current, used, self, remote=self._remote,
                                  command=self._row_name(row), also=True)
         if dlg.exec():
-            # A key holds one command: taken from the row that had it.
-            for other in range(self.table.rowCount()):
-                slots = self._hard_slots(other)
-                if other != row and dlg.chosen in slots:
-                    self._set_hard_key_btn(
-                        other, [s for s in slots if s != dlg.chosen] or None,
-                        keep_extra=False)
+            if dlg.chosen:
+                self._take_off_others(dlg.chosen, row)
             if dlg.adding:
                 if dlg.chosen not in current:
                     self._set_hard_key_btn(row, current + [dlg.chosen], keep_extra=False)
             else:
                 self._set_hard_key_btn(row, dlg.chosen)
-            self._check_duplicates()
-            self.refresh_picture()
+            self._keys_changed()
 
-    # - Duplicate detection -------------------------------------------
-    def _check_duplicates(self):
-        slots = []
-        for r in range(self.table.rowCount()):
-            w = self.table.cellWidget(r, 4)
-            s = w.property("hardslot") if w else None
-            slots.append(s)
-        counts = Counter(s for s in slots if s)
-        dups = {s for s, n in counts.items() if n > 1}
-        # Colour the rows and buttons
-        for r, s in enumerate(slots):
-            w = self.table.cellWidget(r, 4)
-            if not w: continue
-            if s and s in dups:
-                w.setStyleSheet("background: #c0392b; color: white;")
-            else:
-                w.setStyleSheet("")
-        if dups:
-            self._dup_lbl.setText(
-                "WARNING: duplicate hard key mapping: " + ", ".join(sorted(dups)) +
-                " - the last command in the list wins on the remote."
-            )
-            self._dup_lbl.setVisible(True)
-        else:
-            self._dup_lbl.setVisible(False)
+    # - Two commands on one key ---------------------------------------
+    def _keys_changed(self):
+        """Say which keys more than one command is on - under the table, on the rows'
+        key buttons and on the picture."""
+        clashes = self._clashes()
+        for row in range(self.table.rowCount()):
+            button = self.table.cellWidget(row, 4)
+            clashing = any(self._row_name(row) in clashes.get(self._key_of(slot), ())
+                           for slot in self._hard_slots(row))
+            button.setStyleSheet(log_style.text_colour("error", self) if clashing else "")
+        label = self.keys_view.label
+        self._dup_lbl.setText(
+            "No configuration can be built while a key has more than one command: "
+            + "; ".join(f"{label(key)} has {_listed(names)}"
+                        for key, names in clashes.items())
+            + ". Leave each key one command." if clashes else "")
+        self._dup_lbl.setVisible(bool(clashes))
+        self.refresh_picture()
 
     # - Power command dropdowns ----------------------------------------
     def _power_combos(self):
@@ -666,6 +685,7 @@ class CommandsPage(QWizardPage):
                 self.table.setItem(row, col, item)
         if refresh:
             self._refresh_pwr_combo()
+            self._keys_changed()
             self.learned.emit()
 
     def _type_code(self):
@@ -731,6 +751,7 @@ class CommandsPage(QWizardPage):
             self._put_code(entry["name"], entry["signal"], "flipper",
                            "From a Flipper .ir file", refresh=False)
         self._refresh_pwr_combo()
+        self._keys_changed()
         self.learned.emit()
         QMessageBox.information(self, "A Flipper .ir file",
                                 f"{len(usable)} command(s) brought in."
@@ -861,6 +882,9 @@ class CommandsPage(QWizardPage):
         """A command renamed: the power choices follow it."""
         if item.column() == 0:
             self._refresh_pwr_combo()
+            # not for a row being added, which is on no key yet
+            if self.table.cellWidget(item.row(), 4) is not None:
+                self._keys_changed()
 
     def updated_signals(self, commands=None):
         """Return one portable signal for every command row."""
@@ -891,6 +915,11 @@ class CommandsPage(QWizardPage):
         wanted = {str(row[0]) for row in rows}
         updated = {name: signal for name, signal in updated.items() if name in wanted}
         return device_json.update_signal_fields(updated, rows)
+
+
+def _listed(names: list[str]) -> str:
+    """ "Alpha and Zeta", "Alpha, Zeta and Third"."""
+    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
 
 
 def _named(signal: dict, name: str, key: str) -> dict:

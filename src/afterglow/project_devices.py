@@ -432,9 +432,8 @@ def remove_inputs(project: dict, device_id, names) -> list[str]:
     return list(dict.fromkeys(f"{ref.where} - {ref.name}" for ref in gone))
 
 
-def key_conflicts(device: dict, profile):
-    """Two commands assigned to one physical key, including older spellings of it."""
-    from .problems import say
+def _keys_held_twice(device: dict, profile):
+    """(key, the command first on it, another command on it), in the rows' order."""
     aliases = profile.hard_key_aliases
     keys = set(profile.hard_keys)
     assigned = {}
@@ -447,8 +446,26 @@ def key_conflicts(device: dict, profile):
                 continue
             first = assigned.setdefault(key, row[0])
             if first != row[0]:
-                yield say("build.key_conflict", device=device.get("label") or device.get("id"),
-                          button=profile.key_label(key), first=first, second=row[0])
+                yield key, first, row[0]
+
+
+def keys_in_conflict(device: dict, profile) -> dict[str, list[str]]:
+    """{key: its commands} for every key more than one command is on: what a build
+    refuses (key_conflicts), for the page that has to say so before one is tried."""
+    out: dict[str, list[str]] = {}
+    for key, first, second in _keys_held_twice(device, profile):
+        held = out.setdefault(key, [first])
+        if second not in held:
+            held.append(second)
+    return out
+
+
+def key_conflicts(device: dict, profile):
+    """Two commands assigned to one physical key, including older spellings of it."""
+    from .problems import say
+    for key, first, second in _keys_held_twice(device, profile):
+        yield say("build.key_conflict", device=device.get("label") or device.get("id"),
+                  button=profile.key_label(key), first=first, second=second)
 
 
 def command_rows(device: dict) -> list[list]:
