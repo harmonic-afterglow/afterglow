@@ -27,6 +27,9 @@ what its remote has is refused. It never inherits the Harmony 900's answer.
 | `infrared` | what the backend can send natively |
 | `usb` | how the remote appears on USB, where a platform has to know. `windows_keep_awake`: the USB ids (`["0400:C359"]`) of a HID remote that Windows suspends and that does not answer again until it is plugged in again; Afterglow then offers to switch that suspend off for the one device (Settings > Remote connection). Leave it out unless that was seen on the remote. A remote with no profile yet has the same key in `models.json`. |
 | `looks` | `{skin: scaffold}`: a model with a look of its own, such as `{"71": "harmony-600"}`, the 600's grey pictures and light levels. A theme's changed pictures win over the look's |
+| `limits` | what a configuration may hold, for the backend's `limits` (count rows): `devices`, `commands_per_device`, `delay_ms`, `activities`, and `pictures`, whose `safe` is what is known to work. Optional; only a backend that reads it uses it |
+| `space` | how much of the remote a configuration may take, for the space bar and the refusals (`space.py`): `measures`, each with an `id`, a `true` limit (past it nothing is built or written) and a `safe` one (past it the app asks first; 97% of the true one if left out). `estimated`, `basis` (`emulator`), `unit` and `reason` (why nothing past the true limit can be written) word it |
+| `write_stopped` | what to do after a write that stopped, where the usual advice (leave it plugged in, flash again) would be wrong: `finishing`, stopped at the last step, and `sending`, stopped before it. `{again}` in a text becomes where the configuration to put back is. Optional |
 | `vocabulary` | device types, activity types, hard keys, their aliases, layout and labels |
 | `properties` | the `<Property>` entries a device or activity can carry (the 900 / 1100) |
 | `preferences` | the remote's own settings files, offered on Remote Settings |
@@ -48,7 +51,8 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `tabs` | list | which of `devices`, `activities`, `settings` and `flash` are shown. `devices` and `flash` are required. |
 | `device_pages` | list | the device editor's pages: `search`, `identity`, `commands`, `screen`, `inputs`, `timing`, `advanced` |
 | `activity_pages` | list | the activity editor's pages: `identity`, `roles`, `favourites`, `screen_buttons`, `hard_buttons`, `startup`, `power`, `advanced`. A move to another remote keeps screen buttons and favourites only where the target lists them (`migrate.py`). |
-| `settings` | list | the Remote Settings rows: `output_file`, `owner`, `language`, `rf_blasters`, `theme`, `assistant`, `welcome`, `preferences` |
+| `settings` | list | the Remote Settings rows: `output_file`, `owner`, `language`, `rf_blasters`, `theme`, `background`, `slideshow`, `assistant`, `welcome`, `preferences` |
+| `pictures` | object | the owner's own pictures, for the `background` and `slideshow` rows: `{"background": {"size": [w, h]}, "slideshow": {"size": [w, h], "most": n}}`. A picture chosen is cropped and brought to `size`; `most` is how many there may be (1). |
 | `timing` | list | the Timing page's fields, by the project key each one sets |
 | `timing_defaults` | object | what the builder uses for a Timing field a device leaves unset, where it is not the page's usual default; the 650 and 700: `{"press_interkey": 100}`, the gate every send already waits |
 | `languages` | list | `[label, LocaleId]` pairs the remote can be set to |
@@ -64,9 +68,23 @@ scaffold whose `look.json` gives it its own pictures and light levels:
 | `skins_without_layouts` | list | skin numbers of this profile whose remote has no Sound and Picture keys, so no layouts |
 | `screen_grid` | object | `{"device": [columns, rows], "activity": [...]}`: the screen's grid of buttons, so the editor previews pages as the remote lays them out |
 | `activity_buttons` | list | `[label, value]` for each key that starts an activity (Watch TV, Watch a Movie, Listen to Music). An activity stores the value in `activity_button`. |
-| `activity_screens` | object | the 1100's touchscreen tabs: each `{group, flag}` |
+| `activity_screens` | object | the screens of an activity on the 1100 and the 1000; see below |
 
 A key starting with `_` (`_comment`) is a note for the reader and is ignored.
+
+#### `activity_screens`
+
+| Key | Meaning |
+|---|---|
+| `tabs` | one per screen: `group` (its key in an activity's `screen_groups`), `flag` (the activity property that shows it), `corner` (which corner of the display opens it), `layout` (rows of places, `null` for a gap), `fill` ({place: other names of the command it sends by default}), `labels` and `draws` (what a place shows of its own), `channels` (true for the favourites' screen), `side_bars` (false for a screen without them) |
+| `tabs[].required`, `required_note` | the remote needs this screen, and the words the editor says so with |
+| `tabs[].unset` | `"left out"`: a place that sends nothing is not drawn at all, so the editor says that instead of "dimmed" |
+| `start_property` | the activity property naming the screen it opens on |
+| `start_prefers` | the groups to open a new activity on, the first shown winning |
+| `start_by_type` | {group: [activity types]} that open on that group instead |
+| `side_bars` | the places down the sides, by name; `side_bar_draws` is what they show |
+| `side_bar_fill` | rules for what a side place sends by default: `{"types"?, "groups"?, "places": {place: [command names]}}`. The first rule that fits the activity and names the place decides it; an empty list leaves it empty. |
+| `corners` | {corner: its name in the editor} |
 
 ## `art.json`
 

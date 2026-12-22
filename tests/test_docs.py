@@ -43,6 +43,11 @@ EXPECTED = (
     "harmony_688/program.md",
     "harmony_688/platform.md",
     "harmony_688/screens.md",
+    "harmony_1000/configuration.md",
+    "harmony_1000/generating.md",
+    "harmony_1000/text.md",
+    "harmony_1000/help.md",
+    "harmony_1000/importing.md",
 )
 
 
