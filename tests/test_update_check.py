@@ -240,10 +240,11 @@ def test_check_for_updates_always_answers_and_holds_the_setting(check, monkeypat
         dialog.close()
 
 
-def test_the_help_menu_has_check_for_updates(qapp_or_skip):
+def test_the_help_menu_has_check_for_updates(qapp_or_skip, capfd):
     from afterglow.gui.app import MainWindow
     window = MainWindow()
     menus = {action.text(): action.menu() for action in window.menuBar().actions()}
     assert "Check for Updates..." in [a.text() for a in menus["Help"].actions()]
     assert window.update_check.field.isHidden()
+    assert "QStatusBar::insertPermanentWidget" not in capfd.readouterr().err
     window.close()

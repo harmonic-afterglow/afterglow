@@ -74,7 +74,7 @@ class UpdateCheck(QObject):
         self.skip.triggered.connect(self._skip)
         self.field.setMenu(menu)
         self.field.hide()
-        status_bar.insertPermanentWidget(0, self.field)
+        status_bar.addPermanentWidget(self.field)
         self.found.connect(self.show_release)
 
     def start(self) -> bool:
