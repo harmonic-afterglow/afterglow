@@ -82,7 +82,7 @@ class DeviceEditor(SectionDialog):
         if name == "inputs":
             self.page_inputs.refresh_commands(self.page_cmds.renames())
         elif name == "screen":
-            self.page_screen.follow(self.page_cmds.renames())
+            self.page_screen.follow(self.page_cmds.renames(), self.page_cmds.removed())
             self.page_screen.refresh()
 
 
@@ -265,7 +265,7 @@ class DeviceEditor(SectionDialog):
         self.page_inputs.refresh_commands(renames)
         self.page_inputs.apply(spec)
         if "screen" in self.profile.device_pages:
-            self.page_screen.follow(renames)
+            self.page_screen.follow(renames, cmds.removed())
             self.page_screen.apply(spec)
         spec["signals"] = cmds.updated_signals(command_rows)
         _attach_learned(spec, self._existing, cmds.learned_captures())

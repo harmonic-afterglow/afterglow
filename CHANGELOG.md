@@ -86,6 +86,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A device's Screen page keeps its buttons through more renames.** A command renamed and
+  named back lost its button if the page was looked at in between, and a command renamed
+  to a removed one's name took over the removed one's button.
 - **Learning on the One, 600, 650, 665, 700 and 5xx: a key not pressed in time says so.**
   It said "Learning stopped part-way" and asked to unplug the remote, though nothing was
   wrong with it. It now says nothing was received, and a Learn press listens ten seconds, as on the 900,
