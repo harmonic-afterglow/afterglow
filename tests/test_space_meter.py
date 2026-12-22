@@ -12,13 +12,17 @@ import projects
 
 
 @pytest.fixture
-def held_builds(monkeypatch):
-    """Builds that run until the test lets them go, each answering with no artifact."""
+def held_builds(monkeypatch, tmp_path):
+    """Builds that run until the test lets them go, each answering with no artifact. Only
+    the test's own meter's: a window an earlier test left can still start its measure, and
+    that one counted here made two builds of one, now and then."""
     from afterglow import build_service, space
 
     gates: list[threading.Event] = []
 
     def build_result(self, project):
+        if self.root != tmp_path:
+            raise RuntimeError("another test's build")
         gate = threading.Event()
         gates.append(gate)
         gate.wait(10)
