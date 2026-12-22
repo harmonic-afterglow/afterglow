@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - **Afterglow says when a newer release is out.** Once a day, a few seconds after it
@@ -119,10 +121,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Change Remote warns when two commands end up on the same physical key.**
   Both commands stay in the project. Build names the device and the conflicting
   commands so you can choose which one keeps the key.
-
-- **Harmony 900 and 1100 builds identify different stations using the same
-  channel number.** You can still put the same station on multiple pages with
-  different logos.
 
 - **Flash reports when the remote verified a write.** Flash and Flash a File now
   say "written and verified" only when the update included a successful check.

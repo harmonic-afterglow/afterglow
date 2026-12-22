@@ -99,9 +99,6 @@ TEXT = {
     "build.key_conflict": (
         "On '{device}', both '{first}' and '{second}' use the {button} key. "
         "Edit the device and choose a different key for one command or clear its key."),
-    "build.channel_conflict": (
-        "In '{activity}', favourites '{first}' and '{second}' both use channel {number}. "
-        "Open Favourites and change one channel number or remove the duplicate."),
     "build.favourite_no_number": (
         "The favourite '{favourite}' in {where} has no channel number. Give it one in the "
         "activity's Favourites."),

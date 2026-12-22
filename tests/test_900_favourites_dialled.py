@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
+import pytest
+
 import projects
 from afterglow import ezhex
 
@@ -106,18 +108,20 @@ def test_an_older_build_s_favourite_steps_are_still_read_as_channels(tmp_path):
     assert not watch.get("channels_via_numeric")
 
 
-def test_duplicate_channel_numbers_name_both_favourites_before_writing(tmp_path):
-    import pytest
-    from afterglow.problems import Problem
+@pytest.mark.parametrize("remote", ["harmony-900", "harmony-1100"])
+def test_two_labels_for_one_channel_survive_editor_build_and_import(remote, qapp_or_skip, tmp_path):
+    from afterglow import importer
+    from test_favourites_sheet import _sheet
 
-    for remote in ("harmony-900", "harmony-1100"):
-        project = projects.project_for(remote)
-        project["activities"][0]["image_buttons"] = [
-            ["News", "channel", "101", None], ["Sport", "channel", 101, None]]
-        out = tmp_path / "duplicate.ezhex"
-        with pytest.raises(Problem, match="News.*Sport.*101"):
-            _built(project, out)
-        assert not out.exists()
+    project = projects.project_for(remote)
+    buttons = [["BBC One", "channel", "101", None], ["BBC One HD", "channel", 101, None]]
+    page = _sheet(remote, buttons, qapp_or_skip)
+    project["activities"][0]["image_buttons"] = page.get_buttons()
+    out = tmp_path / "aliases.ezhex"
+    _built(project, out)
+    again = importer.import_file(out).project
+    assert [b[:3] for b in again["activities"][0]["image_buttons"]] == [
+        ["BBC One", "channel", "101"], ["BBC One HD", "channel", "101"]]
 
 
 def test_the_same_station_can_appear_on_two_pages(tmp_path):
