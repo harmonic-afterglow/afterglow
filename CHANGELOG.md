@@ -106,6 +106,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   is a Harmony 1000"), not only how the numbers differ.
 - **Harmony 600: a theme's own pictures are used.** The 600's grey pictures were drawn
   over them. Pictures the theme leaves as they were stay grey.
+- **Add Device adds the model picked last, or none.** After one model was picked, picking
+  another the database has no codes for, typing a new search or changing the source left
+  Next on, and the first model was added. A model that says no waits of its own also got
+  those of the one picked before it.
 
 ## [0.3.0] - 2026-12-22
 

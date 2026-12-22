@@ -22,6 +22,8 @@ from .widgets import _SuggestBox, bold, build_repo_index
 class SearchPage(QWizardPage):
     """Step 1 - search the device database by typing manufacturer then model."""
     template_selected = pyqtSignal(dict)
+    # the model handed on with template_selected is no longer the one picked
+    selection_cleared = pyqtSignal()
 
     def __init__(self, templates, existing, parent=None, source_preferences=None,
                  remote=None, replacing=False):
@@ -51,6 +53,13 @@ class SearchPage(QWizardPage):
         # Next is gated on this. "Not listed" is the one source that needs no selection,
         # because it exists precisely for devices the database does not have.
         self._chosen = False
+        self._handed_on = False         # a model went out with template_selected
+        self._about_choice = False      # the status line speaks of a model picked
+        # The window answers until the progress dialog of a slow question shows, so
+        # another model or source can be picked meanwhile: an answer is used only
+        # while its question's number is still the last one.
+        self._asked = 0
+        self._source_asked = 0
         self._archive = None
         self._archive_models = {}
         if source_preferences is None:
@@ -210,6 +219,24 @@ class SearchPage(QWizardPage):
         self._chosen = chosen
         self.completeChanged.emit()
 
+    def _drop_choice(self):
+        """What was picked is no longer what the page asks for: Next goes, what the
+        status line said of it, and what the pages after this one took from it. An
+        answer still on its way for it is not used either."""
+        self._asked += 1
+        if self._about_choice:
+            self._about_choice = False
+            self._status_lbl.setVisible(False)
+            self._capabilities.setVisible(False)
+        self._set_chosen(False)
+        if self._handed_on:
+            self._handed_on = False
+            self.selection_cleared.emit()
+
+    def _hand_on(self, template):
+        self._handed_on = True
+        self.template_selected.emit(template)
+
     def isComplete(self):
         """Next is only offered once there is something to carry to the next page.
 
@@ -230,6 +257,9 @@ class SearchPage(QWizardPage):
         return str(self.search_type.currentData()).startswith("afterglow_external:")
 
     def _on_search_type_changed(self):
+        self._drop_choice()
+        self._source_asked += 1
+        asked = self._source_asked
         mode = self.search_type.currentData()
         learning = mode == "learn"
         archive = self._archive_mode()
@@ -241,7 +271,6 @@ class SearchPage(QWizardPage):
         self._status_lbl.setVisible(False)
         self._learn_instead_btn.setVisible(False)
         self._capabilities.setVisible(False)
-        self._set_chosen(False)
         if archive:
             self._archive = None
             self._open_archive()
@@ -260,6 +289,8 @@ class SearchPage(QWizardPage):
                 except Exception as exc:          # anything at all is said, not swallowed
                     self._external_repo_indexes[mode] = {}
                     self._source_errors[mode] = _said(exc)
+                if asked != self._source_asked:
+                    return
             self._repo_index = self._external_repo_indexes.get(mode, {})
             self._mfr_box.set_choices(sorted(self._repo_index))
             self._model_section_wanted = False
@@ -272,7 +303,10 @@ class SearchPage(QWizardPage):
                 self._refresh_model_choices(self._mfr_box.text())
         elif mode == "all":
             self._archive = None
-            self._repo_index = self._merged_repo_index()
+            merged = self._merged_repo_index()
+            if asked != self._source_asked:
+                return
+            self._repo_index = merged
             self._mfr_box.set_choices(sorted(self._repo_index.keys()))
             self._refresh_model_choices(self._mfr_box.text())
             if self._source_errors:            # a source that failed is said, not dropped
@@ -336,12 +370,15 @@ class SearchPage(QWizardPage):
         return merged
 
     def _on_mfr_typed(self, text):
+        self._drop_choice()
+        self._model_box.setText("")
         self._refresh_model_choices(text)
 
     def _on_mfr_chosen(self, mfr):
-        self._refresh_model_choices(mfr)
+        self._on_mfr_typed(mfr)
 
     def _on_model_typed(self, text):
+        self._drop_choice()
         mode = self.search_type.currentData()
         if mode == "all" and self._matched_online_cats:
             offline_choices = [t.get("model", "?") for t in self._repo_index.get(self._matched_mfr, [])] if self._matched_mfr in self._repo_index else []
@@ -406,6 +443,7 @@ class SearchPage(QWizardPage):
         self._model_box.set_choices(list(names))
 
     def _refresh_model_choices(self, mfr):
+        asked = self._asked
         mode = self.search_type.currentData()
         if mode == "all":
             matched = next(
@@ -421,8 +459,12 @@ class SearchPage(QWizardPage):
                                     lambda cat=cat, name=m_obj.name:
                                     cat.models(name, limit=1))
                 except Exception as exc:
+                    if asked != self._asked:
+                        return
                     self._source_errors[mode_key] = _said(exc)
                     continue
+                if asked != self._asked:
+                    return
                 self._matched_online_cats.append((m_obj.name, cat))
 
             if not matched and not self._matched_online_cats:
@@ -450,12 +492,18 @@ class SearchPage(QWizardPage):
                 matched = self._archive.manufacturer(mfr).name
                 background.call(self, f"Fetching {matched}'s devices...",
                                 lambda: self._archive.models(matched, limit=1))
+                if asked != self._asked:
+                    return
             except LookupError:
+                if asked != self._asked:
+                    return
                 self._model_section_wanted = False
                 self._model_section.setVisible(False)
                 return
             except Exception as exc:
                 logging.getLogger(__name__).warning("devices of %s: %s", mfr, exc)
+                if asked != self._asked:
+                    return
                 self._status_lbl.setText(_said(exc))
                 self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
                 self._status_lbl.setVisible(True)
@@ -487,6 +535,7 @@ class SearchPage(QWizardPage):
     def _on_model_chosen(self, model_str):
         if not self._matched_mfr:
             return
+        self._drop_choice()
         if self.search_type.currentData() == "all":
             if model_str in self._all_archive_models:
                 model, cat = self._all_archive_models[model_str]
@@ -514,6 +563,7 @@ class SearchPage(QWizardPage):
         if not self._archive_mode():
             return
         mode = self.search_type.currentData()
+        asked = self._source_asked
         try:
             from ..corpus_provider import online_logitech_catalog
             from ..public_ir_sources import FlipperIrdbCatalog, IrdbCatalog
@@ -528,17 +578,22 @@ class SearchPage(QWizardPage):
             def open_and_list():
                 catalog = openers[mode]()
                 return catalog, catalog.manufacturers(limit=100_000)
-            self._archive, manufacturers = background.call(
+            archive, manufacturers = background.call(
                 self, "Opening the online device catalogue...", open_and_list)
         except Exception as exc:
-            self._archive = None
             logging.getLogger(__name__).warning("opening the IR database: %s", exc)
+            if asked != self._source_asked:
+                return
+            self._archive = None
             message = _said(exc)
             self._status_lbl.setText(message)
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._mfr_box.set_choices([])
             return
+        if asked != self._source_asked:
+            return
+        self._archive = archive
         self._mfr_box.set_choices([entry.name for entry in manufacturers])
         self._matched_mfr = None
         self._model_section_wanted = False
@@ -549,22 +604,30 @@ class SearchPage(QWizardPage):
         cat = catalog or self._archive
         if not cat:
             return
+        asked = self._asked
         try:
             result = background.call(self, f"Fetching {model.name}'s commands...",
                                      lambda: cat.materialize(model))
             from .. import device_json
             template = device_json.to_project_device(result["template"], device_id="")
         except NoCodes as exc:
-            self._offer_learning(model, exc.device)
+            if asked == self._asked:
+                self._offer_learning(model, exc.device)
             return
         except Exception as exc:
             logging.getLogger(__name__).warning("using %s: %s", model, exc)
+            if asked != self._asked:
+                return
+            self._about_choice = True
             self._status_lbl.setText(_said(exc, "use_model"))
             self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
             self._status_lbl.setVisible(True)
             self._capabilities.setVisible(False)
             return
+        if asked != self._asked:
+            return
         template["_template_name"] = model.name
+        self._about_choice = True
         self._show_capabilities(result)
         counts = result["counts"]
         self._status_lbl.setText(
@@ -573,10 +636,11 @@ class SearchPage(QWizardPage):
         self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._set_chosen(True)
-        self.template_selected.emit(template)
+        self._hand_on(template)
 
     def _offer_learning(self, model, device):
         """A model the database lists without codes: learn them, or pick another."""
+        self._about_choice = True
         name = project_devices.make_and_model(model.manufacturer, model.name)
         learnable = self.search_type.findData("learn") >= 0
         self._status_lbl.setText(
@@ -597,7 +661,7 @@ class SearchPage(QWizardPage):
         if device is None:
             return
         self.search_type.setCurrentIndex(self.search_type.findData("learn"))
-        self.template_selected.emit(device)
+        self._hand_on(device)
 
     def _show_capabilities(self, result):
         rows = result["commands"]
@@ -618,6 +682,7 @@ class SearchPage(QWizardPage):
         self._capabilities.setVisible(True)
 
     def _fire(self, t):
+        self._about_choice = True
         name = t.get("_template_name") or t.get("label", "?")
         ncmds = len(t.get("commands", []))
         self._status_lbl.setText(f"SUCCESS: {name} ({ncmds} commands) - click Next to continue")
@@ -625,7 +690,7 @@ class SearchPage(QWizardPage):
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
         self._set_chosen(True)
-        self.template_selected.emit(t)
+        self._hand_on(t)
 
 
 def _said(exc, doing: str = "lookup") -> str:

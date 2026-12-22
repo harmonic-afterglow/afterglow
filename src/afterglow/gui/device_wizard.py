@@ -65,6 +65,7 @@ class DeviceWizard(StepWizard):
 
         # When a model is chosen on the search page, pre-fill the later pages
         self.page_search.template_selected.connect(self._on_template_selected)
+        self.page_search.selection_cleared.connect(self._on_selection_cleared)
         self.page_cmds.learned.connect(self._on_learned)
 
     def _learning_step(self, *_):
@@ -109,6 +110,19 @@ class DeviceWizard(StepWizard):
         self.page_timing.load_template(t)
         # A model listed without codes, going on to be learned, comes with nothing.
         self.page_identity.show_summary(_summary(t) if t.get("commands") else "")
+
+    def _on_selection_cleared(self):
+        """The model picked is given up for another search: the pages it filled go back
+        to how they opened, so nothing of it reaches the device added in the end."""
+        blank = self._existing
+        self._loaded_tpl = None
+        self._inputs = list(blank.get("inputs") or [])
+        self.page_cmds.load_template(blank)
+        self.page_inputs.load(blank)
+        self.page_timing.load_template(blank)
+        self.page_props.set_kind(blank.get("type"))
+        self.page_props.set_values(blank.get("properties") or {})
+        self.page_identity.forget_template()
 
     def rf_token(self):
         """The IR output the user chose, applied by the caller once the id is known."""

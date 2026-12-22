@@ -97,6 +97,15 @@ class TimingPage(QWizardPage):
         self.inter_device = spin("inter_device_delay", 30000, 100,
                                  existing.get("inter_device_delay", 500))
 
+        self._boxes = {"power_delay": self.pwr_delay, "press_presilence": self.pre_sil,
+                       "press_interkey": self.inter_key, "hold_presilence": self.hold_sil,
+                       "hold_interkey": self.hold_key, "input_delay": self.input_delay,
+                       "app_power_delay": self.app_delay,
+                       "inter_device_delay": self.inter_device}
+        # what the page opened with, for a model picked after another (load_template)
+        self._opened = ({key: box.value() for key, box in self._boxes.items()},
+                        self._always_on_absent)
+
         # Only the fields this remote's builder uses (its profile's `interface.timing`);
         # the rest keep their values, so collecting hands back what was there.
         if fields is not None:
@@ -144,15 +153,12 @@ class TimingPage(QWizardPage):
     def load_template(self, t):
         """A device that is always on, or needs a long warm-up, says so itself - and
         every other timing the model brings: the database's inter-key delay was left at
-        the box's 500 ms, so digits a slower device needs 800 ms between were missed."""
+        the box's 500 ms, so digits a slower device needs 800 ms between were missed.
+        One it does not bring is what the page opened with, not what a model picked
+        before it brought."""
+        opened, always_on_absent = self._opened
         self.always_on.setChecked(bool(t.get("always_on")))
-        for key, widget in (("power_delay", self.pwr_delay),
-                            ("press_presilence", self.pre_sil),
-                            ("press_interkey", self.inter_key),
-                            ("hold_presilence", self.hold_sil),
-                            ("hold_interkey", self.hold_key),
-                            ("input_delay", self.input_delay),
-                            ("app_power_delay", self.app_delay),
-                            ("inter_device_delay", self.inter_device)):
-            if t.get(key) is not None:
-                widget.setValue(int(t[key]))
+        if t.get("always_on") is None:
+            self._always_on_absent = always_on_absent
+        for key, box in self._boxes.items():
+            box.setValue(int(opened[key] if t.get(key) is None else t[key]))

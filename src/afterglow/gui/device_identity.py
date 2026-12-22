@@ -101,6 +101,8 @@ class IdentityPage(QWizardPage):
         form.setRowVisible(self.summary, False)
 
         # (Power command is now chosen on the Commands page)
+        self._opened = (existing, self.label_edit.text(), self.mfr_edit.text(),
+                        self.model_edit.text(), self.type_combo.currentIndex())
 
     def _protocol_text(self):
         """Summarise the portable signals without exposing a backend's encoding."""
@@ -171,3 +173,13 @@ class IdentityPage(QWizardPage):
         if t.get("model"): self.model_edit.setText(t["model"])
         self._existing = t
         self.proto_label.setText(self._protocol_text())
+
+    def forget_template(self):
+        """The model picked is given up: the page as it opened."""
+        self._existing, label, mfr, model, device_type = self._opened
+        self.label_edit.setText(label)
+        self.mfr_edit.setText(mfr)
+        self.model_edit.setText(model)
+        self.type_combo.setCurrentIndex(device_type)
+        self.proto_label.setText(self._protocol_text())
+        self.show_summary("")
