@@ -5,6 +5,8 @@ import json
 
 import pytest
 
+from afterglow import project_backups
+
 
 @pytest.fixture
 def window(qapp_or_skip, monkeypatch):
@@ -27,9 +29,9 @@ def test_a_failed_save_is_said_and_keeps_the_previous_version(window, tmp_path, 
     path.write_text('{"previous": true}', encoding="utf-8")
     window._dirty = True
 
-    def full(self, *_a, **_k):
+    def full(_handle):
         raise OSError(28, "No space left on device")
-    monkeypatch.setattr(type(path), "write_text", full)
+    monkeypatch.setattr(project_backups.os, "fsync", full)     # as the bytes go to the disk
     assert window._write_project(path) is False
     monkeypatch.undo()
     assert window.said == ["Save Project"]

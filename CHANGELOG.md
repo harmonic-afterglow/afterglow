@@ -122,6 +122,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device editor has a Sound and a Picture section: which buttons the page shows, in what
   order, under what text, and whether the device has the page. They were read and built
   back before, with no way to change them.
+- **The project is kept before every write.** Flash puts the project on disk as it is on
+  screen, saved or not, before the remote is written. If Afterglow then stops without
+  closing, its next start offers the changes that were not saved. Your own file is never
+  written over, and the last few copies are under File > Show Earlier Versions.
 
 ### Fixed
 

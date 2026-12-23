@@ -1,6 +1,5 @@
 """The main window: menu bar, tabs, project load and save."""
 
-import contextlib
 import logging
 import sys
 import json
@@ -88,6 +87,11 @@ class MainWindow(QMainWindow):
         self.source_preferences = SourcePreferences.load()
         self._project_path = None
         self._dirty = False
+        # a copy kept before a write, noted for the next start until it is saved or given
+        # up; and, for one opened again after a crash, the file it was a version of
+        from ..project_backups import Unsaved
+        self._unsaved = Unsaved()
+        self._kept_from = None
 
         # Build tabs
         self.tabs = QTabWidget()
@@ -119,6 +123,7 @@ class MainWindow(QMainWindow):
         self.devices_tab.changed.connect(self._mark_dirty)
         self.activities_tab.changed.connect(self._mark_dirty)
         self.settings_tab.changed.connect(self._settings_changed)
+        self.update_tab.keep_before_write = self.keep_before_write
         self.update_tab.flash_succeeded.connect(self._retire_flashed_devices)
         self.update_tab.migrate_requested.connect(self.change_remote)
 
@@ -232,7 +237,9 @@ class MainWindow(QMainWindow):
     def flash_file(self):
         """Write any configuration file, such as a backup, as `concordance -C` would."""
         from .flash_file import flash_file_dialog
-        flash_file_dialog(self, user_folder("generated"))
+        # it writes a file, not this project, but a crash would take unsaved work with it
+        flash_file_dialog(self, user_folder("generated"),
+                          lambda: not self._dirty or self.keep_before_write())
 
     def configure_sources(self):
         dialog = SourceSettingsDialog(self.source_preferences, self)
@@ -407,6 +414,37 @@ class MainWindow(QMainWindow):
             return not self._dirty               # a cancelled Save As keeps us here
         return answer == QMessageBox.StandardButton.Discard
 
+    def keep_before_write(self) -> bool:
+        """Put the project on screen on disk before the remote is written. False: it
+        could not be, and the person called the write off."""
+        from .. import problems, project_backups
+        self.settings_tab.save()
+        owner = self._project_path or self._kept_from
+        try:
+            kept = project_backups.keep_before_write(
+                self.project, owner, self._suggested_project_path().stem)
+        except Exception as exc:               # noqa: BLE001 - whatever it was, ask
+            logging.getLogger(__name__).warning("keeping the project before a write: %s",
+                                                exc, exc_info=True)
+            why = (problems.why_not_written(exc) if isinstance(exc, OSError)
+                   else problems.sentence_start(str(exc)))
+            box = QMessageBox(QMessageBox.Icon.Warning, "Flash to Remote", problems.say(
+                "write.project_not_kept", why=why,
+                folder=str(project_backups.folder_for(owner))), parent=self)
+            write = box.addButton("Write anyway", QMessageBox.ButtonRole.AcceptRole)
+            cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(cancel)
+            box.exec()
+            return box.clickedButton() is write
+        if kept is not None and (self._dirty or (owner and not Path(owner).exists())):
+            self._unsaved.note(kept, owner)
+        return True
+
+    def _project_replaced(self):
+        """Another project is on screen: the last one was saved or given up."""
+        self._unsaved.drop()
+        self._kept_from = None
+
     def _retire_flashed_devices(self, device_ids):
         """Make a successful flash's one-time device flags durable in the project."""
         if not retire_new_devices(self.project, device_ids):
@@ -558,6 +596,7 @@ class MainWindow(QMainWindow):
         self.project.update(project)
         self._project_path = None
         self._dirty = False
+        self._project_replaced()
         self._reload_tabs()
 
     def open_project(self):
@@ -600,6 +639,7 @@ class MainWindow(QMainWindow):
         changes = Counter()
         data = project_devices.normalise_project(raw, changes=changes)
         repaired = recording_repair.repair(data)
+        self._project_replaced()
         try:
             self.project.clear()
             self.project.update(data)
@@ -613,7 +653,8 @@ class MainWindow(QMainWindow):
             self._dirty = False
             self._reload_tabs()
             raise
-        _remember_project(self._project_path)
+        if rewrite:                              # an earlier version is not the project
+            _remember_project(self._project_path)
         self._say_dangling()
         converted = native - project_devices.native_only(self.project)
         updates = [f"{count} {kind}" + ("s" if count != 1 else "")
@@ -704,14 +745,15 @@ class MainWindow(QMainWindow):
     def show_backups(self):
         """Open the folder of this project's earlier versions, to open one from there."""
         from .. import project_backups
-        if not self._project_path:
+        owner = self._project_path or self._kept_from
+        if not owner and not project_backups.history(None):
             QMessageBox.information(
                 self, "Earlier versions",
                 "Earlier versions are kept each time a project is saved. Save this one "
                 "first.")
             return
-        folder = project_backups.folder_for(self._project_path)
-        if not project_backups.history(self._project_path):
+        folder = project_backups.folder_for(owner)
+        if not project_backups.history(owner):
             QMessageBox.information(
                 self, "Earlier versions",
                 f"No earlier version of this project yet. Each time it is saved, the "
@@ -728,12 +770,69 @@ class MainWindow(QMainWindow):
             problem_box.report(self, "Open an Earlier Version", e, "open", path)
             return
         # The earlier version is this project's, unsaved: Save puts it back in place of
-        # the current one (which is kept as a backup in turn), not into Backups.
+        # the current one (which is kept as a backup in turn), not into Backups. One kept
+        # before a write and never saved has no file: Save asks where.
         self._project_path = current
-        _remember_project(current)
+        if current:
+            _remember_project(current)
+        self._kept_from = owner
         self._mark_dirty()
         self.status.showMessage(
             f"Opened the version saved in {Path(path).name} - save to keep it", 15000)
+
+    def offer_unsaved_project(self) -> bool:
+        """After an Afterglow that ended without closing: the project it kept before a
+        write, if that holds changes no saved file has, opened as an unsaved project or
+        not. Whether one was opened."""
+        from .. import project_backups
+        opened = False
+        for left in project_backups.left_behind():
+            if opened:                   # one at a time: the next start offers the rest
+                left.release()
+                continue
+            if not self._wants_unsaved(left):
+                left.drop()
+                continue
+            try:
+                self._load_project_file(left.copy, rewrite=False)
+            except Exception as exc:                 # noqa: BLE001 - start-up must go on
+                problem_box.report(self, "Unsaved Project", exc, "open", left.copy)
+                left.drop()
+                continue
+            opened = True
+            self._project_path = None
+            self._kept_from = left.project_path      # where Save As starts
+            self._unsaved.note(left.copy, left.project_path)     # this window's now
+            left.drop()
+            self._mark_dirty()
+            self.status.showMessage(
+                "Opened the project kept before the last write - save to keep it", 15000)
+        return opened
+
+    def _wants_unsaved(self, left) -> bool:
+        when = left.kept_at
+        when = f"{when.day} {when:%B %Y} at {when:%H:%M}"
+        from .. import project_backups
+        what = (f"It is '{project_backups.name_of(left.project_path)}' as it was on {when}, "
+                "with changes that had not been saved. It opens as an unsaved project, and "
+                f"your own file stays as it is:\n{left.project_path}"
+                if left.project_path else
+                f"It is a project that had never been saved, as it was on {when}. It opens "
+                "as an unsaved project.")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Unsaved project")
+        box.setText("Afterglow did not close normally. Open the project it kept just "
+                    "before writing to the remote?")
+        box.setInformativeText(
+            f"{what}\n\nIf you do not open it, it stays with the earlier versions (File > "
+            f"Show Earlier Versions...) in\n{left.copy.parent}")
+        yes = box.addButton("Open", QMessageBox.ButtonRole.AcceptRole)
+        no = box.addButton("Do not open", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(yes)
+        box.setEscapeButton(no)
+        box.exec()
+        return box.clickedButton() is yes
 
     def open_bundle(self, path):
         """Unpack a shareable project into a folder of its own and work on it there."""
@@ -752,6 +851,7 @@ class MainWindow(QMainWindow):
         self.project.clear()
         self.project.update(drop_retired_fields(data))
         self._project_path = str(folder / "project.json")
+        self._project_replaced()
         self._reload_tabs()
         if not self._write_project(folder / "project.json"):
             self._mark_dirty()          # only in the window; the failure was said
@@ -837,6 +937,7 @@ class MainWindow(QMainWindow):
             self.project.clear()
             self.project.update(data)
             self._project_path = None
+            self._project_replaced()
             self._dirty = True                   # imported, and not saved anywhere yet
             self._reload_tabs()
             # Everything this config can teach goes into the library: unseen protocols,
@@ -898,8 +999,8 @@ class MainWindow(QMainWindow):
         that is not taken yet - "Harmony 550.json". It suggested "project.json", which the
         window names after its folder, so every project saved that way was "Projects".
         `project`: one not yet in the window (a moved copy), named after its remote."""
-        if project is None and self._project_path:
-            return Path(self._project_path)
+        if project is None and (self._project_path or self._kept_from):
+            return Path(self._project_path or self._kept_from)
         from .. import remotes
         project = self.project if project is None else project
         try:
@@ -934,7 +1035,6 @@ class MainWindow(QMainWindow):
         """Save the project to ``path``, whole or not at all; False, said, if it failed.
         Written beside it first and moved over it, so a crash or a full disk part-way
         leaves the previous version where it was, not half of the new one."""
-        import os
         from .. import project_backups, recording_repair
         self.settings_tab.save()
         try:
@@ -943,13 +1043,9 @@ class MainWindow(QMainWindow):
             logging.getLogger(__name__).warning("backup of %s: %s", path, exc)
         recording_repair.stamp(self.project)
         target = Path(path)
-        temporary = target.with_name(target.name + ".saving")
         try:
-            temporary.write_text(json.dumps(self.project, indent=2), encoding="utf-8")
-            os.replace(temporary, target)
+            project_backups.write_whole(target, json.dumps(self.project, indent=2))
         except OSError as exc:
-            with contextlib.suppress(OSError):
-                temporary.unlink()
             from .. import problems
             logging.getLogger(__name__).warning("saving %s: %s", target, exc, exc_info=True)
             why = problems.why_not_written(exc)
@@ -958,6 +1054,7 @@ class MainWindow(QMainWindow):
                 problems.say("save.failed", folder=str(target.parent), why=why))
             return False
         self._mark_clean()
+        self._unsaved.drop()
         _remember_project(str(path))
         self.status.showMessage(f"Saved {Path(path).name}", 5000)
         return True
@@ -1012,6 +1109,7 @@ class MainWindow(QMainWindow):
         if not self._keep_or_discard_changes():
             event.ignore()
             return
+        self._unsaved.drop()
         self._stop_builds()
         if self._detail is not None:
             self._detail.close()
@@ -1607,7 +1705,7 @@ def main():
     _folder_access_check(win)
     _driver_reminder(win)
     _usb_link_offer(win)
-    if not win.reopen_last_project():
+    if not win.offer_unsaved_project() and not win.reopen_last_project():
         from .default_remote import ask_at_first_start
         win.start_with_default_remote(ask_at_first_start(win))
     # after the window and whatever it asked at start: never in their way

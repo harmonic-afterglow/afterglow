@@ -1141,6 +1141,9 @@ class UpdateTab(QWidget):
         self.project  = project
         self.settings = settings_tab
         self.worker   = None
+        # puts the project on disk before a write; False calls the write off. The window
+        # sets it: which file the project has, and whether it is saved, are the window's
+        self.keep_before_write = lambda: True
         self._building_new_device_ids = ()
         self._built_new_device_ids = ()
         layout = QVBoxLayout(self)
@@ -1682,6 +1685,8 @@ class UpdateTab(QWidget):
             backup = self._confirm_experimental(profile)
             if backup is None:
                 return
+        if not self.keep_before_write():
+            return
         out_path = self.out_path()
         options = {"backup": str(backup)} if backup else {}
         # The welcome on "first flash only": built without it, and the write builds it

@@ -196,6 +196,10 @@ TEXT = {
         "in this window. Use File > Save Project As to save it somewhere else, such as "
         "the Desktop."),
     # writing
+    "write.project_not_kept": (
+        "Before each write Afterglow keeps a copy of the project as it is on screen. "
+        "This time it could not, in {folder}. {why}\n\nIf Afterglow stops during the "
+        "write, changes you have not saved are lost. Write to the remote anyway?"),
     "write.built_file_gone": (
         "The configuration Afterglow just built ({file}) is missing, so nothing was "
         "written. Build again; if it happens again, " + REPORT[0].lower() + REPORT[1:]),

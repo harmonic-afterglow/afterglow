@@ -85,7 +85,8 @@ def _fits(parent, path: Path) -> bool:
     return fits(parent, plan.profile, path, "flash", plan.wanted.get("skin"))
 
 
-def flash_file_dialog(parent, start: Path | None = None) -> None:
+def flash_file_dialog(parent, start: Path | None = None, before_write=None) -> None:
+    """`before_write`: asked once the write is confirmed; False calls it off."""
     dialog = FlashFileDialog(parent, start)
     if not dialog.exec():
         return
@@ -101,6 +102,8 @@ def flash_file_dialog(parent, start: Path | None = None) -> None:
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         QMessageBox.StandardButton.Cancel)
     if answer != QMessageBox.StandardButton.Yes:
+        return
+    if before_write is not None and not before_write():
         return
     ok, message, _result = run_with_progress(
         parent, "flash", TITLE, f"Writing {path.name}. Do not unplug the remote.",
