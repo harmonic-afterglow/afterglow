@@ -23,12 +23,12 @@ KEYS = {"Activities": 0x81, "Device": 0x8A, "Media": 0xA6, "Info": 0xB3, "Channe
 SLIM = {"Activities": 0xB5, "Device": 0xB7, "Info": 0xA3, "ChannelUp": 0x83,
         "VolumeUp": 0x86, "VolumeDown": 0x8A, "VolumeMute": 0x99, "NumberPlus": 0xA6,
         "Number1": 0x92, "Number5": 0xAB}
-OWN_KEYS = {39: {**KEYS, "VolumeMute": 0x94}, 45: SLIM}
+OWN_KEYS = {39: {**KEYS, "VolumeMute": 0x94}, 44: SLIM, 45: SLIM}
 
 
 def beside_the_screen(skin: int) -> tuple[tuple[int, ...], int]:
     """The codes of the keys beside the screen, and the height of a row."""
-    return (THREE_ROWS, 42) if skin == 45 else (SCREEN_KEYS, 32)
+    return (THREE_ROWS, 42) if skin in (44, 45) else (SCREEN_KEYS, 32)
 
 
 LETTERS = " !'()+-./0123456789:?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -359,7 +359,7 @@ def letters(payload: bytes) -> dict[str, str]:
             for number, character in enumerate(LETTERS) if character != " "}
 
 
-BOARDS = {15: "1.8.0", 17: "2.1.0", 39: "2.2.0", 45: "0.8.0"}
+BOARDS = {15: "1.8.0", 17: "2.1.0", 39: "2.2.0", 44: "0.8.0", 45: "0.8.0"}
 
 
 def header(skin: int = 15, board: str | None = None) -> bytes:

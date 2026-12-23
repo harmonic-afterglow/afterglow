@@ -4,9 +4,9 @@
 We hold no user guide that draws these remotes, which is where ``remote_art.py`` cuts the
 others from. Danny Bloemendaal's harmony-explorations (MIT) has a drawing of each, measured
 off a product photograph, with one outline and one scan code to a key. Its key names are
-matched to a remote's by that code; the 785's has none, and is matched by name. The
-interface's renderer knows neither its clips nor its style sheet, so every part
-is written out as a plain path: what a clip leaves of it, at its place, the printing as its
+matched to a remote's by that code; the 785's and the 720's have none, and are matched by
+name. The interface's renderer knows neither its clips nor its style sheet, so every part is
+written out as a plain path: what a clip leaves of it, at its place, the printing as its
 letters' outlines (in Noto Sans).
 
     python3 tools/harmony_880_art.py SILHOUETTES src/afterglow/library/remotes
@@ -33,7 +33,8 @@ from afterglow.qt.QtGui import (QFont, QFontMetricsF, QGuiApplication,  # noqa: 
 
 NS = "{http://www.w3.org/2000/svg}"
 REMOTES = {"harmony-880": ("h880.svg", 15), "harmony-885": ("h885.svg", 17),
-           "harmony-880-pro": ("h880pro.svg", 39), "harmony-785": ("h785.svg", 45)}
+           "harmony-880-pro": ("h880pro.svg", 39), "harmony-785": ("h785.svg", 45),
+           "harmony-720": ("h720.svg", 44)}
 # what the drawings without scan codes call a key by another name
 NAMED = {"AllOff": "Off", "Clear": "NumberPlus", "Enter": "NumberEnter"}
 WIDTH = 112.0                   # the drawing's width, as the other remotes' are

@@ -174,7 +174,7 @@ def test_experimental_and_verified_are_explained(qapp_or_skip):
         assert ("only in an emulator" if profile.tried else "tried on few remotes") \
             in status_meaning(profile), profile.id
     assert {p.id for p in experimental if p.tried} == {
-        "harmony-785", "harmony-880", "harmony-885", "harmony-880-pro"}
+        "harmony-720", "harmony-785", "harmony-880", "harmony-885", "harmony-880-pro"}
     dialog = ChooseRemoteDialog(remote_profiles(), "Your remote", "Which?")
     texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
     assert "Experimental:" in texts and "Verified:" in texts

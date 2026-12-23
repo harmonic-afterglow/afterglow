@@ -30,7 +30,7 @@ GSPM = ("harmony-one", "harmony-650", "harmony-700", "harmony-800", *FIVE_XX)
 SMALL_GSPM = ("harmony-one", "harmony-650", "harmony-700", *FIVE_XX)   # all but the 800
 ARCH_7 = ("harmony-688",)
 THOUSAND = ("harmony-1000",)
-ARCH_8 = ("harmony-785", "harmony-880", "harmony-885", "harmony-880-pro")
+ARCH_8 = ("harmony-720", "harmony-785", "harmony-880", "harmony-885", "harmony-880-pro")
 
 # (remotes, fact patterns, reason): one entry per loss. A fact is "<device or activity
 # name>/<what>" as `facts` names it; the patterns are fnmatch patterns over it.

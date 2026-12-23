@@ -5,8 +5,9 @@ A project names keys the way every Harmony remote's software does - `VolumeUp`,
 page binds key `0x80 | scan`. The 880, the 885 and the 880 Pro share one keyboard matrix,
 but not what is printed on it: the 885 has the four colour keys, the 880 two arrows where
 two of them are, and the 880 Pro Sound and Picture and a mute key in another place. The 785
-has a matrix of its own, with three keys on each side of the screen instead of four. So a
-code is read with the remote's own table, by its skin.
+and the 720 have a matrix of their own, with three keys on each side of the screen instead
+of four, and the 720 lacks the colour keys. So a code is read with the remote's own table, by
+its skin.
 
 Format reference: docs/harmony_880/image.md
 """
@@ -108,6 +109,7 @@ SKINS = {
     39: Keypad("Harmony 880 Pro", {
         **_SHARED, "Sound": 0x0B, "Picture": 0x28, "DownArrow": 0x13, "VolumeMute": 0x14,
         "PrevChannel": 0x34, "UpArrow": 0x3C}),
+    44: Keypad("Harmony 720", dict(_SLIM), **_THREE_ROWS),
     45: Keypad("Harmony 785", {
         **_SLIM, "Red": 0x1A, "Green": 0x3F, "Yellow": 0x1C, "Blue": 0x0C}, **_THREE_ROWS),
 }

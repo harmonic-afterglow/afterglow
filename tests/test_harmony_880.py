@@ -16,7 +16,8 @@ from afterglow.backends.harmony_880 import (
     backend, container, gspm, importing, keys, labels, reading, ui_index)
 from conftest import ROOT, donors_of
 
-OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45}
+OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45,
+        "harmony-720": 44}
 ARCH_8 = sorted((ROOT / "configs" / "880").glob("*.ezhex"))
 needs_configs = pytest.mark.skipif(not ARCH_8, reason="no arch-8 configurations in configs/880")
 
@@ -140,7 +141,7 @@ def test_a_letter_nothing_reads_is_a_question_mark_and_is_said(letters, monkeypa
 def test_each_remote_has_its_own_keys():
     names = {skin: keypad.name for skin, keypad in keys.SKINS.items()}
     assert names == {15: "Harmony 880", 17: "Harmony 885", 39: "Harmony 880 Pro",
-                     45: "Harmony 785"}
+                     44: "Harmony 720", 45: "Harmony 785"}
     assert keys.SKINS[15].name_of(0x94) == "UpArrow"
     assert keys.SKINS[17].name_of(0x94) == "Red"
     assert keys.SKINS[39].name_of(0x94) == "VolumeMute"
@@ -369,9 +370,9 @@ def test_a_code_looked_up_for_a_project_of_theirs_is_answered(remote, letters):
     assert not backend.capability(unmodulated, profile)["supported"]
 
 
-@pytest.mark.parametrize("skin", [37, 44, 47])
+@pytest.mark.parametrize("skin", [37, 47])
 def test_relatives_no_configuration_was_read_of_are_not_offered(skin):
-    """The Monster AV-100, 720 and 882: the same architecture, other remotes."""
+    """The Monster AV-100 and 882: the same architecture, other remotes."""
     with pytest.raises(remotes.UnknownRemote):
         remotes.identify(made.header(skin))
     assert skin not in keys.SKINS

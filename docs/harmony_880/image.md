@@ -1,26 +1,27 @@
-# Harmony 880, 885, 880 Pro and 785 `TPTP` configuration
+# Harmony 880, 885, 880 Pro, 785 and 720 `TPTP` configuration
 
-The Harmony 880, 885, 880 Pro and 785 are architecture 8. Their configuration is an indexed image
-of the Harmony One's family ([../harmony_one/README.md](../harmony_one/README.md)): the
-master section index, the two-lane checksum, the command index, contexts, action lists,
-state variables, timers and fonts read by the One's rules. This document records where
-arch 8 differs, and what each part means on these remotes.
+The Harmony 880, 885, 880 Pro, 785 and 720 are architecture 8. Their configuration is an
+indexed image of the Harmony One's family
+([../harmony_one/README.md](../harmony_one/README.md)): the master section index, the
+two-lane checksum, the command index, contexts, action lists, state variables, timers and
+fonts read by the One's rules. This document records where arch 8 differs, and what each
+part means on these remotes.
 
 **Status: experimental, and run only in an emulator.** Afterglow opens these configurations
 as projects, builds one from a project (`backends/harmony_880/generate.py`) and writes it.
-Builds have run in an emulator with the 880's, the 880 Pro's and the 785's own firmware, and
-libconcord has written them to it. **No build has been written to a real remote.** The 885
-was emulated with the 880's firmware under its own skin number, because no copy of the 885's
-is held. (harmony-explorations reports one configuration of Logitech's, with a change of its
-own, written to a real 885 by the same steps.) What is marked [emulator] below was seen there
-and nowhere else. A rebuild was also compared with Logitech's file structure by structure,
-code by code and key by key.
+Builds have run in an emulator with the 880's, the 880 Pro's, the 785's and the 720's own
+firmware, and libconcord has written them to it. **No build has been written to a real
+remote.** The 885 was emulated with the 880's firmware under its own skin number, because no
+copy of the 885's is held. (harmony-explorations reports one configuration of Logitech's,
+with a change of its own, written to a real 885 by the same steps.) What is marked
+[emulator] below was seen there and nowhere else. A rebuild was also compared with
+Logitech's file structure by structure, code by code and key by key.
 
 Every configuration of architecture 8 we have reads to its last byte and writes back
 unchanged (`backends/harmony_880/container.py`, `read` and `rewrite`): the 880, the 885, an
-880 Pro, a 785, and of their relatives the Monster AV-100 and the 720, which Afterglow does
-not open. A byte no structure owns would be
-kept and counted, and a structure that does not decode named.
+880 Pro, a 785, a 720, and of their relatives the Monster AV-100, which Afterglow does not
+open. A byte no structure owns would be kept and counted, and a structure that does not
+decode named.
 
 Much here was first worked out by Danny Bloe in
 [harmony-explorations](https://github.com/dannybloe/harmony-explorations) (MIT licence):
@@ -34,7 +35,7 @@ the firmware's rules. Each was checked against our own configurations.
 | architecture (`PROTOCOL`) | 8 (arch 10, the 890, uses the same cookie) |
 | skin | 15 (880), 17 (885), 39 (880 Pro); 37 (Monster AV-100), 44 (720), 45 (785), 47 (882) |
 | flash | `0x01:0x49`, 2 MiB |
-| board | 1.8.0 (880), 2.1.0 (885), 2.2.0 (880 Pro), 0.8.0 (785) in every file seen |
+| board | 1.8.0 (880), 2.1.0 (885), 2.2.0 (880 Pro), 0.8.0 (785, 720) in every file seen |
 | configuration base | `0x020000` |
 
 Pointers inside the payload are absolute 24-bit addresses from `0x020000`. The profiles name
@@ -138,7 +139,7 @@ dropped, so a device's or an activity's title or variable names it better than i
 name cut short to fit ends in "..". Where both keys of a row do the same, the label is
 one button across the page, as older configurations draw their menus.
 
-**A 785 has three rows**, 42 pixels apart from y 24, so a cell is 64 x 42. Labels, menu
+**A 785 and a 720 have three rows**, 42 pixels apart from y 24, so a cell is 64 x 42. Labels, menu
 pictures and logos keep the 880's sizes; a picture stands on the cell's lower line and a logo
 in the cell's middle.
 
@@ -212,18 +213,18 @@ The others are the same on all three (`keys.py`). `0x92` is Exit, `0x98` Replay,
 `0x83`, Device `0x8a`, Media `0xa6`, Glow `0xa9` and the two keys below the screen, `0x8c` and
 `0xab`. What a key sends does not name it: a Channel key may send "Up".
 
-The 785 has a matrix of its own, and no Media or Glow key:
+The 785 and the 720 share another matrix, and have no Media or Glow key:
 
 | Keys | Codes |
 | --- | --- |
 | Activities, Device, Help, Off | `0xb5`, `0xb7`, `0xb6`, `0xb8` |
 | the two below the screen | `0xbd`, `0xa1` |
 | Up arrow, Down arrow | `0xa4`, `0x81` |
-| Red, Green, Yellow, Blue | `0x9a`, `0xbf`, `0x9c`, `0x8c` |
+| Red, Green, Yellow, Blue (785 alone) | `0x9a`, `0xbf`, `0x9c`, `0x8c` |
 | Menu, Guide, Info, Exit | `0xa2`, `0xbe`, `0xa3`, `0x82` |
 
-The rest is in `keys.py`. No key of a 785 was pressed to find these: each was worked out from
-configurations, by the infrared behind it, the pages it turns and the codes the application
+The rest is in `keys.py`. No key was pressed to find these: each was worked out from
+configurations of both, by the infrared behind it, the pages it turns and the codes the application
 names.
 
 ## Devices
@@ -296,10 +297,10 @@ name.
 
 ## Favourites
 
-Media opens a screen of them in the activity's context. On a 785, which has no such key, a
-button of the activity's first page opens it, "Favorite Channels". A button writes the activity's
-channel variable, and the value's transition dials the number. One with a logo draws the
-picture at its cell's corner, and no text.
+Media opens a screen of them in the activity's context. On a 785 or a 720, which have no
+such key, the last of the activity's buttons opens it, "Favorite Channels", and "Exit" leads
+back. A button writes the activity's channel variable, and the value's transition dials the
+number. One with a logo draws the picture at its cell's corner, and no text.
 
 ## Number senders
 
@@ -320,9 +321,9 @@ The One's records: mode 0 is raw RGB565, mode 1 runs. The screen is 128 x 160.
 
 ## The light
 
-The platform's lists switch the light with `1F e910` and turn it off by a timer. A 785's
-switch one more in the same places, `1F e930`, and `1F e932` where the Glow key's timer ends.
-What that one lights is not known.
+The platform's lists switch the light with `1F e910` and turn it off by a timer. A 785's and
+a 720's switch one more in the same places, `1F e930`, and `1F e932` where the Glow key's
+timer ends. What that one lights is not known.
 
 ## Type icons
 
@@ -393,7 +394,7 @@ configurations held pass them.
 - A variable's count of changes is one byte; the byte after it is 0 in every file held.
 
 What the firmware does with each was read in it by harmony-explorations, on the 880; the
-numbers were compared with every configuration held, the 785's too.
+numbers were compared with every configuration held, the 785's and the 720's too.
 
 `rules.py` holds a build and every file about to be written against this list, the skin and
 the structure of the whole file, and nothing is written when one fails - forced or not. The
@@ -414,8 +415,8 @@ the 880's.
 
 A write erases the old configuration, sends the new one, reads it back, sets the clock and
 restarts the remote. All of this section is [emulator]: libconcord's own code, with its USB
-layer joined to the emulated remote's USB chip, on the 880's firmware and again on the 785's.
-None of it was tried on a real one.
+layer joined to the emulated remote's USB chip, on the 880's firmware and again on the 785's
+and the 720's. None of it was tried on a real one.
 
 - **Interrupted while sending.** The remote starts on a small configuration of its own,
   shows "Go to Website to update settings" and answers over USB. A second write works. The
@@ -427,11 +428,12 @@ None of it was tried on a real one.
   battery goes in, or within about a second and a half after. It never looks at the
   configuration, and a write from there brought back every hung one tried.
 - **Reading in the boot block is wrong.** libconcord identifies the remote there (skin,
-  board and flash as usual, software type 3, firmware 4.0, or 4.2 on a 785). The boot block gives its
-  protocol as 0, for which libconcord expects another packet layout, so what it reads is
-  wrong from the tenth byte on. A backup would be saved without an error, and the check
-  after a good write fails. So Afterglow takes no backup there, treats that failure as
-  "written, not checked", and restarts the remote (`usb.safe_mode_reads` in the profile).
+  board and flash as usual, software type 3, firmware 4.0, or 4.2 on a 785 and a 720). The
+  boot block gives its protocol as 0, for which libconcord expects another packet layout, so
+  what it reads is wrong from the tenth byte on. A backup would be saved without an error,
+  and the check after a good write fails. So Afterglow takes no backup there, treats that
+  failure as "written, not checked", and restarts the remote (`usb.safe_mode_reads` in the
+  profile).
 - **The clock.** The application starts it from the configuration's own date. libconcord
   sets it before the restart, which loses it, so Afterglow sets it again afterwards
   (`usb.clock_after_restart`).
@@ -467,8 +469,8 @@ before it chooses one of them (`app_power_delay`), and says so.
 
 - Whether a configuration Afterglow builds runs on a real remote. In the emulator builds
   start, open their pages and send what the originals send.
-- What a real 885 or 785 reports from its boot block.
-- Whether every key of a 785 is where its configurations say, on a real one.
+- What a real 885, 785 or 720 reports from its boot block.
+- Whether every key of a 785 or a 720 is where its configurations say, on a real one.
 - Which other flash chips these remotes were made with. The application reports one it does
   not know as `FF:FF`, the boot block by its own number; libconcord cannot erase a chip
   missing from its table.
