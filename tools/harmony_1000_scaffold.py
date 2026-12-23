@@ -140,6 +140,8 @@ the screen and the button a favourite sits on - was drawn by this project
 firmware's font files, so text can be laid out the way the remote shows it.
 """
 
+THEME_FILES = ("assets.json", "THEME.md")
+
 README = """\
 # The Harmony 1000 scaffold
 
@@ -153,6 +155,9 @@ hand: run the tool again.
   `Device`, `Activity`, `ActivityStarting` and the Help and Assistant screens, which a
   build makes copies of.
 - `metrics.json`: PrimaSans BT's character widths (backends/harmony_1000/text.py).
+- `assets.json`, `THEME.md`: what a theme may change of these files, and the looks of the
+  screens' texts by name (backends/harmony_1000/theming.py). Written by hand; the tool keeps
+  them.
 
 docs/harmony_1000/generating.md says how a build uses them.
 """
@@ -619,9 +624,13 @@ def main(argv) -> int:
             owner.add(name[len("Device_"):-len("_default")])
     owner -= {"", "Ajuda"}
 
+    # what a theme may change is written by hand, and kept (backends/harmony_1000/theming.py)
+    kept = {name: (out / name).read_bytes() for name in THEME_FILES if (out / name).is_file()}
     if out.exists():
         shutil.rmtree(out)
     (out / "templates" / "menu").mkdir(parents=True)
+    for name, data in kept.items():
+        (out / name).write_bytes(data)
 
     # Logitech's platform: the toolkit, the theme, the stores a remote needs
     jar = out / "jar"

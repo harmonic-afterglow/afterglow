@@ -1,0 +1,84 @@
+{
+ "schema": "afterglow-arch11-theme/1",
+ "remote": "harmony-1000",
+ "theme_files": [
+  "THEME.md",
+  "NOTICE.md",
+  "jar/launch.png",
+  "jar/image/themes/HarmonyDefault/Images",
+  "!jar/image/themes/HarmonyDefault/Images/activities/transport/pause_mask (84x84).png"
+ ],
+ "text": {
+  "title": {
+   "about": "a screen's title, at the top",
+   "colour": [255, 255, 255],
+   "shadow": [121, 121, 121],
+   "size": 14,
+   "bold": true
+  },
+  "topbar": {
+   "about": "the Help button in the top bar",
+   "colour": [255, 255, 255],
+   "shadow": [0, 0, 0],
+   "size": 14,
+   "bold": true
+  },
+  "notice": {
+   "about": "a notice, a question of Help or the Remote Assistant",
+   "colour": [255, 255, 255],
+   "shadow": [0, 0, 0],
+   "size": 14,
+   "bold": true
+  },
+  "tile": {
+   "about": "an activity's or a device's name, under its picture",
+   "colour": [255, 255, 255],
+   "shadow": [97, 110, 119],
+   "size": 12,
+   "bold": true
+  },
+  "caption": {
+   "about": "a caption on a settings screen",
+   "colour": [255, 255, 255],
+   "shadow": [97, 110, 119],
+   "size": 12,
+   "bold": true
+  },
+  "softkey": {
+   "about": "OK and Cancel on a settings screen",
+   "colour": [255, 255, 255],
+   "shadow": [97, 110, 119],
+   "size": 12,
+   "bold": true
+  },
+  "button": {
+   "about": "a command's button, Yes and No, and the options",
+   "colour": [58, 58, 58],
+   "shadow": [148, 148, 148],
+   "size": 11,
+   "bold": true
+  },
+  "slot": {
+   "about": "a command at the edge of an activity's screen, and one that does nothing",
+   "colour": [58, 58, 58],
+   "shadow": [148, 148, 148],
+   "size": 11,
+   "bold": true,
+   "disabled": [204, 204, 204]
+  },
+  "device_button": {
+   "about": "the Devices and Current Activity buttons",
+   "colour": [148, 148, 148],
+   "shadow": [58, 58, 58],
+   "size": 11,
+   "bold": true
+  },
+  "pages": {
+   "about": "a page's number",
+   "colour": [255, 255, 255],
+   "shadow": [0, 0, 0],
+   "size": 10,
+   "bold": false
+  }
+ }
+}

@@ -17,7 +17,8 @@ button. A build writes the rest the way Logitech's server did:
 - every lookup of the running activity - which screen the Activities key, the cradle and
   the slideshow come back to - with an entry per activity;
 - every word of the fixed screens, in the project's language (catalogue.py), laid out
-  (text.py).
+  (text.py);
+- a theme's pictures and text colours, where the project names one (theming.py).
 
 Format reference: docs/harmony_1000/generating.md
 """
@@ -28,7 +29,7 @@ from pathlib import Path
 
 from ... import project_devices
 from . import activities as activity_plan
-from . import activity_screens, catalogue, config, jser, pictures, ssir_sequence
+from . import activity_screens, catalogue, config, jser, pictures, ssir_sequence, theming
 from . import devices as device_lowering
 from . import model as M
 from . import text as T
@@ -150,7 +151,8 @@ def _shows_a_screen(step) -> bool:
 
 
 class Builder:
-    def __init__(self, project: dict, directory: Path, *, library=None, profile=None):
+    def __init__(self, project: dict, directory: Path, *, library=None, profile=None,
+                 theme: Path | None = None):
         if profile is None or not getattr(profile, "activity_screens", None):
             from ... import remotes
             profile = remotes.get("harmony-1000")
@@ -158,13 +160,15 @@ class Builder:
         self.pictures: dict[str, bytes] = {}      # the owner's, by name under image/
         self.project = project
         self.scaffold = Scaffold(directory)
+        self.look = theming.look(directory, theme)
+        self.look.dress(self.scaffold)
         self.words = catalogue.for_project(project)
         self.metrics = self.scaffold.metrics
         self.kit = M.Kit.collect(self.scaffold.context, *self.scaffold.menus.values())
         self.devices, self.skipped = device_lowering.lower(project, library=library)
         self.activities, self.off, skipped = activity_plan.plan(
             project, self.devices, profile)
-        self.skipped += skipped
+        self.skipped += skipped + self.look.notes
         # The devices in the order of their numbers in SsIr.bin, which is Off's order. The
         # firmware keeps a queue for each device: it sends the first one's code, then goes
         # round the others by number, whatever order they were asked in.
@@ -854,7 +858,8 @@ class Builder:
         stamp = (when.year, when.month, when.day, when.hour, when.minute, when.second)
         out = config.Configuration()
         for name, path in self.scaffold.platform:
-            data = path.read_bytes()
+            name = self.look.renamed.get(name, name)
+            data = self.look.files.get(name) or path.read_bytes()
             if name == config.MANIFEST:
                 data = manifest(data, skin=settings.get("skin"), when=when)
             out.put(name, data, stamp)
@@ -890,10 +895,10 @@ def manifest(data: bytes, *, skin=None, when=None) -> bytes:
     return "\r\n".join(out).encode("latin1")
 
 
-def build(project: dict, *, directory: Path, library=None,
-          profile=None) -> tuple[bytes, list[str]]:
+def build(project: dict, *, directory: Path, library=None, profile=None,
+          theme: Path | None = None) -> tuple[bytes, list[str]]:
     """(the configuration's bytes, what was skipped and why)."""
-    builder = Builder(project, directory, library=library, profile=profile)
+    builder = Builder(project, directory, library=library, profile=profile, theme=theme)
     configuration = builder.build()
     return config.write(configuration), builder.skipped
 

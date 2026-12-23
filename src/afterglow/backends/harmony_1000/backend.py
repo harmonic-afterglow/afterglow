@@ -40,7 +40,12 @@ def import_project(source, profile=None, context=None):
             or "imported")
     reader = importing.Reader(payload, paths.logos_dir() / "Imported" / name)
     project = reader.project()
-    project.setdefault("settings", {})["remote"] = getattr(profile, "id", None) or SCAFFOLD
+    settings = project.setdefault("settings", {})
+    settings["remote"] = getattr(profile, "id", None) or SCAFFOLD
+    from . import theming
+    theme = theming.recognised(reader.config, settings["remote"])
+    if theme:
+        settings["theme_folder"] = theme
     return ImportResult(project=project, warnings=tuple(notes + list(reader.notes)))
 
 
@@ -174,7 +179,7 @@ def _entries(payload: bytes) -> dict[str, str]:
 def build_project(project, profile, context) -> BuildResult:
     """Generate a configuration from the project alone and write it out."""
     from ... import limits as shared_limits
-    from ... import press_minimum
+    from ... import press_minimum, themes
     from . import capacity, config, generate
 
     # a device's fewest frames a press sends, as Logitech's own files send it
@@ -195,7 +200,11 @@ def build_project(project, profile, context) -> BuildResult:
     # nothing on the remote checks a configuration before it erases the old one
     counts = capacity.counts(project, profile)
     shared_limits.check(counts)
-    payload, skipped = generate.build(project, directory=directory, profile=profile)
+    theme = themes.build_folder(settings, getattr(profile, "id", None) or SCAFFOLD, context)
+    if theme is not None:
+        context.log(f"With the theme {settings['theme_folder']!r}")
+    payload, skipped = generate.build(project, directory=directory, profile=profile,
+                                      theme=theme)
     configuration = config.read(payload)
     _fits(payload, profile, skin)
     pictures = capacity.pictures(payload, profile)
@@ -220,7 +229,8 @@ def build_project(project, profile, context) -> BuildResult:
                     "pictures": pictures},
         changes={"skipped": list(skipped)},
         metadata={"backend": "harmony-1000", "generator": "from-project",
-                  "scaffold": str(directory), "size": len(payload)},
+                  "scaffold": str(directory), "theme": settings.get("theme_folder"),
+                  "size": len(payload)},
     )
 
 
