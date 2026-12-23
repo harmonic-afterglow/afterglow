@@ -2,7 +2,7 @@
 for a remote whose profile offers them."""
 import pytest
 
-from afterglow import remotes
+from afterglow import backends, build_service, imaging, remotes, themes
 
 Image = pytest.importorskip("PIL.Image")
 
@@ -101,7 +101,7 @@ def test_how_long_each_picture_shows_is_kept_only_when_it_is_not_the_remote_s_ow
 
 def test_a_picture_that_is_gone_is_said(tab):
     settings = tab(background_picture="gone.png", slideshow_pictures=["lost.png"])
-    assert settings.background.shown.text() == "gone.png (missing)"
+    assert settings.background.said.text() == "gone.png (missing)"
     assert settings.slideshow.list.item(0).text() == "lost.png (missing)"
 
 
@@ -125,3 +125,104 @@ def test_the_rows_show_only_where_the_remote_has_them(tab, remote):
     offered = remotes.get(remote).settings_fields
     assert settings.form.isRowVisible(settings.background) == ("background" in offered)
     assert settings.form.isRowVisible(settings.slideshow) == ("slideshow" in offered)
+
+
+BOTH = [r.id for r in remotes.load_all() if {"theme", "background"} <= set(r.settings_fields)]
+FILES = {"harmony-1000": "jar/image/themes/HarmonyDefault/Images/DefaultBackground (320x240).png"}
+
+
+@pytest.fixture
+def theme(monkeypatch, tmp_path):
+    """Puts a theme among the owner's, holding this picture and else nothing."""
+    from afterglow import paths
+    monkeypatch.setattr(paths, "user_folder", lambda kind: tmp_path / "home" / kind)
+
+    def made(remote, name, picture=None, manifest="{}", file=None):
+        folder = themes.folder(remote) / name
+        folder.mkdir(parents=True)
+        (folder / "assets.json").write_text(manifest)
+        if picture is not None:
+            path = folder / (file or FILES.get(remote, "images/background.png"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(picture)
+        return folder
+    return made
+
+
+def _red(remote):
+    wide, high = remotes.get(remote).picture_size("background")
+    return imaging.encode([[(200, 30, 30, 255)] * wide] * high)
+
+
+def _choose(settings, name):
+    settings.theme.setCurrentIndex(settings.theme.findData(name))
+    settings.theme.activated.emit(settings.theme.currentIndex())
+
+
+def test_every_remote_with_themes_and_a_background_says_which_file_it_is():
+    assert {"harmony-1000", "harmony-880", "harmony-885", "harmony-880-pro"} <= set(BOTH)
+    for remote in BOTH:
+        assert hasattr(backends.for_profile(remotes.get(remote)), "theme_background"), remote
+
+
+@pytest.mark.parametrize("remote", BOTH)
+def test_the_background_row_says_the_theme_s_picture_as_soon_as_the_theme_is_chosen(
+        tab, theme, remote):
+    theme(remote, "Red", _red(remote))
+    settings = tab(remote)
+    row = settings.background
+    assert (row.said.text(), row.shown.pixmap().isNull()) == ("The remote's own", True)
+    _choose(settings, "Red")
+    assert row.said.text() == "The theme's picture"
+    assert row.shown.pixmap().toImage().pixelColor(5, 5).red() == 200
+    assert not row.reset_btn.isVisibleTo(row)
+    settings.save()
+    assert "background_picture" not in settings.project["settings"]
+    _choose(settings, "")
+    assert (row.said.text(), row.shown.pixmap().isNull()) == ("The remote's own", True)
+    # and in a project opened with it
+    assert tab(remote, theme_folder="Red").background.said.text() == "The theme's picture"
+
+
+@pytest.mark.parametrize("remote", BOTH)
+def test_a_theme_without_a_background_of_its_own_leaves_the_remote_s(tab, theme, remote):
+    """None, the example's copied and left as it was, or a theme that is gone."""
+    theme(remote, "Icons only")
+    standing = build_service.find_scaffold(remote)
+    if remote.startswith("harmony-88"):
+        standing = standing.parent / "harmony-880"
+    theme(remote, "Copied",
+          (standing / FILES.get(remote, "images/background.png")).read_bytes())
+    for name in ("Icons only", "Copied", "Gone"):
+        assert tab(remote, theme_folder=name).background.said.text() == "The remote's own"
+
+
+@pytest.mark.parametrize("remote", BOTH)
+def test_the_owner_s_picture_is_named_over_the_theme_s(tab, theme, pick, remote):
+    theme(remote, "Red", _red(remote))
+    settings = tab(remote, theme_folder="Red")
+    row = settings.background
+    pick("blue")
+    row.choose_btn.click()
+    assert row.said.text() == row.name and row.name.startswith("holiday")
+    assert row.shown.pixmap().toImage().pixelColor(5, 5).blue() == 255
+    assert row.reset_btn.isVisibleTo(row) and row.reset_btn.text() == "Use the theme's"
+    _choose(settings, "")
+    assert row.said.text() == row.name and row.reset_btn.text() == "Use the remote's own"
+    _choose(settings, "Red")
+    row.reset_btn.click()
+    assert row.said.text() == "The theme's picture"
+
+
+def test_an_880_theme_that_names_its_background_itself_is_shown_with_it(tab, theme):
+    theme("harmony-880", "Named", _red("harmony-880"), file="sky.png",
+          manifest='{"pictures": {"background": {"file": "sky.png"}}}')
+    settings = tab("harmony-880", theme_folder="Named")
+    assert settings.background.said.text() == "The theme's picture"
+
+
+@pytest.mark.parametrize("manifest", ["not json", "[]", '{"pictures": []}'])
+def test_a_theme_that_cannot_be_read_does_not_stop_remote_settings(tab, theme, manifest):
+    theme("harmony-880", "Broken", _red("harmony-880"), manifest=manifest)
+    assert tab("harmony-880", theme_folder="Broken").background.said.text() == \
+        "The remote's own"

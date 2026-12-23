@@ -252,6 +252,13 @@ def files(folder: Path) -> dict[str, Path]:
             for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
+def replaced(folder: Path, name: str, stands: Path) -> Path | None:
+    """A theme's own file for ``name``, None where it has none or has the scaffold's
+    (``stands``) as it was, as a theme copied from the example does."""
+    path = files(folder).get(name.casefold())
+    return path if path and path.read_bytes() != stands.read_bytes() else None
+
+
 def unused(folder: Path, used) -> list[str]:
     """The files of a theme that no part of the remote is drawn with, the texts that go
     with it aside: a picture under a mistyped name would otherwise just not show."""

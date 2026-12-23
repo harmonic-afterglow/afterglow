@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from importlib import import_module
+from pathlib import Path
 from .contracts import BuildContext as BuildContext
 from .contracts import BuildResult as BuildResult
 from .contracts import ImportResult as ImportResult
@@ -79,6 +80,23 @@ def translations(profile) -> tuple[str, ...]:
     except LookupError:
         return ()
     return tuple(found()) if callable(found) else ()
+
+
+def theme_background(profile, theme: str) -> Path | None:
+    """The picture the theme of this name puts behind `profile`'s screens, for a remote
+    whose owner can choose one too; None where it leaves the remote's own there, is not on
+    this computer or cannot be read. The backend's `theme_background(scaffold, folder)`
+    knows which of a theme's files that is."""
+    from .. import build_service, themes
+    found = getattr(for_profile(profile), "theme_background", None)
+    folder = themes.path(profile.id, theme)
+    scaffold = build_service.find_scaffold(profile.id) if found and folder else None
+    if scaffold is None:
+        return None
+    try:
+        return found(Path(scaffold), folder)
+    except (OSError, ValueError, AttributeError, TypeError):     # a build says what is wrong
+        return None
 
 
 def limits(profile, project) -> list:

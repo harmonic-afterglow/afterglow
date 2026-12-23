@@ -274,6 +274,14 @@ def space_used(payload: bytes, _profile=None) -> dict:
     return capacity.space_used(payload)
 
 
+def theme_background(scaffold: Path, theme: Path) -> Path | None:
+    """The picture a theme puts behind the screens, None where it leaves the scaffold's."""
+    from ... import themes
+    from . import generate, theming
+    name = f"{theming.JAR}image/{generate.BACKGROUND}"
+    return themes.replaced(theme, name, scaffold / name)
+
+
 def translations() -> list[str]:
     """The languages this remote's words are translated into (catalogue.translations)."""
     from . import catalogue

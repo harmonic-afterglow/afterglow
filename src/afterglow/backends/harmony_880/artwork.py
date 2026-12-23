@@ -118,6 +118,14 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
     return folder, found, notes
 
 
+def own_file(directory, theme: Path, role: str) -> Path | None:
+    """The theme's own file for one picture, as `look` takes it."""
+    name = manifest(directory)["pictures"][role]["file"]
+    entry = themes.manifest_of(theme).get("pictures", {}).get(role)
+    named = (entry.get("file") if isinstance(entry, dict) else entry) or name
+    return themes.replaced(theme, str(named), source(directory) / name)
+
+
 def _typeface_problem(path: Path, theme: Path) -> list[str]:
     try:
         face = bdf.Bitmap.read(path)

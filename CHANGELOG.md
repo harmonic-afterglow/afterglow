@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Themes: every picture the screens are made of, the picture while the remote starts, and
     the colour, shadow, size and weight of each kind of text. A picture of the wrong size
     is refused by name. The typeface is the remote's own and stays. Seen in emulators only.
+    On Remote Settings, "Background picture" says when it is the theme's.
   - Not there yet: RF devices and the remote's built-in tutorial.
 - **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software
@@ -66,6 +67,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Themes: the picture on the Off screen and the typeface, as on the One.
   - Every word the remote shows is translatable, in English and Bulgarian; a device's
     name can be in Cyrillic or Greek too.
+    A configuration read back keeps its language, and one in a language Afterglow has
+    no words for says so.
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
     drawn as the 670, whose case it shares.
@@ -89,7 +92,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Cyrillic or Greek too, and read back as they were.
   - Themes: every picture on the screens, the typeface, and the colours of the text. A
     picture of the wrong size is refused by name. A picture you chose yourself on Remote
-    Settings is shown instead of the theme's.
+    Settings is shown instead of the theme's. "Background picture" there says which it is.
   - The keys view draws all three remotes, from Danny Bloemendaal's harmony-explorations.
   - Every file is held against the remote's own rules before it is written, and one that
     breaks them is refused.
@@ -172,6 +175,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Change model no longer saves protocol definitions nothing uses.** One copied in with
   a command from another device stayed when another model took that command's place. A
   definition a command still needs is kept.
+- **Harmony 600, 650, 665 and 700: a translation put in the locale folder is offered in
+  Remote Settings**, as on the One. It could be built in, but not chosen.
 
 ## [0.3.0] - 2026-12-22
 

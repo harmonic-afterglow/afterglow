@@ -5,6 +5,7 @@ the tool does not crash - it quietly cannot express something, or expresses it a
 something else, which is how a donor's DVD player became a television.
 """
 import json
+from pathlib import Path
 
 import pytest
 from conftest import ROOT
@@ -498,6 +499,24 @@ def test_a_translation_is_offered_because_its_file_is_there(remote):
     generate = importlib.import_module(f"afterglow.backends.{profile.backend.replace('-', '_')}.generate")
     built = generate.build({**PROJECT, "settings": {"locale": "bg"}})
     assert built["image"] and not built["skipped"]
+
+
+def test_every_remote_with_translators_files_offers_what_is_put_there(monkeypatch):
+    """A backend with a locale folder tells Remote Settings which languages are in it: the
+    600, 650, 665 and 700 built in them, and never offered one."""
+    import importlib
+
+    from afterglow import backends, remotes
+    asked = set()
+    for profile in remotes.load_all():
+        package = importlib.import_module(backends.for_profile(profile).__name__.rpartition(".")[0])
+        if (Path(package.__file__).parent / "locale").is_dir():
+            catalogue = importlib.import_module(f"{package.__name__}.catalogue")
+            monkeypatch.setattr(catalogue, "translations", lambda: ["fr"])
+            assert backends.translations(profile) == ("fr",), profile.id
+            assert "language" in profile.settings_fields, profile.id
+            asked.add(profile.id)
+    assert {"harmony-650", "harmony-700", "harmony-one", "harmony-688"} <= asked
 
 
 @pytest.mark.parametrize("header", [

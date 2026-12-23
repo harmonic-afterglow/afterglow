@@ -156,6 +156,12 @@ def drawn_labels(project, profile, kind, wanted, context) -> list | None:
     return out
 
 
+def theme_background(scaffold: Path, theme: Path) -> Path | None:
+    """The picture a theme puts behind the screens, None where it leaves the scaffold's."""
+    from . import artwork
+    return artwork.own_file(scaffold, theme, "background")
+
+
 def translations() -> list[str]:
     """The languages a build's words can be in (catalogue.py, locale/<language>.po)."""
     return catalogue.translations()

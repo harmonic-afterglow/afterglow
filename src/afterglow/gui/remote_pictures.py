@@ -16,6 +16,7 @@ from ..qt.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QList
 from .activity_buttons import _find_image as find_logo, save_logo
 
 SHOWN = QSize(96, 72)
+NAME_WIDTH = 240                 # a longer file name is cut in its middle
 FILES = "Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp)"
 
 
@@ -60,23 +61,26 @@ def _pixmap(name) -> QPixmap | None:
 
 
 class BackgroundPicture(QWidget):
-    """The picture behind every screen: the remote's own, or one of the owner's."""
+    """The picture behind every screen: one of the owner's, else the theme's, else the
+    remote's own - as a build chooses."""
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.size_ = (320, 240)
-        self.name = None
+        self.name = self.theme = None
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         self.shown = QLabel()
         self.shown.setAlignment(Qt.AlignmentFlag.AlignCenter)
         row.addWidget(self.shown)
+        self.said = QLabel()
+        row.addWidget(self.said)
         self.choose_btn = QPushButton("Choose...")
         self.choose_btn.setToolTip("Put a picture of your own behind every screen")
         self.choose_btn.clicked.connect(self._choose)
         row.addWidget(self.choose_btn)
-        self.reset_btn = QPushButton("Use the remote's own")
+        self.reset_btn = QPushButton()
         self.reset_btn.clicked.connect(lambda: self._set(None))
         row.addWidget(self.reset_btn)
         row.addStretch(1)
@@ -84,12 +88,28 @@ class BackgroundPicture(QWidget):
 
     def show_name(self, name) -> None:
         self.name = name or None
-        picture = _pixmap(self.name) if self.name else None
+        self._tell()
+
+    def show_theme(self, picture) -> None:
+        """Take the file of the theme's own background, None for a theme without one."""
+        self.theme = picture
+        self._tell()
+
+    def _tell(self) -> None:
+        picture = _pixmap(self.name) if self.name else QPixmap(str(self.theme or ""))
+        picture = None if picture is None or picture.isNull() else picture
         self.shown.setPixmap(QPixmap() if picture is None else picture.scaled(
             SHOWN, Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation))
-        if picture is None:
-            self.shown.setText(f"{self.name} (missing)" if self.name else "The remote's own")
+        self.shown.setVisible(picture is not None)
+        if self.name:
+            text = self.name if picture is not None else f"{self.name} (missing)"
+        else:
+            text = "The theme's picture" if self.theme else "The remote's own"
+        self.said.setText(self.said.fontMetrics().elidedText(
+            text, Qt.TextElideMode.ElideMiddle, NAME_WIDTH))
+        self.said.setToolTip(self.name or "")
+        self.reset_btn.setText("Use the theme's" if self.theme else "Use the remote's own")
         self.reset_btn.setVisible(bool(self.name))
 
     def _set(self, name) -> None:
