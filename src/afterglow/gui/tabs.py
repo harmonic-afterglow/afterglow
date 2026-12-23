@@ -1164,6 +1164,11 @@ class UpdateTab(QWidget):
         btn_row.addStretch()
         btn_row.addWidget(self.cancel_btn)       # at the right edge, away from Flash
         layout.addLayout(btn_row)
+        # why there is no Flash, for a remote whose profile turns writing off
+        self.write_off = QLabel()
+        self.write_off.setWordWrap(True)
+        self.write_off.setVisible(False)
+        layout.addWidget(self.write_off)
 
         # Everything that touches the remote needs libconcord. Say so once, here,
         # rather than failing at the moment the user presses a button.
@@ -1239,12 +1244,21 @@ class UpdateTab(QWidget):
                                   self.project.get("settings", {}).get("skin"))
 
     def _name_the_write(self):
-        """An experimental remote is written the same way, backed up first."""
+        """An experimental remote is written the same way, backed up first. One whose
+        profile turns writing off has no Flash, and the reason stands under the buttons."""
         try:
-            verified = self._profile().verified
+            profile = self._profile()
+            verified, off = profile.verified, profile.write_off
         except LookupError:          # no remote chosen yet: asked once the window is up
-            verified = True
+            verified, off = True, ""
+        self.write_off.setText(
+            f"Flash is off for the {profile.model}. {off} File > Export .ezhex still builds "
+            "the file." if off else "")
+        self.write_off.setVisible(bool(off))
+        if self._reachable and self.progress.isHidden():
+            self.flash_btn.setEnabled(not off)
         self.flash_btn.setToolTip(
+            self.write_off.text() if off else
             "" if verified else "This remote's support is experimental: what is on it is "
             "saved to the Dumps folder before anything is written")
 
@@ -1420,6 +1434,7 @@ class UpdateTab(QWidget):
         self.progress_text.setVisible(busy and not self._text_in_bar)
         if not busy:
             self.cancel_btn.setVisible(False)
+            self._name_the_write()               # Flash stays off where the profile says so
 
     def _cancel_remote(self):
         worker = getattr(self, "_worker", None)
@@ -1655,6 +1670,9 @@ class UpdateTab(QWidget):
         if not self._ready_to_build():
             return
         profile = self._profile()
+        if profile.write_off:
+            QMessageBox.information(self, "Flash to Remote", self.write_off.text())
+            return
         if profile.verified:
             answer = QMessageBox.question(
                 self, "Flash to Remote",
@@ -1712,6 +1730,8 @@ class UpdateTab(QWidget):
         the backup puts it back as it was. Asking for more than one confirmation, or
         checking a read-back byte for byte, stopped no one and failed good writes."""
         from datetime import datetime
+
+        from .. import remotes
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         backup = user_folder("dumps") / f"{profile.id}-before-write-{stamp}.ezhex"
         box = QMessageBox(self)
@@ -1719,7 +1739,11 @@ class UpdateTab(QWidget):
         box.setWindowTitle("Flash to Remote")
         box.setText(f"Build this project and write it to the {profile.model}?")
         tried = (f"no configuration built for it has run on a real {profile.model} yet, "
-                 "only in an emulator. It may not start, or something may not work." if profile.tried else
+                 "only in an emulator. It may not start, or something may not work."
+                 if profile.tried == remotes.EMULATOR else
+                 f"no configuration built for it has run on a real {profile.model} yet, nor "
+                 "in an emulator. It may not start, or something may not work."
+                 if profile.tried else
                  "configurations built for it have been tried on only a few remotes, so "
                  "something may not work.")
         box.setInformativeText(

@@ -108,6 +108,12 @@ TEXT = {
     "build.read_only_write": (
         "Afterglow cannot write to the {model} yet - it can only read its "
         "configurations. Nothing was written."),
+    "build.write_off": (
+        "Afterglow does not write to the {model} yet: {reason} Nothing was written."),
+    "build.nothing_to_send": (
+        "This configuration would do nothing: the {model} cannot send any command of its "
+        "devices ({reason}). Add a device with Find model, or learn its commands, and build "
+        "again."),
     "build.read_only_move": (
         "Afterglow cannot build for the {model} yet, so the project cannot be moved to "
         "it. Your project is unchanged."),
@@ -167,6 +173,9 @@ TEXT = {
     "left_out.command": (
         "{command} on {device} was left out of this build: the {model} cannot send it "
         "({reason}). Learn it again, or add the device again with Find model."),
+    "left_out.device": (
+        "{device} can do nothing in this build: the {model} cannot send any of its commands "
+        "({reason}). To use it, add it again with Find model or learn its commands."),
     "left_out.key": ("What {slot} did in {holder} was left out - it sent a command this "
                      "remote cannot send."),
     "left_out.key_steps": ("Some steps on {slot} in {holder} were left out - they sent a "

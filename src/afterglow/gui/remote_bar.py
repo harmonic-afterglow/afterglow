@@ -11,6 +11,7 @@ import re
 import textwrap
 from collections import OrderedDict
 
+from .. import remotes
 from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
@@ -38,9 +39,19 @@ ONLY_EMULATED = ("Experimental: Afterglow builds for it, but no build has run on
                  "can be put back.")
 
 
+# and for one whose builds nothing has run, the emulator included
+NEVER_RUN = ("Experimental: Afterglow builds for it, but no build has run on a real {} yet, "
+             "nor in an emulator.{}")
+_WRITING = " Writing saves what is on the remote first, so it can be put back."
+_WRITING_OFF = " Writing to it is off: a build can be exported, not flashed."
+
+
 def status_meaning(profile) -> str:
-    if profile.tried:
+    if profile.tried == remotes.EMULATOR:
         return ONLY_EMULATED.format(profile.model)
+    if profile.tried:
+        return NEVER_RUN.format(profile.model,
+                                _WRITING_OFF if profile.write_off else _WRITING)
     return STATUS_MEANING.get(profile.status, "")
 
 
@@ -82,6 +93,10 @@ class RemoteBar(QFrame):
         self.note.setText(
             "" if profile.verified else
             status_meaning(profile) if not profile.buildable else
+            "Experimental: no build has run anywhere yet, and writing to the remote is off."
+            if profile.write_off else
+            "Experimental: no build has run anywhere yet."
+            if profile.tried == remotes.NOWHERE else
             "Experimental: no build has run on a real one yet, only in an emulator."
             if profile.tried else
             "Experimental: writing saves what is on the remote first, so it can be put "

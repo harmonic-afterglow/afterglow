@@ -28,7 +28,13 @@ already-implemented architecture is adding a file, not editing code:
     verified     configs have been built AND flashed to this remote successfully
 
 A profile's `tried` says where an experimental remote's builds have run, where that is no
-real remote: "emulator". What the interface says of the remote then says so.
+real remote: "emulator", or "nowhere" when nothing has run them. What the interface says of
+the remote then says so.
+
+A profile's `write_off` keeps a remote that can be built for from being written: the
+sentence says why. Every way of writing refuses it, Flash a Configuration File with Force
+included, whatever remote is attached and whatever file is given (`require_writable`,
+`Remote._require_writing_on`, `prewrite.file_checks`). Export still builds the file.
 
 `experimental` is a promise to every user, not a developer switch: anyone can flash an
 experimental remote from the Flash tab. Getting a config wrong can strand hardware that
@@ -58,7 +64,10 @@ VERIFIED = "verified"
 EXPERIMENTAL = "experimental"
 READ_ONLY = "read-only"
 UNTESTED = "untested"  # legacy profile value; loaded as READ_ONLY
-EMULATOR = "emulator"  # a profile's `tried`: its builds have run in one, on no real remote
+# A profile's `tried`, where its builds have run on no real remote: in an emulator of it, or
+# nowhere at all
+EMULATOR = "emulator"
+NOWHERE = "nowhere"
 STATUSES = frozenset({READ_ONLY, EXPERIMENTAL, VERIFIED})
 
 
@@ -284,8 +293,10 @@ class RemoteProfile:
     payload: str = ""          # required in the JSON; see load()
     backend: str = ""          # implementation selector, separate from capabilities
     status: str = READ_ONLY
-    # Where an experimental remote's builds have run, when on no real one: EMULATOR
+    # Where an experimental remote's builds have run, when on no real one: EMULATOR, NOWHERE
     tried: str = ""
+    # Why a remote that can be built for is not written: a sentence, or "" when it is
+    write_off: str = ""
     # How to reach a remote that does not answer after a write that finished, where it is
     # not what every remote needs: said before a write and after a restart nothing saw.
     not_answering: str = ""
@@ -881,13 +892,17 @@ class RemoteProfile:
         return re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", key)
 
     def require_writable(self) -> None:
-        """Whatever can be built can be written. An experimental remote is written the
+        """Whatever can be built can be written, unless its profile turns writing off
+        (`write_off`). An experimental remote is written the
         same way as a verified one, after a warning and a backup the interface takes
         first (UpdateTab.flash): a separate test-write flow with typed phrases and
         byte-exact read-back checks only failed good writes, and stopped no one."""
         if not self.buildable:
             from .problems import say
             raise NotWritable(say("build.read_only_write", model=self.model))
+        if self.write_off:
+            from .problems import say
+            raise NotWritable(say("build.write_off", model=self.model, reason=self.write_off))
 
     def require_buildable(self) -> None:
         if not self.buildable:
@@ -977,6 +992,7 @@ class RemoteProfile:
             },
             "payload": self.payload, "backend": self.backend, "status": self.status,
             **({"tried": self.tried} if self.tried else {}),
+            **({"write_off": self.write_off} if self.write_off else {}),
             **({"not_answering": self.not_answering} if self.not_answering else {}),
             "capabilities": self.capabilities,
             "infrared": {k: v for k, v in self.infrared.items() if k != "backend"},
@@ -1049,9 +1065,28 @@ def _version(value: str) -> tuple[int, ...]:
 def _tried(data: dict) -> str:
     """The profile's `tried`, checked: a value nothing words would go unsaid."""
     tried = data.get("tried", "")
-    if tried not in ("", EMULATOR):
-        raise ValueError(f"{data.get('id')}: tried is \"{EMULATOR}\" or left out")
+    if tried not in ("", EMULATOR, NOWHERE):
+        raise ValueError(f"{data.get('id')}: tried is \"{EMULATOR}\", \"{NOWHERE}\" or left out")
     return tried
+
+
+def _write_off(data: dict) -> str:
+    """The profile's `write_off`, checked: a sentence. `true`, or an empty one, would turn
+    writing off without a reason, or not at all."""
+    if "write_off" not in data:
+        return ""
+    reason = data["write_off"]
+    if not isinstance(reason, str) or not reason.strip().endswith("."):
+        raise ValueError(f"{data.get('id')}: write_off is the sentence that says why, or "
+                         "left out")
+    return reason.strip()
+
+
+def writing_off(identity: dict) -> RemoteProfile | None:
+    """The profile that keeps the remote with this skin from being written, whatever else
+    it reports (its board, its Safe Mode), or None."""
+    return next((p for p in load_all()
+                 if p.write_off and identity.get("skin") in p.skins), None)
 
 
 def _from_json(data: dict) -> RemoteProfile:
@@ -1078,6 +1113,7 @@ def _from_json(data: dict) -> RemoteProfile:
         payload=payload, backend=backend,
         status=_status(data),
         tried=_tried(data),
+        write_off=_write_off(data),
         not_answering=data.get("not_answering", ""),
         capabilities=data.get("capabilities", {}),
         infrared=_infrared(data),

@@ -22,7 +22,8 @@ what its remote has is refused. It never inherits the Harmony 900's answer.
 | `payload` | the container format, `pk` or `blob` (`payloads/`) |
 | `backend` | the backend that builds and imports it (`backends/<name>/`) |
 | `status` | `read-only`, `experimental` or `verified`. This is a safety gate, not a label. **Anyone** can write an experimental remote from the Flash tab. See AGENTS.md §2b and `docs/first-write.md`. |
-| `tried` | `emulator`, on an experimental remote whose builds have run in an emulator and on no real remote: the interface then says so before a write. Left out once a real remote has run one |
+| `tried` | `emulator`, on an experimental remote whose builds have run in an emulator and on no real remote: the interface then says so before a write. `nowhere` when no emulator has either. Left out once a real remote has run one |
+| `write_off` | a sentence that says why the remote is not written, for one that is built for and exported. No way of writing reaches it: Flash is off, and Flash a Configuration File refuses it with or without Force, as does the first-write tool. Left out when it can be written |
 | `not_answering` | how to reach the remote when it does not answer after a write that finished, such as the keys of its safe mode; shown before an experimental write and after a restart nothing saw. Optional |
 | `default` | `true` on the one remote a project that names none is for: the Harmony 900, whose projects came before remotes were named. Not a status: several remotes can be verified. |
 | `capabilities` | what the remote has: `hard_keys`, `touchscreen`, `keyboard`, `ir_learning`, `rf_blaster`, `first_time_setup`, `device_models` (its configuration keeps each device's maker and model, so an import does not offer to look them up in the IR database) |
