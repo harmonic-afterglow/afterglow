@@ -118,7 +118,7 @@ class MainWindow(QMainWindow):
         self.devices_tab.changed.connect(self.activities_tab.refresh)
         self.devices_tab.changed.connect(self._mark_dirty)
         self.activities_tab.changed.connect(self._mark_dirty)
-        self.settings_tab.changed.connect(self._mark_dirty)
+        self.settings_tab.changed.connect(self._settings_changed)
         self.update_tab.flash_succeeded.connect(self._retire_flashed_devices)
         self.update_tab.migrate_requested.connect(self.change_remote)
 
@@ -245,6 +245,12 @@ class MainWindow(QMainWindow):
     def _mark_dirty(self):
         self._dirty = True
         self._show_state()
+
+    def _settings_changed(self):
+        """Into the project at once, so the space bar measures the theme, the pictures and
+        the language chosen, not those of the last save."""
+        self.settings_tab.save()
+        self._mark_dirty()
 
     def _mark_clean(self):
         self._dirty = False

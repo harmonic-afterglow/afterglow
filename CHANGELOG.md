@@ -103,6 +103,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The space bar counts a change on Remote Settings at once.** Another theme, background,
+  slideshow or language was measured only after the project was saved.
 - **Harmony 900 and 1100: connecting no longer stands at 100%.** "Identifying the remote -
   100%" stayed up while the remote sent its whole configuration to be measured, which can
   take minutes. That part now has its own line and percentage.
