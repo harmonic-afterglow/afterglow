@@ -849,7 +849,7 @@ class SettingsTab(QWidget):
         for field in (self.out_file, self.first_name, self.last_name):
             field.textEdited.connect(self.changed)
         self.locale.activated.connect(self.changed)
-        self.theme.activated.connect(self._show_theme_background)
+        self.theme.activated.connect(self._show_theme_pictures)
         self.theme.activated.connect(self.changed)
         self.refresh()
 
@@ -941,15 +941,16 @@ class SettingsTab(QWidget):
         if chosen and chosen not in names:
             self.theme.addItem(f"{chosen} (missing)", chosen)
         self.theme.setCurrentIndex(max(0, self.theme.findData(chosen)))
-        self._show_theme_background()
+        self._show_theme_pictures()
 
-    def _show_theme_background(self):
-        """Tell the background's row what stands there without a picture of the owner's."""
+    def _show_theme_pictures(self):
+        """Tell the background's and the slideshow's rows what stands there without
+        pictures of the owner's."""
         from .. import backends
         profile, theme = self._profile(), self.theme.currentData()
-        self.background.show_theme(
-            backends.theme_background(profile, theme)
-            if profile and theme and "background" in profile.settings_fields else None)
+        own = backends.theme_pictures(profile, theme) if profile and theme else {}
+        self.background.show_theme(next(iter(own.get("background", [])), None))
+        self.slideshow.show_theme(own.get("slideshow", []))
 
     def _open_themes(self):
         from ..qt.QtCore import QUrl

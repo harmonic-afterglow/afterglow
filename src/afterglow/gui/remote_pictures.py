@@ -123,12 +123,14 @@ class BackgroundPicture(QWidget):
 
 
 class SlideshowPictures(QWidget):
-    """The slideshow's pictures in order; with none the remote shows its own."""
+    """The slideshow's pictures in order; with none the remote shows the theme's, else its
+    own."""
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.size_, self.most = (320, 240), 8
+        self.standing = "the remote's own"
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.said = QLabel()
@@ -194,6 +196,13 @@ class SlideshowPictures(QWidget):
         return self.spin.value() if self.spin.value() != self.default \
             and self.default is not None else None
 
+    def show_theme(self, slides) -> None:
+        """Take the theme's own slides, None for each of the remote's it leaves."""
+        own = [slide is not None for slide in slides]
+        self.standing = ("the remote's own" if not any(own) else "the theme's" if all(own)
+                         else "the theme's and the remote's own")
+        self._tell()
+
     def names(self) -> list[str]:
         return [self.list.item(at).data(Qt.ItemDataRole.UserRole)
                 for at in range(self.list.count())]
@@ -216,8 +225,9 @@ class SlideshowPictures(QWidget):
         count = self.list.count()
         self.list.setVisible(bool(count))
         self.said.setText(
-            f"{count} of at most {self.most} pictures." if count else
-            f"The remote's own pictures. Add up to {self.most} of yours to show them instead.")
+            f"{count} of at most {self.most} pictures. Remove them all to show {self.standing}."
+            if count else f"{self.standing[0].upper()}{self.standing[1:]} pictures. "
+                          f"Add up to {self.most} of yours to show them instead.")
         at = self.list.currentRow() if self.list.selectedItems() else -1
         self.add_btn.setEnabled(count < self.most)
         self.earlier_btn.setEnabled(at > 0)

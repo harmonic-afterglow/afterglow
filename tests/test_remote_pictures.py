@@ -1,5 +1,7 @@
 """The owner's own background and slideshow on Remote Settings (gui/remote_pictures.py),
 for a remote whose profile offers them."""
+import shutil
+
 import pytest
 
 from afterglow import backends, build_service, imaging, remotes, themes
@@ -159,10 +161,15 @@ def _choose(settings, name):
     settings.theme.activated.emit(settings.theme.currentIndex())
 
 
-def test_every_remote_with_themes_and_a_background_says_which_file_it_is():
+def test_every_remote_with_themes_and_pictures_of_the_owner_s_says_which_files_they_are():
     assert {"harmony-1000", "harmony-880", "harmony-885", "harmony-880-pro"} <= set(BOTH)
+    assert {"harmony-785", "harmony-720"} <= set(BOTH)
+    for profile in remotes.load_all():
+        if "theme" in profile.settings_fields:
+            assert ("background" in profile.settings_fields) == (
+                "slideshow" in profile.settings_fields) == (profile.id in BOTH)
     for remote in BOTH:
-        assert hasattr(backends.for_profile(remotes.get(remote)), "theme_background"), remote
+        assert hasattr(backends.for_profile(remotes.get(remote)), "theme_pictures"), remote
 
 
 @pytest.mark.parametrize("remote", BOTH)
@@ -226,3 +233,54 @@ def test_a_theme_that_cannot_be_read_does_not_stop_remote_settings(tab, theme, m
     theme("harmony-880", "Broken", _red("harmony-880"), manifest=manifest)
     assert tab("harmony-880", theme_folder="Broken").background.said.text() == \
         "The remote's own"
+
+
+def _slides(remote) -> list[str]:
+    """What a theme's slides are called."""
+    if remote == "harmony-1000":
+        return [FILES[remote].replace("Background", f"SlideShow{number}") for number in (1, 2, 3)]
+    return [f"images/slide-{number}.png" for number in (1, 2, 3)]
+
+
+def _put(folder, files, data):
+    for name in files:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+
+
+@pytest.mark.parametrize("remote", BOTH)
+def test_the_slideshow_row_says_whose_pictures_show_and_what_removing_yours_leaves(
+        tab, theme, pick, remote):
+    _put(theme(remote, "Red"), _slides(remote), _red(remote))
+    _put(theme(remote, "One slide"), _slides(remote)[1:2], _red(remote))
+    settings = tab(remote)
+    said = settings.slideshow.said
+    assert said.text().startswith("The remote's own pictures. Add up to ")
+    _choose(settings, "Red")
+    assert said.text().startswith("The theme's pictures. Add up to ")
+    _choose(settings, "One slide")
+    assert said.text().startswith("The theme's and the remote's own pictures. ")
+    settings.save()
+    assert "slideshow_pictures" not in settings.project["settings"]
+    # the owner's stand over them, and the row says what is under
+    pick("blue")
+    settings.slideshow.add_btn.click()
+    _choose(settings, "Red")
+    assert said.text() == "1 of at most 8 pictures. Remove them all to show the theme's."
+    _choose(settings, "")
+    assert said.text().endswith("Remove them all to show the remote's own.")
+    _choose(settings, "Red")
+    settings.slideshow.remove_btn.click()
+    assert said.text().startswith("The theme's pictures. ")
+
+
+@pytest.mark.parametrize("remote", BOTH)
+def test_a_theme_with_the_example_s_slides_or_none_leaves_the_remote_s(tab, theme, remote):
+    themes.seed_examples()
+    theme(remote, "Icons only")
+    shutil.copytree(themes.folder(remote) / "Example", themes.folder(remote) / "Copied")
+    assert themes.path(remote, "Copied")
+    for name in ("Icons only", "Copied", "Gone"):
+        settings = tab(remote, theme_folder=name)
+        assert settings.slideshow.said.text().startswith("The remote's own pictures. "), name
+        assert settings.background.said.text() == "The remote's own", name
