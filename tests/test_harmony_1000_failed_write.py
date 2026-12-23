@@ -160,7 +160,7 @@ def test_a_write_interrupted_while_sending_says_to_restart_first(monkeypatch, tm
     assert said.index("Restart it first") < said.index("write again")
 
 
-def test_the_advice_names_the_backup_and_never_a_key_combination_for_safe_mode():
+def test_the_advice_names_the_backup_and_the_way_into_safe_mode():
     remote = _Remote(None)
     for stage in (11, 13):
         remote._last_stage = stage
@@ -168,8 +168,8 @@ def test_the_advice_names_the_backup_and_never_a_key_combination_for_safe_mode()
         said = remote_ops._write_stopped(remote, IDENTITY, backup)
         assert "'a.ezhex'" in said and str(backup.parent) in said and said.isascii()
         assert "{" not in said and "touch the four corners" in said
-        safe_mode = said[said.index("Safe Mode"):]
-        assert "press" not in safe_mode.lower() and "hold" not in safe_mode.lower()
+        safe_mode = said[said.index("start it in Safe Mode"):]
+        assert "hold the Off key" in safe_mode and 'says "Safe Mode"' in safe_mode
 
 
 def test_a_remote_whose_profile_says_nothing_keeps_the_usual_advice():

@@ -74,8 +74,10 @@ What brings the remote back depends on where the write stopped (the profile's
 2. **While sending: restart the remote first,** then write again.
 3. **Otherwise Safe Mode.** It is an image of its own (region 1) that never starts the Java
    interface, and it took a good configuration in every case tried. Afterwards the remote
-   asks for its touch calibration: four corners, then the middle. It is entered with a
-   button combination, which is in the boot loader, so it is not known here.
+   asks for its touch calibration: four corners, then the middle. It is entered by
+   holding Off while the battery goes in, until the screen says "Safe Mode" (an owner's
+   word: the boot loader, which looks at the key, is in no firmware file). Entering it
+   deletes the calibration, so the remote asks for one even if nothing was written.
 
 A remote left without `data/SsIr.bin` answers no question about its infrared store, and a
 libconcord that asks one waits for two minutes and gives up.
