@@ -46,8 +46,14 @@ def logitech_width(text: str) -> int:
     return sum(_WIDTHS.get(char, 7) for char in plain)
 
 
-@lru_cache(maxsize=16)
 def face(path: str) -> bdf.Bitmap:
+    """A typeface, read again when its file has changed: a theme's is edited while the
+    app runs."""
+    return _face(path, Path(path).stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=16)
+def _face(path: str, _changed: int) -> bdf.Bitmap:
     return bdf.Bitmap.read(Path(path))
 
 
@@ -64,12 +70,16 @@ class Fonts:
         self._used: dict[str, set[str]] = {role: set() for role in self.entries}
         self._faces = {kind: face(str(Path(directory) / name))
                        for kind, name in manifest["typeface"].items()}
+        # behind a theme's typeface, the remote's own (artwork.look)
+        self._behind = {kind: face(str(Path(directory) / name))
+                        for kind, name in manifest.get("typeface_behind", {}).items()}
 
     def _typefaces(self, role: str) -> list[bdf.Bitmap]:
         height, bold = self.entries[role]["height"], self.entries[role]["look"]["bold"]
         kind = "small" if height <= SMALL else "large" if height >= LARGE \
             else "bold" if bold else "regular"
-        return [self._faces[kind], self._faces["regular"]]
+        return [faces[name] for faces in (self._faces, self._behind) if faces
+                for name in (kind, "regular")]
 
     def glyph(self, role: str, char: str) -> dict:
         """``char`` in a role's font: its width, and its rows of colours. A role may have a

@@ -3,7 +3,8 @@
 bits a colour, and a pixel drawn or not.
 
 Three remotes have the same pictures and platform: a scaffold whose manifest says
-``shares`` uses another's files.
+``shares`` uses another's files. A theme (themes.py) is laid over it: `look` gives the
+scaffold's manifest with whatever the theme has of its own in its place.
 
 Format reference: docs/harmony_880/image.md, docs/harmony_one/drawing.md
 """
@@ -12,9 +13,10 @@ from __future__ import annotations
 import functools
 import json
 import struct
+import zlib
 from pathlib import Path
 
-from ... import imaging, paths
+from ... import bdf, imaging, paths, themes
 from . import bitmap
 from .linking import Node
 
@@ -22,6 +24,8 @@ MANIFEST = "assets.json"
 SCHEMA = "afterglow-scaffold-assets/1"
 MODES = {"raw": bitmap.RAW, "runs": bitmap.RUNS}
 SOLID = 128                      # a pixel at least this covered is drawn
+TALLEST = 15                     # the highest of the scaffold's fonts
+COLOUR_IS = "red, green and blue, 0 to 255 each, as [255, 255, 255]"
 
 
 def source(directory) -> Path:
@@ -45,6 +49,112 @@ def _read(directory: Path) -> dict:
 def manifest(directory) -> dict:
     """The pictures and fonts a scaffold draws with."""
     return _read(source(directory))
+
+
+def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
+    """What a build draws with: the scaffold's folder, its manifest with the theme's own
+    files and colours in place of the scaffold's, and what the theme has that nothing is
+    drawn with. ValueError, naming each file, when a build could not be drawn with it.
+
+    A theme changes pictures, typefaces, and the colour, shadow and weight of texts. Sizes
+    and places stay the remote's: the keys beside the screen are where they are."""
+    folder, found = source(directory), manifest(directory)
+    if theme is None:
+        return folder, found, []
+    theme, own = Path(theme), themes.manifest_of(Path(theme))
+    if own.get("schema", SCHEMA) != SCHEMA:
+        themes.refuse(theme, [f"{MANIFEST} is for another kind of remote "
+                              f"({own.get('schema')!r})"])
+    themes.refuse(theme, [f"{MANIFEST}: {kind!r} has to be {{...}}" for kind in found
+                          if isinstance(found[kind], dict)
+                          and not isinstance(own.get(kind, {}), dict)])
+    wrong: list[str] = []
+    files = themes.files(theme)
+    used = set()
+
+    def themed(kind: str, role: str, name: str) -> str | None:
+        """The theme's file for ``role``: one it names itself, or the scaffold's name."""
+        entry = own.get(kind, {}).get(role)
+        named = (entry.get("file") if isinstance(entry, dict) else entry) or name
+        used.update((str(named), name))
+        path = files.get(str(named).casefold())
+        if path is None and named != name:
+            wrong.append(f"{named} is not there, and {MANIFEST} names it for {role!r}")
+        return str(path) if path else None
+
+    for role, entry in found["pictures"].items():
+        path = themed("pictures", role, entry["file"])
+        if path:
+            entry["file"] = path
+            wrong += themes.picture_problem(Path(path), theme, entry["size"],
+                                            solid=entry["mode"] == "raw")
+    plain = dict(found["typeface"])
+    for kind, name in plain.items():
+        path = themed("typeface", kind, name)
+        if path and Path(path).read_bytes() != (folder / name).read_bytes():
+            found["typeface"][kind] = path
+            wrong += _typeface_problem(Path(path), theme)
+    # a letter the theme's typeface lacks is drawn in the remote's
+    found["typeface_behind"] = plain
+    for role, entry in found["fonts"].items():
+        entry["look"].update(_text_look(own, role, wrong))
+    _colours(found["layout"], own.get("layout"), "layout", wrong)
+    themes.refuse(theme, wrong)
+    notes = [f"the theme's {name} is not one of the files this remote is drawn with"
+             for name in themes.unused(theme, used)]
+    notes += [f"the theme's {MANIFEST} names {kind[:-1]} {role!r}, which this remote does "
+              "not have" for kind in ("pictures", "fonts")
+              for role in own.get(kind, {}) if role not in found[kind]]
+    return folder, found, notes
+
+
+def _typeface_problem(path: Path, theme: Path) -> list[str]:
+    try:
+        face = bdf.Bitmap.read(path)
+        for char in "AMgj0":
+            face.glyph(char)
+        tall = max((glyph["height"] for glyph in map(face.glyph, "AMgj0") if glyph), default=0)
+    except (OSError, EOFError, ValueError, IndexError, zlib.error) as exc:
+        return [f"{path.relative_to(theme).as_posix()} cannot be read as a BDF font: {exc}"]
+    return [f"{path.relative_to(theme).as_posix()} is {tall} pixels tall, and the tallest "
+            f"text here is {TALLEST}"] if tall > TALLEST else []
+
+
+def _is_colour(value) -> bool:
+    return isinstance(value, list) and len(value) == 3 and all(
+        type(part) is int and 0 <= part <= 255 for part in value)
+
+
+def _text_look(own: dict, role: str, wrong: list[str]) -> dict:
+    """The colour, shadow, weight and space a theme gives a text, those that hold."""
+    entry = own.get("fonts", {}).get(role)
+    look = entry.get("look") if isinstance(entry, dict) else None
+    out = {}
+    for key, holds, said in (
+            ("colour", _is_colour, COLOUR_IS), ("bold", lambda v: type(v) is bool, "true or false"),
+            ("shadow", lambda v: v is None or _is_colour(v), f"{COLOUR_IS}, or null for none"),
+            ("space", lambda v: type(v) is int and 1 <= v <= 16, "a number of pixels, 1 to 16")):
+        if isinstance(look, dict) and key in look:
+            if holds(look[key]):
+                out[key] = look[key]
+            else:
+                wrong.append(f"{MANIFEST}: the {key} of the text {role!r} has to be {said}")
+    return out
+
+
+def _colours(ours: dict, theirs, where: str, wrong: list[str]) -> None:
+    """Take the theme's colours into the scaffold's layout, and nothing else of its."""
+    for key, value in ours.items():
+        own = theirs.get(key) if isinstance(theirs, dict) else None
+        if own is None:
+            continue
+        if key == "colour" or key.endswith("_colour"):
+            if _is_colour(own):
+                ours[key] = own
+            else:
+                wrong.append(f"{MANIFEST}: {where}.{key} has to be {COLOUR_IS}")
+        elif isinstance(value, dict):
+            _colours(value, own, f"{where}.{key}", wrong)
 
 
 def stored(rows: list[list], mode: int | None = None) -> bytes:

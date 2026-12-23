@@ -333,6 +333,22 @@ The texts of the remote itself are part of the configuration. A build writes the
 (`locale/`), whatever language the file it came from had, and says so. The clock's weekdays
 name the language of a German, Italian or Dutch configuration, and stay in it.
 
+## Themes
+
+A theme is a folder in `Documents/Afterglow/Themes/<remote>/`, laid out like the scaffold's
+folder; [`THEME.md`](../../src/afterglow/scaffolds/harmony-880/THEME.md) there tells its
+maker what is in it. `artwork.look` lays it over the scaffold: a picture, a typeface, a
+kind of text's `look` and the two colours under `layout` are the theme's where it has them,
+and nothing else in its `assets.json` is read, so a cell, a row or a font's height stays
+the remote's. A picture of another size, one with transparent pixels where nothing is
+behind it, a file that is not a picture or a font, or a colour that is none stops the build
+and is named. The owner's own background and slides go over the theme's.
+
+The configuration holds no theme's name. An import (`theming.recognised`) holds the file
+against the themes in the folder: the text colours have to be the theme's, the status bar
+too, and at least one thing in it the theme's alone. Then the theme's typeface reads the
+names, and its background is not taken for the owner's picture.
+
 ## What a build must keep to
 
 The firmware checks the cookie, the markers and the checksum, then runs what it finds.

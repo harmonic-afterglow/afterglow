@@ -1,5 +1,6 @@
 {
  "schema": "afterglow-scaffold-assets/1",
  "remote": "harmony-885",
- "shares": "harmony-880"
+ "shares": "harmony-880",
+ "theme_from": "harmony-880"
 }

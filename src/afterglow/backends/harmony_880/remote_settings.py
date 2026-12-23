@@ -3,7 +3,7 @@ picking the remote up wakes it, the clock's form, the Remote Assistant, the menu
 and the owner's own pictures behind the menus and in the slide show.
 
 A project keeps each as a setting; the ones the remote comes with - its own background,
-its own slides - are kept as nothing.
+its own slides, or a theme's - are kept as nothing.
 
 Format reference: docs/harmony_880/image.md, "Remote settings"
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from . import catalogue, gspm, type_icons, ui_index
+from . import catalogue, gspm, theming, type_icons, ui_index
 from .reading import MODE, OBJECT, SCREEN_SIZE, Image
 
 GLOW_START, TILT_ON = (0xE910, 0x1F), (0xF101, 0x3F)
@@ -108,7 +108,7 @@ def pictures(image: Image) -> tuple[int | None, list[int]]:
     picture of its own, and enters by starting the timer that shows the next."""
     folder = type_icons.scaffold()
     stock = {type_icons.digest(folder.body(role)) for role in folder.entries
-             if folder.size(role) == SCREEN_SIZE}
+             if folder.size(role) == SCREEN_SIZE} | theming.backdrops(SCREEN_SIZE)
     shown = defaultdict(list)
     for number, screen in enumerate(image.screens):
         for slot in screen["slots"][:1]:

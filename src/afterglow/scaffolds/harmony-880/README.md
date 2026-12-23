@@ -27,6 +27,9 @@ error rather than a silent omission.
 cells beside the keys, the rows, the notes and questions - beside the `pictures` and `fonts`
 they belong to. The generator has none of its own, so another look is another manifest.
 
+A person's own look is a theme (`THEME.md`, which is copied into the Themes folder with the
+files `theme_files` names): it changes the pictures, typefaces and colours, never the places.
+
 ## Editing a picture
 
 Replace the PNG, keeping its size. Colour is RGB565 and transparency is one bit. An icon is

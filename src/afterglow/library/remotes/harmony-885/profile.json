@@ -319,6 +319,7 @@
     "settings": [
       "output_file",
       "language",
+      "theme",
       "background",
       "slideshow",
       "assistant",

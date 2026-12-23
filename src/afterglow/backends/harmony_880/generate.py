@@ -53,7 +53,7 @@ class Builder:
     """One image being built. ``skipped`` collects what the remote cannot do."""
 
     def __init__(self, project: dict, directory, skin: int, *, words=None, library=None,
-                 when: datetime.datetime | None = None):
+                 when: datetime.datetime | None = None, theme=None):
         self.project = project
         self.settings = project.get("settings") or {}
         self.keypad, self.skin = keys.SKINS[skin], skin
@@ -61,7 +61,7 @@ class Builder:
         self.stamp = clock.stamp(when or datetime.datetime.now())
         self.year = (when or datetime.datetime.now()).year
         self.image = Image()
-        source, manifest = artwork.source(directory), artwork.manifest(directory)
+        source, manifest, unused = artwork.look(directory, theme)
         self.pictures = artwork.Pictures(source, manifest["pictures"])
         self.fonts = Fonts(source, manifest)
         self.pages = Pages(self.image, self.fonts, self.pictures, self.words,
@@ -71,7 +71,7 @@ class Builder:
                                      devices.protocol_library(project, library))
         planner = activities.Planner(project, self.devices, self.keypad)
         self.activities, self.off = planner.activities(), planner.switched_off()
-        self.skipped = planner.skipped
+        self.skipped = planner.skipped + unused
         self.skipped += [
             f"device {device.label!r}: this remote does not wait for a television's apps to "
             "start; its online inputs are chosen like the others"
