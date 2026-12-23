@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Themes: every picture the screens are made of, the picture while the remote starts, and
     the colour, shadow, size and weight of each kind of text. A picture of the wrong size
     is refused by name. The typeface is the remote's own and stays. Seen in emulators only.
+    On Remote Settings, "Background picture" says when it is the theme's.
   - Not there yet: RF devices and the remote's built-in tutorial.
 - **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software
@@ -91,7 +92,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Cyrillic or Greek too, and read back as they were.
   - Themes: every picture on the screens, the typeface, and the colours of the text. A
     picture of the wrong size is refused by name. A picture you chose yourself on Remote
-    Settings is shown instead of the theme's.
+    Settings is shown instead of the theme's. "Background picture" there says which it is.
   - The keys view draws all three remotes, from Danny Bloemendaal's harmony-explorations.
   - Every file is held against the remote's own rules before it is written, and one that
     breaks them is refused.
