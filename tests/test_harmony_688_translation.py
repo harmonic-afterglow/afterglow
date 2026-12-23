@@ -9,9 +9,10 @@ import pytest
 
 from afterglow import po
 from afterglow.backends.harmony_688 import (backend, bmbm, drawing, catalogue, generate, importing,
-                                            reading)
+                                            keys, reading)
 from test_harmony_688_generate import BUILT, receiver, television, watching
-from test_harmony_688_import import project
+from test_harmony_688_import import CONFIGS_688, needs_configs, project
+from test_harmony_688_keypads import payload, skin
 
 # Cyrillic а and е for Latin a and e: another alphabet, the same widths
 SWAP = str.maketrans({"a": "а", "e": "е"})
@@ -174,3 +175,73 @@ def test_bulgarian_fits_and_reads_back_in_cyrillic(caplog):
     assert not any("ĸ" in label for label in labels)
     read, notes = importing.read_project(built)
     assert notes == []
+
+
+@pytest.mark.parametrize("keypad", keys.KEYPADS.values(), ids=lambda keypad: keypad.name)
+@pytest.mark.parametrize("code", ["en", *catalogue.translations()])
+@pytest.mark.parametrize("bare", [False, True], ids=["whole", "one device"])
+def test_the_language_a_build_was_made_in_comes_back(keypad, code, bare):
+    devices, activities = ([television()], []) if bare else project()
+    built = generate.platform(BUILT, devices, activities=activities, keypad=keypad,
+                              words=catalogue.load(code))
+    read, notes = importing.read_project(built, keypad)
+    assert read["settings"].get("locale") == (None if code == "en" else code)
+    assert notes == []
+
+
+def _languages(folder, monkeypatch, **said):
+    """Only these translations: {code: {message: its words}}, the rest of each English."""
+    for path in folder.glob("*.po"):
+        path.unlink()
+    for code, words in said.items():
+        (folder / f"{code}.po").write_text(po.template(
+            catalogue.MESSAGES, catalogue.DOMAIN,
+            lambda message: [words.get(message.context, "")], code), "utf-8")
+    monkeypatch.setattr(catalogue, "LOCALE_DIR", folder)
+
+
+DANISH = {"answer.yes": "Ja", "answer.no": "Nej", "activities.title": "V\u00e6lg aktivitet:",
+          "activities.more": '("Next" for flere)', "help.fixed": "L\u00f8ste det\n problemet?",
+          "help.is-off": "Er {device} slukket?", "help.now-off": "Er {device} slukket nu?"}
+SWEDISH = {"answer.yes": "Ja", "answer.no": "Nej", "activities.title": "V\u00e4lj aktivitet:",
+           "activities.more": '("Next" f\u00f6r fler)', "help.fixed": "L\u00f6ste det\n problemet?",
+           "help.is-off": "\u00c4r {device} av?", "help.now-off": "\u00c4r {device} av nu?"}
+
+
+def _read_in(words):
+    built = generate.platform(BUILT, project()[0], activities=project()[1], words=words)
+    return lambda: importing.read_project(built)
+
+
+def test_a_language_there_is_no_translation_for_is_said_and_not_guessed(tmp_path, monkeypatch):
+    """As a configuration of Logitech's in another language: not its neighbour's, whose Yes
+    and No are the same words, and not English without a word."""
+    _languages(tmp_path, monkeypatch, sv=SWEDISH)
+    read = _read_in(catalogue.load("sv"))
+    assert read()[0]["settings"]["locale"] == "sv" and read()[1] == []
+    for others in ({}, {"da": DANISH}):
+        _languages(tmp_path, monkeypatch, **others)
+        found, notes = read()
+        assert "locale" not in found["settings"]
+        assert [note for note in notes if "no translation for" in note and "English" in note]
+
+
+def test_two_translations_that_say_the_same_are_not_chosen_between(tmp_path, monkeypatch):
+    _languages(tmp_path, monkeypatch, da=DANISH, da_DK=DANISH)
+    found, notes = _read_in(catalogue.load("da"))()
+    assert "locale" not in found["settings"]
+    assert [note for note in notes if "da, da_DK" in note and "Remote Settings" in note]
+
+
+def test_a_translation_with_only_a_few_words_is_known_by_them(tmp_path, monkeypatch):
+    _languages(tmp_path, monkeypatch, da={key: DANISH[key] for key in ("answer.yes", "answer.no")})
+    found, notes = _read_in(catalogue.load("da"))()
+    assert found["settings"]["locale"] == "da" and notes == []
+
+
+@needs_configs
+@pytest.mark.parametrize("name", CONFIGS_688, ids=lambda name: name.rpartition("/")[2])
+def test_logitechs_english_configurations_are_read_as_english(name):
+    found, notes = importing.read_project(payload(name), keys.SKINS[skin(name)])
+    assert "locale" not in found["settings"]
+    assert not [note for note in notes if "own words" in note]

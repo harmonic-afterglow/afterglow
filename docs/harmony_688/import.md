@@ -93,3 +93,10 @@ not taken: Logitech's timings (568 µs for NEC's 562) would change what the remo
 
 The boot routine's settings: 1 the backlight's seconds, 3 which keys light it. The welcome
 is on when the configuration has Logitech's `TrainingWheel` variable.
+
+The language (`locale`) is the translation most of whose words are drawn, of the seven texts
+every configuration with a device has: the Activities list's title and the line under it, Yes
+and No, and the three questions the Off key's Help asks. English is the default and is not
+named. Words that are neither English nor a translation Afterglow has are said in the import's
+notes, and the project is left in English. Every Logitech configuration we hold is in English,
+so another language has only been read from builds of ours.

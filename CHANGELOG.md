@@ -66,6 +66,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Themes: the picture on the Off screen and the typeface, as on the One.
   - Every word the remote shows is translatable, in English and Bulgarian; a device's
     name can be in Cyrillic or Greek too.
+    A configuration read back keeps its language, and one in a language Afterglow has
+    no words for says so.
   - A configuration, Logitech's or Afterglow's, reads back as a project.
   - Each remote has its own keypad and its own drawing in the keys view; the 620 is
     drawn as the 670, whose case it shares.

@@ -215,6 +215,50 @@ def _chained(steps: list[tuple]) -> list[tuple]:
     return out
 
 
+# The words every configuration with a device draws as labels: the Activities list's title
+# and the Off key's Help. A language is known by these.
+ALWAYS = ("activities.title", "activities.more", "answer.yes", "answer.no", "help.fixed",
+          "help.is-off", "help.now-off")
+
+
+def _closed_up(text: str) -> str:
+    """A text without what wrapping it onto lines adds or takes away."""
+    return re.sub(r"[\s\-\u00ad]", "", text)
+
+
+def drawn_language(config: reading.Config, languages) -> tuple[str | None, str | None]:
+    """The translation whose words the configuration draws, by its gettext code - None for
+    English - and what to say when it is neither. A language is taken for most of its own
+    words of `ALWAYS`, two at least, so one that only shares a "Ja" is not; two that say
+    the same are not chosen between."""
+    questions = [screen for screen in config.screens
+                 if screen.kind == generate.QUESTION and len(screen.choices) == 2]
+    drawn = {_closed_up(text) for text in (
+        *(item.label for screen in config.screens for item in screen.items if item.label),
+        *map(_question, questions))}
+
+    def says(words, key: str) -> bool:
+        text = re.escape(_closed_up(words(key, device="\0")))
+        said = re.compile(text.replace(re.escape("\0"), ".+"))
+        return any(map(said.fullmatch, drawn))
+    found = Counter()
+    for words in languages:
+        own = [key for key in ALWAYS if not words.is_english(key)]
+        there = sum(says(words, key) for key in own)
+        if there >= 2 and there * 2 > len(own):
+            found[words.language] = there
+    likely = [code for code, there in found.items() if there == max(found.values())]
+    if len(likely) == 1:
+        return likely[0], None
+    if likely:
+        return None, (f"the remote's own words could be in any of {', '.join(likely)}; a "
+                      "build writes them in English until one is chosen in Remote Settings")
+    if questions and 2 * sum(says(catalogue.ENGLISH, key) for key in ALWAYS) <= len(ALWAYS):
+        return None, ("the remote's own words are in a language Afterglow has no translation "
+                      "for; a build writes them in English")
+    return None, None
+
+
 class Importer:
     def __init__(self, config: reading.Config, keypad: keys.Keypad, library=None):
         self.config = config
@@ -1048,6 +1092,11 @@ def read_project(payload: bytes, keypad: keys.Keypad = keys.H688, library=None
         raise Problem(say("import.no_devices"), "no Devices row and no IR bank")
     activities = importer.activities(devices)
     settings = importer.settings()
+    language, unknown = drawn_language(config, importer.languages)
+    if language:
+        settings["locale"] = language
+    if unknown:
+        importer.notes.append(unknown)
     project = {"devices": devices, "activities": activities, "assets": [],
                "settings": settings}
     off = importer.off_list(devices)
