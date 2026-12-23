@@ -274,12 +274,17 @@ def space_used(payload: bytes, _profile=None) -> dict:
     return capacity.space_used(payload)
 
 
-def theme_background(scaffold: Path, theme: Path) -> Path | None:
-    """The picture a theme puts behind the screens, None where it leaves the scaffold's."""
+def theme_pictures(scaffold: Path, theme: Path) -> dict[str, list[Path | None]]:
+    """The theme's own background and slides, None for each it leaves as it was. Its
+    slides are PNGs beside the scaffold's GIFs (theming.look)."""
     from ... import themes
     from . import generate, theming
     name = f"{theming.JAR}image/{generate.BACKGROUND}"
-    return themes.replaced(theme, name, scaffold / name)
+    files = themes.files(theme)
+    slides = [theming.JAR + name for name in theming.pictures(scaffold) if name.endswith(".gif")]
+    return {"background": [themes.replaced(theme, name, scaffold / name)],
+            "slideshow": [files.get(slide.removesuffix(".gif").casefold() + ".png")
+                          for slide in slides]}
 
 
 def translations() -> list[str]:

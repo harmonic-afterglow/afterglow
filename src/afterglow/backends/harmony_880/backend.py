@@ -156,10 +156,11 @@ def drawn_labels(project, profile, kind, wanted, context) -> list | None:
     return out
 
 
-def theme_background(scaffold: Path, theme: Path) -> Path | None:
-    """The picture a theme puts behind the screens, None where it leaves the scaffold's."""
-    from . import artwork
-    return artwork.own_file(scaffold, theme, "background")
+def theme_pictures(scaffold: Path, theme: Path) -> dict[str, list[Path | None]]:
+    """The theme's own background and slides, None for each it leaves as it was."""
+    slides = [f"slide-{number + 1}" for number in range(generate.SLIDES)]
+    return {kind: [artwork.own_file(scaffold, theme, role) for role in roles]
+            for kind, roles in (("background", ["background"]), ("slideshow", slides))}
 
 
 def translations() -> list[str]:
