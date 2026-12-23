@@ -51,6 +51,19 @@ def _translated(tmp_path, monkeypatch, code, answers):
     return drawn, skipped
 
 
+def test_the_scaffolds_labels_name_their_words_and_hold_no_text_of_their_own():
+    """As tools/harmony_1000_scaffold.py leaves them: a build lays the words out."""
+    from afterglow.backends.harmony_1000 import jser
+    from test_harmony_1000_generate import SCAFFOLD
+    held = [f"{path.stem}: {values['m_wholeText']}"
+            for path in sorted((SCAFFOLD / "templates" / "menu").glob("*.bin"))
+            for root in jser.read(path.read_bytes()) for value in M.walk(root)
+            if value.classname.endswith("FontRenderImp")
+            and str((values := value.values()).get("m_wholeText")).startswith(catalogue.MARK)
+            and any(str(line) for line in values["m_Text"].items)]
+    assert held == []
+
+
 def test_every_word_drawn_that_is_not_a_projects_is_the_catalogues(tmp_path, monkeypatch):
     """In a language of one letter, what is left in other letters is a name."""
     import json
