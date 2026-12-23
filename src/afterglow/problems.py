@@ -182,6 +182,9 @@ TEXT = {
         "something Afterglow does not understand yet - not something you did. Nothing "
         "was changed. Please send us the file with a problem report: Help > Save a "
         "Problem Report, then send both on Discord or GitHub."),
+    "import.no_devices": (
+        "This configuration holds no devices, so there is nothing to import. It may come "
+        "from a remote that was never set up."),
     "import.library_not_updated": (
         "The devices were imported, but they could not be added to your device library. "
         "The project itself is fine."),

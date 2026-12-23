@@ -14,6 +14,7 @@ import pytest
 
 from afterglow import ir_signal, project_devices
 from afterglow.backends.harmony_688 import generate, importing, infrared, keys, reading
+from afterglow.problems import Problem
 from conftest import CONFIGS_688
 from test_harmony_688_generate import BUILT, receiver, television, watching
 from test_harmony_688_keypads import payload, skin
@@ -315,6 +316,50 @@ def test_the_659s_receiver_names_the_sound_modes_only_its_sound_page_sends():
         "SurMode", "Straight", "Pure", "Stereo", "Hall"]
     assert not any(row[0].startswith("Signal ") for row in receiver_["commands"]
                    if any(row[0] == command for _label, command in sound))
+
+
+def test_keys_that_sent_other_commands_on_a_mode_page_are_named():
+    """A build gives a Sound or Picture page the device page's keys."""
+    keypad = keys.H688
+    devices, activities = project()
+    config = reading.read(generate.platform(BUILT, devices, activities=activities,
+                                            keypad=keypad))
+    importer = importing.Importer(config, keypad)
+    label, number = importer._device_rows()[0]
+    page = config.screens[number]
+    sound = config.screens[importer.program.shown(page.keys[keypad.sound])]
+    code = {name: code for code, _button, name in keypad.device_keys}
+    one, other = [name for name in code
+                  if len(importer._sends(sound.keys.get(code[name], (0, 0)))) == 1][:2]
+    sound.keys[code[one]] = sound.keys[code[other]]
+    devices = importer.devices()
+    said, = importer.notes
+    button = next(button for _c, button, name in keypad.device_keys if name == one)
+    assert said.startswith(f"{label!r}: these keys sent other commands on its Sound page")
+    assert f": {button} (" in said and said.isascii()
+    assert importer.signal_name[(0, importer._sends(sound.keys[code[one]])[0][2])] in \
+        [row[0] for row in devices[0]["commands"]]
+
+
+@pytest.mark.parametrize("name, told", [
+    ("h659-2026.ezhex", {"Sound": ("Up (", "Down (")}),
+    ("h676-2026.ezhex", {"Sound": ("OK (",), "Picture": ("OK (",)}),
+])
+def test_logitechs_mode_pages_with_keys_of_their_own_are_noted(name, told):
+    name = f"configs/688/{name}"
+    if name not in CONFIGS_688:
+        pytest.skip(f"no {name}")
+    _project, notes = importing.read_project(payload(name), keys.SKINS[skin(name)])
+    notes = [note for note in notes if "these keys sent other commands" in note]
+    for page, buttons in told.items():
+        note = next(note for note in notes if f"on its {page} page" in note)
+        assert all(button in note for button in buttons)
+        assert note.count(" (") == len(buttons)
+
+
+def test_a_configuration_without_devices_is_refused_in_plain_words():
+    with pytest.raises(Problem, match="holds no devices, so there is nothing to import"):
+        importing.read_project(generate.platform(BUILT, []), keys.H688)
 
 
 def test_a_device_with_no_page_of_its_own_shows_each_command_no_key_sends():

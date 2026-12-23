@@ -176,9 +176,9 @@ A device brings, in Logitech's configurations and in a generated one:
   key map of the same pictures. Of the 82 mode pages in ten Logitech configurations
   (620, 659, 670, 676 and 688), 78 have the page's keys sending the same signals. The
   other four bind the same keys and send another signal from some: OK on the Sound and
-  Picture pages of one 676 device and the Picture page of another, and OK and the arrows
-  on a 659 receiver's Sound page. A build does not make that difference: a mode page's
-  keys are the page's. Logitech gave a TV, player or recorder both, an AV receiver and
+  Picture pages of one 676 device and the Picture page of another, and Up and Down on a
+  659 receiver's Sound page (its OK, Left and Right are second copies of the page's
+  codes). A build does not make that difference: a mode page's keys are the page's. Logitech gave a TV, player or recorder both, an AV receiver and
   the Harmony adapter Sound alone, a satellite or set-top box Picture alone, and listed
   Audio and SubTitle in Sound, SubTitle, Fav and the PIP commands in Picture (none in
   2012). A generated configuration gives them as every remote with the two keys does

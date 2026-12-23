@@ -50,7 +50,7 @@ skip their caller's next instruction, are left out together with what they skip.
   only a row sends is named by it (the 659's receiver: Straight, Hall, Jazz...), after
   the page's, power's and inputs' names and before `Signal n`. Where such a page's OK or
   arrow keys send another signal than the page's ([platform.md](platform.md), A device),
-  that signal is a command, and the key is read as the page's.
+  that signal is a command, the key is read as the page's, and a note says which.
 
 ## Signals
 

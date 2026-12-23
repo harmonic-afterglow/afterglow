@@ -27,6 +27,7 @@ import re
 from collections import Counter
 
 from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal
+from ...problems import Problem, say
 from . import bmbm, catalogue, generate, infrared, keys, reading
 
 SCHEMA = "afterglow-project-device/1"
@@ -221,6 +222,8 @@ class Importer:
         self.library = library
         self.program = Program(config)
         self.notes: list[str] = []
+        self.power_variable: dict[int, str] = {}
+        self.input_variable: dict[int, tuple] = {}
         self.by_code = {code: name for code, _b, name in keypad.device_keys}
         # a key map is read in whichever language the build drew it in
         self.languages = catalogue.every_language()
@@ -420,6 +423,7 @@ class Importer:
         # its own Sound and Picture pages, row for row as Logitech laid them out; a
         # command only they send is named by its row (activity_layouts.device_buttons)
         layout_buttons = {}
+        other_keys: dict[str, tuple] = {}
         for kind, screen in mode_screens.items():
             listed = []
             for item in screen.choices:
@@ -427,6 +431,18 @@ class Importer:
                 if len(sends) == 1 and sends[0][1] == bank and item.label:
                     listed.append([item.label, name_of(sends[0][2], item.label)])
             layout_buttons[kind] = listed
+            # a build gives this page the device page's keys (docs/harmony_688/platform.md)
+            others = []
+            for code, instruction in screen.keys.items():
+                sends = self._sends(instruction)
+                if code not in self.by_code or len(sends) != 1 or sends[0][1] != bank:
+                    continue
+                own = self._sends(page.keys[code]) if code in page.keys else []
+                if len(own) != 1 or own[0][1] != bank or not (
+                        own[0][2] == sends[0][2] or same(own[0][2], sends[0][2])):
+                    others.append(code)
+            if others:
+                other_keys[kind] = (others, screen)
         # a signal nothing above sends is its own command, or the one it copies. Such
         # commands are numbered in turn, not by their place in the bank: a build puts
         # the page's commands before them in an order of its own, and keeps theirs
@@ -435,6 +451,15 @@ class Importer:
             if i not in names and i not in aliases and copy_of(i) is None:
                 unnamed += 1
             self.signal_name[(bank, i)] = name_of(i, f"Signal {unnamed}")
+        said = {code: button for code, button, _name in self.keypad.device_keys}
+        for kind, (codes, screen) in other_keys.items():
+            sent = [self._sends(screen.keys[code])[0][2] for code in codes]
+            told = ", ".join(f"{said[code]} ({self.signal_name[(bank, signal)]})"
+                             for code, signal in zip(codes, sent))
+            self.notes.append(
+                f"{device['label']!r}: these keys sent other commands on its {kind.title()} "
+                f"page than on its main page: {told}. Afterglow builds both pages with the "
+                "main page's keys; the other commands are kept with the device")
         device["commands"] = rows
         definitions: dict = {}
         device["signals"] = {names[i]: portable(signals[i], names[i], self.library,
@@ -480,8 +505,6 @@ class Importer:
                 # one command both ways is a toggle, as a project says it
                 device["power_cmd"] = device.pop("power_on_cmd")
                 del device["power_off_cmd"]
-        self.power_variable = getattr(self, "power_variable", {})
-        self.input_variable = getattr(self, "input_variable", {})
         if power is not None and not device["always_on"]:
             self.power_variable[power.number] = device["id"]
         selector = next((v for v in own if v.role == "Input"), None)
@@ -1021,6 +1044,8 @@ def read_project(payload: bytes, keypad: keys.Keypad = keys.H688, library=None
     config = reading.read(payload)
     importer = Importer(config, keypad, library)
     devices = importer.devices()
+    if not devices:
+        raise Problem(say("import.no_devices"), "no Devices row and no IR bank")
     activities = importer.activities(devices)
     settings = importer.settings()
     project = {"devices": devices, "activities": activities, "assets": [],
