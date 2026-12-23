@@ -13,7 +13,7 @@
   "backend": "harmony-880",
   "status": "experimental",
   "tried": "nowhere",
-  "write_off": "No file built for it has run anywhere, writing to this model has never been tried, and no way is known to bring one back after a write that goes wrong.",
+  "write_off": "No file built for it has run anywhere, Afterglow has never written to this model, and it is not known whether one can be brought back after a write that goes wrong.",
   "capabilities": {
     "hard_keys": true
   },
@@ -425,5 +425,9 @@
         ]
       ]
     }
+  },
+  "usb": {
+    "_comment": "libconcord leaves the restart out after writing to these remotes, as one they do not need. Neither has been tried on a real remote.",
+    "restart_after_write": false
   }
 }

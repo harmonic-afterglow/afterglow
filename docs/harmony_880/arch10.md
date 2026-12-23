@@ -161,17 +161,27 @@ are what the files have in common, not what the firmware checks: that has not be
 
 ## Writing
 
-Off, and not tried by this project. What is known, from libconcord's source and the reads of
-owners' remotes:
+Off, and not tried by this project. What is known, from libconcord's source, the reads of
+owners' remotes and Logitech's support pages:
 
 - The remotes answer as `046D:C112` over HID and take commands of a small protocol of their
   own. A region is read or written by its number, 4 for the configuration, and no address is
   sent.
 - libconcord has a write: start of an update of region 4 with its size, the data in packets,
-  a checksum, and an end. It does not read back.
+  a checksum, and an end. Its changelog says reads and writes work on the 89x. The remote's
+  checksum is asked for and not looked at, and nothing is read back.
+- A read can repeat whole packets of 54 bytes, with nothing lost (harmony-explorations). A
+  comparison after a write has to allow for that, and a backup has to be checked before it is
+  relied on: the check when a file is opened finds it.
+- libconcord leaves out the restart after a write. `usb.restart_after_write` in the profiles
+  keeps Afterglow from asking for one.
+- **There is a safe mode on the 890.** Logitech's page for the 720, 880 and 890 says to take
+  the battery out, hold Off while putting it back, and connect the remote when it shows "Safe
+  Mode Requested"; its software then installed the firmware again. The page does not name the
+  895. It does not say that a configuration alone can be written from there.
 - Not known: whether the remote erases first, whether it checks the image before it uses it,
-  what it does after a write that was cut, and whether it has a safe mode that takes a
-  configuration.
+  what it does after a write that was cut, and whether its safe mode answers libconcord and
+  takes a configuration.
 
 ## Not known yet
 

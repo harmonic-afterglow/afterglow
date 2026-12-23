@@ -1419,7 +1419,7 @@ class Remote:
             self.last_write_verified = self._saw_verify and not self.last_write_unchecked
         finally:
             self.lib.delete_opfile_obj()
-        if reset:
+        if reset and self._usb.get("restart_after_write", True):
             back = self.restart(on_progress)
             if self._usb.get("clock_after_restart"):
                 self.last_clock_error = self._set_clock() if back else (
