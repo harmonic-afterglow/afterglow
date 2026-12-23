@@ -1,4 +1,4 @@
-"""An 880, 885 or 880 Pro configuration read back as a project.
+"""A configuration of the Harmony 880's family read back as a project.
 
 A command is named as the remote shows it: by the button that sends it, else by the key
 that does, else by the part it plays in its device's power or inputs. A device is named
@@ -21,9 +21,10 @@ from ... import activity_layouts, imaging, paths, project_devices
 from ...pauses import one_step_per_pause
 from .. import help_inputs
 from . import (
-    activity_index, catalogue, command_index, help_states, keys, remote_settings, states, type_icons)
+    activity_index, catalogue, command_index, help_states, keys, remote_settings, states,
+    type_icons)
 from .reading import (
-    CONTEXT, CUT, DEVICE_KEY, MODE, SEND, SET, WAIT, WRITE, Image, join)
+    CONTEXT, CUT, MODE, SEND, SET, WAIT, WRITE, Image, join)
 
 NATIVE = command_index.BACKEND
 # what an editor shows a device or an activity of no type as
@@ -31,13 +32,12 @@ GENERIC_DEVICE, GENERIC_ACTIVITY = "HomeAppliance", "VirtualGeneric"
 # where a device's states name a command by its number (states.py)
 COMMAND_FIELDS = ("on", "off", "off_steps", "next", "previous", "start", "finish")
 DIGIT_KEYS = {f"Number{digit}": str(digit) for digit in range(10)}
-# the cell of a note's one button, and the most notes one activity's start goes through
-NOTE_CELL, MOST_NOTES = 7, 4
+MOST_NOTES = 4                   # the most one activity's start goes through
 VOLUME_KEYS = project_devices.VOLUME_KEYS
 SOUND, PICTURE = ("sound", "Sound"), ("picture", "Picture")
 
 # Help's key in an activity, the entry of the screen it opens, and its answers Yes and No
-HELP_KEY, ENTERED, ANSWER_KEYS = keys.code(0x03), 0x06, (keys.code(0x08), keys.code(0x2C))
+ENTERED = 0x06
 # its question about an input as Logitech asked it in German
 GERMAN_QUESTIONS = (
     "Ist f\u00fcr {device} jetzt der Eingang {input} gew\u00e4hlt?",
@@ -62,6 +62,11 @@ def read_project(payload: bytes, keypad: keys.Keypad,
         if devices.on_change.get(device["id"]):
             device["inputs_on_change"] = [device["inputs"][value][0]
                                           for value in devices.on_change[device["id"]]]
+        if device["id"] in devices.on_input:
+            names = [entry[0] for entry in device.get("inputs") or ()] \
+                or (device.get("input_cycle") or {}).get("values") or []
+            for name in names[devices.on_input[device["id"]]:][:1]:
+                device["input_after_power_on"] = name
     project["settings"] = remote_settings.read(image)
     types = Types(image, devices, activities)
     project["settings"]["menu_icons"] = "on" if types.drawn else "off"
@@ -139,7 +144,7 @@ class Types:
         for screen in range(len(image.screens)):
             for slot in image.screens[screen]["slots"]:
                 buttons = image.page_buttons(slot)
-                keyed = {entry["key_code"] for entry in slot["entries"]} & set(keys.CELLS)
+                keyed = {entry["key_code"] for entry in slot["entries"]} & set(image.keypad.cells)
                 for cell, entry, _lines in buttons:
                     steps = image.row(entry)
                     context = next((step[1] for step in steps if step[0] == CONTEXT), None)
@@ -226,6 +231,7 @@ class Devices:
         self.by_screen: dict[int, dict] = {}
         # the places of each device's inputs that send only when it had another
         self.on_change: dict[str, list[int]] = {}
+        self.on_input: dict[str, int] = {}
 
         self.waits = self._key_waits()
         rows = image.device_rows()
@@ -290,7 +296,7 @@ class Devices:
         after_no, unasked = set(), set()
         for screen in self.image.screens:
             rows = [row for slot in screen["slots"] for row in slot["entries"]]
-            if not rows or not {row["key_code"] for row in rows} <= set(ANSWER_KEYS):
+            if not rows or not {row["key_code"] for row in rows} <= set(self.image.keypad.answers):
                 continue
             for row in screen["header_entries"]:
                 if row["key_code"] == ENTERED:
@@ -586,6 +592,8 @@ class Devices:
             if power.get("not_resent"):
                 device["power_not_resent"] = power["not_resent"]
             device["press_interkey"] = power["interkey_ms"]
+            if "input" in power:
+                self.on_input[device["id"]] = power["input"]
             if power["on_steps"] > 1:
                 self.notes.append(f"{device['label']}: turning it on takes "
                                   f"{power['on_steps']} commands, and only the first was kept")
@@ -719,8 +727,9 @@ class Activities:
     def read(self) -> list[dict]:
         help_states.apply(self)
         help_inputs.apply(self.devices, help_inputs.read(
-            self, enter=activity_index.ENTER, help_key=HELP_KEY, entered=ENTERED,
-            answers=ANSWER_KEYS, questions=help_inputs.questions(
+            self, enter=activity_index.ENTER, help_key=self.image.keypad.by_name("Help"),
+            entered=ENTERED, answers=self.image.keypad.answers,
+            questions=help_inputs.questions(
                 catalogue.LOCALE_DIR, INPUT_QUESTIONS, GERMAN_QUESTIONS)))
         rows = self.menu_rows()
         out = self.found = [self.activity(ordinal, rows.get(ordinal))
@@ -784,7 +793,7 @@ class Activities:
         """Where the one button of an assistant's note leads, bottom right on its page;
         None for any other screen."""
         buttons = self.image.buttons(screen)
-        if len(buttons) != 1 or buttons[0][0] != NOTE_CELL:
+        if len(buttons) != 1 or buttons[0][0] != len(self.image.keypad.cells) - 1:
             return None
         return self.image.shown_by(buttons[0][1])
 
@@ -838,7 +847,7 @@ class Activities:
                     out["layouts"] = stored
         else:
             out["soft_buttons"] = []
-        out.update(self._favourites(hooks, out))
+        out.update(self._favourites(hooks, home, out))
         return out
 
     def _used(self, ordinal: int) -> tuple[list[str], int]:
@@ -855,7 +864,7 @@ class Activities:
     def _listed(self, context: dict | None) -> list[str]:
         """The devices in the list a context's Devices key opens."""
         screen = next((self.image.shown_by(row) for row in (context or {}).get("rows", ())
-                       if row["key_code"] == DEVICE_KEY), None)
+                       if row["key_code"] == self.image.keypad.by_name("Device")), None)
         opened = [self.source.by_screen.get(self.image.shown_by(entry))
                   for _cell, entry, _lines in self.image.buttons(screen)] \
             if screen is not None else []
@@ -991,11 +1000,25 @@ class Activities:
                 stored[kind] = entry
         return stored
 
-    def _favourites(self, hooks: dict[int, list[tuple]], activity: dict) -> dict:
-        """The favourite channels the Media key opens: a channel when a button dials one,
-        else the command or the macro it runs."""
-        opened = [step[1] for step in hooks.get(self.image.keypad.by_name("Media"), [])
-                  if step[0] == MODE and 0 <= step[1] < len(self.image.screens)]
+    def _favourites_screen(self, hooks: dict[int, list[tuple]], home: int | None) -> list:
+        """The screen of an activity's favourites: what the Media key opens, or on a remote
+        without one a button of the activity's own screen that has a button back."""
+        media = self.image.keypad.by_name("Media")
+        if media is not None:
+            return [step[1] for step in hooks.get(media, [])
+                    if step[0] == MODE and 0 <= step[1] < len(self.image.screens)]
+        if home is None:
+            return []
+        shown = [self.image.shown_by(entry) for _cell, entry, _lines in self.image.buttons(home)]
+        return [screen for screen in shown if screen is not None and any(
+            self.image.shown_by(entry) == home
+            for _cell, entry, _lines in self.image.buttons(screen))]
+
+    def _favourites(self, hooks: dict[int, list[tuple]], home: int | None,
+                    activity: dict) -> dict:
+        """The favourite channels: a channel when a button dials one, else the command or
+        the macro it runs."""
+        opened = self._favourites_screen(hooks, home)
         if not opened:
             return {}
         out, confirm, dialled = [], None, None

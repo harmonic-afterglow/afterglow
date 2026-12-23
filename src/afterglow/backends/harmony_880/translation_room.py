@@ -21,8 +21,9 @@ NOTES = ("assistant.welcome", "assistant.off", "assistant.ready", "assistant.hel
 MOST_ROW_LINES, MOST_NOTE_LINES = 2, 7
 
 
-def notes(words, fonts, layout: dict) -> list[str]:
-    """A line for each of ``words`` that is too long, none for English."""
+def notes(words, fonts, layout: dict, cells: tuple = ()) -> list[str]:
+    """A line for each of ``words`` that is too long, none for English. ``cells`` are
+    messages this remote draws beside a key and others do not."""
     if words.language == "en":
         return []
     out, english = [], Words()
@@ -35,7 +36,7 @@ def notes(words, fonts, layout: dict) -> list[str]:
         width = fonts.width(words(key), role)
         if width > room:
             say(key, f"is {width} pixels wide and has room for {room}")
-    for key in CELLS:
+    for key in (*CELLS, *cells):
         lines = fonts.label(words(key), "label", layout["cell"]["room"], words=True)
         if any(line.endswith(CUT) for line in lines):
             say(key, "is cut")

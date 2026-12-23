@@ -1,4 +1,4 @@
-"""A made-up Harmony 880, 885 or 880 Pro configuration, laid out byte by byte.
+"""A made-up configuration of a Harmony 880 or a relative of it, laid out byte by byte.
 
 Nothing here is Logitech's: the letters are dot patterns, the codes invented, and the
 layout is written out from docs/harmony_880/image.md rather than with the reader's own
@@ -13,7 +13,24 @@ import struct
 BASE = 0x020000
 COMMAND, DEVICE_WAIT, SHOW, RUN = 0x7D, 0x7C, 0x7E, 0x7F
 ANY = 0xFFFE
+# the keys beside the screen, cell by cell, and how high a row of cells is; the other keys
+# the image binds
 SCREEN_KEYS = (0x85, 0xAD, 0x86, 0xAE, 0x87, 0xB0, 0x88, 0xAC)
+THREE_ROWS = (0xB9, 0xB3, 0xBA, 0xB1, 0xBB, 0xB4)
+KEYS = {"Activities": 0x81, "Device": 0x8A, "Media": 0xA6, "Info": 0xB3, "ChannelUp": 0xA5,
+        "VolumeUp": 0x8D, "VolumeDown": 0x8F, "VolumeMute": 0x8B, "NumberPlus": 0x9F,
+        "Number1": 0x99, "Number5": 0xBD}
+SLIM = {"Activities": 0xB5, "Device": 0xB7, "Info": 0xA3, "ChannelUp": 0x83,
+        "VolumeUp": 0x86, "VolumeDown": 0x8A, "VolumeMute": 0x99, "NumberPlus": 0xA6,
+        "Number1": 0x92, "Number5": 0xAB}
+OWN_KEYS = {39: {**KEYS, "VolumeMute": 0x94}, 44: SLIM, 45: SLIM}
+
+
+def beside_the_screen(skin: int) -> tuple[tuple[int, ...], int]:
+    """The codes of the keys beside the screen, and the height of a row."""
+    return (THREE_ROWS, 42) if skin in (44, 45) else (SCREEN_KEYS, 32)
+
+
 LETTERS = " !'()+-./0123456789:?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 SEEDS = (0x21, 0x43)
 
@@ -152,6 +169,8 @@ def bindings(rows) -> bytes:
 
 def household(skin: int = 15, assistant: bool = True) -> Household:
     h = Household(skin, assistant)
+    key, (beside, height) = OWN_KEYS.get(skin, KEYS), beside_the_screen(skin)
+    last = len(beside) - 1
     # variables: eighteen of the firmware's, then the household's
     (location, state, tv_power, tv_input, amp_power, channel, seen) = range(18, 25)
     names = {location: "CurrentLocation_1", state: "CurrentActivityState_0_3",
@@ -161,19 +180,22 @@ def household(skin: int = 15, assistant: bool = True) -> Household:
     starting = h.screen("Watch TV:")
     tv = h.screen("TV", pages=[
         {0: ("HDMI 1", h.send(0, "HDMI 1")), 1: ("Netflix", h.send(0, "Netflix")),
-         7: ("PowerOn", h.send(0, "PowerOn"))},
+         last: ("PowerOn", h.send(0, "PowerOn"))},
         {0: ("Power|Off", h.send(0, "PowerOff"))}],
-        own=[(0xB3, h.send(0, "Info")), (0xA5, h.send(0, "ChannelUp"))])
+        own=[(key["Info"], h.send(0, "Info")), (key["ChannelUp"], h.send(0, "ChannelUp"))])
     amp = h.screen("Amp", {0: ("PowerToggle", h.send(1, "PowerToggle"))},
-                   own=[(0x8D, h.send(1, "VolumeUp")), (0x8F, h.send(1, "VolumeDown")),
-                        (0x9F, h.send(1, "NumberPlus")),
-                        (0x94 if skin == 39 else 0x8B, h.send(1, "VolumeMute"))])
+                   own=[(key[name], h.send(1, name)) for name in (
+                       "VolumeUp", "VolumeDown", "NumberPlus", "VolumeMute")])
     both = h.run(h.send(0, "HDMI 2"), (0x000A, DEVICE_WAIT), h.send(1, "VolumeMute"))
-    home = h.screen("Watch TV", {0: ("Movies", h.send(0, "HDMI 2")), 3: ("Both", both),
-                                 4: ("Netflix", h.send(0, "Netflix"))})
-    note = h.screen("Watch TV:", {7: ("OK", (home, SHOW))})
-    favourites = h.screen("Favourites", {0: ("News", (0, 0x80 | channel)),
-                                         1: (["logo", "line"], (1, 0x80 | channel))})
+    buttons = {0: ("Movies", h.send(0, "HDMI 2")), 3: ("Both", both),
+               4: ("Netflix", h.send(0, "Netflix"))}
+    news = {0: ("News", (0, 0x80 | channel)), 1: (["logo", "line"], (1, 0x80 | channel))}
+    if "Media" not in key:              # a button opens them, and their last leads back
+        buttons[5] = ("Favorite|Channels", (len(h.screens) + 2, SHOW))
+        news[2] = ("Exit", (len(h.screens), SHOW))
+    home = h.screen("Watch TV", buttons)
+    note = h.screen("Watch TV:", {last: ("OK", (home, SHOW))})
+    favourites = h.screen("Favourites", news)
     listen = h.screen("Listen", {0: ("Mute", h.send(1, "VolumeMute"))})
     device_list = h.screen("Devices", {0: ("Amp", (amp, SHOW)), 1: ("TV", (tv, SHOW))})
     menu = h.screen("Activities", {0: ("Watch TV", (0xFF01, 0x1F)),
@@ -191,18 +213,18 @@ def household(skin: int = 15, assistant: bool = True) -> Household:
 
     settle = h.run((0x8000 | seen, 0x71), (note, SHOW), (home, SHOW)) if assistant \
         else (home, SHOW)
-    volume = [(0x8D, h.send(1, "VolumeUp")), (0x8F, h.send(1, "VolumeDown")),
-              (0x94 if skin == 39 else 0x8B, h.send(1, "VolumeMute"))]
+    volume = [(key[name], h.send(1, name)) for name in ("VolumeUp", "VolumeDown", "VolumeMute")]
+    media = [(key["Media"], (favourites, SHOW))] if "Media" in key else []
     contexts = [
-        [(0x81, (menu, SHOW)), (0x8A, (device_list, SHOW))],
+        [(key["Activities"], (menu, SHOW)), (key["Device"], (device_list, SHOW))],
         [(0x01, h.run((starting, SHOW), (1, 0x80 | amp_power), (1, 0x80 | tv_power),
                       (1, 0x80 | tv_input), (1, 0x80 | state), settle)),
-         (0x02, h.run(h.send(0, "Info"))), (0x8A, (device_list, SHOW)),
-         (0xA6, (favourites, SHOW)), (0xA5, h.send(0, "ChannelUp")),
-         (0x99, h.send(0, "Number1")), (0xBD, both), *volume],
+         (0x02, h.run(h.send(0, "Info"))), (key["Device"], (device_list, SHOW)),
+         *media, (key["ChannelUp"], h.send(0, "ChannelUp")),
+         (key["Number1"], h.send(0, "Number1")), (key["Number5"], both), *volume],
         [(0x01, h.run((1, 0x80 | amp_power), (0, 0x80 | tv_power), (2, 0x80 | state),
                       (listen, SHOW))),
-         (0x8A, (device_list, SHOW)), *volume]]
+         (key["Device"], (device_list, SHOW)), *volume]]
     digits = {1: h.send(0, "Number1"), 5: h.send(0, "Number5")}
     first = h.run((0, 0x07))
     h.send(0, "no name")            # a command nothing shows; "no list" is in no list at all
@@ -220,7 +242,8 @@ def household(skin: int = 15, assistant: bool = True) -> Household:
     h.add("header", lambda: b"TPTP" + bytes(4) + struct.pack("<I", 0x1500) + b"".join(
         struct.pack("<I", BASE + h.at.get(sections[number], 0) if number in sections else 0)
         for number in range(20)) + bytes(3) + b"WLWL")
-    h.add("key table", bindings([(0x81, (menu, SHOW)), (0x8A, (device_list, SHOW))]))
+    h.add("key table", bindings([(key["Activities"], (menu, SHOW)),
+                                 (key["Device"], (device_list, SHOW))]))
     records = [(0, 0, b"Root"), (0, 1, b"State")] + [
         (1, number, name.encode()) for number, name in names.items()]
     body = b"".join(b"\xa7" + struct.pack("<HHH", len(name) + 4, kind, number) + name
@@ -258,8 +281,8 @@ def household(skin: int = 15, assistant: bool = True) -> Household:
         for page, cells in enumerate(pages):
             rows, draw = [], [b"\x10\x00" + shown(3, 10, title)]
             for cell, (label, does) in cells.items():
-                rows.append((SCREEN_KEYS[cell], does))
-                x, y = cell % 2 * 64, 24 + cell // 2 * 32
+                rows.append((beside[cell], does))
+                x, y = cell % 2 * 64, 24 + cell // 2 * height
                 if isinstance(label, list):
                     draw += [functools.partial(
                         lambda x, y, name: bytes([2, x, y]) + h.to(f"picture {name}"),
@@ -336,7 +359,7 @@ def letters(payload: bytes) -> dict[str, str]:
             for number, character in enumerate(LETTERS) if character != " "}
 
 
-BOARDS = {15: "1.8.0", 17: "2.1.0", 39: "2.2.0"}
+BOARDS = {15: "1.8.0", 17: "2.1.0", 39: "2.2.0", 44: "0.8.0", 45: "0.8.0"}
 
 
 def header(skin: int = 15, board: str | None = None) -> bytes:

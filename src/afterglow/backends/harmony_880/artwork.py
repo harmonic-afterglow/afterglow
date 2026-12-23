@@ -2,9 +2,10 @@
 `assets.json`: PNG files anyone can edit, stored as the display keeps them - five or six
 bits a colour, and a pixel drawn or not.
 
-Three remotes have the same pictures and platform: a scaffold whose manifest says
-``shares`` uses another's files. A theme (themes.py) is laid over it: `look` gives the
-scaffold's manifest with whatever the theme has of its own in its place.
+Remotes with the same pictures and platform share them: a scaffold whose manifest says
+``shares`` uses another's files, and one that says ``rest_from`` has only those that differ
+and takes the rest from another's folder. A theme (themes.py) is laid over it: `look` gives
+the scaffold's manifest with whatever the theme has of its own in its place.
 
 Format reference: docs/harmony_880/image.md, docs/harmony_one/drawing.md
 """
@@ -47,8 +48,16 @@ def _read(directory: Path) -> dict:
 
 
 def manifest(directory) -> dict:
-    """The pictures and fonts a scaffold draws with."""
-    return _read(source(directory))
+    """The pictures and fonts a scaffold draws with, each file by its path from the
+    scaffold's folder, `../harmony-880/...` for one another scaffold has (``rest_from``)."""
+    folder = source(directory)
+    found = _read(folder)
+    rest, typefaces = found.get("rest_from"), found["typeface"]
+    for entry, key in (*((entry, "file") for entry in found["pictures"].values()),
+                       *((typefaces, kind) for kind in typefaces)) if rest else ():
+        if not (folder / entry[key]).is_file():
+            entry[key] = f"../{rest}/{entry[key]}"
+    return found
 
 
 def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
@@ -61,6 +70,7 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
     folder, found = source(directory), manifest(directory)
     if theme is None:
         return folder, found, []
+    names = _read(folder)                    # as a theme's own files are called
     theme, own = Path(theme), themes.manifest_of(Path(theme))
     if own.get("schema", SCHEMA) != SCHEMA:
         themes.refuse(theme, [f"{MANIFEST} is for another kind of remote "
@@ -83,14 +93,14 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
         return str(path) if path else None
 
     for role, entry in found["pictures"].items():
-        path = themed("pictures", role, entry["file"])
+        path = themed("pictures", role, names["pictures"][role]["file"])
         if path:
             entry["file"] = path
             wrong += themes.picture_problem(Path(path), theme, entry["size"],
                                             solid=entry["mode"] == "raw")
     plain = dict(found["typeface"])
     for kind, name in plain.items():
-        path = themed("typeface", kind, name)
+        path = themed("typeface", kind, names["typeface"][kind])
         if path and Path(path).read_bytes() != (folder / name).read_bytes():
             found["typeface"][kind] = path
             wrong += _typeface_problem(Path(path), theme)

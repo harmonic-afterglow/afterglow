@@ -1,10 +1,10 @@
-# Translating the Harmony 880, 885 and 880 Pro
+# Translating the Harmony 880, 885, 880 Pro, 785 and 720
 
-Every word a generated 880, 885 or 880 Pro draws that is not a name from the project is in
-`harmony-880.pot`: the menus' titles, System Options and setting the time, the Remote
-Assistant's notes, Help's questions and answers, the clock's weekdays, the USB and battery
-messages, and the firmware's own notices. Device, command and activity names are drawn as
-typed. The pictures say nothing but what is on the thing they show, such as a DVD's mark.
+Every word a generated configuration of these remotes draws that is not a name from the
+project is in `harmony-880.pot`: the menus' titles, System Options and setting the time,
+the Remote Assistant's notes, Help's questions and answers, the clock's weekdays, the USB
+and battery messages, and the firmware's own notices. Device, command and activity names
+are drawn as typed. The pictures say nothing but what is on the thing they show, such as a DVD's mark.
 
 To translate:
 
@@ -25,9 +25,13 @@ short, or over what is beside it, and its log names the message, its width and i
     fr.po, weekday.0: 'dimanche' is 38 pixels wide and has room for 23
 
 The room is tight for the clock (`weekday.*`, `clock.am`, `clock.pm`), the months, which
-stand beside a key, and `page.of`. Leave `{device}`, `{input}`, `{state}`, `{value}`,
-`{activity}`, `{name}` and `{number}` as they are, in any order; a message whose fields do
-not fit is drawn in English.
+stand beside a key, and `page.of`. The 785 and the 720 have three rows of keys beside the
+screen instead of four, so six months fit a page there, but a label has the same room: two
+lines of 59 pixels. `favourites.button` and `favourites.exit` are drawn on those two alone,
+and a build for another remote does not name them when they are too long.
+
+Leave `{device}`, `{input}`, `{state}`, `{value}`, `{activity}`, `{name}` and `{number}` as
+they are, in any order; a message whose fields do not fit is drawn in English.
 
 The remote draws in Galmuri, which has Latin with accents, Romanian and Vietnamese
 included, Greek and Cyrillic. A build with a character it lacks is refused, and says which

@@ -3,11 +3,12 @@
 
     python3 tools/harmony_880_extract_assets.py SCAFFOLD CONFIG [CONFIG ...]
 
-An 880, an 885 and an 880 Pro keep no artwork in firmware: every background, bar and icon
+The 880 and its relatives keep no artwork in firmware: every background, bar and icon
 is a picture of the configuration, so a generated one has to supply them. This reads them
 out of real configurations as PNG files. **Only the pictures listed here by their own
 checksum are taken**: the full-screen pictures and logos that are in no list are an owner's
-own, and are never read out. No text, name, date or code is.
+own, and are never read out. No text, name, date or code is. A scaffold that uses another's
+pictures (OWN) gets only those it has files of its own for.
 
 The type icons come from several configurations, as no household has every device. An icon
 found in a cell of another height - the 720's and 785's, whose cells are ten rows taller -
@@ -29,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from afterglow import ezhex, imaging, paths  # noqa: E402
+from afterglow import ezhex, imaging, paths, themes  # noqa: E402
 from afterglow.backends.harmony_880 import bitmap, container  # noqa: E402
 
 # Logitech's own pictures: where each goes, and the start of its SHA-256 as it is stored.
@@ -48,6 +49,15 @@ PICTURES = {
     "status/battery-charged": "490fb2f9949b94ce", "status/usb-off": "5462113536401e80",
     "status/usb-on": "2866497d7408ba17", "status/signal-idle": "3457f30b38c59c74",
     "status/signal-sending": "01c34aa0a644fa91",
+}
+# The scaffolds that share the 880's pictures but for these: the 785's and the 720's cells
+# are ten rows taller, and their slide show shows a remote of theirs.
+OWN = {
+    "harmony-785": {
+        "frame-left": "c60701203897d2ae", "frame-right": "fb3b85e0f4bc5242",
+        "frame-wide": "e9260c9f2b7c77cf", "slide-1": "be0546bc31877c7e",
+        "slide-2": "01dcfc1a30417485", "slide-3": "bb425e88ebf0f2d1",
+    },
 }
 # The drawing for each type, by the picture it is taken from. Which type a drawing belongs
 # to is read from the label beside it in the configurations (docs/harmony_880/image.md).
@@ -214,9 +224,10 @@ def record_sizes(scaffold: Path) -> None:
     """Bring the sizes the scaffold's manifest gives its icons in line with the files."""
     path = scaffold / "assets.json"
     manifest = json.loads(path.read_text("utf-8"))
+    folders = themes.scaffold_folders(scaffold)
     for role, entry in manifest["pictures"].items():
         if role.startswith("icons/"):
-            image = imaging.decode((scaffold / entry["file"]).read_bytes())
+            image = imaging.decode(themes.held(folders, entry["file"]).read_bytes())
             entry["size"] = [image["width"], image["height"]]
     path.write_text(json.dumps(manifest, indent=1) + "\n", "utf-8")
 
@@ -234,7 +245,8 @@ def main(argv=None) -> int:
     parser.add_argument("configs", type=Path, nargs="+", help="configurations to read")
     args = parser.parse_args(argv)
 
-    wanted = {**PICTURES, **{f"icons/{name}": digest for name, digest in ICONS.items()}}
+    own = OWN.get(args.scaffold.resolve().name)
+    wanted = own or {**PICTURES, **{f"icons/{name}": digest for name, digest in ICONS.items()}}
     images, missing, icons = args.scaffold / "images", [], {}
     found = pictures(args.configs, {*wanted.values(), *LOOSE.values()})
     icons.update({name: drawing(found[mark]) for name, mark in LOOSE.items() if mark in found})
@@ -246,7 +258,7 @@ def main(argv=None) -> int:
         if name.startswith("icons/"):
             rows = icons[name.removeprefix("icons/")] = drawing(rows)
         save(images / f"{name}.png", rows)
-    for kind in ("devices", "activities"):
+    for kind in ("devices", "activities") if own is None else ():
         for path in sorted((paths.icons() / kind).glob("*.png")):
             name = f"{kind}/{path.stem}"
             if name in ICONS or name in WITHOUT or name in KEPT:
@@ -264,7 +276,8 @@ def main(argv=None) -> int:
                 print(f"icons/{name}: {source} with its display cleared")
             else:
                 missing.append(f"icons/{name}")
-    record_sizes(args.scaffold)
+    if own is None:
+        record_sizes(args.scaffold)
     for name in missing:
         print(f"{name}: in none of these configurations")
     return 1 if missing else 0

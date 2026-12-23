@@ -1032,8 +1032,7 @@ class SheetCanvas(QWidget):
             index = self.place_at(event.position())
             if 0 <= index < len(self.sheet.entries):
                 self.sheet.set_current(index)
-                self._press = (event.position(), index) if index >= self.sheet.fixed \
-                    else None
+                self._press = (event.position(), index) if self.sheet.free(index) else None
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -1123,6 +1122,7 @@ class ScreenSheet(QScrollArea):
         self.setAccessibleName("Screen pages")
         self.gaps = True                   # whether a drop may fill an empty place
         self.fixed = 0                     # leading places the remote puts there itself
+        self.fixed_end = 0                 # and the same at the end
         self.noun = "buttons"              # what the hint calls the tiles after a drop
         self.in_view = None                # pages tiles are sized to keep in view; all
         # a list the remote scrolls one place at a time: one
@@ -1159,6 +1159,11 @@ class ScreenSheet(QScrollArea):
 
     def pages(self) -> int:
         return max(1, -(-len(self.entries) // self.per_page))
+
+    def free(self, index: int) -> bool:
+        """Whether the entry at ``index`` is the owner's to move and change, not one the
+        remote puts there itself."""
+        return self.fixed <= index < len(self.entries) - self.fixed_end
 
     def place_of(self, index: int) -> tuple[int, int]:
         """(page, place), both from 1."""
@@ -1231,8 +1236,7 @@ class ScreenSheet(QScrollArea):
         if step is not None:
             target = max(0, min(len(self.entries) - 1, here + step))
             if moving:
-                if self.current >= self.fixed and target >= self.fixed and \
-                        target != self.current:
+                if self.free(self.current) and self.free(target) and target != self.current:
                     self.moved.emit(self.current, target)
             else:
                 self.set_current(target)
@@ -1244,11 +1248,10 @@ class ScreenSheet(QScrollArea):
         elif key in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
             step = self.per_page if key == Qt.Key.Key_PageDown else -self.per_page
             self.set_current(max(0, min(len(self.entries) - 1, here + step)))
-        elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and \
-                self.current >= self.fixed:
+        elif key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.free(self.current):
             self.remove_requested.emit(self.current)
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_F2) and \
-                self.current >= self.fixed:
+                self.free(self.current):
             self.edit_requested.emit(self.current)
         else:
             return False
@@ -1346,8 +1349,8 @@ class ScreenSheet(QScrollArea):
         if index < self.fixed:
             index = self.fixed            # nothing goes before what the remote puts first
             point = QPointF(self.canvas.place_rect(index).left(), point.y())
-        if index >= len(entries):
-            target = ("insert", len(entries))
+        if index >= len(entries) - self.fixed_end:
+            target = ("insert", len(entries) - self.fixed_end)     # nor after what it puts last
         elif index != source and entries[index] is None and self.gaps:
             target = ("fill", index)
         elif alt and source is not None and index != source:

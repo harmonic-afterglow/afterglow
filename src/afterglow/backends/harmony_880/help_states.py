@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from .. import help_inputs
-from . import catalogue, keys
+from . import catalogue
 from .reading import CUT, WRITE
 
 # as Logitech's software asks it in German and Dutch, beside the catalogue's own words in
@@ -22,7 +22,7 @@ QUESTIONS = (
     "Ist {device} {state} jetzt auf {value} gesetzt?",
     "Is de modus {state} van uw {device} ingesteld op {value}?",
     "Is de modus {state} van uw {device} nu ingesteld op {value}?")
-HELP_KEY, ENTERED, ANSWER_KEYS = keys.code(0x03), 0x06, (keys.code(0x08), keys.code(0x2C))
+ENTERED = 0x06
 # the state that says which of a device's lists its input is in; each list has its own
 KIND = "InputType"
 
@@ -79,8 +79,9 @@ def apply(reader) -> None:
                 for state, value in after(own, inputs[step[2]][1]).items()]
         if not wanted:
             continue
-        for text in help_inputs.screens(reader, hooks, help_key=HELP_KEY, entered=ENTERED,
-                                        answers=ANSWER_KEYS):
+        keypad = reader.image.keypad
+        for text in help_inputs.screens(reader, hooks, help_key=keypad.by_name("Help"),
+                                        entered=ENTERED, answers=keypad.answers):
             for device, state, value, patterns in wanted:
                 match = next((m for m in (p.match(text) for p in patterns) if m), None)
                 if match:

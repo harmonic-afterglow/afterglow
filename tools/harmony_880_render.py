@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the screens of an 880, 885 or 880 Pro configuration as the remote shows them, side
+"""Draw the screens of a configuration of the 880's family as the remote shows them, side
 by side in one PNG: to look at a build, or at a configuration of your own.
 
 A page's program is run against the state variables' first values, which `--set` changes

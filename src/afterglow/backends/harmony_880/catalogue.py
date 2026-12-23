@@ -1,4 +1,5 @@
-"""Every word a generated Harmony 880, 885 or 880 Pro draws, and its translations.
+"""Every word a generated configuration of the Harmony 880's family draws, and its
+translations.
 
 Each text has a stable key (the gettext context), its English, and a note telling a
 translator where it is drawn and how much room it has. Where Logitech's remote breaks a
@@ -45,7 +46,7 @@ NOTICES = (
     "Missing\nLicense", "USB Connected", "Needs to be\nsetup.\nBattery\nCharging")
 
 TITLE = "a screen's title, top left; about 120 pixels in the title font"
-CELL = ("a label beside one of the eight keys at the screen; about 58 pixels a line, two "
+CELL = ("a label beside one of the keys at the screen; about 58 pixels a line, two "
         "lines at most")
 ROW = "a row across the screen, centred; about 120 pixels a line, two lines at most"
 NOTE = ("the Remote Assistant's words, from the left, broken into lines of about 122 "
@@ -75,6 +76,11 @@ def _messages() -> list[po.Message]:
                 brace_format=True),
         message("favourites.unnamed", "Favorite {number}",
                 "A favourite with neither a name nor a logo: " + CELL, brace_format=True),
+        message("favourites.button", "Favorite Channels",
+                "On a 785 or a 720, last on an activity's page, opens its favourites: " + CELL),
+        message("favourites.exit", "Exit",
+                "On a 785 or a 720, last of the favourites, goes back to the activity: "
+                + CELL),
         message("start.title", "{activity}:",
                 "While an activity starts, and over the assistant's notes: " + TITLE,
                 brace_format=True),

@@ -15,12 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..help_inputs import NUMBERED
-from . import keys
 
-YES, NO = keys.code(0x08), keys.code(0x2C)
-HELP = f"{keys.code(0x03):02x}"
-ACTIVITIES = f"{keys.code(0x01):02x}"
-YES_KEY, NO_KEY = f"{YES:02x}", f"{NO:02x}"
 # the log's record of a question answered: the event's number, and that it was closed
 HIDDEN_LOG = ["0F:FFE0", "7A:0002", "0F:FFE2", "7A:0000", "0F:FFE2", "byte 0", "0F:FFE1",
               "0F:FFE0"]
@@ -121,10 +116,11 @@ def place(builder, name: str, title: str, home, asked: list[Question]) -> object
     fixed = words("help.fixed")
 
     def screen(which: str, text: str, yes, no=None, sends=()) -> None:
-        rows = [("06", [*sends, "start tick-help"]), ("07", "stop tick-help"), (HELP, home)]
+        rows = [("06", [*sends, "start tick-help"]), ("07", "stop tick-help"),
+                (builder.key("Help"), home)]
         on = builder.page(builder.pictures["help"], title)
         builder.pages.question(on, text, words("answer.ok") if no is None else None)
-        answers = [(YES_KEY, yes)] + ([(NO_KEY, no)] if no is not None else [])
+        answers = [(builder.yes, yes)] + ([(builder.no, no)] if no is not None else [])
         builder.screen(f"{name}:{which}", rows, [(answers, on)])
     for number, question in enumerate(asked):
         last = number + 1 == len(asked)
@@ -165,10 +161,10 @@ def _hiding(builder, name: str, title: str, home) -> str:
     """The question whether to hide the notes, and what is said after Yes."""
     words = builder.words
     _note(builder, f"{name}:hidden", title, "assistant.hidden", words("assistant.ok"), [],
-          [(NO_KEY, home)])
+          [(builder.no, home)])
     _note(builder, f"{name}:hide", title, "assistant.hide", None, [],
-          [(YES_KEY, ["set assistant 3", HIDDEN_LOG, f"screen {name}:hidden"]),
-           (NO_KEY, home)], "tick-ask")
+          [(builder.yes, ["set assistant 3", HIDDEN_LOG, f"screen {name}:hidden"]),
+           (builder.no, home)], "tick-ask")
     return f"screen {name}:hide"
 
 
@@ -177,11 +173,11 @@ def off_notes(builder) -> None:
     words, title, home = builder.words, builder.words("off.title"), "map activities by location"
     fine, ok = words("assistant.fine"), words("assistant.ok")
     _note(builder, "note-welcome", title, "assistant.welcome", ok,
-          [(f"01/{ACTIVITIES}", "set assistant 1")],
-          [(NO_KEY, ["set assistant 1", "screen note-first-off"])])
-    _note(builder, "note-first-off", title, "assistant.off", fine, [], [(NO_KEY, home)])
+          [(f"01/{builder.key('Activities')}", "set assistant 1")],
+          [(builder.no, ["set assistant 1", "screen note-first-off"])])
+    _note(builder, "note-first-off", title, "assistant.off", fine, [], [(builder.no, home)])
     _note(builder, "note-off", title, "assistant.off", fine, [],
-          [(NO_KEY, _hiding(builder, "note-off", title, home))])
+          [(builder.no, _hiding(builder, "note-off", title, home))])
 
 
 def activity_notes(builder, name: str, title: str, home: str) -> list:
@@ -189,11 +185,11 @@ def activity_notes(builder, name: str, title: str, home: str) -> list:
     much of the assistant was seen; ``home`` opens the activity's own screen."""
     words = builder.words
     fine, seen = words("assistant.fine"), [("06", "set assistant 2")]
-    _note(builder, f"{name}:help", title, "assistant.help", fine, seen, [(NO_KEY, home)])
+    _note(builder, f"{name}:help", title, "assistant.help", fine, seen, [(builder.no, home)])
     _note(builder, f"{name}:ready", title, "assistant.ready", words("assistant.ok"), seen,
-          [(NO_KEY, f"screen {name}:help")])
+          [(builder.no, f"screen {name}:help")])
     _note(builder, f"{name}:again", title, "assistant.help", fine, [],
-          [(NO_KEY, _hiding(builder, name, title, home))])
+          [(builder.no, _hiding(builder, name, title, home))])
     steps = ["byte 3", ["if assistant == byte", home]]
     for value, which in ((2, "again"), (1, "ready"), (0, "help")):
         steps = [f"byte {value}", ["either assistant == byte", f"screen {name}:{which}",

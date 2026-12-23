@@ -1,4 +1,4 @@
-"""The Harmony 880, 885 and 880 Pro: a project built into a configuration, offline
+"""The Harmony 880 and its relatives: a project built into a configuration, offline
 (backends/harmony_880/generate.py), and the firmware's rules a build is held against
 (rules.py). A build is read back with the importer, which was made for Logitech's own.
 """
@@ -20,7 +20,8 @@ from afterglow.backends.harmony_880 import (
 from afterglow.build_service import find_scaffold
 from conftest import ROOT, donors_of
 
-OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39}
+OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45,
+        "harmony-720": 44}
 WHEN = datetime.datetime(2026, 12, 22, 12, 34)
 ON_FOLDER = ROOT / "src" / "afterglow" / "scaffolds"
 ARCH_8 = sorted((ROOT / "configs" / "880").glob("*.ezhex"))
@@ -323,11 +324,88 @@ def test_the_layout_marks_a_favourites_name_that_will_be_cut():
 
 # --- the scaffold
 
-def test_the_three_remotes_draw_one_set_of_pictures():
+def test_the_remotes_with_one_screen_draw_one_set_of_pictures():
     for remote in OURS:
-        shared = json.loads((ON_FOLDER / remote / "assets.json").read_text())
-        assert remote == "harmony-880" or shared["shares"] == "harmony-880"
+        manifest = json.loads((ON_FOLDER / remote / "assets.json").read_text())
         assert (ON_FOLDER / remote / "NOTICE.md").is_file()
+        if remote in ("harmony-885", "harmony-880-pro"):
+            assert manifest["shares"] == "harmony-880"
+
+
+def test_the_785_has_its_own_frames_and_slides_and_the_880s_other_pictures():
+    folder = ON_FOLDER / "harmony-785"
+    ours, theirs = (artwork.manifest(ON_FOLDER / remote)["pictures"]
+                    for remote in ("harmony-785", "harmony-880"))
+    assert ours.keys() == theirs.keys()
+    own = {role for role, entry in ours.items() if not entry["file"].startswith("../")}
+    assert own == {"frame-left", "frame-right", "frame-wide", "slide-1", "slide-2", "slide-3"}
+    assert all((folder / entry["file"]).is_file() for entry in ours.values())
+
+
+def test_a_785s_pages_hold_six_buttons_three_rows_high():
+    image = image_of(household("harmony-785"))
+    pages = [image.page_buttons(slot) for screen in image.screens for slot in screen["slots"]]
+    assert {cell for page in pages for cell, _entry, _lines in page} == set(range(6))
+    assert not {row["key_code"] for context in image.contexts for row in context["rows"]
+                if row["key_code"] & 0x80 and row["key_code"] not in image.keypad.cells
+                and image.keypad.name_of(row["key_code"]) is None}
+
+
+def test_without_a_media_key_a_button_opens_the_favourites_and_their_last_leads_back(logos):
+    project = household("harmony-785")
+    activity = next(entry for entry in project["activities"] if entry.get("image_buttons"))
+    image = image_of(project)
+    texts = [[reading.join(lines, words=True) for slot in screen["slots"]
+              for _cell, _entry, lines in image.page_buttons(slot)] for screen in image.screens]
+    assert any(row[-1:] == ["Favorite Channels"] for row in texts)
+    assert any(row[-1:] == ["Exit"] and len(row) == len(activity["image_buttons"]) + 1
+               for row in texts)
+    again, _notes = back(project, logos)
+    found = next(entry for entry in again["activities"] if entry["label"] == activity["label"])
+    assert len(found["image_buttons"]) == len(activity["image_buttons"])
+    assert "Favorite Channels" not in str(found.get("soft_buttons"))
+
+
+@pytest.mark.parametrize("remote", ["harmony-880", "harmony-785"])
+def test_a_logo_of_any_size_comes_back_from_a_favourites_cell(remote, logos):
+    logos.mkdir(parents=True, exist_ok=True)
+    for size in ((64, 32), (30, 20)):
+        (logos / "news.png").write_bytes(imaging.encode(
+            [[(200, 10, 10, 255)] * size[0]] * size[1]))
+        project = household(remote)
+        activity = next(entry for entry in project["activities"] if entry.get("image_buttons"))
+        activity["image_buttons"] = [["News", "channel", "15", str(logos / "news.png")]]
+        again, _notes = back(project, logos / f"again-{size[0]}")
+        found = next(entry["image_buttons"] for entry in again["activities"]
+                     if entry.get("image_buttons"))
+        assert found[0][3]
+
+
+def test_the_input_a_television_comes_on_at_is_noted_without_sending_it():
+    """Else the first activity that wants another could find it chosen already."""
+    project = household()
+    television = next(entry for entry in project["devices"] if len(entry.get("inputs") or ()) > 1)
+    television["input_after_power_on"] = television["inputs"][1][0]
+    again, _notes = back(project)
+    found = next(entry for entry in again["devices"] if entry["label"] == television["label"])
+    assert found["input_after_power_on"] == found["inputs"][1][0]
+    assert found["inputs"] == next(entry for entry in back(household())[0]["devices"]
+                                   if entry["label"] == television["label"])["inputs"]
+
+
+@pytest.mark.parametrize("lines, name", (
+    (["LAMP", "ON/OFF"], "LAMP ON/OFF"), (["Power", "Toggle"], "PowerToggle"),
+    (["DVD", "Recorder"], "DVDRecorder")))
+def test_two_words_in_capitals_keep_their_space(lines, name):
+    assert reading.join(lines) == name
+
+
+def test_arrows_in_a_label_are_drawn_and_read_back():
+    project = household()
+    activity = project["activities"][0]
+    activity["soft_buttons"][0][0] = "TV \u25b2"
+    again, _notes = back(project)
+    assert again["activities"][0]["soft_buttons"][0][0] == "TV \u25b2"
 
 
 def test_every_type_a_project_can_have_is_in_the_notices_groups():
@@ -346,9 +424,9 @@ def test_every_type_a_project_can_have_is_in_the_notices_groups():
 
 def test_keys_a_remote_has_besides_the_880s_are_in_every_row_for_any_key():
     source = wiring.load(ON_FOLDER / "harmony-880")
-    more = wiring.with_keys(source, ["9d", "bc"])
+    more = wiring.with_keys(source, ["9d", "bc"], "bd")
     rows = [row for context in more["contexts"] for row in context["rows"]
-            if wiring.ANY_KEY in str(row[0]).split()]
+            if "bd" in str(row[0]).split()]
     assert rows and all("bc" in row[0].split() for row in rows)
 
 
@@ -515,7 +593,7 @@ def test_a_name_that_fits_one_line_is_two_words_when_it_takes_two(name):
     first, second = name.split() if " " in name else ("AmpInput", "Source")
     items = [{"x": 3, "y": y, "text": text, "width": widths[text]}
              for y, text in ((29, first), (42, second))]
-    assert reading.join(reading.cell_lines(items, (0,))) == name
+    assert reading.join(reading.cell_lines(items, (0,), 32)) == name
 
 
 @pytest.mark.parametrize("name,lines", (
@@ -535,7 +613,7 @@ def test_a_name_takes_two_lines_where_logitechs_builder_gave_it_two(name, lines)
 def test_a_broken_name_is_read_back_as_it_was():
     items = [{"x": 3, "y": y, "text": text, "width": 28}
              for y, text in ((29, "Tune"), (42, "Down"))]
-    assert reading.join(reading.cell_lines(items, (0,), ours=True)) == "TuneDown"
+    assert reading.join(reading.cell_lines(items, (0,), 32, ours=True)) == "TuneDown"
 
 
 def test_the_weekdays_stay_in_the_language_they_were_in():
@@ -605,16 +683,20 @@ def test_a_real_configuration_is_built_again_with_all_it_does(
     second, _notes = importing.read_project(built["image"], keypad, logos / "Again")
 
     def counted(project):
-        # a name that was cut on the screen it was read from may be cut again at a letter less
+        # a name that was cut on the screen it was read from may be cut again at a letter
+        # less, and a run of spaces in one that takes two lines is one space
         return [
-            [(entry["label"].replace(" ..", ".."), entry.get("power_delay"), len(entry.get("inputs") or []),
+            [(" ".join(entry["label"].replace(" ..", "..").split()),
+              entry.get("power_delay"), len(entry.get("inputs") or []),
               bool(entry.get("always_on")), entry["type"]) for entry in project["devices"]],
-            [(entry["label"], entry["type"], len(entry.get("enter") or []),
+            [(" ".join(entry["label"].split()), entry["type"], len(entry.get("enter") or []),
               len(entry.get("leave") or []), len(entry.get("soft_buttons") or []),
               len(entry.get("image_buttons") or []), len(entry.get("power_on_devices") or []))
              for entry in project["activities"]],
             {key: value for key, value in project["settings"].items()
              if key not in ("remote", "background_picture", "slideshow_pictures")}]
+    if "locale" not in first["settings"]:       # a language whose weekdays nobody knows
+        assert second["settings"].pop("locale") == "enu"
     assert counted(second) == counted(first)
 
 

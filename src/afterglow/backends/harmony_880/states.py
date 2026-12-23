@@ -72,6 +72,8 @@ def read_states(image: Image, variables: dict[int, tuple[int, str]]) -> dict[int
     out: dict[int, dict] = defaultdict(dict)
     others = {variable: kind.partition(":")[2] for variable, (_device, kind)
               in variables.items() if kind.startswith("state:")}
+    inputs_of = {device: variable for variable, (device, kind) in variables.items()
+                 if kind == "input"}
     choosing = defaultdict(list)
     for variable, (device, kind) in variables.items():
         if kind != "power":
@@ -80,7 +82,7 @@ def read_states(image: Image, variables: dict[int, tuple[int, str]]) -> dict[int
     for variable, (device, kind) in sorted(variables.items()):
         record, delay = image.engine[variable], delays.get(device) or PLAIN_DELAY_MS
         if kind == "power":
-            power = _power(record, image, others)
+            power = _power(record, image, others, inputs_of.get(device))
             if power:
                 out[device]["power"] = power
         elif kind == "input":
@@ -144,9 +146,10 @@ def _pairs(record: dict, image: Image, others: dict,
             for item in record["transitions"]}
 
 
-def _power(record: dict, image: Image, others: dict) -> dict | None:
+def _power(record: dict, image: Image, others: dict, chosen: int | None) -> dict | None:
     """The commands that turn a device on and off, how long it takes to come on - the wait
-    in the list that turns it on - and the states it always comes on in."""
+    in the list that turns it on - and the states and the input it always comes on in.
+    ``chosen`` is the variable that holds its input."""
     pairs = _pairs(record, image, others)
     on, off = ([step[1] for step in pairs.get(pair, []) if step[0] == SEND]
                for pair in ((0, 1), (1, 0)))
@@ -165,6 +168,11 @@ def _power(record: dict, image: Image, others: dict) -> dict | None:
     comes_on = {step[1]: step[2] for step in pairs[(0, 1)] if step[0] == SET}
     if comes_on:
         out["comes_on"] = comes_on
+    turned_on = next(item for item in record["transitions"]
+                     if (item["from"], item["to"]) == (0, 1))
+    for step in image.atom(turned_on["operand"], turned_on["category"]):
+        if step[0] == WRITE and step[1] == chosen:
+            out["input"] = step[2]
     return out
 
 

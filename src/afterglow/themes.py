@@ -14,8 +14,9 @@ theme of that name there.
 
 A scaffold's manifest may narrow the example to the files a theme can change
 (`theme_files`, files and folders in the scaffold), where the rest of the scaffold is the
-platform a build takes from the scaffold whatever the theme; and a scaffold derived from
-another names the one its example comes from (`theme_from`, a scaffold beside it).
+platform a build takes from the scaffold whatever the theme; a scaffold derived from
+another names the one its example comes from (`theme_from`, a scaffold beside it); and one
+that has only the files that differ names the one with the others (`rest_from`).
 
 What a theme may hold is each backend's to say; how it is refused is said here, so that
 every remote says it alike (`refuse`, `unused`).
@@ -67,14 +68,32 @@ def path(remote_id: str, name: str) -> Path | None:
     return candidate if (candidate / MANIFEST).is_file() else None
 
 
+def scaffold_folders(scaffold: Path) -> list[Path]:
+    """Where a scaffold's files are: its own folder, then the one its manifest takes the
+    rest from, if any."""
+    try:
+        rest = json.loads((scaffold / MANIFEST).read_text("utf-8")).get("rest_from")
+    except (OSError, ValueError, AttributeError):
+        rest = None
+    return [scaffold, *([scaffold.parent / Path(rest).name] if rest else [])]
+
+
+def held(folders: list[Path], name: str) -> Path:
+    """The file ``name`` in the first of ``folders`` that has it, else its place there."""
+    return next((folder / name for folder in folders if (folder / name).is_file()),
+                folders[0] / name)
+
+
 def fingerprint(scaffold: Path, files=None) -> str:
     """Every file of a scaffold - or those of `files` it has - by path and contents."""
     digest = hashlib.sha256()
-    items = (sorted(scaffold.rglob("*")) if files is None
-             else [scaffold / name for name in sorted(files)])
-    for item in items:
+    folders = scaffold_folders(scaffold)
+    items = ([(item.relative_to(scaffold).as_posix(), item)
+              for item in sorted(scaffold.rglob("*"))] if files is None
+             else [(name, held(folders, name)) for name in sorted(files)])
+    for name, item in items:
         if item.is_file() and "__pycache__" not in item.parts and item.name != STAMP:
-            digest.update(item.relative_to(scaffold).as_posix().encode() + b"\0")
+            digest.update(name.encode() + b"\0")
             digest.update(hashlib.sha256(item.read_bytes()).digest())
     return digest.hexdigest()
 
@@ -101,14 +120,14 @@ def _listed(scaffold: Path, names) -> list[str]:
     after a `!`. Of names that differ only in their capitals, one file where Windows and
     macOS keep it, the last."""
     found: dict[str, str] = {}
+    folders = scaffold_folders(scaffold)
     for name in names:
-        item = scaffold / name
         if name.startswith("!"):
             found.pop(name[1:].casefold(), None)
-        elif item.is_dir():
-            found.update((name.casefold(), name) for name in sorted(
-                path.relative_to(scaffold).as_posix() for path in item.rglob("*")
-                if path.is_file()))
+        elif any((folder / name).is_dir() for folder in folders):
+            found.update((name.casefold(), name) for name in sorted({
+                path.relative_to(folder).as_posix() for folder in folders
+                for path in (folder / name).rglob("*") if path.is_file()}))
         else:
             found[name.casefold()] = name
     return list(found.values())
@@ -151,9 +170,10 @@ def seed_examples() -> list[str]:
             if files is None:
                 shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
             else:
+                folders = scaffold_folders(source)
                 for name in files:
                     (target / name).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source / name, target / name)
+                    shutil.copy2(held(folders, name), target / name)
             stamp.write_text(wanted + "\n", "utf-8")
         except OSError as exc:
             notes.append(f"could not copy the example theme to {target}: {exc}")

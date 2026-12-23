@@ -170,6 +170,9 @@ def _check_interface(profile_id: str, interface, preferences) -> None:
     if not isinstance(interface.get("favourites_button", ""), str):
         raise ValueError(f"{profile_id}: interface.favourites_button is the label of the "
                          "button an activity's screen opens its favourites with")
+    if interface.get("favourites_button_place", "first") not in ("first", "last"):
+        raise ValueError(f"{profile_id}: interface.favourites_button_place is \"first\" or "
+                         "\"last\"")
     favourites = interface.get("favourites", {})
     grid = favourites.get("grid", [1, 1]) if isinstance(favourites, dict) else None
     counts = [favourites.get(key, 0) for key in ("seen", "logitech", "limit")] \
@@ -494,10 +497,15 @@ class RemoteProfile:
 
     @property
     def favourites_button(self) -> str | None:
-        """The button a remote puts first on an activity's screen when the activity has
+        """The button a remote puts on an activity's screen when the activity has
         favourites, which opens them - the 650's and 700's "Favorite Channels" - or None
         where favourites are a page of their own."""
         return self.interface.get("favourites_button") or None
+
+    @property
+    def favourites_button_last(self) -> bool:
+        """Whether that button comes after the activity's own, not before them."""
+        return self.interface.get("favourites_button_place") == "last"
 
     @property
     def has_favourites(self) -> bool:
