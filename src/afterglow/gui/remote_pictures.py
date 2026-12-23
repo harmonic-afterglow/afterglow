@@ -158,7 +158,9 @@ class SlideshowPictures(QWidget):
         self.speed.setVisible(offered is not None)
         self.default = offered[2] if offered else None
         if offered:
+            self.spin.blockSignals(True)         # the range moves the number: no one chose it
             self.spin.setRange(*offered[:2])
+            self.spin.blockSignals(False)
             self.show_seconds(None)
 
     def show_seconds(self, seconds) -> None:
