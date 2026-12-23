@@ -670,6 +670,11 @@ class SearchPage(QWizardPage):
         self._matched_mfr = None
         self._model_section_wanted = False
         self._model_section.setVisible(False)
+        # what was typed for another source is looked up in this one
+        model = self._model_box.text()
+        self._refresh_model_choices(self._mfr_box.text())
+        if model and self._matched_mfr and asked == self._source_asked:
+            self._model_box.setText(model)
 
     def _select_archive_model(self, model, catalog=None):
         from ..corpus_provider import NoCodes

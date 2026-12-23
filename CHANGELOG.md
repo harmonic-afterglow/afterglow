@@ -117,6 +117,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   another the database has no codes for, typing a new search or changing the source left
   Next on, and the first model was added. A model that says no waits of its own also got
   those of the one picked before it.
+- **Changing the source looks up what you already typed.** With one online catalogue
+  chosen after a manufacturer was typed, the models stayed hidden until something was
+  typed again.
 - **Another model no longer throws away what you did without asking.** In Add Device and
   Change model, picking another model silently replaced codes you had learned, typed,
   copied or read from a file, and your other changes. Afterglow now names them and asks,

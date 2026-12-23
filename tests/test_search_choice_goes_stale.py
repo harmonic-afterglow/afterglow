@@ -170,6 +170,25 @@ def test_a_catalogue_that_opens_late_does_not_replace_the_source_picked_since(
     assert page._archive is None and page._mfr_box._choices == ["Sony"]
 
 
+def test_another_source_looks_up_what_was_typed_already(wizard):
+    page = wizard.page_search
+    _source(wizard, "device")
+    page.search_type.setCurrentIndex(page.search_type.findData("logitech_online"))
+    assert (page._mfr_box.text(), page._model_box.text()) == ("Sony", "oo")
+    assert page._matched_mfr == "Sony" and not page._model_section.isHidden()
+    assert "Good" in page._model_box._choices
+    page._on_model_chosen("Good")
+    assert page.isComplete() and wizard._loaded_tpl["model"] == "Good"
+
+
+def test_another_source_without_the_manufacturer_typed_offers_no_models(wizard):
+    page = wizard.page_search
+    _source(wizard, "device")
+    page._mfr_box.setText("Nobody")
+    page.search_type.setCurrentIndex(page.search_type.findData("logitech_online"))
+    assert page._matched_mfr is None and page._model_section.isHidden()
+
+
 @pytest.mark.parametrize("then", ["Good", "Broken", None])
 def test_learn_its_commands_goes_with_the_model_it_was_offered_for(wizard, then):
     """The button stayed when another model was picked, and still took the one without
