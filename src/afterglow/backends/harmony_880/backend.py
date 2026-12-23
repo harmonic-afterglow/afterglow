@@ -1,4 +1,4 @@
-"""The Harmony 880, 885 and 880 Pro behind the backend contract: a configuration read into
+"""The Harmony 880 and its relatives behind the backend contract: a configuration read into
 a project, and one built from a project.
 
 A build generates the whole image from the project and the scaffold (generate.py) and
@@ -51,7 +51,7 @@ def keypad_for(layout: container.Layout, header: bytes | None, profile) -> keys.
     for skin in (named, *own, profile.skin):
         if skin in keys.SKINS:
             return keys.SKINS[skin]
-    raise ValueError(f"no Harmony 880, 885 or 880 Pro: skin {named or profile.skin}")
+    raise ValueError(f"no remote of the Harmony 880's family: skin {named or profile.skin}")
 
 
 def import_project(source, profile, context) -> ImportResult:

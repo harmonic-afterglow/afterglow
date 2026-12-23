@@ -10,8 +10,10 @@ Format reference: docs/harmony_880/image.md, "Remote settings"
 from __future__ import annotations
 
 from collections import defaultdict
+import functools
 
-from . import catalogue, gspm, type_icons, ui_index
+from ... import paths
+from . import artwork, catalogue, gspm, type_icons, ui_index
 from .reading import MODE, OBJECT, SCREEN_SIZE, Image
 
 GLOW_START, TILT_ON = (0xE910, 0x1F), (0xF101, 0x3F)
@@ -21,6 +23,7 @@ TIMER_START = 0xEB
 STATE_LOADED = (0xFEFE, 0x1F)    # the opening list shows the first screen after it
 ENTERED = 0x06
 HALVES = ("AM", "PM")
+SCAFFOLDS = ("harmony-880", "harmony-785")      # those with slides of their own
 
 
 def read(image: Image) -> dict:
@@ -100,15 +103,24 @@ def clock_words(image: Image) -> set[str]:
 # --- pictures
 
 
+@functools.lru_cache(maxsize=1)
+def _stock() -> set[str]:
+    """The backgrounds and slides the remotes come with, by their sums."""
+    out = set()
+    for name in SCAFFOLDS:
+        folder = paths.scaffolds() / name
+        held = artwork.Pictures(folder, artwork.manifest(folder)["pictures"])
+        out |= {type_icons.digest(held.body(role)) for role in held.entries
+                if held.size(role) == SCREEN_SIZE}
+    return out
+
+
 def pictures(image: Image) -> tuple[int | None, list[int]]:
     """The offsets of the owner's own background, None for the remote's, and of the slide
     show's pictures in their order, none when they are the remote's.
 
     The background is what the first screen is drawn on. A slide show's screen shows a
     picture of its own, and enters by starting the timer that shows the next."""
-    folder = type_icons.scaffold()
-    stock = {type_icons.digest(folder.body(role)) for role in folder.entries
-             if folder.size(role) == SCREEN_SIZE}
     shown = defaultdict(list)
     for number, screen in enumerate(image.screens):
         for slot in screen["slots"][:1]:
@@ -121,7 +133,7 @@ def pictures(image: Image) -> tuple[int | None, list[int]]:
     slides = list(dict.fromkeys(own[number] for number in order))
 
     def ours(offset):
-        return type_icons.digest(image.picture(offset)[0]) not in stock
+        return type_icons.digest(image.picture(offset)[0]) not in _stock()
     return (background if background is not None and ours(background) else None,
             slides if any(map(ours, slides)) else [])
 

@@ -24,11 +24,13 @@ from . import artwork, bitmap, font_index, glyph_shapes, gspm, typeset, ui_index
 # A character no shape reads, plain so that a name holding one can still be typed over.
 UNKNOWN = "?"
 LOOK_ALIKES = ("Il", "0O")
-# what the scaffold's typeface is asked to draw, to know its shapes: ASCII, Latin-1 and
-# the letters and quotes of the languages the remote's texts may come in
-OWN_CHARACTERS = "".join(map(chr, (*range(0x21, 0x7F), *range(0xA1, 0xAD),
-                                   *range(0xAE, 0x180), 0x2013, 0x2018, 0x2019, 0x201C,
-                                   0x201D, 0x201E, 0x20AC)))
+# what the scaffold's typeface is asked to draw, to know its shapes: ASCII, Latin-1, the
+# letters and quotes of the languages the remote's texts may come in, and whatever else
+# Logitech's texts are known to hold, such as arrows
+OWN_CHARACTERS = "".join(dict.fromkeys((
+    *map(chr, (*range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x180), 0x2013, 0x2018,
+               0x2019, 0x201C, 0x201D, 0x201E, 0x20AC)),
+    *"".join(glyph_shapes.SHAPES))))
 
 
 def fingerprint(glyph: dict) -> str:

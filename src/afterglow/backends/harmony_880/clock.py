@@ -68,12 +68,13 @@ def place(builder, year: int, twelve: bool) -> str:
                after: tuple = ()) -> str:
         """One list. ``then`` is the screen each value leads to; ``base`` is the value of
         its first choice."""
+        page = f"{len(builder.codes):04X}"           # which page a value is on, and where
         load = [f"load {part}", *([f"79:{0x10000 - base:04X}"] if base else [])]
-        inside = ["77:0008", "78:0008", ["if entry s7 number", "00:0000"], "byte 0",
+        inside = [f"77:{page}", f"78:{page}", ["if entry s7 number", "00:0000"], "byte 0",
                   "shown entry", "over entry", "map highlight by entry"]
-        rows = [("06", ["start tick-menu", [*load, "77:0008", "1F:F776"]]),
-                ("07", "stop tick-menu"), ("83", "00:0000"),
-                ("29", ["07:FFF7", ["1F:E700", "store entry", *load, "77:0008",
+        rows = [("06", ["start tick-menu", [*load, f"77:{page}", "1F:F776"]]),
+                ("07", "stop tick-menu"), (builder.key("Help"), "00:0000"),
+                ("29", ["07:FFF7", ["1F:E700", "store entry", *load, f"77:{page}",
                                     ["if entry == number", [*load, "store entry", *load,
                                                             inside]]]])]
         cells = [(text, [["07:FFFF", f"set {part} {value}"], *after,

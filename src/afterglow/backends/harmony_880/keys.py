@@ -1,19 +1,21 @@
-"""The physical keys of the 880, the 885 and the 880 Pro: which scan code each one sends.
+"""The physical keys of the 880 and its relatives: which scan code each one sends.
 
 A project names keys the way every Harmony remote's software does - `VolumeUp`,
 `DirectionLeft`, `Number7`. The configuration binds them by scan code: a context or a
-page binds key `0x80 | scan`. The three remotes share one keyboard matrix, but not what
-is printed on it: the 885 has the four colour keys, the 880 two arrows where two of them
-are, and the 880 Pro Sound and Picture and a mute key in another place. So a code is read
-with the remote's own table, by its skin.
+page binds key `0x80 | scan`. The 880, the 885 and the 880 Pro share one keyboard matrix,
+but not what is printed on it: the 885 has the four colour keys, the 880 two arrows where
+two of them are, and the 880 Pro Sound and Picture and a mute key in another place. The 785
+has a matrix of its own, with three keys on each side of the screen instead of four. So a
+code is read with the remote's own table, by its skin.
 
 Format reference: docs/harmony_880/image.md
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
-# The keys that are the same on all three.
+# The keys that are the same on the 880, the 885 and the 880 Pro.
 _SHARED = {
     "Activities": 0x01, "Off": 0x02, "Help": 0x03, "Device": 0x0A, "ScreenPrev": 0x0C,
     "VolumeUp": 0x0D, "DirectionLeft": 0x0E, "VolumeDown": 0x0F, "DirectionUp": 0x10,
@@ -26,13 +28,23 @@ _SHARED = {
     "Number6": 0x3B, "Number5": 0x3D, "Number9": 0x3E, "NumberEnter": 0x3F,
 }
 
+# The keys the 785 and the 720 share.
+_SLIM = {
+    "DownArrow": 0x01, "Exit": 0x02, "ChannelUp": 0x03, "ChannelDown": 0x04,
+    "DirectionLeft": 0x05, "VolumeUp": 0x06, "DirectionUp": 0x07, "DirectionRight": 0x08,
+    "DirectionDown": 0x09, "VolumeDown": 0x0A, "Select": 0x0B, "Number2": 0x11,
+    "Number1": 0x12, "Number6": 0x13, "Number3": 0x14, "SkipBack": 0x15, "Stop": 0x16,
+    "SkipForward": 0x17, "Play": 0x18, "VolumeMute": 0x19, "PrevChannel": 0x1B,
+    "ScreenNext": 0x21, "Menu": 0x22, "Info": 0x23, "UpArrow": 0x24, "Number8": 0x25,
+    "NumberPlus": 0x26, "Number0": 0x27, "NumberEnter": 0x28, "Number7": 0x29,
+    "Number4": 0x2A, "Number5": 0x2B, "Number9": 0x2C, "Rewind": 0x2D, "Record": 0x2E,
+    "FastForward": 0x2F, "Pause": 0x30, "Activities": 0x35, "Help": 0x36, "Device": 0x37,
+    "Off": 0x38, "ScreenPrev": 0x3D, "Guide": 0x3E,
+}
+
 # The keys the remote's own flow uses, which no device command is bound to.
 FLOW = ("Activities", "Off", "Help", "Device", "ScreenPrev", "ScreenNext", "Media", "Glow",
         "Sound", "Picture")
-
-# The eight keys beside the screen, in the order a page fills its cells: left then right,
-# row by row.
-SCREEN_KEYS = (0x05, 0x2D, 0x06, 0x2E, 0x07, 0x30, 0x08, 0x2C)
 
 
 def code(scan: int) -> int:
@@ -40,16 +52,31 @@ def code(scan: int) -> int:
     return 0x80 | scan
 
 
-# Where each key beside the screen puts its label: its cell, by key code.
-CELLS = {code(scan): cell for cell, scan in enumerate(SCREEN_KEYS)}
-
-
 @dataclass(frozen=True)
 class Keypad:
-    """One remote's keys: its name and its scan code by key name."""
+    """One remote's keys: its name and its scan code by key name, and the keys beside its
+    screen in the order a page fills its cells - left then right, row by row - with how
+    high a row of the page is."""
 
     name: str
     scans: dict[str, int]
+    screen_keys: tuple[int, ...] = (0x05, 0x2D, 0x06, 0x2E, 0x07, 0x30, 0x08, 0x2C)
+    row_height: int = 32
+
+    @cached_property
+    def screen_codes(self) -> tuple[int, ...]:
+        """The key codes of the keys beside the screen, cell by cell."""
+        return tuple(map(code, self.screen_keys))
+
+    @cached_property
+    def cells(self) -> dict[int, int]:
+        """Where each key beside the screen puts its label: its cell, by key code."""
+        return {key_code: cell for cell, key_code in enumerate(self.screen_codes)}
+
+    @property
+    def answers(self) -> tuple[int, int]:
+        """The codes of Help's Yes and No: the two keys beside the last row."""
+        return self.screen_codes[-2:]
 
     def by_name(self, name: str) -> int | None:
         """The key code of a named key, or None for a key this remote does not have."""
@@ -70,6 +97,7 @@ class Keypad:
         return tuple(name for name in self.scans if name not in FLOW)
 
 
+_THREE_ROWS = {"screen_keys": (0x39, 0x33, 0x3A, 0x31, 0x3B, 0x34), "row_height": 42}
 SKINS = {
     15: Keypad("Harmony 880", {
         **_SHARED, "VolumeMute": 0x0B, "PrevChannel": 0x28, "UpArrow": 0x14,
@@ -80,4 +108,6 @@ SKINS = {
     39: Keypad("Harmony 880 Pro", {
         **_SHARED, "Sound": 0x0B, "Picture": 0x28, "DownArrow": 0x13, "VolumeMute": 0x14,
         "PrevChannel": 0x34, "UpArrow": 0x3C}),
+    45: Keypad("Harmony 785", {
+        **_SLIM, "Red": 0x1A, "Green": 0x3F, "Yellow": 0x1C, "Blue": 0x0C}, **_THREE_ROWS),
 }

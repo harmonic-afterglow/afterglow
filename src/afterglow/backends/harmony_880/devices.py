@@ -219,8 +219,9 @@ class Sender:
             elif step[0] == "wait":
                 out += self.wait(device.index, step[1])
             else:
+                kind = "input" if step[0] == "input" else f"state:{step[1]}"
                 out += [SILENT] * silent
-                out.append((step[2], Number("variable", device.variables[f"state:{step[1]}"])))
+                out.append((step[-1], Number("variable", device.variables[kind])))
         return out
 
 
@@ -306,10 +307,13 @@ def _states(device: Device) -> None:
                        for entry in spec["inputs"]],
             "on_change": {number for number, entry in enumerate(spec["inputs"])
                           if entry[0] in (spec.get("inputs_on_change") or ())}}
+        if spec.get("input_after_power_on") in device.inputs["names"]:
+            device.inputs["after_power_on"] = device.inputs["names"].index(
+                spec["input_after_power_on"])
     elif cycle.get("next") and cycle.get("values"):
-        device.inputs = {"names": list(cycle["values"]), **{part: steps(cycle[part], f"its input cycle's {part}")
-                            for part in ("next", "previous", "start", "finish")
-                            if cycle.get(part)}}
+        device.inputs = {"names": list(cycle["values"]), **{
+            part: steps(cycle[part], f"its input cycle's {part}")
+            for part in ("next", "previous", "start", "finish") if cycle.get(part)}}
 
 
 def variables(device: Device) -> list[tuple[str, str, int]]:
@@ -337,6 +341,8 @@ def transitions(device: Device, kind: str, sender: Sender) -> list[tuple]:
         off = device.power_off
         comes_on = [("set", state["id"], state["after_power_on"]) for state in device.states
                     if "after_power_on" in state]
+        if "after_power_on" in (device.inputs or {}):
+            comes_on.append(("input", device.inputs["after_power_on"]))
         return [(1, 0, do(sender.steps(device, off, gap))),
                 (0, 1, do([*sender.steps(device, [("send", power["on"])], gap),
                            *sender.wait(device.index, power["delay_ms"]),

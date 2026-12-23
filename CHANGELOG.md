@@ -88,6 +88,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A write that stops, or a remote that no longer answers, is met with how to reach its
     safe mode. In that mode Afterglow can write to the remote, but cannot save or check
     what is on it.
+- **Harmony 785 (experimental).** Read, edited, built and written as the 880 is. What
+  Afterglow builds has run only in an emulator with the 785's own firmware; **none has been
+  written to a real remote**, so keep the backup it takes first.
+  - Pages of six buttons, one beside each of the screen's keys.
+  - The two arrow keys and the four colour keys. Which key is which was worked out from
+    configurations, and nobody has pressed them all on a remote yet.
+  - Favourite channels open from a button on the activity's first page, since there is no
+    Media key.
+  - Devices, activities, the remote's settings, your own background and slide show, the
+    check before a write and the way back to safe mode, as on the 880.
+  - The keys view draws the remote, from Danny Bloemendaal's harmony-explorations.
 - **Harmony 550 and 555: a device's own Sound and Picture pages can be arranged.** The
   device editor has a Sound and a Picture section: which buttons the page shows, in what
   order, under what text, and whether the device has the page. They were read and built

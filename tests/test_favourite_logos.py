@@ -74,6 +74,31 @@ def test_the_screen_preview_puts_favorite_channels_first_while_there_are_favouri
     assert drawn() == ["Media", "Guide"]
 
 
+def test_the_785s_favorite_channels_comes_after_the_activitys_own_buttons(qapp_or_skip):
+    """As Logitech's own 785 configurations have it, and as a build puts it."""
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.qt.QtCore import Qt
+    editor = ActivityEditor(_devices(), existing=_activity(), remote="harmony-785")
+    screen, favourites = editor.p3b, editor.p3
+    sheet, none = screen.sheet, Qt.KeyboardModifier.NoModifier
+
+    def drawn():
+        return [entry and screen._describe(entry)[0] for entry in sheet.entries]
+    favourites._set([("TVP1", "channel", "1", "")])
+    assert drawn() == ["Media", "Guide", "Favorite Channels"]
+    assert [sheet.free(index) for index in range(3)] == [True, True, False]
+    sheet.set_current(2)
+    assert "puts it last" in screen.place.text() and not screen.remove_btn.isEnabled()
+    sheet.key(Qt.Key.Key_Delete, none)            # it is not the owner's to remove
+    sheet.set_current(1)
+    sheet.key(Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
+    assert drawn() == ["Media", "Guide", "Favorite Channels"]
+    screen._add_gap()                             # a new place goes before it
+    assert drawn() == ["Media", "Guide", None, "Favorite Channels"]
+    screen._clear()
+    assert drawn() == ["Favorite Channels"]
+
+
 def test_the_650s_picture_leaves_its_screen_out(qapp_or_skip):
     from afterglow.gui.keys_view import RemoteKeys
     profile = remotes.get("harmony-650")

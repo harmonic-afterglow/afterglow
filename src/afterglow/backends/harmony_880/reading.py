@@ -30,15 +30,14 @@ TESTS = (0x70, 0x71)
 CHANGED = 0xFFFD
 ANY = (activity_index.ANY_STATE, CHANGED)
 
-# A page is a title over eight cells, two columns of four rows, each label beside the key
-# that presses it. A row's one line, or the two lines of a longer label, sit in its 32
-# pixels; how far down depends on the label face.
+# A page is a title over its cells, two columns of rows (keys.Keypad), each label beside
+# the key that presses it. A row's one line, or the two lines of a longer label, sit in its
+# height; how far down depends on the label face.
 TITLE_XY = (3, 10)
-CELLS_TOP, CELL_HEIGHT, RIGHT_COLUMN_X, CELLS_BOTTOM = 20, 32, 64, 148
+CELLS_TOP, RIGHT_COLUMN_X, CELLS_BOTTOM = 20, 64, 148
 
 SCREEN_SIZE = (128, 160)
 
-DEVICE_KEY = keys.code(0x0A)
 ONE_LINE = 58                    # the widest name on one line of a cell, in any file seen
 CUT = ".."
 # a name written as one word, with a capital inside it: "InputAux", "InputHdmi"
@@ -81,7 +80,8 @@ def number_senders(payload: bytes) -> list[dict]:
 def join(lines: list[str], words: bool = False) -> str:
     """A label's lines as the name they were split from. Logitech's builder breaks a long
     command name where its words meet, without a space: "Power" over "Toggle" is
-    PowerToggle, "InputAux" over "2" InputAux2. With ``words`` - a device's or an
+    PowerToggle, "InputAux" over "2" InputAux2; two words all in capitals were two, "LAMP"
+    over "ON/OFF". With ``words`` - a device's or an
     activity's name - each line is words: "Listen" over "to CD" is "Listen to CD". A build
     of ours keeps a space that belongs to a name at the end of a line (typeset.py)."""
     spaced = any(line.strip() and line != line.strip() for line in lines)
@@ -92,18 +92,19 @@ def join(lines: list[str], words: bool = False) -> str:
     out = ""
     for line in lines:
         run_on = " " not in out + line and out[-1:].isalnum() and (
-            line[:1].isupper() or line.isdigit() and ONE_WORD.fullmatch(out))
+            line[:1].isupper() and not (out.isupper() and line[1:].isupper())
+            or line.isdigit() and ONE_WORD.fullmatch(out))
         out += line if not out or run_on else " " + line
     return out
 
 
-def cell_lines(items: list[dict], cells, ours: bool = False) -> list[str]:
-    """The text a page draws in any of ``cells``, top line first. A name is broken where it
-    is too wide for one line, so two lines that would have fitted in one had a space
-    between them: it is kept at the end of the first (``join``). In a build of ours the
-    lines say it themselves."""
+def cell_lines(items: list[dict], cells, height: int, ours: bool = False) -> list[str]:
+    """The text a page of rows of ``height`` draws in any of ``cells``, top line first. A
+    name is broken where it is too wide for one line, so two lines that would have fitted
+    in one had a space between them: it is kept at the end of the first (``join``). In a
+    build of ours the lines say it themselves."""
     found = [item for item in items if CELLS_TOP <= item["y"] < CELLS_BOTTOM
-             and 2 * ((item["y"] - CELLS_TOP) // CELL_HEIGHT)
+             and 2 * ((item["y"] - CELLS_TOP) // height)
              + (item["x"] >= RIGHT_COLUMN_X) in cells]
     found.sort(key=lambda item: item["y"])
     lines = [item["text"] for item in found]
@@ -112,10 +113,10 @@ def cell_lines(items: list[dict], cells, ours: bool = False) -> list[str]:
     return lines
 
 
-def two_labels(items: list[dict], cell: int) -> bool:
+def two_labels(items: list[dict], cell: int, height: int) -> bool:
     """Whether the two cells of ``cell``'s row have a label each, not one across: then a
     line of the one is as high as a line of the other."""
-    lines = [{item["y"] for item in items if cell_lines([item], (place,))}
+    lines = [{item["y"] for item in items if cell_lines([item], (place,), height)}
              for place in (cell, cell ^ 1)]
     return bool(lines[0] & lines[1])
 
@@ -293,9 +294,11 @@ class Image:
 
     def logo(self, slot: dict, cell: int) -> list[list[tuple]] | None:
         """The picture a favourite's cell shows in place of a name, as rows of RGBA
-        pixels: drawn at the cell's corner, before the line that parts it from the next."""
-        corner = (cell % 2 * RIGHT_COLUMN_X, CELLS_TOP + 4 + cell // 2 * CELL_HEIGHT)
-        drawn = [offset for x, y, offset in self.pictures(slot) if (x, y) == corner]
+        pixels: drawn in the cell before the line that parts it from the next."""
+        room = self.keypad.row_height
+        left, top = cell % 2 * RIGHT_COLUMN_X, CELLS_TOP + 4 + cell // 2 * room
+        drawn = [offset for x, y, offset in self.pictures(slot)
+                 if left <= x < left + RIGHT_COLUMN_X and top <= y < top + room]
         if len(drawn) < 2:
             return None
         try:
@@ -316,10 +319,11 @@ class Image:
     def icon(self, slot: dict, cell: int) -> str | None:
         """The picture behind a cell's name, by its sum (type_icons.py); None for a cell
         with only the line below it."""
-        left, top = cell % 2 * RIGHT_COLUMN_X, CELLS_TOP + cell // 2 * CELL_HEIGHT
+        room = self.keypad.row_height
+        left, top = cell % 2 * RIGHT_COLUMN_X, CELLS_TOP + cell // 2 * room
         for x, y, offset in self.pictures(slot):
             width, height = self.picture_size(offset)
-            if not (top <= y < top + CELL_HEIGHT and height <= CELL_HEIGHT):
+            if not (top <= y < top + room and height <= room):
                 continue
             if x != left and not left <= x < x + width <= left + RIGHT_COLUMN_X:
                 continue
@@ -349,16 +353,16 @@ class Image:
         None for one the owner left empty. A screen with a row across it has no place to
         leave: its buttons only follow one another."""
         slots = self.screens[screen]["slots"]
-        cells = len(keys.CELLS)
+        cells = self.keypad.cells
         pages = [self.page_buttons(slot) for slot in slots]
-        keyed = sum(entry["key_code"] in keys.CELLS for slot in slots
+        keyed = sum(entry["key_code"] in cells for slot in slots
                     for entry in slot["entries"])
         across = keyed != sum(map(len, pages))
         out: list = []
         for page, buttons in enumerate(pages):
             for cell, entry, lines in buttons:
                 if not across:
-                    out += [None] * (page * cells + cell - len(out))
+                    out += [None] * (page * len(cells) + cell - len(out))
                 out.append((entry, lines))
         return out
 
@@ -366,16 +370,17 @@ class Image:
         """One page's buttons, as ``buttons`` gives them."""
         out = []
         items = self.page_text(slot["program_offset"])
-        placed = {keys.CELLS[entry["key_code"]]: entry for entry in slot["entries"]
-                  if entry["key_code"] in keys.CELLS}
+        cells, height = self.keypad.cells, self.keypad.row_height
+        placed = {cells[entry["key_code"]]: entry for entry in slot["entries"]
+                  if entry["key_code"] in cells}
         for cell, entry in sorted(placed.items()):
             beside = placed.get(cell ^ 1)
             spans = beside is not None and self.row(entry) == self.row(beside) \
-                and not two_labels(items, cell)
+                and not two_labels(items, cell, height)
             if spans and cell & 1:
                 continue
             out.append((cell, entry, cell_lines(items, (cell, cell ^ 1) if spans
-                                                else (cell,), self.text.ours)))
+                                                else (cell,), height, self.text.ours)))
         return out
 
     def shown_by(self, entry: dict) -> int | None:
@@ -407,7 +412,7 @@ class Image:
                 *(context["rows"] for context in sorted(
                     self.contexts, key=lambda context: context is not self.off)),
                 *(screen["header_entries"] for screen in self.screens))
-            for row in entries if row["key_code"] == DEVICE_KEY)
+            for row in entries if row["key_code"] == self.keypad.by_name("Device"))
         for screen in opened:
             if screen is not None:
                 rows = {}

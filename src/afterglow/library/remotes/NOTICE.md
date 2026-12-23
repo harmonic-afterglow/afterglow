@@ -10,7 +10,7 @@ They are **not covered by this project's GPL-3.0 licence**. No permission to use
 been granted by Logitech. If you are redistributing this project, or if Logitech asks,
 these are the files to remove.
 
-The Harmony 688's, 880's, 885's, 880 Pro's and 1000's are the exceptions, since we have no
+The Harmony 688's, 785's, 880's, 885's, 880 Pro's and 1000's are the exceptions, since we have no
 guide that draws them as line art. The 688's is this
 project's own drawing, made by `afterglow-research/688-tools/art.py`. Its case and key
 outlines are traced from a front render of the remote, a product image. Its words and
@@ -23,7 +23,7 @@ around it, which no project binds. The Harmony 1000's is drawn by
 `afterglow-research/1000-tools/art.py`, every part placed as measured on a front render of
 the remote and squared up.
 
-The Harmony 880's, 885's and 880 Pro's come from Danny Bloemendaal's
+The Harmony 785's, 880's, 885's and 880 Pro's come from Danny Bloemendaal's
 [harmony-explorations](https://github.com/dannybloe/harmony-explorations), since we hold no
 guide that draws them. That project measured each off a product photograph.
 `tools/harmony_880_art.py` writes them out for the interface, with the printing as outlines

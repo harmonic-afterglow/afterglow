@@ -2,8 +2,8 @@
 `assets.json`: PNG files anyone can edit, stored as the display keeps them - five or six
 bits a colour, and a pixel drawn or not.
 
-Three remotes have the same pictures and platform: a scaffold whose manifest says
-``shares`` uses another's files.
+Remotes with the same pictures and platform share them: a scaffold whose manifest says
+``shares`` uses another's files, and a manifest may name another folder's files by path.
 
 Format reference: docs/harmony_880/image.md, docs/harmony_one/drawing.md
 """

@@ -31,7 +31,6 @@ COMPARE = {"==": 0, "!=": 1, "<": 2, ">": 3, "<=": 4, ">=": 5, "s6": 6, "s7": 7}
 AGAINST = {"number": 0x70, "byte": 0x71}
 EITHER = 0x80                    # in a test's high byte: a second step for when it fails
 LOAD_BYTE = 0xFB
-ANY_KEY = "bd"
 REGISTER = {"load": 0xEF, "store": 0xED, "over": 0xEE, "keep": 0xEC, "shown": 0xF0}
 
 
@@ -40,9 +39,9 @@ def load(directory) -> dict:
     return json.loads((Path(directory) / "platform" / "wiring.json").read_text("utf-8"))
 
 
-def with_keys(wiring: dict, codes) -> dict:
+def with_keys(wiring: dict, codes, five: str) -> dict:
     """``wiring`` for a remote with keys, among ``codes``, that the wiring does not name:
-    every row for any key at all - one that names Number5's, which nothing of the
+    every row for any key at all - one that names Number5's, ``five``, which nothing of the
     platform's is on alone - is for those too."""
     named = set()
 
@@ -64,7 +63,7 @@ def with_keys(wiring: dict, codes) -> dict:
             return entry
         if len(entry) == 2 and isinstance(entry[0], str):
             tags = entry[0].split()
-            any_key = next((tag for tag in tags if tag.endswith(ANY_KEY)), None)
+            any_key = next((tag for tag in tags if tag.endswith(five)), None)
             if any_key:
                 return [" ".join([*tags, *(any_key[:-2] + code for code in more)]), entry[1]]
         return [widened(part) for part in entry]

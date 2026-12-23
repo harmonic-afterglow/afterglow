@@ -11,7 +11,7 @@ msgctxt "activities.title"
 msgid "Choose an Activity"
 msgstr ""
 
-#. Last in the Activities menu, opens the options: a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. Last in the Activities menu, opens the options: a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "activities.options"
 msgid "System Options"
 msgstr ""
@@ -39,10 +39,20 @@ msgctxt "favourites.title"
 msgid "Fav. {activity}:"
 msgstr ""
 
-#. A favourite with neither a name nor a logo: a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. A favourite with neither a name nor a logo: a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 #, python-brace-format
 msgctxt "favourites.unnamed"
 msgid "Favorite {number}"
+msgstr ""
+
+#. On a 785 or a 720, last on an activity's page, opens its favourites: a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "favourites.button"
+msgid "Favorite Channels"
+msgstr ""
+
+#. On a 785 or a 720, last of the favourites, goes back to the activity: a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
+msgctxt "favourites.exit"
+msgid "Exit"
 msgstr ""
 
 #. While an activity starts, and over the assistant's notes: a screen's title, top left; about 120 pixels in the title font
@@ -136,62 +146,62 @@ msgctxt "time.minute"
 msgid "Set Time: Minute"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.0"
 msgid "January"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.1"
 msgid "February"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.2"
 msgid "March"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.3"
 msgid "April"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.4"
 msgid "May"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.5"
 msgid "June"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.6"
 msgid "July"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.7"
 msgid "August"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.8"
 msgid "September"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.9"
 msgid "October"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.10"
 msgid "November"
 msgstr ""
 
-#. a label beside one of the eight keys at the screen; about 58 pixels a line, two lines at most
+#. a label beside one of the keys at the screen; about 58 pixels a line, two lines at most
 msgctxt "month.11"
 msgid "December"
 msgstr ""

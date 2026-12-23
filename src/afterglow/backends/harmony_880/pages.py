@@ -1,5 +1,5 @@
-"""An 880's screens as drawing programs: the status bar and title over a background, up to
-eight cells beside the keys, rows across the screen, and the words of notes and questions.
+"""An 880's screens as drawing programs: the status bar and title over a background, the
+cells beside the keys, rows across the screen, and the words of notes and questions.
 
 Every place is where Logitech's own pages draw it. A label is drawn over its icon, white
 with a dark edge, at the bottom of its cell: on one line, or two when one is too short.
@@ -13,8 +13,6 @@ from .linking import DRAW, Image, Node, Number
 from .typeset import Fonts
 
 WIDTH, HEIGHT = 128, 160
-CELLS = 8                        # one beside each of the screen's keys
-ROWS = CELLS // 2
 
 
 class Drawing:

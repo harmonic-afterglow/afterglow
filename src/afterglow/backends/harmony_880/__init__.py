@@ -1,1 +1,1 @@
-"""The Harmony 880, 885 and 880 Pro (architecture 8): the `TPTP` configuration, read."""
+"""The Harmony 880 and its relatives (architecture 8): the `TPTP` configuration, read."""

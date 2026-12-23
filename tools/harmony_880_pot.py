@@ -3,7 +3,7 @@
 
     python3 tools/harmony_880_pot.py
 
-Every word a generated 880, 885 or 880 Pro shows is listed in the Harmony 880 backend's
+Every word a generated configuration shows is listed in the Harmony 880 backend's
 catalogue.py, with a note for the translator on where it is drawn and how much room it
 has. This writes them to the backend's locale/<domain>.pot, the template a translator
 copies to `<language>.po` (Poedit, Weblate and the rest read it), and brings `en.po` in

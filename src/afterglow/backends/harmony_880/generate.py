@@ -1,4 +1,4 @@
-"""A Harmony 880, 885 or 880 Pro configuration from a project: the platform the scaffold's
+"""A configuration of the Harmony 880's family from a project: the platform the scaffold's
 wiring describes, and the project's devices and activities with every screen that shows
 them.
 
@@ -16,7 +16,7 @@ from ... import limits, project_devices
 from . import (activities, artwork, catalogue, clock, devices, gspm, helping, keys, rules,
                wiring)
 from .linking import Image, Node, Number, link
-from .pages import CELLS, ROWS, Pages
+from .pages import Pages
 from .typeset import MOST_CODES, Fonts
 
 IDENTITY_VERSION = 13
@@ -29,7 +29,6 @@ SCREEN_PIXELS = (128, 160)
 GLOW = {"seconds": 20, "range": (1, 300)}
 ASSISTANT = "assistant"
 TILT_STEP, TILT_KEY = "3F:F101", "01/17"
-SCREEN_CODES = tuple(keys.code(scan) for scan in keys.SCREEN_KEYS)
 # Keys a device's own screen leaves to what is behind it.
 FLOW_ON_DEVICES = ("Activities", "Off", "Help", "Device", "ScreenPrev", "ScreenNext", "Glow")
 LAYOUTS = (("sound", "Sound"), ("picture", "Picture"))
@@ -57,6 +56,8 @@ class Builder:
         self.project = project
         self.settings = project.get("settings") or {}
         self.keypad, self.skin = keys.SKINS[skin], skin
+        self.codes = [f"{code:02x}" for code in self.keypad.screen_codes]
+        self.yes, self.no = self.codes[-2:]
         self.words = words or catalogue.load(self.settings.get("locale"))
         self.stamp = clock.stamp(when or datetime.datetime.now())
         self.year = (when or datetime.datetime.now()).year
@@ -90,7 +91,7 @@ class Builder:
         self.slides = self._slides()
         source_wiring = wiring.with_keys(
             wiring.with_slides(wiring.load(source), len(self.slides)),
-            [self._key(name) for name in self.keypad.scans])
+            [self.key(name) for name in self.keypad.scans], self.key("Number5"))
         tilt = str(self.settings.get("tilt", "on")) != "off"
         instead = {} if self.assistant else {
             "assistant-start": ["map activities by location"], "after-usb": []}
@@ -149,11 +150,11 @@ class Builder:
 
     def list_screen(self, name: str, title: str, rows, cells, *, kind: int = 0,
                     words: bool = False, wide: bool = False) -> None:
-        """A screen of cells, eight to a page: each a text, or ``(text, icon, logo)``,
-        and what its key does; None for a place left empty. ``wide`` puts four entries to
-        a page, one under another, each on the keys at both its ends."""
+        """A screen of cells, one beside each of the screen's keys: each a text, or ``(text,
+        icon, logo)``, and what its key does; None for a place left empty. ``wide`` puts
+        them one under another, each on the keys at both its ends."""
         pages, own = [], self.pages.drawing()
-        most = CELLS // 2 if wide else CELLS
+        most = len(self.codes) // (2 if wide else 1)
         chunks = [cells[at:at + most] for at in range(0, len(cells), most)] or [[]]
         many = len(chunks) > 1
         for number, chunk in enumerate(chunks):
@@ -166,9 +167,9 @@ class Builder:
                 else:
                     self.pages.cell(on, place, text, icon=icon, logo=logo, words=words)
             self.pages.footer(on, number, len(chunks))
-            pages.append(([(" ".join(f"{code:02x}" for code in (
-                SCREEN_CODES[2 * place:2 * place + 2] if wide else SCREEN_CODES[place:place + 1]
-                )), steps) for place, _shown, steps in placed if steps is not None], on))
+            pages.append(([(" ".join(self.codes[2 * place:2 * place + 2] if wide
+                                     else self.codes[place:place + 1]), steps)
+                           for place, _shown, steps in placed if steps is not None], on))
         if many:
             self.pages.header(own, title, self.do("run tick"))
         self.screen(name, rows, pages, kind=kind, own=own if many else None)
@@ -439,19 +440,19 @@ class Builder:
         rows = [("06", "start tick-device"), ("07", "stop tick-device")]
         used = set(FLOW_ON_DEVICES)
         for key, steps in bound.items():
-            rows.append((self._key(key), self.macro(steps, key=True)))
+            rows.append((self.key(key), self.macro(steps, key=True)))
             used.add(key)
         for kind, key in LAYOUTS:
             if kind in opened:
-                rows.append((self._key(key), f"screen {opened[kind]}"))
+                rows.append((self.key(key), f"screen {opened[kind]}"))
                 used.add(key)
         if not over:
-            silent = [self._key(key) for key in self.keypad.scans if key not in used]
-            silent += [f"{code:02x}" for code in SCREEN_CODES]
+            silent = [self.key(key) for key in self.keypad.scans if key not in used]
+            silent += self.codes
             rows.append((" ".join(silent), "00:0000"))
         self.list_screen(name, title, rows, self._buttons(buttons))
 
-    def _key(self, name: str) -> str:
+    def key(self, name: str) -> str:
         return f"{self.keypad.by_name(name):02x}"
 
     def _device_list(self, name: str, first=()) -> None:
@@ -460,7 +461,7 @@ class Builder:
             [*first, *range(len(self.devices))])]
         self.list_screen(
             name, self.words("devices.title"),
-            [(self._key("Device"), "map home by location"), ("06", "start tick-menu"),
+            [(self.key("Device"), "map home by location"), ("06", "start tick-menu"),
              ("07", "stop tick-menu")],
             [((device.label, self.icon("devices", device.spec.get("type")), None),
               [f"screen device-{device.index}", "set menu 1"]) for device in order],
@@ -477,7 +478,7 @@ class Builder:
         cells.append(((self.words("activities.options"), self.icon("system-options", None),
                        None), "screen options"))
         self.list_screen("activities", self.words("activities.title"), [
-            ("81", "map home by location"), ("06", "start tick-menu"),
+            (self.key("Activities"), "map home by location"), ("06", "start tick-menu"),
             ("07", "stop tick-menu")], cells, words=True, wide=self.one_column)
         self.map("activities", {0: "screen activities"})
         self.map("home", {0: "map home-of-activity by activity"})
@@ -490,7 +491,7 @@ class Builder:
         self.map("context-of-activity", {
             number: f"context activity-{number}" for number in range(count)})
         on = {}
-        for cell in range(CELLS):
+        for cell in range(len(self.codes)):
             mark = self.pages.drawing()
             mark.invert(*self.pages.corner(cell), *self.pages.layout["cell"]["size"])
             on[cell] = mark.end()
@@ -503,8 +504,7 @@ class Builder:
         starting = self.page(self.background, title)
         self.pages.message(starting, self.words("start.wait"), "starting")
         self.pages.footer(starting)
-        every = [self._key(key) for key in self.keypad.scans] + [
-            f"{code:02x}" for code in SCREEN_CODES]
+        every = [self.key(key) for key in self.keypad.scans] + self.codes
         self.screen(f"{name}-starting", [
             (" ".join(dict.fromkeys(every)), "00:0000"), ("06", "start tick-main"),
             ("07", "stop tick-main")], [([], starting)])
@@ -526,28 +526,33 @@ class Builder:
         help_ = helping.place(self, f"help-{number}", activity.label, home,
                               helping.questions(self, activity))
         rows = [("01", start), ("02", self.macro(activity.leave)), ("05", [*inputs, *again, ends]),
-                (self._key("Device"), [f"screen {name}-devices", "set menu 1"]),
-                (helping.HELP, help_)]
+                (self.key("Device"), [f"screen {name}-devices", "set menu 1"]),
+                (self.key("Help"), help_)]
+        extra = []
         if activity.favourites:
             self._favourites(number, activity)
-            rows.append((self._key("Media"), f"screen favourites-{number}"))
+            shown = f"screen favourites-{number}"
+            if "Media" in self.keypad.scans:
+                rows.append((self.key("Media"), shown))
+            else:                        # no key opens them: a button of the activity's does
+                extra.append((self.words("favourites.button"), shown))
         for key, steps in activity.keys.items():
-            rows.append((self._key(key), self.macro(steps, key=True)))
+            rows.append((self.key(key), self.macro(steps, key=True)))
         self.image.tables["context"].put(name, self.bindings(rows))
         own = [("06", "start tick-menu"), ("07", "stop tick-menu")]
         opened = []
         for kind, key in LAYOUTS:
             if kind in activity.layouts:
                 layout, screen = activity.layouts[kind], f"home-{number}-{kind}"
-                opened.append((self._key(key), f"screen {screen}"))
+                opened.append((self.key(key), f"screen {screen}"))
                 self.list_screen(
                     screen, self.words(f"layout.{kind}", name=activity.label),
-                    [*own, (self._key(key), home),
-                     *((self._key(bound), self.macro(steps, key=True))
+                    [*own, (self.key(key), home),
+                     *((self.key(bound), self.macro(steps, key=True))
                        for bound, steps in layout["keys"].items())],
                     self._buttons(layout["buttons"]))
         self.list_screen(f"home-{number}", activity.label, [*own, *opened],
-                         self._buttons(activity.buttons))
+                         [*self._buttons(activity.buttons), *extra])
 
     def _buttons(self, buttons) -> list:
         return [button and (button[0], self.macro(button[1], key=True))
@@ -566,10 +571,14 @@ class Builder:
             text = "" if logo else entry["label"] or self.words(
                 "favourites.unnamed", number=place)
             cells.append(((text, None, logo), self.macro(entry["steps"], key=True)))
+        rows, home = [("06", "start tick-menu"), ("07", "stop tick-menu"),
+                      ("29", "07:FFF7")], f"screen home-{number}"
+        if "Media" in self.keypad.scans:
+            rows.append((self.key("Media"), home))
+        else:
+            cells.append((self.words("favourites.exit"), home))
         self.list_screen(f"favourites-{number}", self.words(
-            "favourites.title", activity=activity.label), [
-                ("06", "start tick-menu"), ("07", "stop tick-menu"), ("29", "07:FFF7"),
-                (self._key("Media"), f"screen home-{number}")], cells, kind=1, words=True)
+            "favourites.title", activity=activity.label), rows, cells, kind=1, words=True)
 
     # --- Off and the options
 
@@ -589,10 +598,10 @@ class Builder:
                            "map power-off by location"]),
                 (f"{tag}05", [["byte 2", ["either battery <= byte", "run show-battery-low",
                                        shown]], "map power-off by location"]),
-                (f"{tag}{self._key('Device')}", ["screen devices", "set menu 1"]),
-                (f"{tag}{helping.HELP}", "map help-off by location")]
+                (f"{tag}{self.key('Device')}", ["screen devices", "set menu 1"]),
+                (f"{tag}{self.key('Help')}", "map help-off by location")]
         if self.assistant:
-            rows.append((f"01/{helping.ACTIVITIES}", "set assistant 1"))
+            rows.append((f"01/{self.key('Activities')}", "set assistant 1"))
         self.image.tables["context"].put("off", self.bindings(rows, wide=self.assistant))
 
     def _options(self) -> None:
@@ -603,34 +612,45 @@ class Builder:
                                                           "screen menu-slide-1"]]),
                    (words("options.time"), f"screen {first}"),
                    (words("options.done"), "07:FFFE")]
-        on = self.page(self.background, words("options.title"))
-        rest = self.pages.drawing()
-        for place, (text, _steps) in enumerate(choices, start=int(self.assistant)):
-            self.pages.row(rest, place, text)
-        self.pages.footer(rest)
-        after = None
         if self.assistant:
-            rest = rest.end()
-            branches = {}
-            for state in ("on", "off"):
-                branch = self.pages.drawing()
-                self.pages.row(branch, 0, words(f"options.assistant-{state}"))
-                branches[state] = branch.end(then=rest)
-            on.switch("assistant", [(3, branches["on"])], [(0, 2, branches["off"])])
-            after = rest
             choices.insert(0, ("", "map toggle-assistant by assistant"))
             self.map("toggle-assistant", {3: ["set assistant 1", "07:FFF7"]},
                      [(0, 2, ["set assistant 3", "07:FFF7"])])
-        else:
-            on.items += rest.items
-        rows = [("06", "start tick-options"), ("07", "stop tick-options"), ("83", "00:0000")]
-        keys_ = [(f"{SCREEN_CODES[2 * place]:02x} {SCREEN_CODES[2 * place + 1]:02x}", steps)
-                 for place, (_text, steps) in enumerate(choices[:ROWS])]
-        bindings = self.bindings([*rows, ("2d", "draw signal")])
+        bindings = self.bindings([
+            ("06", "start tick-options"), ("07", "stop tick-options"),
+            (self.key("Help"), "00:0000"), ("2d", "draw signal")])
+        title, most = words("options.title"), len(self.codes) // 2
+        chunks = [choices[at:at + most] for at in range(0, len(choices), most)]
+        own = None
+        if len(chunks) > 1:
+            own = self.pages.drawing()
+            self.pages.header(own, title, self.do("run tick"))
+            own = own.end(after=bindings)
+        after = None if own else bindings
+        targets = []
+        for number, chunk in enumerate(chunks):
+            on = rest = self.page(self.background, title, header=own is None)
+            if not chunk[0][0]:          # the assistant's row says what it is set to
+                rest = self.pages.drawing()
+            for place, (text, _steps) in enumerate(chunk):
+                if text:
+                    self.pages.row(rest, place, text)
+            self.pages.footer(rest, number, len(chunks))
+            then = own
+            if rest is not on:
+                then, branches = rest.end(then=own), {}
+                for state in ("on", "off"):
+                    branch = self.pages.drawing()
+                    self.pages.row(branch, 0, words(f"options.assistant-{state}"))
+                    branches[state] = branch.end(then=then)
+                on.switch("assistant", [(3, branches["on"])], [(0, 2, branches["off"])])
+            targets.append(Node("page", {
+                "bindings": self.bindings([
+                    (" ".join(self.codes[2 * place:2 * place + 2]), steps)
+                    for place, (_text, steps) in enumerate(chunk)]),
+                "program": on.end(then=then, after=after)}))
         self.image.tables["screen"].put("options", Node("screen", {
-            "kind": 0, "bindings": bindings, "targets": [Node("page", {
-                "bindings": self.bindings(keys_),
-                "program": on.end(then=after, after=bindings)})]}))
+            "kind": 0, "bindings": bindings, "targets": targets}))
 
     # --- the rest of the image
 
