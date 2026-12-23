@@ -1,4 +1,4 @@
-"""The words of a Harmony 880, 885 or 880 Pro in another language: a catalogue put in its
+"""The words of the Harmony 880's family in another language: a catalogue put in its
 locale folder is offered and built with, what it has no room for or no letter for is said,
 and the configuration reads back as its project, in its language and its alphabet."""
 import re
@@ -9,7 +9,7 @@ from afterglow import backends, po, remotes
 from afterglow.backends.harmony_880 import catalogue, labels, typeset
 from test_harmony_880_build import back, household, image_of, made, titles
 
-REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro")
+REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720")
 ACCENTS = str.maketrans("aeiouAEIOU", "\u00e1\u00e9\u00ed\u00f3\u00fa\u00c1\u00c9\u00cd\u00d3\u00da")
 # Cyrillic, much of it drawn exactly as the Latin letter it stands for
 CYRILLIC = str.maketrans(
@@ -80,11 +80,13 @@ def test_a_catalogue_in_the_folder_is_a_language_of_the_remote(translate, remote
     assert "Choose an Activity" in titles(image_of(household(remote, locale="fr")))
 
 
-@pytest.mark.parametrize("table", [ACCENTS, CYRILLIC], ids=["accents", "cyrillic"])
-def test_a_translated_build_reads_back_as_the_english_one_does(translate, table):
+@pytest.mark.parametrize("remote, table", [
+    ("harmony-880", ACCENTS), ("harmony-880", CYRILLIC), ("harmony-785", CYRILLIC),
+    ("harmony-720", ACCENTS)], ids=["accents", "cyrillic", "785 cyrillic", "720 accents"])
+def test_a_translated_build_reads_back_as_the_english_one_does(translate, remote, table):
     translate("xx", in_letters(table))
-    english, notes = back(household(locale="enu"))
-    read, translated_notes = back(household(locale="xx"))
+    english, notes = back(household(remote, locale="enu"))
+    read, translated_notes = back(household(remote, locale="xx"))
     assert read["settings"].pop("locale") == "xx" and english["settings"].pop("locale") == "enu"
     assert read == english and translated_notes == notes
 
@@ -117,6 +119,15 @@ def test_what_a_translation_has_no_room_for_is_named_with_its_width(translate):
     assert [line.split(":")[0] for line in said] == [
         "fr.po, time.month", "fr.po, weekday.0", "fr.po, options.assistant-on"]
     assert "'dimanche' is 38 pixels wide and has room for 23" in said[1]
+
+
+def test_the_button_only_a_785_and_a_720_draw_is_measured_only_there(translate):
+    translate("fr", {"favourites.button":
+                     "Cha\u00eenes de t\u00e9l\u00e9vision pr\u00e9f\u00e9r\u00e9es"})
+    for remote in REMOTES:
+        said = [line for line in made(household(remote, locale="fr"))["skipped"]
+                if line.startswith("fr.po, favourites.button")]
+        assert len(said) == (remote in ("harmony-785", "harmony-720")), remote
 
 
 def test_a_character_the_typeface_lacks_is_refused_with_its_text(translate):

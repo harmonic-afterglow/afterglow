@@ -106,11 +106,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Media key.
   - Devices, activities, the remote's settings, your own background and slide show, the
     check before a write and the way back to safe mode, as on the 880.
+  - Themes and translations, as on the 880. An 880's theme works here without its three
+    frames, which are another size.
   - The keys view draws the remote, from Danny Bloemendaal's harmony-explorations.
 - **Harmony 720 (experimental).** The 785 without its colour keys: its pages, favourites,
-  settings, checks and safe mode are the 785's. What Afterglow builds has run only in an
-  emulator with the 720's own firmware; **none has been written to a real remote**, so keep
-  the backup it takes first.
+  settings, themes, checks and safe mode are the 785's. What Afterglow builds has run only
+  in an emulator with the 720's own firmware; **none has been written to a real remote**,
+  so keep the backup it takes first.
   - A 785's project can be changed to a 720's. It is told which colour keys did something.
 - **Harmony 550 and 555: a device's own Sound and Picture pages can be arranged.** The
   device editor has a Sound and a Picture section: which buttons the page shows, in what

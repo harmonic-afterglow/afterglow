@@ -378,7 +378,8 @@ no glyph when nothing says it, so an import can tell the two apart.
 
 A theme is a folder in `Documents/Afterglow/Themes/<remote>/`, laid out like the scaffold's
 folder; [`THEME.md`](../../src/afterglow/scaffolds/harmony-880/THEME.md) there tells its
-maker what is in it. `artwork.look` lays it over the scaffold: a picture, a typeface, a
+maker what is in it, and [the 785's and 720's](../../src/afterglow/scaffolds/harmony-785/THEME.md)
+has their taller cells. `artwork.look` lays it over the scaffold: a picture, a typeface, a
 kind of text's `look` and the two colours under `layout` are the theme's where it has them,
 and nothing else in its `assets.json` is read, so a cell, a row or a font's height stays
 the remote's. A picture of another size, one with transparent pixels where nothing is

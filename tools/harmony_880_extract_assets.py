@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from afterglow import ezhex, imaging, paths  # noqa: E402
+from afterglow import ezhex, imaging, paths, themes  # noqa: E402
 from afterglow.backends.harmony_880 import bitmap, container  # noqa: E402
 
 # Logitech's own pictures: where each goes, and the start of its SHA-256 as it is stored.
@@ -224,9 +224,10 @@ def record_sizes(scaffold: Path) -> None:
     """Bring the sizes the scaffold's manifest gives its icons in line with the files."""
     path = scaffold / "assets.json"
     manifest = json.loads(path.read_text("utf-8"))
+    folders = themes.scaffold_folders(scaffold)
     for role, entry in manifest["pictures"].items():
         if role.startswith("icons/"):
-            image = imaging.decode((scaffold / entry["file"]).read_bytes())
+            image = imaging.decode(themes.held(folders, entry["file"]).read_bytes())
             entry["size"] = [image["width"], image["height"]]
     path.write_text(json.dumps(manifest, indent=1) + "\n", "utf-8")
 

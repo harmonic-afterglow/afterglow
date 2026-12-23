@@ -1,7 +1,18 @@
 {
  "schema": "afterglow-scaffold-assets/1",
  "remote": "harmony-785",
+ "rest_from": "harmony-880",
  "extractor": "tools/harmony_880_extract_assets.py",
+ "theme_files": [
+  "THEME.md",
+  "NOTICE.md",
+  "images",
+  "fonts/galmuri/GalmuriAfterglow9.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow9-Bold.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow11-Bold.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow7.bdf.gz",
+  "fonts/galmuri/OFL.txt"
+ ],
  "layout": {
   "bar": {
    "height": 12,
@@ -149,7 +160,7 @@
  },
  "pictures": {
   "arrow-left": {
-   "file": "../harmony-880/images/arrow-left.png",
+   "file": "images/arrow-left.png",
    "size": [
     15,
     8
@@ -157,7 +168,7 @@
    "mode": "runs"
   },
   "arrow-right": {
-   "file": "../harmony-880/images/arrow-right.png",
+   "file": "images/arrow-right.png",
    "size": [
     15,
     8
@@ -165,7 +176,7 @@
    "mode": "runs"
   },
   "background": {
-   "file": "../harmony-880/images/background.png",
+   "file": "images/background.png",
    "size": [
     128,
     160
@@ -173,7 +184,7 @@
    "mode": "raw"
   },
   "footer": {
-   "file": "../harmony-880/images/footer.png",
+   "file": "images/footer.png",
    "size": [
     128,
     8
@@ -205,7 +216,7 @@
    "mode": "runs"
   },
   "help-no": {
-   "file": "../harmony-880/images/help-no.png",
+   "file": "images/help-no.png",
    "size": [
     64,
     32
@@ -213,7 +224,7 @@
    "mode": "raw"
   },
   "help-yes": {
-   "file": "../harmony-880/images/help-yes.png",
+   "file": "images/help-yes.png",
    "size": [
     64,
     32
@@ -221,7 +232,7 @@
    "mode": "raw"
   },
   "help": {
-   "file": "../harmony-880/images/help.png",
+   "file": "images/help.png",
    "size": [
     128,
     160
@@ -229,7 +240,7 @@
    "mode": "raw"
   },
   "icons/activities/VirtualCdJukebox": {
-   "file": "../harmony-880/images/icons/activities/VirtualCdJukebox.png",
+   "file": "images/icons/activities/VirtualCdJukebox.png",
    "size": [
     30,
     26
@@ -237,7 +248,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualCdMulti": {
-   "file": "../harmony-880/images/icons/activities/VirtualCdMulti.png",
+   "file": "images/icons/activities/VirtualCdMulti.png",
    "size": [
     43,
     31
@@ -245,7 +256,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualDvd": {
-   "file": "../harmony-880/images/icons/activities/VirtualDvd.png",
+   "file": "images/icons/activities/VirtualDvd.png",
    "size": [
     37,
     27
@@ -253,7 +264,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualGameConsole": {
-   "file": "../harmony-880/images/icons/activities/VirtualGameConsole.png",
+   "file": "images/icons/activities/VirtualGameConsole.png",
    "size": [
     35,
     31
@@ -261,7 +272,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualLaserdisc": {
-   "file": "../harmony-880/images/icons/activities/VirtualLaserdisc.png",
+   "file": "images/icons/activities/VirtualLaserdisc.png",
    "size": [
     27,
     24
@@ -269,7 +280,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMediaCenterMusic": {
-   "file": "../harmony-880/images/icons/activities/VirtualMediaCenterMusic.png",
+   "file": "images/icons/activities/VirtualMediaCenterMusic.png",
    "size": [
     50,
     29
@@ -277,7 +288,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMediaCenterPictures": {
-   "file": "../harmony-880/images/icons/activities/VirtualMediaCenterPictures.png",
+   "file": "images/icons/activities/VirtualMediaCenterPictures.png",
    "size": [
     45,
     27
@@ -285,7 +296,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMediaCenterTv": {
-   "file": "../harmony-880/images/icons/activities/VirtualMediaCenterTv.png",
+   "file": "images/icons/activities/VirtualMediaCenterTv.png",
    "size": [
     45,
     27
@@ -293,7 +304,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMediaCenterVideos": {
-   "file": "../harmony-880/images/icons/activities/VirtualMediaCenterVideos.png",
+   "file": "images/icons/activities/VirtualMediaCenterVideos.png",
    "size": [
     50,
     30
@@ -301,7 +312,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMinidisc": {
-   "file": "../harmony-880/images/icons/activities/VirtualMinidisc.png",
+   "file": "images/icons/activities/VirtualMinidisc.png",
    "size": [
     27,
     24
@@ -309,7 +320,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualMusicServer": {
-   "file": "../harmony-880/images/icons/activities/VirtualMusicServer.png",
+   "file": "images/icons/activities/VirtualMusicServer.png",
    "size": [
     35,
     26
@@ -317,7 +328,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualPresentation": {
-   "file": "../harmony-880/images/icons/activities/VirtualPresentation.png",
+   "file": "images/icons/activities/VirtualPresentation.png",
    "size": [
     36,
     26
@@ -325,7 +336,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualPvr": {
-   "file": "../harmony-880/images/icons/activities/VirtualPvr.png",
+   "file": "images/icons/activities/VirtualPvr.png",
    "size": [
     50,
     28
@@ -333,7 +344,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualRadioSimple": {
-   "file": "../harmony-880/images/icons/activities/VirtualRadioSimple.png",
+   "file": "images/icons/activities/VirtualRadioSimple.png",
    "size": [
     38,
     27
@@ -341,7 +352,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualReplayTV": {
-   "file": "../harmony-880/images/icons/activities/VirtualReplayTV.png",
+   "file": "images/icons/activities/VirtualReplayTV.png",
    "size": [
     50,
     28
@@ -349,7 +360,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualSatelliteMusic": {
-   "file": "../harmony-880/images/icons/activities/VirtualSatelliteMusic.png",
+   "file": "images/icons/activities/VirtualSatelliteMusic.png",
    "size": [
     46,
     29
@@ -357,7 +368,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualTape": {
-   "file": "../harmony-880/images/icons/activities/VirtualTape.png",
+   "file": "images/icons/activities/VirtualTape.png",
    "size": [
     35,
     25
@@ -365,7 +376,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualTelevisionN": {
-   "file": "../harmony-880/images/icons/activities/VirtualTelevisionN.png",
+   "file": "images/icons/activities/VirtualTelevisionN.png",
    "size": [
     45,
     24
@@ -373,7 +384,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualTiVo": {
-   "file": "../harmony-880/images/icons/activities/VirtualTiVo.png",
+   "file": "images/icons/activities/VirtualTiVo.png",
    "size": [
     50,
     28
@@ -381,7 +392,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualVcr": {
-   "file": "../harmony-880/images/icons/activities/VirtualVcr.png",
+   "file": "images/icons/activities/VirtualVcr.png",
    "size": [
     34,
     26
@@ -389,7 +400,7 @@
    "mode": "runs"
   },
   "icons/activities/VirtualVcrRecorder": {
-   "file": "../harmony-880/images/icons/activities/VirtualVcrRecorder.png",
+   "file": "images/icons/activities/VirtualVcrRecorder.png",
    "size": [
     45,
     27
@@ -397,7 +408,7 @@
    "mode": "runs"
   },
   "icons/devices/Amplifier": {
-   "file": "../harmony-880/images/icons/devices/Amplifier.png",
+   "file": "images/icons/devices/Amplifier.png",
    "size": [
     27,
     28
@@ -405,7 +416,7 @@
    "mode": "runs"
   },
   "icons/devices/AudioVideoSwitch": {
-   "file": "../harmony-880/images/icons/devices/AudioVideoSwitch.png",
+   "file": "images/icons/devices/AudioVideoSwitch.png",
    "size": [
     48,
     22
@@ -413,7 +424,7 @@
    "mode": "runs"
   },
   "icons/devices/CableBox": {
-   "file": "../harmony-880/images/icons/devices/CableBox.png",
+   "file": "images/icons/devices/CableBox.png",
    "size": [
     45,
     26
@@ -421,7 +432,7 @@
    "mode": "runs"
   },
   "icons/devices/Cassette": {
-   "file": "../harmony-880/images/icons/devices/Cassette.png",
+   "file": "images/icons/devices/Cassette.png",
    "size": [
     44,
     29
@@ -429,7 +440,7 @@
    "mode": "runs"
   },
   "icons/devices/Cd": {
-   "file": "../harmony-880/images/icons/devices/Cd.png",
+   "file": "images/icons/devices/Cd.png",
    "size": [
     27,
     24
@@ -437,7 +448,7 @@
    "mode": "runs"
   },
   "icons/devices/CdJukebox": {
-   "file": "../harmony-880/images/icons/devices/CdJukebox.png",
+   "file": "images/icons/devices/CdJukebox.png",
    "size": [
     42,
     24
@@ -445,7 +456,7 @@
    "mode": "runs"
   },
   "icons/devices/CdRadioCassette": {
-   "file": "../harmony-880/images/icons/devices/CdRadioCassette.png",
+   "file": "images/icons/devices/CdRadioCassette.png",
    "size": [
     38,
     27
@@ -453,7 +464,7 @@
    "mode": "runs"
   },
   "icons/devices/ClimateControl": {
-   "file": "../harmony-880/images/icons/devices/ClimateControl.png",
+   "file": "images/icons/devices/ClimateControl.png",
    "size": [
     36,
     26
@@ -461,7 +472,7 @@
    "mode": "runs"
   },
   "icons/devices/Computer": {
-   "file": "../harmony-880/images/icons/devices/Computer.png",
+   "file": "images/icons/devices/Computer.png",
    "size": [
     20,
     28
@@ -469,7 +480,7 @@
    "mode": "runs"
   },
   "icons/devices/Dat": {
-   "file": "../harmony-880/images/icons/devices/Dat.png",
+   "file": "images/icons/devices/Dat.png",
    "size": [
     44,
     29
@@ -477,7 +488,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdCd": {
-   "file": "../harmony-880/images/icons/devices/DvdCd.png",
+   "file": "images/icons/devices/DvdCd.png",
    "size": [
     39,
     29
@@ -485,7 +496,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdCdGame": {
-   "file": "../harmony-880/images/icons/devices/DvdCdGame.png",
+   "file": "images/icons/devices/DvdCdGame.png",
    "size": [
     32,
     28
@@ -493,7 +504,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdCdRadio": {
-   "file": "../harmony-880/images/icons/devices/DvdCdRadio.png",
+   "file": "images/icons/devices/DvdCdRadio.png",
    "size": [
     38,
     24
@@ -501,7 +512,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdRecorder": {
-   "file": "../harmony-880/images/icons/devices/DvdRecorder.png",
+   "file": "images/icons/devices/DvdRecorder.png",
    "size": [
     43,
     24
@@ -509,7 +520,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdVcr": {
-   "file": "../harmony-880/images/icons/devices/DvdVcr.png",
+   "file": "images/icons/devices/DvdVcr.png",
    "size": [
     50,
     28
@@ -517,7 +528,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdVcrReceiver": {
-   "file": "../harmony-880/images/icons/devices/DvdVcrReceiver.png",
+   "file": "images/icons/devices/DvdVcrReceiver.png",
    "size": [
     48,
     22
@@ -525,7 +536,7 @@
    "mode": "runs"
   },
   "icons/devices/DvdrVcr": {
-   "file": "../harmony-880/images/icons/devices/DvdrVcr.png",
+   "file": "images/icons/devices/DvdrVcr.png",
    "size": [
     43,
     24
@@ -533,7 +544,7 @@
    "mode": "runs"
   },
   "icons/devices/GameConsole": {
-   "file": "../harmony-880/images/icons/devices/GameConsole.png",
+   "file": "images/icons/devices/GameConsole.png",
    "size": [
     32,
     28
@@ -541,7 +552,7 @@
    "mode": "runs"
   },
   "icons/devices/HomeAppliance": {
-   "file": "../harmony-880/images/icons/devices/HomeAppliance.png",
+   "file": "images/icons/devices/HomeAppliance.png",
    "size": [
     36,
     26
@@ -549,7 +560,7 @@
    "mode": "runs"
   },
   "icons/devices/Laptop": {
-   "file": "../harmony-880/images/icons/devices/Laptop.png",
+   "file": "images/icons/devices/Laptop.png",
    "size": [
     46,
     27
@@ -557,7 +568,7 @@
    "mode": "runs"
   },
   "icons/devices/Laserdisc": {
-   "file": "../harmony-880/images/icons/devices/Laserdisc.png",
+   "file": "images/icons/devices/Laserdisc.png",
    "size": [
     27,
     24
@@ -565,7 +576,7 @@
    "mode": "runs"
   },
   "icons/devices/Light": {
-   "file": "../harmony-880/images/icons/devices/Light.png",
+   "file": "images/icons/devices/Light.png",
    "size": [
     18,
     29
@@ -573,7 +584,7 @@
    "mode": "runs"
   },
   "icons/devices/MediaCenterPC": {
-   "file": "../harmony-880/images/icons/devices/MediaCenterPC.png",
+   "file": "images/icons/devices/MediaCenterPC.png",
    "size": [
     45,
     27
@@ -581,7 +592,7 @@
    "mode": "runs"
   },
   "icons/devices/Minidisc": {
-   "file": "../harmony-880/images/icons/devices/Minidisc.png",
+   "file": "images/icons/devices/Minidisc.png",
    "size": [
     27,
     24
@@ -589,7 +600,7 @@
    "mode": "runs"
   },
   "icons/devices/Monitor": {
-   "file": "../harmony-880/images/icons/devices/Monitor.png",
+   "file": "images/icons/devices/Monitor.png",
    "size": [
     45,
     24
@@ -597,7 +608,7 @@
    "mode": "runs"
   },
   "icons/devices/MusicServer": {
-   "file": "../harmony-880/images/icons/devices/MusicServer.png",
+   "file": "images/icons/devices/MusicServer.png",
    "size": [
     35,
     26
@@ -605,7 +616,7 @@
    "mode": "runs"
   },
   "icons/devices/Projector": {
-   "file": "../harmony-880/images/icons/devices/Projector.png",
+   "file": "images/icons/devices/Projector.png",
    "size": [
     36,
     26
@@ -613,7 +624,7 @@
    "mode": "runs"
   },
   "icons/devices/Pvr": {
-   "file": "../harmony-880/images/icons/devices/Pvr.png",
+   "file": "images/icons/devices/Pvr.png",
    "size": [
     37,
     29
@@ -621,7 +632,7 @@
    "mode": "runs"
   },
   "icons/devices/RadioTuner": {
-   "file": "../harmony-880/images/icons/devices/RadioTuner.png",
+   "file": "images/icons/devices/RadioTuner.png",
    "size": [
     38,
     27
@@ -629,7 +640,7 @@
    "mode": "runs"
   },
   "icons/devices/Receiver": {
-   "file": "../harmony-880/images/icons/devices/Receiver.png",
+   "file": "images/icons/devices/Receiver.png",
    "size": [
     48,
     22
@@ -637,7 +648,7 @@
    "mode": "runs"
   },
   "icons/devices/Satellite": {
-   "file": "../harmony-880/images/icons/devices/Satellite.png",
+   "file": "images/icons/devices/Satellite.png",
    "size": [
     46,
     29
@@ -645,7 +656,7 @@
    "mode": "runs"
   },
   "icons/devices/SetTopBox": {
-   "file": "../harmony-880/images/icons/devices/SetTopBox.png",
+   "file": "images/icons/devices/SetTopBox.png",
    "size": [
     45,
     26
@@ -653,7 +664,7 @@
    "mode": "runs"
   },
   "icons/devices/Television": {
-   "file": "../harmony-880/images/icons/devices/Television.png",
+   "file": "images/icons/devices/Television.png",
    "size": [
     45,
     24
@@ -661,7 +672,7 @@
    "mode": "runs"
   },
   "icons/devices/TvDvd": {
-   "file": "../harmony-880/images/icons/devices/TvDvd.png",
+   "file": "images/icons/devices/TvDvd.png",
    "size": [
     50,
     30
@@ -669,7 +680,7 @@
    "mode": "runs"
   },
   "icons/devices/TvDvdVcr": {
-   "file": "../harmony-880/images/icons/devices/TvDvdVcr.png",
+   "file": "images/icons/devices/TvDvdVcr.png",
    "size": [
     50,
     30
@@ -677,7 +688,7 @@
    "mode": "runs"
   },
   "icons/devices/TvHdd": {
-   "file": "../harmony-880/images/icons/devices/TvHdd.png",
+   "file": "images/icons/devices/TvHdd.png",
    "size": [
     45,
     24
@@ -685,7 +696,7 @@
    "mode": "runs"
   },
   "icons/devices/TvVcr": {
-   "file": "../harmony-880/images/icons/devices/TvVcr.png",
+   "file": "images/icons/devices/TvVcr.png",
    "size": [
     50,
     26
@@ -693,7 +704,7 @@
    "mode": "runs"
   },
   "icons/devices/Vcr": {
-   "file": "../harmony-880/images/icons/devices/Vcr.png",
+   "file": "images/icons/devices/Vcr.png",
    "size": [
     45,
     27
@@ -701,7 +712,7 @@
    "mode": "runs"
   },
   "icons/system-options": {
-   "file": "../harmony-880/images/icons/system-options.png",
+   "file": "images/icons/system-options.png",
    "size": [
     31,
     28
@@ -709,7 +720,7 @@
    "mode": "runs"
   },
   "note-no": {
-   "file": "../harmony-880/images/note-no.png",
+   "file": "images/note-no.png",
    "size": [
     64,
     32
@@ -717,7 +728,7 @@
    "mode": "raw"
   },
   "note-yes": {
-   "file": "../harmony-880/images/note-yes.png",
+   "file": "images/note-yes.png",
    "size": [
     64,
     32
@@ -725,7 +736,7 @@
    "mode": "raw"
   },
   "note": {
-   "file": "../harmony-880/images/note.png",
+   "file": "images/note.png",
    "size": [
     128,
     160
@@ -757,7 +768,7 @@
    "mode": "raw"
   },
   "status/battery-charged": {
-   "file": "../harmony-880/images/status/battery-charged.png",
+   "file": "images/status/battery-charged.png",
    "size": [
     17,
     10
@@ -765,7 +776,7 @@
    "mode": "runs"
   },
   "status/battery-empty": {
-   "file": "../harmony-880/images/status/battery-empty.png",
+   "file": "images/status/battery-empty.png",
    "size": [
     17,
     10
@@ -773,7 +784,7 @@
    "mode": "runs"
   },
   "status/battery-full": {
-   "file": "../harmony-880/images/status/battery-full.png",
+   "file": "images/status/battery-full.png",
    "size": [
     17,
     10
@@ -781,7 +792,7 @@
    "mode": "runs"
   },
   "status/battery-half": {
-   "file": "../harmony-880/images/status/battery-half.png",
+   "file": "images/status/battery-half.png",
    "size": [
     17,
     10
@@ -789,7 +800,7 @@
    "mode": "runs"
   },
   "status/battery-low": {
-   "file": "../harmony-880/images/status/battery-low.png",
+   "file": "images/status/battery-low.png",
    "size": [
     17,
     10
@@ -797,7 +808,7 @@
    "mode": "runs"
   },
   "status/battery-most": {
-   "file": "../harmony-880/images/status/battery-most.png",
+   "file": "images/status/battery-most.png",
    "size": [
     17,
     10
@@ -805,7 +816,7 @@
    "mode": "runs"
   },
   "status/signal-idle": {
-   "file": "../harmony-880/images/status/signal-idle.png",
+   "file": "images/status/signal-idle.png",
    "size": [
     16,
     10
@@ -813,7 +824,7 @@
    "mode": "raw"
   },
   "status/signal-sending": {
-   "file": "../harmony-880/images/status/signal-sending.png",
+   "file": "images/status/signal-sending.png",
    "size": [
     16,
     10
@@ -821,7 +832,7 @@
    "mode": "raw"
   },
   "status/usb-off": {
-   "file": "../harmony-880/images/status/usb-off.png",
+   "file": "images/status/usb-off.png",
    "size": [
     18,
     10
@@ -829,7 +840,7 @@
    "mode": "raw"
   },
   "status/usb-on": {
-   "file": "../harmony-880/images/status/usb-on.png",
+   "file": "images/status/usb-on.png",
    "size": [
     19,
     10
@@ -837,7 +848,7 @@
    "mode": "raw"
   },
   "status-bar": {
-   "file": "../harmony-880/images/status-bar.png",
+   "file": "images/status-bar.png",
    "size": [
     128,
     24
@@ -981,9 +992,9 @@
   }
  },
  "typeface": {
-  "regular": "../harmony-880/fonts/galmuri/GalmuriAfterglow9.bdf.gz",
-  "bold": "../harmony-880/fonts/galmuri/GalmuriAfterglow9-Bold.bdf.gz",
-  "large": "../harmony-880/fonts/galmuri/GalmuriAfterglow11-Bold.bdf.gz",
-  "small": "../harmony-880/fonts/galmuri/GalmuriAfterglow7.bdf.gz"
+  "regular": "fonts/galmuri/GalmuriAfterglow9.bdf.gz",
+  "bold": "fonts/galmuri/GalmuriAfterglow9-Bold.bdf.gz",
+  "large": "fonts/galmuri/GalmuriAfterglow11-Bold.bdf.gz",
+  "small": "fonts/galmuri/GalmuriAfterglow7.bdf.gz"
  }
 }

@@ -190,11 +190,12 @@ def scene(wide, high, sun, colours=(PLUM, ROSE), hills=WINE):
     return canvas.paint(disc(wide * 0.85, high * 1.95, high * 1.1), PLUM, 0.9)
 
 
-# --- the 880, 885 and 880 Pro
+# --- the 880's family
 
-def harmony_880(folder: Path) -> Path:
-    """The whole look of an 880 but its typeface: a letter's colours are in the manifest."""
-    images, scaffold = folder / "images", paths.scaffolds() / "harmony-880"
+def harmony_880(folder: Path, remote: str = "harmony-880") -> Path:
+    """The whole look of an 880, or of a 785 with its taller cells, but its typeface: a
+    letter's colours are in the manifest."""
+    images, scaffold = folder / "images", paths.scaffolds() / remote
     known = json.loads((scaffold / "assets.json").read_text("utf-8"))["pictures"]
 
     def picture(role, made: Canvas):
@@ -212,9 +213,10 @@ def harmony_880(folder: Path) -> Path:
         for answer, colour, x in (("yes", (46, 140, 90), 16), ("no", RED, 48)):
             picture(f"{kind}-{answer}", Canvas(64, 32, lambda _x, _y, g=ground: g)
                     .paint(disc(x, 16, 13), CREAM).symbol(answer, x, 16, 8, colour))
+    cell = known["frame-wide"]["size"][1]
     for side, x in (("left", 30), ("right", 34)):
-        picture(f"frame-{side}", Canvas(64, 32).paint(box(x, 31.5, 30, 0.5), AMBER))
-    picture("frame-wide", Canvas(128, 32).paint(box(64, 31.5, 61, 0.5), AMBER))
+        picture(f"frame-{side}", Canvas(64, cell).paint(box(x, cell - 0.5, 30, 0.5), AMBER))
+    picture("frame-wide", Canvas(128, cell).paint(box(64, cell - 0.5, 61, 0.5), AMBER))
     picture("arrow-left", Canvas(15, 8).symbol("back", 7, 4, 4, AMBER))
     picture("arrow-right", Canvas(15, 8).symbol("play", 7, 4, 4, AMBER))
     for role, entry in known.items():
@@ -245,6 +247,10 @@ def harmony_880(folder: Path) -> Path:
         "fonts": {role: {"look": {"colour": colour, "shadow": shadow}}
                   for role, (colour, shadow) in texts.items()}}, indent=1) + "\n", "utf-8")
     return folder
+
+
+def harmony_785(folder: Path) -> Path:
+    return harmony_880(folder, "harmony-785")
 
 
 # --- the 1000
@@ -379,7 +385,8 @@ def _of_1000(name: str, stem: str, wide: int, high: int, x: float, y: float) -> 
 
 
 FAMILIES = {"harmony-880": harmony_880, "harmony-885": harmony_880,
-            "harmony-880-pro": harmony_880, "harmony-1000": harmony_1000}
+            "harmony-880-pro": harmony_880, "harmony-785": harmony_785,
+            "harmony-720": harmony_785, "harmony-1000": harmony_1000}
 
 
 if __name__ == "__main__":

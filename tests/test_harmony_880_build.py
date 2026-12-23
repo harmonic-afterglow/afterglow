@@ -20,7 +20,8 @@ from afterglow.backends.harmony_880 import (
 from afterglow.build_service import find_scaffold
 from conftest import ROOT, donors_of
 
-OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45}
+OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45,
+        "harmony-720": 44}
 WHEN = datetime.datetime(2026, 12, 22, 12, 34)
 ON_FOLDER = ROOT / "src" / "afterglow" / "scaffolds"
 ARCH_8 = sorted((ROOT / "configs" / "880").glob("*.ezhex"))

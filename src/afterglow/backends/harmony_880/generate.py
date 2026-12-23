@@ -32,6 +32,8 @@ TILT_STEP, TILT_KEY = "3F:F101", "01/17"
 # Keys a device's own screen leaves to what is behind it.
 FLOW_ON_DEVICES = ("Activities", "Off", "Help", "Device", "ScreenPrev", "ScreenNext", "Glow")
 LAYOUTS = (("sound", "Sound"), ("picture", "Picture"))
+# beside a key on a remote without Media, where a button opens the favourites
+FAVOURITES_CELLS = ("favourites.button", "favourites.exit")
 # Return and Home are on Logitech's device pages even when a key sends them.
 ON_PAGE_ANYWAY = ("Return", "Home")
 MOST_ROWS = 0xFF
@@ -83,7 +85,9 @@ class Builder:
                                 "translation for the project's language yet"
                                 + (", but for the clock's weekdays"
                                    if self.words.fell_back in catalogue.WEEKDAYS_IN else ""))
-        self.skipped += translation_room.notes(self.words, self.fonts, self.pages.layout)
+        self.skipped += translation_room.notes(
+            self.words, self.fonts, self.pages.layout,
+            () if "Media" in self.keypad.scans else FAVOURITES_CELLS)
         self.assistant = self.settings.get("remote_assistant", True) not in (False, "false")
         self.one_column = str(self.settings.get("menu_columns", "2")) == "1"
         self.icons = str(self.settings.get("menu_icons", "on")) != "off"

@@ -16,7 +16,8 @@ place names, sizes, colours and places are declared. The screen is 128x160.
     platform/wiring.json                    keys, timers, variables and lists
 
 `../harmony-885/` and `../harmony-880-pro/` name this folder (`shares`): the three remotes
-draw the same pictures.
+draw the same pictures. `../harmony-785/` takes those it has none of its own for from here
+(`rest_from`).
 
 A picture the manifest does not name is not loaded; one it names but that is missing is an
 error rather than a silent omission.

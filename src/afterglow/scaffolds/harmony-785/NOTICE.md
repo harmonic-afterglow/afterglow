@@ -7,8 +7,8 @@ their own, so a configuration without them shows nothing.
 
 Every other picture, the icons of types and the fonts are `../harmony-880/`'s, which these
 remotes' configurations hold byte for byte or, for the icons, in a taller cell; `assets.json`
-names them there. That tree's `NOTICE.md` says where they come from, which types got a
-picture from this project, and what licence the fonts have.
+takes them from there (`rest_from`). That tree's `NOTICE.md` says where they come from,
+which types got a picture from this project, and what licence the fonts have.
 
 `platform/wiring.json` is the 880's, written for this keypad: each key by its place here,
 without the Media and Glow keys and the fourth row of keys, which a 785 does not have, and

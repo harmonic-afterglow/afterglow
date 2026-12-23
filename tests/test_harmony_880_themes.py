@@ -1,4 +1,4 @@
-"""A Harmony 880, 885 or 880 Pro theme: a folder of the scaffold's files, or of a few of
+"""A theme of a remote of the Harmony 880's family: a folder of the scaffold's files, or of a few of
 them, that a build draws instead, that is refused by the file's name when it cannot be
 drawn, and that an import knows again. The theme is made here (demo_themes.py)."""
 import gzip
@@ -15,7 +15,8 @@ from afterglow.backends.harmony_880 import artwork, backend, container, generate
 from afterglow.build_service import find_scaffold
 from test_harmony_880_build import household
 
-REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro")
+REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720")
+SIX_CELLS = ("harmony-785", "harmony-720")
 SQUARE = """STARTFONT 2.1
 FONT -theme-square
 FONTBOUNDINGBOX 6 9 0 0
@@ -27,6 +28,12 @@ CHARS {count}
 @pytest.fixture(scope="module")
 def dusk(tmp_path_factory):
     return demo_themes.harmony_880(tmp_path_factory.mktemp("dusk") / "Dusk")
+
+
+@pytest.fixture(scope="module")
+def tall_dusk(tmp_path_factory):
+    """The same look for the 785 and the 720, whose cells are taller."""
+    return demo_themes.harmony_785(tmp_path_factory.mktemp("tall") / "Dusk")
 
 
 @pytest.fixture
@@ -51,8 +58,8 @@ def drawn(image: bytes) -> set[str]:
     return {theming.digest(body) for body in theming._pictures(image, container.read(image))}
 
 
-def own(folder: Path, role: str) -> str:
-    source, manifest, _notes = artwork.look(paths.scaffolds() / "harmony-880", folder)
+def own(folder: Path, role: str, remote="harmony-880") -> str:
+    source, manifest, _notes = artwork.look(paths.scaffolds() / remote, folder)
     return theming.digest(artwork.Pictures(source, manifest["pictures"]).body(role))
 
 
@@ -102,6 +109,48 @@ def test_the_example_draws_what_the_default_draws(remote, home, monkeypatch):
     assert themes.names(remote) == []                      # nothing to choose yet
     plain_build = built(household(remote), remote)
     assert built(household(remote), remote, example) == plain_build
+
+
+def test_a_785s_example_has_every_picture_in_its_own_folder_at_its_own_size(home):
+    themes.seed_examples()
+    for remote in SIX_CELLS:
+        example = themes.folder(remote) / "Example"
+        manifest = json.loads((example / "assets.json").read_text("utf-8"))
+        for entry in manifest["pictures"].values():
+            image = imaging.decode((example / entry["file"]).read_bytes())
+            assert [image["width"], image["height"]] == entry["size"], entry["file"]
+        assert all((example / name).is_file() for name in manifest["typeface"].values())
+        assert manifest["pictures"]["frame-left"]["size"] == [64, 42]
+        assert "64x42" in (example / "THEME.md").read_text("utf-8")
+
+
+@pytest.mark.parametrize("remote", SIX_CELLS)
+def test_a_785s_theme_draws_its_taller_cells_and_nothing_of_the_defaults(
+        remote, tall_dusk, home):
+    installed(home, tall_dusk, remote=remote)
+    image = built(household(remote), remote, tall_dusk)
+    shown = drawn(image["image"])
+    for role in ("background", "status-bar", "note", "help", "slide-2", "frame-left",
+                 "frame-right", "icons/devices/Television"):
+        assert own(tall_dusk, role, remote) in shown, role
+    assert not drawn(built(household(remote), remote)["image"]) & shown
+    assert not any("theme" in note for note in image["skipped"])
+    result = back(image["image"], home, remote)
+    assert result.project["settings"]["theme_folder"] == "Dusk"
+    assert "background_picture" not in result.project["settings"]
+    assert result.project["devices"][0]["type"] == household(remote)["devices"][0]["type"]
+
+
+def test_an_880s_theme_works_on_a_785_without_its_frames(dusk, tmp_path):
+    mine = tmp_path / "Mine"
+    shutil.copytree(dusk, mine)
+    with pytest.raises(ValueError, match="images/frame-left.png is 64x32 pixels, and has to "
+                                         "be 64x42"):
+        built(household("harmony-785"), "harmony-785", mine)
+    for frame in (mine / "images").glob("frame-*.png"):
+        frame.unlink()
+    shown = drawn(built(household("harmony-785"), "harmony-785", mine)["image"])
+    assert own(mine, "background", "harmony-785") in shown
 
 
 def test_a_theme_draws_its_pictures_and_colours_and_nothing_of_the_defaults(dusk):
