@@ -9,7 +9,8 @@ from afterglow import backends, po, remotes
 from afterglow.backends.harmony_880 import catalogue, labels, typeset
 from test_harmony_880_build import back, household, image_of, made, titles
 
-REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720")
+REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720",
+           "harmony-890", "harmony-895")
 ACCENTS = str.maketrans("aeiouAEIOU", "\u00e1\u00e9\u00ed\u00f3\u00fa\u00c1\u00c9\u00cd\u00d3\u00da")
 # Cyrillic, much of it drawn exactly as the Latin letter it stands for
 CYRILLIC = str.maketrans(
@@ -82,7 +83,8 @@ def test_a_catalogue_in_the_folder_is_a_language_of_the_remote(translate, remote
 
 @pytest.mark.parametrize("remote, table", [
     ("harmony-880", ACCENTS), ("harmony-880", CYRILLIC), ("harmony-785", CYRILLIC),
-    ("harmony-720", ACCENTS)], ids=["accents", "cyrillic", "785 cyrillic", "720 accents"])
+    ("harmony-720", ACCENTS), ("harmony-890", CYRILLIC), ("harmony-895", ACCENTS)],
+    ids=["accents", "cyrillic", "785 cyrillic", "720 accents", "890 cyrillic", "895 accents"])
 def test_a_translated_build_reads_back_as_the_english_one_does(translate, remote, table):
     translate("xx", in_letters(table))
     english, notes = back(household(remote, locale="enu"))

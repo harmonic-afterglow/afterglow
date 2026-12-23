@@ -775,19 +775,21 @@ class Activities:
         one button leads on: to the next note, and from the last to the activity."""
         shown = [step[1] for step in enter if step[0] == MODE
                  and 0 <= step[1] < len(self.image.screens)]
-        if not shown:
-            return None
-        if self.image.buttons(shown[-1]) and self._after_note(shown[-1]) is None:
+        if shown and self.image.buttons(shown[-1]) and self._after_note(shown[-1]) is None:
             return shown[-1]
         entry = next(row for row in self.contexts[ordinal]["rows"]
                      if row["key_code"] == activity_index.ENTER)
-        for screen in self.image.screens_shown(entry):
+        opened = self.image.screens_shown(entry)
+        if not opened:
+            return None
+        for screen in opened:
             path = [screen]
             while len(path) <= MOST_NOTES and (after := self._after_note(path[-1])) is not None:
                 path.append(after)
             if 1 < len(path) <= MOST_NOTES:
                 return path[-1]
-        return shown[-1]
+        # an 890 shows it only once a test has told whether a note comes first
+        return opened[-1]
 
     def _after_note(self, screen: int) -> int | None:
         """Where the one button of an assistant's note leads, bottom right on its page;

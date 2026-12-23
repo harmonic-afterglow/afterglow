@@ -57,12 +57,13 @@ def code(scan: int) -> int:
 class Keypad:
     """One remote's keys: its name and its scan code by key name, and the keys beside its
     screen in the order a page fills its cells - left then right, row by row - with how
-    high a row of the page is."""
+    high a row of the page is; and the architecture its configurations are."""
 
     name: str
     scans: dict[str, int]
     screen_keys: tuple[int, ...] = (0x05, 0x2D, 0x06, 0x2E, 0x07, 0x30, 0x08, 0x2C)
     row_height: int = 32
+    arch: int = 8
 
     @cached_property
     def screen_codes(self) -> tuple[int, ...]:
@@ -98,14 +99,16 @@ class Keypad:
         return tuple(name for name in self.scans if name not in FLOW)
 
 
+_EIGHT_EIGHTY = {**_SHARED, "VolumeMute": 0x0B, "PrevChannel": 0x28, "UpArrow": 0x14,
+                 "DownArrow": 0x34}
+_COLOURS = {**_SHARED, "VolumeMute": 0x0B, "PrevChannel": 0x28, "Green": 0x13, "Red": 0x14,
+            "Blue": 0x34, "Yellow": 0x3C}
 _THREE_ROWS = {"screen_keys": (0x39, 0x33, 0x3A, 0x31, 0x3B, 0x34), "row_height": 42}
 SKINS = {
-    15: Keypad("Harmony 880", {
-        **_SHARED, "VolumeMute": 0x0B, "PrevChannel": 0x28, "UpArrow": 0x14,
-        "DownArrow": 0x34}),
-    17: Keypad("Harmony 885", {
-        **_SHARED, "VolumeMute": 0x0B, "PrevChannel": 0x28, "Green": 0x13, "Red": 0x14,
-        "Blue": 0x34, "Yellow": 0x3C}),
+    15: Keypad("Harmony 880", _EIGHT_EIGHTY),
+    17: Keypad("Harmony 885", _COLOURS),
+    19: Keypad("Harmony 890", _EIGHT_EIGHTY, arch=10),
+    23: Keypad("Harmony 895", _COLOURS, arch=10),
     39: Keypad("Harmony 880 Pro", {
         **_SHARED, "Sound": 0x0B, "Picture": 0x28, "DownArrow": 0x13, "VolumeMute": 0x14,
         "PrevChannel": 0x34, "UpArrow": 0x3C}),

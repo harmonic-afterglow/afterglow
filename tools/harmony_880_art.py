@@ -34,7 +34,9 @@ from afterglow.qt.QtGui import (QFont, QFontMetricsF, QGuiApplication,  # noqa: 
 NS = "{http://www.w3.org/2000/svg}"
 REMOTES = {"harmony-880": ("h880.svg", 15), "harmony-885": ("h885.svg", 17),
            "harmony-880-pro": ("h880pro.svg", 39), "harmony-785": ("h785.svg", 45),
-           "harmony-720": ("h720.svg", 44)}
+           "harmony-720": ("h720.svg", 44),
+           # of these two there is no drawing: theirs are the keys, by code, of the one named
+           "harmony-890": ("h880.svg", 19), "harmony-895": ("h885.svg", 23)}
 # what the drawings without scan codes call a key by another name
 NAMED = {"AllOff": "Off", "Clear": "NumberPlus", "Enter": "NumberEnter"}
 WIDTH = 112.0                   # the drawing's width, as the other remotes' are

@@ -525,3 +525,28 @@ msgstr ""
 msgctxt "notice.29"
 msgid "Needs to be\nsetup.\nBattery\nCharging"
 msgstr ""
+
+#. An 890's or 895's while it is updated: a message in the middle of the screen; about 124 pixels a line
+msgctxt "state.updated"
+msgid "Update Successful"
+msgstr ""
+
+#. An 890's or 895's while it is updated: a message in the middle of the screen; about 124 pixels a line
+msgctxt "state.upgraded"
+msgid "Upgrade Success"
+msgstr ""
+
+#. An 890's or 895's while it is updated: a message in the middle of the screen; about 124 pixels a line
+msgctxt "state.updating"
+msgid "Update in progress"
+msgstr ""
+
+#. An 890's or 895's while it is updated: a message in the middle of the screen; about 124 pixels a line
+msgctxt "state.learning"
+msgid "Learning..."
+msgstr ""
+
+#. An 890's or 895's while it is updated: a message in the middle of the screen; about 124 pixels a line
+msgctxt "state.upgrading"
+msgid "Firmware upgrade in\nprogress"
+msgstr ""

@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from afterglow import imaging, payloads  # noqa: E402
-from afterglow.backends.harmony_880 import bitmap, container  # noqa: E402
+from afterglow.backends.harmony_880 import backend, bitmap, container  # noqa: E402
 
 WIDTH, HEIGHT = 128, 160
 GAP = 6
@@ -30,7 +30,7 @@ class Screens:
     """An image's drawing programs, run into pixels."""
 
     def __init__(self, payload: bytes, values: dict[int, int] | None = None):
-        self.layout = container.read(payload)
+        self.layout = container.read(backend.in_arch8(payload))
         self.blocks = self.layout.blocks
         sections = self.blocks[(0, "header")].fields["sections"]
 

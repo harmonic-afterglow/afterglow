@@ -15,7 +15,7 @@ import pytest
 from afterglow import concord, ezhex, prewrite, remotes
 from afterglow.backends.harmony_880 import backend, container, rules
 from afterglow.gui import remote_ops
-from test_harmony_880 import OURS
+from test_harmony_880 import OURS_8 as OURS
 from test_harmony_880_build import broken, household, made, plain, set_first
 
 PROFILE = remotes.get("harmony-880")

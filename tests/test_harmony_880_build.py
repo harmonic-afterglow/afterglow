@@ -14,17 +14,20 @@ import sys
 import pytest
 
 import projects
-from afterglow import backends, ezhex, imaging, limits, remotes
+from afterglow import backends, ezhex, imaging, ir_signal, limits, remotes
 from afterglow.backends.harmony_880 import (
-    artwork, backend, container, generate, importing, keys, reading, rules, typeset, wiring)
+    arch10, arch10_reading, artwork, backend, container, generate, importing, keys, reading, rules,
+    typeset, wiring)
 from afterglow.build_service import find_scaffold
 from conftest import ROOT, donors_of
 
 OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45,
-        "harmony-720": 44}
+        "harmony-720": 44, "harmony-890": 19, "harmony-895": 23}
+ARCH_10 = ("harmony-890", "harmony-895")
 WHEN = datetime.datetime(2026, 12, 22, 12, 34)
 ON_FOLDER = ROOT / "src" / "afterglow" / "scaffolds"
 ARCH_8 = sorted((ROOT / "configs" / "880").glob("*.ezhex"))
+THEIRS = ARCH_8 + sorted((ROOT / "configs" / "890").glob("*.ezhex"))
 sys.path.insert(0, str(ROOT / "tools"))
 needs_configs = pytest.mark.skipif(not ARCH_8, reason="no arch-8 configurations in configs/880")
 
@@ -47,12 +50,16 @@ def plain() -> bytes:
 
 
 def back(project, logos=None) -> tuple[dict, list[str]]:
-    skin = OURS[project["settings"]["remote"]]
-    return importing.read_project(made(project)["image"], keys.SKINS[skin], logos)
+    return read(made(project)["image"], project["settings"]["remote"], logos)
+
+
+def read(payload, remote, logos=None) -> tuple[dict, list[str]]:
+    reader = arch10_reading if arch10.is_one(payload) else importing
+    return reader.read_project(payload, keys.SKINS[OURS[remote]], logos)
 
 
 def image_of(project) -> reading.Image:
-    return reading.Image(made(project)["image"],
+    return reading.Image(backend.in_arch8(made(project)["image"]),
                          keys.SKINS[OURS[project["settings"]["remote"]]])
 
 
@@ -65,9 +72,10 @@ def titles(image) -> list:
 @pytest.mark.parametrize("remote", OURS)
 def test_every_byte_of_a_build_belongs_to_a_structure(remote):
     payload = made(household(remote))["image"]
-    layout = container.read(payload)
+    layout = backend.read_layout(payload)
     assert (layout.unread_bytes, dict(layout.refused)) == (0, {})
-    assert container.rewrite(layout) == payload
+    form = arch10 if remote in ARCH_10 else container
+    assert form.rewrite(layout) == payload
     assert layout.of("identity")[0].fields["skin"] == OURS[remote]
 
 
@@ -330,6 +338,17 @@ def test_the_remotes_with_one_screen_draw_one_set_of_pictures():
         assert (ON_FOLDER / remote / "NOTICE.md").is_file()
         if remote in ("harmony-885", "harmony-880-pro"):
             assert manifest["shares"] == "harmony-880"
+    assert json.loads((ON_FOLDER / "harmony-895" / "assets.json").read_text())["shares"] \
+        == "harmony-890"
+
+
+def test_the_890_has_its_own_marks_for_sending_and_the_880s_other_pictures():
+    ours, theirs = (artwork.manifest(ON_FOLDER / remote)["pictures"]
+                    for remote in ("harmony-890", "harmony-880"))
+    own = {role for role, entry in ours.items() if not entry["file"].startswith("../")}
+    assert own == {"status/radio-sending", "status/signal-sending"}
+    assert ours.keys() - theirs.keys() == {"status/radio-sending", "status/radio-idle"}
+    assert theirs.keys() - ours.keys() == {"note", "note-yes", "note-no"}
 
 
 def test_the_785_has_its_own_frames_and_slides_and_the_880s_other_pictures():
@@ -499,7 +518,7 @@ def test_a_transmitter_event_left_unanswered_is_refused():
 
 
 def test_an_image_past_the_flash_there_is_is_refused(monkeypatch):
-    monkeypatch.setattr(rules, "MOST_BYTES", 1000)
+    monkeypatch.setattr(rules.Check, "most_bytes", 1000)
     with pytest.raises(rules.Refused, match="the remote holds 1,000"):
         made(household())
 
@@ -656,9 +675,9 @@ def test_every_key_of_the_remote_is_on_its_drawing(remote):
 # --- real configurations
 
 @needs_configs
-@pytest.mark.parametrize("path", ARCH_8, ids=lambda path: path.stem)
+@pytest.mark.parametrize("path", THEIRS, ids=lambda path: path.stem)
 def test_logitechs_own_configurations_follow_the_rules(path):
-    payload = ezhex.read(path.read_bytes()).payload
+    payload = arch10.without_padding(ezhex.read(path.read_bytes()).payload)
     assert rules.broken(payload) == []
     assert backend.afterglow_built(payload) is False
 
@@ -673,14 +692,16 @@ def test_a_real_configuration_is_built_again_with_all_it_does(
         remote, path, logos):
     """What came in comes back from the build: every device and activity, power, inputs,
     keys, buttons, favourites and settings."""
-    keypad = keys.SKINS[OURS[remote]]
-    first, _notes = importing.read_project(
-        ezhex.read(open(path, "rb").read()).payload, keypad, logos / "Imported")
+    first, _notes = read(arch10.without_padding(ezhex.read(open(path, "rb").read()).payload),
+                         remote, logos / "Imported")
     first["settings"]["remote"] = remote
+    if any(ir_signal.through_extender(signal) for device in first["devices"]
+           for signal in device["signals"].values()):
+        pytest.skip("its devices are behind a wireless extender, which no build reaches")
     built = made(first)
     # only English has its words so far
     assert [note for note in built["skipped"] if "no translation" not in note] == []
-    second, _notes = importing.read_project(built["image"], keypad, logos / "Again")
+    second, _notes = read(built["image"], remote, logos / "Again")
 
     def counted(project):
         # a name that was cut on the screen it was read from may be cut again at a letter
@@ -700,9 +721,10 @@ def test_a_real_configuration_is_built_again_with_all_it_does(
     assert counted(second) == counted(first)
 
 
-def _status_marks(payload) -> dict:
-    """What the first four drawing programs show for every value of the variables they turn
-    on: the battery, the USB mark and the sign of a command being sent."""
+def _status_marks(payload, marks) -> dict:
+    """What the first drawing programs show for every value of the variables they turn on:
+    the battery, the USB mark and the sign of a command being sent, and an 890's of the
+    radio."""
     from harmony_880_render import Screens
     drawn = Screens(payload)
 
@@ -713,9 +735,9 @@ def _status_marks(payload) -> dict:
                 for *_value, target in (*item["cases"], *item["ranges"]):
                     yield from turns(target)
     out = {}
-    for program in drawn.programs[:4]:
+    for program in drawn.programs[:5]:
         variables = tuple(sorted(set(turns(program))))
-        if variables in ((16,), (17,), (0, 9, 15)):
+        if variables in marks:
             for values in itertools.product(*(range(8) for _ in variables)):
                 rows = [[None] * 128 for _ in range(160)]
                 drawn.values.update(zip(variables, values))
@@ -729,11 +751,12 @@ def _status_marks(payload) -> dict:
 def test_the_status_bar_shows_what_logitechs_does_for_every_value(remote):
     """The two pictures of the sending sign were once taken for each other: a remote at
     rest showed that it was sending [seen in the application running in an emulator]."""
+    marks = {(15,), (16,), (17,), (0, 9, 14)} if remote in ARCH_10 else {(16,), (17,), (0, 9, 15)}
     theirs = {}
     for path in donors_of(remote):
-        theirs.update(_status_marks(ezhex.read(open(path, "rb").read()).payload))
-    ours = _status_marks(made(household(remote))["image"])
-    assert {variables for variables, _values in ours} == {(16,), (17,), (0, 9, 15)}
+        theirs.update(_status_marks(ezhex.read(open(path, "rb").read()).payload, marks))
+    ours = _status_marks(made(household(remote))["image"], marks)
+    assert {variables for variables, _values in ours} == marks
     assert [key for key, rows in ours.items() if rows != theirs[key]] == []
 
 

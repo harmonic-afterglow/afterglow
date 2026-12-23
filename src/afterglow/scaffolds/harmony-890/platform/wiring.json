@@ -1,0 +1,437 @@
+{
+ "lists": {
+  "stop-glow": ["stop glow", "stop glow-again", "stop motion"],
+  "display-for-power": [
+   "byte 1",
+   [
+    "either firmware-13 == byte",
+    ["1F:E805", "07:FFF7"],
+    [
+     "byte 1",
+     [
+      "either usb-power == byte",
+      "1F:E805",
+      ["byte 2", ["either battery <= byte", "1F:E800", "1F:E806"]]
+     ]
+    ]
+   ]
+  ],
+  "glow": [
+   "byte 1",
+   [
+    "either firmware-13 == byte",
+    ["run stop-glow", "1F:E90C", "1F:E912"],
+    [
+     "byte 1",
+     [
+      "either usb-power == byte",
+      ["run stop-glow", "1F:E90C", "1F:E912"],
+      [
+       "byte 2",
+       [
+        "either battery <= byte",
+        ["run stop-glow", "1F:E90C", "1F:E912", "start glow-again"],
+        ["run stop-glow", "1F:E90C", "1F:E912", "start glow"]
+       ]
+      ]
+     ]
+    ]
+   ]
+  ],
+  "charge-light": [
+   "byte 1",
+   [
+    "if firmware-13 == byte",
+    [
+     "byte 0",
+     [
+      "either charging == byte",
+      ["byte 0", ["if usb-power == byte", "3F:F201"]],
+      ["byte 1", ["if usb-power == byte", "3F:F200"]]
+     ]
+    ]
+   ]
+  ],
+  "watch-battery": [
+   "byte 0",
+   ["if firmware-13 == byte", ["byte 0", ["if idle == byte", "set idle 1"]]]
+  ],
+  "show-battery-low": [
+   "byte 0",
+   [
+    "if firmware-13 == byte",
+    [
+     "byte 0",
+     [
+      "if asleep == byte",
+      [["byte 0", ["if usb == byte", ["map home by location", "07:FFFD"]]], "screen battery-low"]
+     ]
+    ]
+   ]
+  ],
+  "light-glow": ["run stop-glow", "1F:E910"],
+  "light-off": ["1F:E900", "3F:F101"],
+  "fade-out": ["byte 0", ["either sending == byte", ["1F:E903", "start motion"], "start fade"]],
+  "close-usb": [
+   [
+    "byte 1",
+    [
+     "if asleep == byte",
+     ["byte 1", ["either usb-power == byte", "screen usb-connected", "07:FFFC"]]
+    ]
+   ],
+   "set state 0"
+  ],
+  "tick": ["draw clock", "draw usb", "draw battery"],
+  "usb-seen": ["07:FFFF", "set usb 1"],
+  "bright": ["3F:F064", "1F:FE01", "1F:FEFE", "1F:FEFD", "1F:FEFC", "1F:FE04"],
+  "first-screen": ["byte 1", ["either fresh == byte", "set fresh 0", "map activities by location"]],
+  "begin": ["run glow", "run charge-light", "context off", "run first-screen", "3F:F101"],
+  "mind-battery": ["byte 2", ["if battery <= byte", "run watch-battery"]],
+  "see-usb": ["byte 1", ["if usb-power == byte", ["07:FFFD", "screen usb-connected"]]]
+ },
+ "starts": [
+  "75:4664",
+  ["run bright", "run begin", "run display-for-power", "run mind-battery", "run mind-battery"],
+  ["run bright", "screen updating", "run display-for-power"],
+  [
+   "set show-home 0",
+   "screen updated",
+   "run bright",
+   "set fresh 0",
+   "run begin",
+   "run display-for-power",
+   "run see-usb"
+  ],
+  ["screen upgraded", "run bright", "run begin", "run display-for-power", "run see-usb"],
+  "screen updating",
+  ["run begin", "run see-usb"],
+  "screen learning",
+  ["run begin", "run see-usb"],
+  "screen upgrading",
+  ["run begin", "run see-usb"]
+ ],
+ "states": ["updated", "upgraded", "updating", "learning", "upgrading"],
+ "every_screen": [
+  [
+   "88 8b 8a 8d 8c 8f 8e 81 83 82 85 87 86 98 99 9a 9b 9d 9f 90 91 92 94 95 96 97 a9 a8 ae ad ac a3 a2 a1 a0 a6 a5 a4 ba bb b8 b9 be bf bd b2 b3 b0 b6 b7 b4 b5",
+   "00:0000"
+  ],
+  ["06", [["07:FFFF", "set asleep 1"], "start tick-main"]],
+  ["07", [["07:FFFF", "set asleep 0"], "stop tick-main"]],
+  ["ab", "run close-usb"],
+  ["2e", "draw radio"],
+  ["2d", "draw signal"]
+ ],
+ "contexts": [
+  {"wide": true, "rows": [["01/1b 01/1a 01/1d 01/1c", "run display-for-power"]]},
+  {
+   "wide": false,
+   "rows": [
+    ["ab", "0F:FFA1"],
+    ["26", ["75:4664", "run display-for-power", "run glow", "07:FFFD", "screen usb-connected"]],
+    ["8c", "0F:FFA0"],
+    [
+     "27",
+     [
+      ["75:4664", "75:01FF", "75:01FF", "75:01FF", "75:4664"],
+      "run display-for-power",
+      "run glow",
+      "run charge-light",
+      ["byte 0", ["if usb != byte", "07:FFFC"]],
+      ["byte 1", ["if battery == byte", "07:FFF6"]],
+      ["byte 2", ["if battery <= byte", "run watch-battery"]],
+      "set show-home 1"
+     ]
+    ],
+    ["25", "3F:F200"],
+    ["81", ["set menu 0", "map activities by location"]],
+    ["28", "draw usb"],
+    ["82", "context off"],
+    ["2e", "07:FFF2"],
+    ["2d", "07:FFFA"],
+    ["10", [["byte 2", ["if battery <= byte", "run watch-battery"]], "run charge-light"]],
+    ["19", "07:FFF6"],
+    [
+     "1f",
+     [
+      "07:FFFB",
+      "75:4664",
+      "run display-for-power",
+      "1F:E90C",
+      "run charge-light",
+      [["07:FFFF", "set light 0"], "screen slide-1"],
+      ["set idle 0", "run close-usb"]
+     ]
+    ],
+    [
+     "1e",
+     [
+      ["75:4664", "75:01FF", "75:01FF", "75:01FF", "75:4664"],
+      "run glow",
+      "map home by location",
+      "3F:F200",
+      ["byte 1", ["if battery <= byte", "07:FFF6"]],
+      ["byte 2", ["if battery <= byte", "run watch-battery"]]
+     ]
+    ]
+   ]
+  },
+  {
+   "wide": false,
+   "rows": [
+    [
+     "88 8b 8a 8d 8c 8f 8e 81 83 82 85 87 86 98 99 9a 9b 9d 9f 90 91 92 94 95 96 97 ab a9 a8 ae ad ac a3 a2 a1 a0 a6 a5 a4 ba bb b8 b9 be bf bd b2 b3 b0 b6 b7 b4 b5",
+     ["07:FFFB", "run glow", [["07:FFFF", "set light 0"], "screen slide-1"]]
+    ]
+   ]
+  },
+  {
+   "wide": true,
+   "rows": [
+    [
+     "01/88 01/8b 01/8a 01/8d 01/8c 01/8f 01/8e 01/81 01/83 01/82 01/85 01/87 01/86 01/98 01/99 01/9a 01/9b 01/9d 01/9f 01/90 01/91 01/92 01/94 01/95 01/96 01/97 01/ab 01/a9 01/a8 01/26 01/ae 01/ad 01/ac 01/a3 01/a2 01/a1 01/a0 01/a6 01/a5 01/a4 01/ba 01/bb 01/b8 01/b9 01/be 01/bf 01/bd 01/b2 01/b3 01/b0 01/b6 01/b7 01/b4 01/b5",
+     ["07:FFFB", "map home by location"]
+    ],
+    ["01/1f", "07:FFFB"]
+   ]
+  },
+  {
+   "wide": true,
+   "rows": [
+    [
+     "01/88 01/8c 01/81 01/83 01/85 01/87 01/86 01/ab 01/ae 01/ad 01/ac 01/b0",
+     [
+      "byte 1",
+      [
+       "either firmware-13 == byte",
+       "1F:E90C",
+       [
+        "byte 1",
+        [
+         "either usb-power == byte",
+         "1F:E90C",
+         [
+          "byte 2",
+          [
+           "either battery <= byte",
+           ["run stop-glow", "1F:E90C", "start glow-again"],
+           ["run stop-glow", "1F:E90C", "start glow"]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ],
+    [
+     "01/8b 01/8a 01/8d 01/8f 01/8e 01/82 01/98 01/99 01/9a 01/9b 01/9d 01/9f 01/90 01/91 01/92 01/94 01/95 01/96 01/97 01/a8 01/a3 01/a2 01/a1 01/a0 01/a6 01/a5 01/a4 01/ba 01/bb 01/b8 01/b9 01/be 01/bf 01/bd 01/b2 01/b3 01/b6 01/b7 01/b4 01/b5",
+     "run glow"
+    ],
+    ["01/17", ["run glow", "3F:F101"]],
+    [
+     "01/a9",
+     [
+      "byte 1",
+      [
+       "either firmware-10 <= byte",
+       "run glow",
+       [
+        "byte 0",
+        [
+         "either firmware-13 == byte",
+         ["run light-glow", "run fade-out"],
+         ["run light-glow", "1F:E903"]
+        ]
+       ]
+      ]
+     ]
+    ]
+   ]
+  },
+  {"wide": true, "rows": [["01/1e", "07:FFFB"]]},
+  {"wide": true, "rows": [["01/19 01/18", "run display-for-power"]]}
+ ],
+ "screens": {
+  "battery-low": [
+   [
+    "88 8b 8a 8d 8c 8f 8e 81 83 82 85 87 86 98 99 9a 9b 9d 9f 90 91 92 94 95 96 97 a9 a8 ae ad ac a3 a2 a1 a0 a6 a5 a4 ba bb b8 b9 be bf bd b2 b3 b0 b6 b7 b4 b5",
+    "00:0000"
+   ],
+   ["06", [["07:FFFF", "set asleep 1"], "start tick-main"]],
+   ["07", [["07:FFFF", "set asleep 0"], "stop tick-main"]],
+   ["ab", "run close-usb"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "usb-connected": [
+   [
+    "88 8b 8a 8d 8f 8e 81 83 82 85 87 86 98 99 9a 9b 9d 9f 90 91 94 95 96 97 ab a9 a8 ae ad ac a3 a2 a0 a6 a5 a4 ba bb b8 b9 be bf bd b2 b3 b0 b6 b7 b4 b5",
+    "run usb-seen"
+   ],
+   ["8c", ["byte 1", ["either usb == byte", ["07:FFFF", "set usb 2"], "run usb-seen"]]],
+   ["06", ["run usb-seen", "start tick-usb"]],
+   ["07", [["07:FFFF", "set usb 0"], "stop tick-usb"]],
+   ["92", ["byte 2", ["either usb == byte", ["07:FFFF", "set usb 3"], "run usb-seen"]]],
+   ["a1", ["byte 3", ["either usb == byte", "07:FFFC", "run usb-seen"]]],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "blank": [
+   ["06", ["07:FFFB", "1F:FE02", "1F:E805", "start clock"]],
+   ["07", ["1F:FD02", "run display-for-power", "stop clock"]],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "blank-menu": [
+   ["06", ["07:FFFB", "1F:FE03", "start clock"]],
+   ["07", ["1F:FD03", "run display-for-power", "stop clock"]],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "menu-slide-1": [
+   ["06", ["07:FFFB", "1F:FE03", "start clock", "start menu-slide-2"]],
+   ["07", ["1F:FD03", "run display-for-power", "stop clock", "stop menu-slide-2"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "menu-slide-2": [
+   ["06", ["07:FFFB", "1F:FE03", "start clock", "start menu-slide-3"]],
+   ["07", ["1F:FD03", "run display-for-power", "stop clock", "stop menu-slide-3"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "menu-slide-3": [
+   ["06", ["07:FFFB", "1F:FE03", "start clock", "start menu-slide-1", "count light"]],
+   ["07", ["1F:FD03", "run display-for-power", "stop clock", "stop menu-slide-1"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "slide-1": [
+   ["06", ["07:FFFB", "1F:FE02", "1F:E805", "start clock", "start slide-2"]],
+   ["07", ["1F:FD02", "run display-for-power", "stop clock", "stop slide-2"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "slide-2": [
+   ["06", ["07:FFFB", "1F:FE02", "1F:E805", "start clock", "start slide-3"]],
+   ["07", ["1F:FD02", "run display-for-power", "stop clock", "stop slide-3"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ],
+  "slide-3": [
+   ["06", ["07:FFFB", "1F:FE02", "1F:E805", "start clock", "start slide-1", "count light"]],
+   ["07", ["1F:FD02", "run display-for-power", "stop clock", "stop slide-1"]],
+   ["83", "00:0000"],
+   ["2e", "draw radio"],
+   ["2d", "draw signal"]
+  ]
+ },
+ "timers": {
+  "motion": [10, "1F:E900"],
+  "menu-slide-2": [3, "screen menu-slide-2"],
+  "slide-3": [3, "screen slide-3"],
+  "glow": [20, ["1F:E910", "run fade-out"]],
+  "clock": [1, ["draw battery", "start clock"]],
+  "fade": [2, "run fade-out"],
+  "glow-again": [10, ["1F:E910", "run fade-out"]],
+  "menu-slide-3": [3, "screen menu-slide-3"],
+  "tick-main": [4, ["run tick", "start tick-main"]],
+  "menu-slide-1": [3, "screen menu-slide-1"],
+  "slide-2": [3, "screen slide-2"],
+  "tick-usb": [4, ["run tick", "start tick-usb"]],
+  "slide-1": [3, "screen slide-1"],
+  "tick-menu": [4, ["run tick", "start tick-menu"]],
+  "tick-help": [4, ["run tick", "start tick-help"]],
+  "tick-ask": [4, ["run tick", "start tick-ask"]],
+  "tick-device": [4, ["run tick", "start tick-device"]],
+  "tick-options": [4, ["run tick", "start tick-options"]]
+ },
+ "variables": {
+  "second": {"highest": 59, "changes": []},
+  "minute": {
+   "highest": 59,
+   "changes": [
+    ["any", 0, "count hour"],
+    [
+     "any",
+     "any",
+     [
+      ["byte 0", ["if state != byte", "count state"]],
+      ["byte 0", ["if idle != byte", "count idle"]]
+     ]
+    ]
+   ]
+  },
+  "hour": {"highest": 23, "changes": [["any", 0, ["count day", "count weekday"]]]},
+  "day": {"highest": 30, "changes": [["any", 0, "count month"]]},
+  "weekday": {"highest": 6, "changes": []},
+  "month": {"highest": 11, "changes": [["any", 0, "count year"]]},
+  "year": {"changes": []},
+  "firmware-7": {"first": 0, "highest": 2, "changes": []},
+  "firmware-8": {"first": 0, "highest": 3, "changes": []},
+  "battery": {"first": 0, "highest": 7, "changes": []},
+  "firmware-10": {"first": 0, "highest": 7, "changes": []},
+  "firmware-11": {"first": 0, "highest": 32, "changes": []},
+  "firmware-12": {"first": 0, "highest": 1, "changes": []},
+  "firmware-13": {"first": 0, "highest": 1, "changes": []},
+  "charging": {"first": 0, "highest": 3, "changes": []},
+  "usb-power": {"first": 0, "highest": 1, "changes": []},
+  "sending": {"first": 0, "highest": 3, "changes": []},
+  "radio": {"first": 0, "highest": 3, "changes": []},
+  "firmware-18": {"first": 0, "highest": 1, "changes": []},
+  "firmware-19": {"first": 0, "highest": 6, "changes": []},
+  "firmware-20": {"first": 0, "highest": 253, "changes": []},
+  "entry": {"first": 0, "highest": 65277, "changes": []},
+  "location": {"changes": []},
+  "idle": {
+   "first": 0,
+   "highest": 121,
+   "changes": [
+    ["any", 121, ["set state 2", "set idle 1"]],
+    ["any", 1, ["byte 0", ["if state == byte", ["run show-battery-low", "set state 1"]]]]
+   ]
+  },
+  "light": {
+   "first": 0,
+   "highest": 4,
+   "changes": [
+    [
+     "any",
+     2,
+     ["byte 1", ["either firmware-10 > byte", ["1F:E903", "run light-glow"], "run light-off"]]
+    ],
+    ["any", 4, "run light-off"]
+   ]
+  },
+  "activity": {"changes": []},
+  "usb": {"first": 0, "highest": 3, "changes": []},
+  "state": {
+   "first": 0,
+   "highest": 4,
+   "changes": [
+    ["any", "any", ["byte 1", ["if state > byte", ["75:4664", "run show-battery-low"]]]]
+   ]
+  },
+  "asleep": {"first": 0, "highest": 1, "changes": []},
+  "menu": {"first": 0, "highest": 3, "changes": []},
+  "fresh": {"first": 1, "highest": 1, "changes": []},
+  "show-home": {"first": 1, "highest": 1, "changes": []}
+ },
+ "parameters": [
+  [44],
+  [38, 38, 20, 20, 26, 26],
+  [60],
+  [80],
+  [96, 98, 308, 310, 768, 770],
+  [2500, 2515, 3600, 3615, 3750, 3766, 3890, 3905, 4030, 4045, 9999, 9999, 9999, 9999],
+  [2500, 2515, 3542, 3557, 3955, 3970, 4031, 4046, 4175, 4190, 9999, 9999, 9999, 9999],
+  [0],
+  [0, 10980]
+ ]
+}

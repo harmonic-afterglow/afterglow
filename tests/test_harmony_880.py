@@ -17,7 +17,10 @@ from afterglow.backends.harmony_880 import (
 from conftest import ROOT, donors_of
 
 OURS = {"harmony-880": 15, "harmony-885": 17, "harmony-880-pro": 39, "harmony-785": 45,
-        "harmony-720": 44}
+        "harmony-720": 44, "harmony-890": 19, "harmony-895": 23}
+# the remotes of the 880's own container, and of architecture 10's (test_harmony_880_arch10.py)
+SKINS_8 = [skin for skin, keypad in keys.SKINS.items() if keypad.arch == 8]
+OURS_8 = {remote: skin for remote, skin in OURS.items() if skin in SKINS_8}
 ARCH_8 = sorted((ROOT / "configs" / "880").glob("*.ezhex"))
 needs_configs = pytest.mark.skipif(not ARCH_8, reason="no arch-8 configurations in configs/880")
 
@@ -38,7 +41,7 @@ def device(project, label):
 
 # --- the container
 
-@pytest.mark.parametrize("skin", keys.SKINS)
+@pytest.mark.parametrize("skin", SKINS_8)
 def test_every_byte_of_an_image_is_read_and_written_again(skin):
     payload = made.image(skin)
     layout = container.read(payload)
@@ -141,7 +144,8 @@ def test_a_letter_nothing_reads_is_a_question_mark_and_is_said(letters, monkeypa
 def test_each_remote_has_its_own_keys():
     names = {skin: keypad.name for skin, keypad in keys.SKINS.items()}
     assert names == {15: "Harmony 880", 17: "Harmony 885", 39: "Harmony 880 Pro",
-                     44: "Harmony 720", 45: "Harmony 785"}
+                     44: "Harmony 720", 45: "Harmony 785", 19: "Harmony 890",
+                     23: "Harmony 895"}
     assert keys.SKINS[15].name_of(0x94) == "UpArrow"
     assert keys.SKINS[17].name_of(0x94) == "Red"
     assert keys.SKINS[39].name_of(0x94) == "VolumeMute"
@@ -333,7 +337,7 @@ def test_a_file_of_a_board_or_flash_nobody_has_shown_opens_too():
     assert remotes.identify(other_chip).id == "harmony-880-pro"
 
 
-@pytest.mark.parametrize("remote, skin", OURS.items())
+@pytest.mark.parametrize("remote, skin", OURS_8.items())
 def test_a_file_opens_as_its_own_remote(remote, skin, letters, tmp_path, monkeypatch):
     monkeypatch.setenv("AFTERGLOW_HOME", str(tmp_path / "home"))
     (tmp_path / "in").mkdir()
@@ -351,7 +355,7 @@ def test_the_keys_are_those_of_the_skin_the_image_names_when_its_header_names_no
     assert backend.keypad_for(layout, made.header(39), profile) is keys.SKINS[39]
 
 
-@pytest.mark.parametrize("remote", OURS)
+@pytest.mark.parametrize("remote", OURS_8)
 def test_they_are_experimental_and_say_where_their_builds_have_run(remote):
     profile = remotes.get(remote)
     assert profile.status == remotes.EXPERIMENTAL and profile.tried == remotes.EMULATOR
@@ -370,9 +374,9 @@ def test_a_code_looked_up_for_a_project_of_theirs_is_answered(remote, letters):
     assert not backend.capability(unmodulated, profile)["supported"]
 
 
-@pytest.mark.parametrize("skin", [37, 47])
+@pytest.mark.parametrize("skin", [37, 40, 47])
 def test_relatives_no_configuration_was_read_of_are_not_offered(skin):
-    """The Monster AV-100 and 882: the same architecture, other remotes."""
+    """The Monster AV-100 and 882, and the 890 Pro: the same architectures, other remotes."""
     with pytest.raises(remotes.UnknownRemote):
         remotes.identify(made.header(skin))
     assert skin not in keys.SKINS
@@ -390,7 +394,7 @@ def test_a_real_configuration_is_read_whole_and_written_again(path):
 
 
 def _real():
-    return [(remote, path) for remote in OURS for path in donors_of(remote)]
+    return [(remote, path) for remote in OURS_8 for path in donors_of(remote)]
 
 
 @needs_configs
@@ -419,7 +423,7 @@ def test_a_real_configuration_imports_with_every_command_as_it_was(
 def test_every_key_a_real_configuration_binds_has_a_name():
     for remote in OURS:
         for path in donors_of(remote):
-            payload = ezhex.read(open(path, "rb").read()).payload
+            payload = backend.in_arch8(ezhex.read(open(path, "rb").read()).payload)
             keypad = keys.SKINS[OURS[remote]]
             image = reading.Image(payload, keypad)
             bound = {row["key_code"] for context in image.contexts for row in context["rows"]}

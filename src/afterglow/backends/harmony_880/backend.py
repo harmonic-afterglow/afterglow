@@ -4,9 +4,13 @@ a project, and one built from a project.
 A build generates the whole image from the project and the scaffold (generate.py) and
 holds it against the firmware's rules (rules.py); nothing is carried from a previous
 configuration. The same rules hold for every file before it is written, whoever built it.
-Builds have run in an emulator with the remote's own firmware, and on no real remote yet.
+Builds have run in an emulator with the remote's own firmware, and on no real remote yet;
+the 890's and 895's have run nowhere, and their profiles keep them from being written.
 
-Format reference: docs/harmony_880/image.md
+The 890 and 895 have the 880's structures in a container of their own (arch10.py): which one
+a configuration is in, it says itself.
+
+Format reference: docs/harmony_880/image.md, docs/harmony_880/arch10.md
 """
 from __future__ import annotations
 
@@ -19,18 +23,36 @@ import tempfile
 from ... import ezhex, limits as counts, paths, payloads, remotes, themes
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
-from . import artwork, catalogue, container, generate, gspm, importing, keys, labels, rules, theming
+from . import (
+    arch10, arch10_reading, artwork, catalogue, container, generate, gspm, importing, keys, labels,
+    rules, theming,
+)
 from .typeset import Fonts
 
 SCREEN_GAPS = True               # a page's program draws and binds only the places it has
 LIMITS_IN_BUILD = True           # the generator counts as it goes; limits() runs it for them
 
 
+def read_layout(payload: bytes) -> container.Layout:
+    """Every structure of a configuration, in whichever of the two containers it is."""
+    if arch10.is_one(payload):
+        return arch10.read(arch10.without_padding(payload))
+    return container.read(payload)
+
+
+def in_arch8(payload: bytes) -> bytes:
+    """A configuration as the readers of the 880's container take it."""
+    if arch10.is_one(payload):
+        return arch10_reading.as_arch8(arch10.without_padding(payload))
+    return payload
+
+
 def validate_payload(payload: bytes, profile=None) -> dict:
     """Whether the remote can run a configuration: every structure read, and held against
     the firmware's rules (rules.py). The remote itself checks the cookie, the end marker
     and the checksum, and hangs on a file that is whole and wrong. Raises ValueError."""
-    layout = container.read(payload)
+    payload = arch10.without_padding(payload)
+    layout = read_layout(payload)
     made_for = {block.fields["skin"] for block in layout.of("identity")}
     if profile is not None and not made_for <= set(profile.skins):
         raise ValueError(f"the configuration is for skin {', '.join(map(str, made_for))}, "
@@ -57,21 +79,22 @@ def keypad_for(layout: container.Layout, header: bytes | None, profile) -> keys.
 def import_project(source, profile, context) -> ImportResult:
     """Read a configuration back as a project (importing.py), with the keys of the remote
     it is for. The configuration itself is kept as evidence, unchanged."""
-    payload = payloads.get(profile.payload).build(source)
-    layout = container.read(payload)
+    payload = arch10.without_padding(payloads.get(profile.payload).build(source))
+    layout = read_layout(payload)
     validation = _said(layout)
     header = Path(source) / ".ezhex_header"
     keypad = keypad_for(layout, header.read_bytes() if header.is_file() else None, profile)
     # favourites' logos go to the owner's logos folder, by the configuration's name
     name = (context.get("name") or Path(str(source)).name.removesuffix("_extracted")
             or "imported")
-    project, notes = importing.read_project(payload, keypad,
-                                            paths.logos_dir() / "Imported" / name)
+    reader = arch10_reading if arch10.is_one(payload) else importing
+    project, notes = reader.read_project(payload, keypad, paths.logos_dir() / "Imported" / name)
     if validation["unread_bytes"]:
         notes.append(f"{validation['unread_bytes']} byte(s) of the configuration are not "
                      "understood; they are kept with it")
     settings = {"remote": profile.id, **project["settings"]}
-    theme = theming.recognised(payload, layout, profile.id)
+    as_drawn = in_arch8(payload)
+    theme = theming.recognised(as_drawn, container.read(as_drawn), profile.id)
     if theme:
         settings["theme_folder"] = theme
     if context.get("out_file"):
@@ -94,6 +117,9 @@ def capability(signal: dict, profile, *, library=None) -> dict:
     from . import ir_lowering
 
     ir_signal.validate(signal)
+    if ir_signal.through_extender(signal):
+        return {"supported": False, "strategy": "unavailable",
+                "reason": "the wireless extender has the code, and no build reaches it"}
     if signal["kind"] == "backend-opaque":
         return {"supported": False, "strategy": "unavailable",
                 "reason": "an opaque command from another remote has no meaning to lower"}
@@ -115,7 +141,7 @@ def afterglow_built(payload: bytes) -> bool | None:
     """Whether ``payload`` is one of Afterglow's builds: their letters are the
     scaffold's typeface (labels.py). None for one that draws no letters at all."""
     try:
-        text = labels.Text(payload)
+        text = labels.Text(in_arch8(payload))
     except (ValueError, IndexError, KeyError, struct.error):
         return False
     return text.ours if text.drawn else None
@@ -124,8 +150,11 @@ def afterglow_built(payload: bytes) -> bool | None:
 def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     """What a write would change, section by section."""
     def sections(payload):
+        payload = arch10.without_padding(payload)
+        ranges = arch10.section_ranges(payload) if arch10.is_one(payload) \
+            else gspm.section_ranges(payload)
         return {f"section {index}": hashlib.sha256(payload[start:end]).hexdigest()
-                for index, (start, end) in gspm.section_ranges(payload).items()}
+                for index, (start, end) in ranges.items()}
 
     before, after = sections(recovery), sections(candidate)
     shared = before.keys() & after.keys()
@@ -192,7 +221,7 @@ def build_project(project, profile, context) -> BuildResult:
         context.log(f"With the theme {settings['theme_folder']!r}")
     built = generate.build(project, folder, profile.skin, theme=theme)
     payload = built["image"]
-    validation = _said(container.read(payload))      # generate.build held it to the rules
+    validation = _said(read_layout(payload))         # generate.build held it to the rules
 
     output = Path(settings.get("out_file") or "home.ezhex")
     if not output.is_absolute():

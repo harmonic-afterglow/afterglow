@@ -1,0 +1,429 @@
+{
+  "id": "harmony-890",
+  "model": "Harmony 890",
+  "identity": {
+    "arch": 10,
+    "skin": 19,
+    "flash": "0x01:0x49",
+    "board": "0.1.0",
+    "software_type": 0,
+    "any_revision_opens": true
+  },
+  "payload": "blob",
+  "backend": "harmony-880",
+  "status": "experimental",
+  "tried": "nowhere",
+  "write_off": "No file built for it has run anywhere, writing to this model has never been tried, and no way is known to bring one back after a write that goes wrong.",
+  "capabilities": {
+    "hard_keys": true
+  },
+  "space": {
+    "_comment": "The size an 895 gives for its configuration region over USB, 0x1A0000 bytes; from 0x030000 that ends where the 880's log begins. That an 890 has the same is inferred (docs/harmony_880/arch10.md).",
+    "measures": [
+      {
+        "id": "image",
+        "true": 1703936
+      }
+    ]
+  },
+  "infrared": {
+    "native_protocols": [],
+    "waveform": "carrier-period",
+    "notes": "Every command is read from its own waveform records and written as such records (docs/harmony_880/arch10.md). A portable signal is lowered to the same records (ir_lowering.py). A command that goes through the wireless extender has its code in the extender, not in the configuration: it is imported by name and cannot be sent."
+  },
+  "notes": "The Harmony 890 (skin 19): architecture 10, the 880's screen and the 880's keys, in a container of its own (docs/harmony_880/arch10.md), and a radio for a wireless extender. Its configurations open as projects. Experimental: configurations are built from a project alone, without the extender, and held against the 880's rules and what every configuration held of an 890 and 895 has alike (arch10_rules.py). No firmware of it is held: no build has run on a real one or in an emulator, and writing is off (write_off).",
+  "schema": "afterglow-remote/1",
+  "vocabulary": {
+    "_comment": "Device and activity types are Logitech's, as the other remotes have them; the menus draw a picture for most (scaffolds/harmony-880/NOTICE.md says where each comes from). The keys are its command keys (backends/harmony_880/keys.py) - Activities, Off, Help, Device, Media, Glow and the keys around the screen belong to the remote's own flow.",
+    "device_types": {
+      "Amplifier": "Amplifier",
+      "AudioVideoSwitch": "A/V switch",
+      "CableBox": "Cable box",
+      "Cassette": "Cassette deck",
+      "Cd": "CD player",
+      "CdJukebox": "CD jukebox",
+      "CdRadioCassette": "Radio / CD / cassette",
+      "ClimateControl": "Climate control",
+      "Computer": "Computer",
+      "Dat": "DAT deck",
+      "DvdCd": "DVD / CD player",
+      "DvdCdGame": "DVD / games console",
+      "DvdCdRadio": "DVD / CD / radio",
+      "DvdRecorder": "DVD recorder",
+      "DvdVcr": "DVD / VCR combo",
+      "DvdVcrReceiver": "DVD / VCR receiver",
+      "DvdrVcr": "DVD recorder / VCR",
+      "GameConsole": "Games console",
+      "HomeAppliance": "Home appliance",
+      "Laptop": "Laptop",
+      "Laserdisc": "LaserDisc player",
+      "Light": "Lighting",
+      "MediaCenterPC": "Media centre PC",
+      "Minidisc": "MiniDisc deck",
+      "Monitor": "Monitor",
+      "MusicServer": "Music server",
+      "Projector": "Projector",
+      "Pvr": "Recorder (PVR)",
+      "RadioTuner": "Radio tuner",
+      "Receiver": "AV receiver",
+      "Satellite": "Satellite receiver",
+      "SetTopBox": "Set-top box",
+      "Television": "Television",
+      "TvDvd": "TV / DVD combo",
+      "TvDvdVcr": "TV / DVD / VCR combo",
+      "TvHdd": "TV / hard-disc recorder",
+      "TvVcr": "TV / VCR combo",
+      "Vcr": "VCR"
+    },
+    "activity_types": [
+      [
+        "Listen to the CD Jukebox",
+        "VirtualCdJukebox"
+      ],
+      [
+        "Listen to a CD",
+        "VirtualCdMulti"
+      ],
+      [
+        "Watch a DVD",
+        "VirtualDvd"
+      ],
+      [
+        "Play a Game",
+        "VirtualGameConsole"
+      ],
+      [
+        "Custom / Other",
+        "VirtualGeneric"
+      ],
+      [
+        "Watch a Laserdisc",
+        "VirtualLaserdisc"
+      ],
+      [
+        "Listen to Music (Media Center)",
+        "VirtualMediaCenterMusic"
+      ],
+      [
+        "View Pictures",
+        "VirtualMediaCenterPictures"
+      ],
+      [
+        "Watch TV (Media Center)",
+        "VirtualMediaCenterTv"
+      ],
+      [
+        "Watch Video (Media Center)",
+        "VirtualMediaCenterVideos"
+      ],
+      [
+        "Listen to a MiniDisc",
+        "VirtualMinidisc"
+      ],
+      [
+        "Listen to the Music Server",
+        "VirtualMusicServer"
+      ],
+      [
+        "Give a Presentation",
+        "VirtualPresentation"
+      ],
+      [
+        "Watch the PVR",
+        "VirtualPvr"
+      ],
+      [
+        "Listen to the Radio",
+        "VirtualRadioSimple"
+      ],
+      [
+        "Watch ReplayTV",
+        "VirtualReplayTV"
+      ],
+      [
+        "Listen to Satellite Radio",
+        "VirtualSatelliteMusic"
+      ],
+      [
+        "Listen to a Tape",
+        "VirtualTape"
+      ],
+      [
+        "Teletext",
+        "VirtualTeletext"
+      ],
+      [
+        "Watch TV",
+        "VirtualTelevisionN"
+      ],
+      [
+        "Watch TiVo",
+        "VirtualTiVo"
+      ],
+      [
+        "Watch a Video",
+        "VirtualVcr"
+      ],
+      [
+        "Record to Video",
+        "VirtualVcrRecorder"
+      ]
+    ],
+    "hard_keys": [
+      "Menu",
+      "Guide",
+      "Info",
+      "Exit",
+      "VolumeUp",
+      "VolumeDown",
+      "VolumeMute",
+      "ChannelUp",
+      "ChannelDown",
+      "PrevChannel",
+      "DirectionUp",
+      "DirectionDown",
+      "DirectionLeft",
+      "DirectionRight",
+      "Select",
+      "UpArrow",
+      "DownArrow",
+      "SkipBack",
+      "SkipForward",
+      "Rewind",
+      "FastForward",
+      "Play",
+      "Pause",
+      "Stop",
+      "Record",
+      "Number1",
+      "Number2",
+      "Number3",
+      "Number4",
+      "Number5",
+      "Number6",
+      "Number7",
+      "Number8",
+      "Number9",
+      "NumberPlus",
+      "Number0",
+      "NumberEnter"
+    ],
+    "hard_key_aliases": {
+      "Clear": "NumberPlus",
+      "NumberStar": "NumberPlus"
+    },
+    "hard_key_layout": [],
+    "hard_key_labels": {
+      "Menu": "Menu",
+      "Guide": "Guide",
+      "Info": "Info",
+      "Exit": "Exit",
+      "VolumeUp": "Volume +",
+      "VolumeDown": "Volume \u2212",
+      "VolumeMute": "Mute",
+      "ChannelUp": "Channel +",
+      "ChannelDown": "Channel \u2212",
+      "PrevChannel": "Prev",
+      "DirectionUp": "Up",
+      "DirectionDown": "Down",
+      "DirectionLeft": "Left",
+      "DirectionRight": "Right",
+      "Select": "OK",
+      "UpArrow": "Up arrow",
+      "DownArrow": "Down arrow",
+      "SkipBack": "Replay",
+      "SkipForward": "Skip",
+      "Rewind": "Rewind",
+      "FastForward": "Forward",
+      "Play": "Play",
+      "Pause": "Pause",
+      "Stop": "Stop",
+      "Record": "Record",
+      "Number1": "1",
+      "Number2": "2",
+      "Number3": "3",
+      "Number4": "4",
+      "Number5": "5",
+      "Number6": "6",
+      "Number7": "7",
+      "Number8": "8",
+      "Number9": "9",
+      "NumberPlus": "Clear",
+      "Number0": "0",
+      "NumberEnter": "Enter (E)"
+    }
+  },
+  "properties": {},
+  "interface": {
+    "_comment": "What a configuration is read into and built from: a device's and an activity's page is two columns of four buttons, one beside each key at the screen, with names alone; the menus draw a type's picture, favourites a logo. Timing is what the remote's records hold.",
+    "tabs": [
+      "devices",
+      "activities",
+      "settings",
+      "flash"
+    ],
+    "device_pages": [
+      "search",
+      "identity",
+      "commands",
+      "screen",
+      "inputs",
+      "timing"
+    ],
+    "activity_pages": [
+      "identity",
+      "roles",
+      "favourites",
+      "screen_buttons",
+      "hard_buttons",
+      "startup",
+      "power"
+    ],
+    "type_icons": {
+      "folder": "scaffolds/harmony-880/images/icons",
+      "without": [
+        "VirtualGeneric",
+        "VirtualTeletext"
+      ]
+    },
+    "screen_icons": false,
+    "screen_grid": {
+      "device": [
+        2,
+        4
+      ],
+      "activity": [
+        2,
+        4
+      ]
+    },
+    "favourites": {
+      "form": "pages of buttons, each with a logo or a name",
+      "seen": 16,
+      "logitech": 16,
+      "_counts": "seen: the most favourites one activity has in the configurations held; not a limit. logitech: what its software allowed."
+    },
+    "timing": [
+      "always_on",
+      "power_delay",
+      "press_interkey",
+      "hold_presilence",
+      "hold_interkey",
+      "input_delay",
+      "inter_device_delay"
+    ],
+    "settings": [
+      "output_file",
+      "language",
+      "theme",
+      "background",
+      "slideshow",
+      "preferences"
+    ],
+    "languages": [
+      [
+        "English",
+        "enu"
+      ]
+    ],
+    "favourite_logo_size": [
+      64,
+      32
+    ],
+    "pictures": {
+      "_comment": "The owner's own pictures fill the screen; the slide show holds as many as the most seen in one configuration.",
+      "background": {
+        "size": [
+          128,
+          160
+        ]
+      },
+      "slideshow": {
+        "size": [
+          128,
+          160
+        ],
+        "most": 8
+      }
+    },
+    "timing_defaults": {
+      "press_interkey": 100,
+      "hold_presilence": 50,
+      "hold_interkey": 100,
+      "inter_device_delay": 500
+    }
+  },
+  "preferences": {
+    "_comment": "Built into the configuration; the keys and values are the other remotes' where they have the same choice, so moving a project keeps it.",
+    "time_format": {
+      "compiled": true,
+      "label": "Clock",
+      "default": "Civilian",
+      "choices": [
+        [
+          "12-hour",
+          "Civilian"
+        ],
+        [
+          "24-hour",
+          "Military"
+        ]
+      ]
+    },
+    "backlight_timeout": {
+      "compiled": true,
+      "label": "Backlight timeout (s)",
+      "default": "20",
+      "range": [
+        1,
+        300
+      ]
+    },
+    "tilt": {
+      "compiled": true,
+      "label": "Wake when picked up",
+      "default": "on",
+      "choices": [
+        [
+          "On",
+          "on"
+        ],
+        [
+          "Off",
+          "off"
+        ]
+      ]
+    },
+    "menu_columns": {
+      "_comment": "The Activities menu and the lists of devices; the pages of commands always have two columns.",
+      "compiled": true,
+      "label": "Menus",
+      "default": "2",
+      "choices": [
+        [
+          "Two columns",
+          "2"
+        ],
+        [
+          "One wide column",
+          "1"
+        ]
+      ]
+    },
+    "menu_icons": {
+      "compiled": true,
+      "label": "Pictures in the menus",
+      "default": "on",
+      "choices": [
+        [
+          "On",
+          "on"
+        ],
+        [
+          "Off",
+          "off"
+        ]
+      ]
+    }
+  }
+}

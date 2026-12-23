@@ -15,6 +15,7 @@ Format reference: docs/harmony_880/image.md
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import struct
 
@@ -496,19 +497,40 @@ LEADS_TO = {"device table": "command table", "screen table": "screen", "screen":
             "number sender": "digits"}
 
 
-def _follow(block: Block) -> list[tuple[int, str]]:
+@dataclass(frozen=True)
+class Form:
+    """One architecture's container: how each structure is read and written, what each
+    section is and what a table's pointers lead to. ``origin`` is how far the image lies
+    behind the address this module's offsets count from (arch10.py)."""
+    kinds: dict[str, tuple[Callable, Callable]]
+    sections: dict[int, str]
+    leads_to: dict[str, str]
+    header_size: int
+    validate: Callable[[bytes], dict]
+    seal: Callable[[bytes], bytes]
+    origin: int = 0
+
+
+ARCH_8 = Form(KINDS, SECTIONS, LEADS_TO, HEADER_SIZE, gspm.validate, gspm.seal)
+
+
+def _follow(block: Block, form: Form) -> list[tuple[int, str]]:
     """Every structure ``block`` points at, with the kind it has to be."""
     fields, kind = block.fields, block.kind
     out = []
-    if kind in LEADS_TO:
-        out += [(target, LEADS_TO[kind]) for target in fields["targets"] if target is not None]
+    if kind in form.leads_to:
+        out += [(target, form.leads_to[kind]) for target in fields["targets"]
+                if target is not None]
     if kind == "header":
-        out += [(offset, SECTIONS[section]) for section, offset in enumerate(fields["sections"])
-                if offset is not None]
-        out.append((HEADER_SIZE, "bindings"))
+        out += [(offset, form.sections[section])
+                for section, offset in enumerate(fields["sections"]) if offset is not None]
+        out.append((form.origin + form.header_size, "bindings"))
     elif kind == "command table":
         # a command's pointer leads seven bytes into its record
         out += [(target - 7, "command") for target in fields["targets"] if target is not None]
+    elif kind == "extender table":
+        # and an extender's command, architecture 10's alone, eighteen
+        out = [(target - 18, kind) for target, kind in out]
     elif kind == "command":
         out += [(part, "waveform") for group in fields["groups"] for part in group
                 if part is not None]
@@ -520,8 +542,10 @@ def _follow(block: Block) -> list[tuple[int, str]]:
         out += [(target, "program") for *_value, target in fields["cases"] + fields["ranges"]]
     elif kind == "program":
         for item in fields["instructions"]:
-            if item["opcode"] == "jump":
+            if item["opcode"] in ("jump", "call"):
                 out.append((item["target"], "program"))
+            elif item["opcode"] == "text" and "letters" in form.kinds:
+                out.append((item["target"], "letters"))
             elif item["opcode"] == "switch":
                 out += [(target, "program") for *_value, target
                         in item["cases"] + item["ranges"]]
@@ -530,33 +554,35 @@ def _follow(block: Block) -> list[tuple[int, str]]:
     return out
 
 
-def encode(block: Block) -> bytes:
+def encode(block: Block, form: Form = ARCH_8) -> bytes:
     """A block's bytes, from its fields."""
-    return KINDS[block.kind][1](block.fields)
+    return form.kinds[block.kind][1](block.fields)
 
 
-def read(payload: bytes) -> Layout:
+def read(payload: bytes, form: Form = ARCH_8) -> Layout:
     """Every structure of a valid image, and the bytes none of them owns."""
-    gspm.validate(payload)
+    form.validate(payload)
+    origin = form.origin
+    payload = bytes(origin) + payload
     layout = Layout(len(payload))
     body = len(payload) - gspm.TRAILER_SIZE
-    owned = bytearray(body)
-    pending = [(0, "header")]
+    owned = bytearray(b"\1" * origin + bytes(body - origin))
+    pending = [(origin, "header")]
 
     def take(start: int, kind: str) -> Block | None:
         if (start, kind) in layout.blocks:
             return None
         try:
-            block = Block(start, kind, KINDS[kind][0](payload, start))
-            data = encode(block)
-        except (NotUnderstood, IndexError, struct.error, ValueError):
+            block = Block(start, kind, form.kinds[kind][0](payload, start))
+            data = encode(block, form)
+        except (NotUnderstood, KeyError, IndexError, struct.error, ValueError):
             layout.refused[kind] += 1
             return None
         end = start + len(data)
         # The header's end pointer is the image's own, written when it is sealed.
-        if start < 0 or end > body or (kind != "header" and data != payload[start:end]) \
+        if start < origin or end > body or (kind != "header" and data != payload[start:end]) \
                 or (kind == "header" and (data[:4], data[8:])
-                    != (payload[:4], payload[8:end])):
+                    != (payload[start:start + 4], payload[start + 8:end])):
             layout.refused[kind] += 1
             return None
         block.size = len(data)
@@ -568,7 +594,7 @@ def read(payload: bytes) -> Layout:
         while pending:
             block = take(*pending.pop())
             if block is not None:
-                pending.extend(_follow(block))
+                pending.extend(_follow(block, form))
                 if block.kind == "screen":
                     # a screen's own drawing program sits after its own keys
                     keys = take(block.fields["bindings"], "bindings") \
@@ -623,16 +649,16 @@ def _copied_lists(payload: bytes, layout: Layout, take, gaps) -> None:
                 take(at, "copied bindings")
 
 
-def rewrite(layout: Layout) -> bytes:
+def rewrite(layout: Layout, form: Form = ARCH_8) -> bytes:
     """The image a layout says: every structure encoded from its fields, the unread bytes
     as they were, sealed with a new end pointer and checksum."""
     out = bytearray(layout.size - gspm.TRAILER_SIZE)
     for start, data in layout.unread:
         out[start:start + len(data)] = data
     for block in layout.blocks.values():
-        data = encode(block)
+        data = encode(block, form)
         if len(data) != block.size:
             raise ValueError(
                 f"the {block.kind} at {block.start:#x} no longer fits where it was")
         out[block.start:block.start + len(data)] = data
-    return gspm.seal(bytes(out))
+    return form.seal(bytes(out[form.origin:]))

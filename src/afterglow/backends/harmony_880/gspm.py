@@ -44,11 +44,11 @@ def _xor(lane: bytes) -> int:
     return value
 
 
-def seal(body: bytes) -> bytes:
+def seal(body: bytes, base: int = BASE) -> bytes:
     """Close a body with its checksum and end marker, the header's end pointer set."""
     out = bytearray(body) + bytes(2) + END_MARKER
     marker = len(body) + 2
-    struct.pack_into("<I", out, 4, BASE + marker)
+    struct.pack_into("<I", out, 4, base + marker)
     out[marker - 2:marker] = bytes(checksum(out, marker - 2))
     return bytes(out)
 
