@@ -31,7 +31,7 @@ from .screen_sheet import (Elided, OwnDrag, Quiet, ScreenSheet, modifier, press_
 from .symbols import icon as symbol
 
 COMMAND_ROLE = Qt.ItemDataRole.UserRole + 2     # (device id, command) of a command row
-LEAD = object()                                 # the favourites' own button, drawn first
+LEAD = object()                                 # the button that opens the favourites
 
 
 class _Commands(OwnDrag, QTreeWidget):
@@ -85,6 +85,7 @@ class ActivityScreenPage(QWizardPage):
         gaps = remote is None or backends.screen_gaps(remote)
         self._participating = None
         self._lead = None
+        self._lead_last = remote is not None and remote.favourites_button_last
         self._entries: list = []
         self._storing = False
         self._filling = False
@@ -230,7 +231,7 @@ class ActivityScreenPage(QWizardPage):
 
     # - What is shown -------------------------------------------------------------
     def _offset(self) -> int:
-        return 1 if self._lead else 0
+        return 1 if self._lead and not self._lead_last else 0
 
     def _describe(self, entry) -> tuple:
         if entry is LEAD:
@@ -335,8 +336,10 @@ class ActivityScreenPage(QWizardPage):
 
     def _show(self, current: int | None = None):
         """Draw the page; a layout's buttons go to the shared Layouts."""
-        shown = ([LEAD] if self._lead else []) + self._entries
+        lead = [LEAD] if self._lead else []
+        shown = self._entries + lead if self._lead_last else lead + self._entries
         self.sheet.fixed = self._offset()
+        self.sheet.fixed_end = len(lead) - self._offset()
         self.sheet.set_entries(shown, None if current is None else current + self._offset())
         buttons = sum(1 for entry in self._entries if entry is not None)
         pages = self.sheet.pages()
@@ -364,8 +367,9 @@ class ActivityScreenPage(QWizardPage):
             cut = self._cuts.get(str(entry.get("label") or "")) if entry else None
             shown = (" - the remote shows \"%s\"" % " ".join(cut)) if cut else ""
             self.place.setText(f"<b>{what}</b> - page {page}, place {place}{shown}")
-        elif index == -1 and self._lead:
-            self.place.setText("<b>Favourites' button</b> - the remote puts it first")
+        elif self._lead and index == (len(self._entries) if self._lead_last else -1):
+            self.place.setText("<b>Favourites' button</b> - the remote puts it "
+                               + ("last" if self._lead_last else "first"))
         else:
             self.place.setText("<b>No button picked</b>")
         for widget in (self.text, self.text_label, self.change_btn):
@@ -568,7 +572,7 @@ class ActivityScreenPage(QWizardPage):
 
     # - The favourites' button, the devices taking part, a layout ---------------------
     def follow_favourites(self, favourites, label: str) -> None:
-        """Draw ``label`` first while ``favourites`` - the favourites page - has any."""
+        """Draw ``label`` while ``favourites`` - the favourites page - has any."""
         self._favourites, self._favourites_label = favourites, label
         favourites.changed.connect(self._favourites_changed)
         self._favourites_changed()
