@@ -189,7 +189,7 @@ def test_a_theme_without_a_background_of_its_own_leaves_the_remote_s(tab, theme,
     """None, the example's copied and left as it was, or a theme that is gone."""
     theme(remote, "Icons only")
     standing = build_service.find_scaffold(remote)
-    if remote.startswith("harmony-88"):
+    if remote != "harmony-1000":                 # the family shares the 880's
         standing = standing.parent / "harmony-880"
     theme(remote, "Copied",
           (standing / FILES.get(remote, "images/background.png")).read_bytes())
