@@ -15,7 +15,7 @@ Format reference: docs/harmony_880/image.md
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 
 from ... import paths
@@ -62,12 +62,20 @@ def known_shapes() -> dict[str, str]:
     return _with(logitech_shapes(), own_shapes())
 
 
-def _with(known: dict[str, str], own: dict[str, list[str]]) -> dict[str, str]:
+def _with(known: dict[str, str], own: dict[str, list[str]],
+          ours: bool = False) -> dict[str, str]:
+    """``known`` and a typeface's own shapes, which in a build of ``ours`` are all there
+    is to go by. Only there may a letter be of another alphabet than Latin, drawn as a
+    plain one or not: a build's codes tell the two apart."""
     out = dict(known)
     for shape, characters in own.items():
         # letters a face draws alike are the plain one, which a text more likely has
-        plain = [char for char in characters if char.isascii()] or characters[:1]
-        out[shape] = "".join(sorted({*out.get(shape, ""), *plain}))
+        latin = [char for char in characters if not _further(char)]
+        plain = [char for char in latin if char.isascii()] or latin[:1]
+        if ours:
+            out[shape] = "".join(sorted({*plain, *filter(_further, characters)}))
+        elif plain:
+            out[shape] = "".join(sorted({*out.get(shape, ""), *plain}))
     return out
 
 
@@ -77,13 +85,13 @@ def _drawn_with(drawn: list[str]) -> tuple[dict[str, str], bool]:
     def most(shapes) -> bool:
         return 2 * sum(shape in shapes for shape in drawn) > len(drawn)
     if most(own_shapes()):
-        return known_shapes(), True
+        return _with(logitech_shapes(), own_shapes(), ours=True), True
     if drawn and not most(logitech_shapes()):
         own_faces = [theme for theme in theming.installed() if theme.own_typeface()]
         for theme in (None, *own_faces):
             shapes = theming.shapes(theme)
             if most(shapes):
-                return _with(known_shapes(), shapes), True
+                return _with(known_shapes(), shapes, ours=True), True
     return known_shapes(), False
 
 
@@ -114,12 +122,35 @@ class Text:
 
     def _tell_apart(self) -> None:
         """A build's codes begin with the look-alikes' own (typeset.FIRST_CODES): any
-        other code that may be one of them is what looks like it."""
+        other code that may be one of them is what looks like it. A letter of another
+        alphabet comes after the plain one it is drawn as, which has a code even where
+        no font has its glyph (typeset.Fonts.write)."""
         for code, plain in enumerate(typeset.FIRST_CODES, 1):
             pair = next(pair for pair in LOOK_ALIKES if plain in pair)
             for other, characters in self.codes.items():
-                if set(characters) & set(pair) and len(characters) > 1 or other == code:
-                    self.codes[other] = plain if other == code else pair.replace(plain, "")
+                if other == code:
+                    self.codes[other] = plain
+                elif set(characters) & set(pair) and len(characters) > 1:
+                    self.codes[other] = pair.replace(plain, "") + "".join(
+                        filter(_further, characters))
+        plains: set[str] = set()
+        further: dict[int, list[str]] = {}
+        for code in sorted(self.codes):
+            characters = self.codes[code]
+            plain = "".join(char for char in characters if not _further(char))
+            unsaid = code - 1 > len(typeset.FIRST_CODES) and code - 1 not in self.codes
+            others = list(filter(_further, characters))
+            if others and (not plain or unsaid or plain in plains):
+                further[code] = others
+            elif others:
+                self.codes[code] = plain
+            plains.add(plain)
+        # a Greek A and a Cyrillic one are alike too: the letters only one of them has tell
+        alphabets = Counter(next(iter(only)) for others in further.values()
+                            if len(only := set(map(_alphabet, others))) == 1)
+        for code, others in further.items():
+            self.codes[code] = max(others, key=lambda char: (
+                alphabets[_alphabet(char)], _alphabet(char) == CYRILLIC))
 
     @classmethod
     def empty(cls) -> Text:
@@ -158,6 +189,17 @@ class Text:
         if not all(read):
             self.unread.add(out)
         return out
+
+
+CYRILLIC = 0x400 >> 8
+
+
+def _further(char: str) -> bool:
+    return ord(char) >= typeset.FURTHER
+
+
+def _alphabet(char: str) -> int:
+    return ord(char) >> 8             # Greek, Cyrillic, or more of the Latin
 
 
 def _settled(fonts: list[dict[int, str]]) -> dict[int, str]:

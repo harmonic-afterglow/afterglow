@@ -85,6 +85,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Remote Assistant, one or two columns in the menus, and whether they have pictures.
   - Your own background and slide show pictures. Remote Settings shows them, and lets you
     choose others.
+  - Every word the remotes show can be translated; there is English so far. Names can be in
+    Cyrillic or Greek too, and read back as they were.
   - Themes: every picture on the screens, the typeface, and the colours of the text. A
     picture of the wrong size is refused by name. A picture you chose yourself on Remote
     Settings is shown instead of the theme's.

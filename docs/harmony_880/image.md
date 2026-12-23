@@ -329,9 +329,16 @@ activities have by default agree with it, and nothing seen contradicts it.
 The background and the slides are the remote's own or the owner's. An owner's are saved with
 the project's logos on an import, and a build draws them.
 
-The texts of the remote itself are part of the configuration. A build writes them in English
-(`locale/`), whatever language the file it came from had, and says so. The clock's weekdays
-name the language of a German, Italian or Dutch configuration, and stay in it.
+The texts of the remote itself are part of the configuration. A build writes them in the
+project's language when `locale/` has a catalogue of it
+([`README.md`](../../src/afterglow/backends/harmony_880/locale/README.md) there is for its
+translator), else in English, and says so. An import knows the language by the words the
+menus and the clock show. The weekdays of a German, Italian or Dutch configuration stay as
+they are even without a catalogue.
+
+Letters are numbered as a build first uses them, and a Cyrillic or Greek letter may be drawn
+exactly as a Latin one. A build then gives the Latin letter the number just before it, with
+no glyph when nothing says it, so an import can tell the two apart.
 
 ## Themes
 
@@ -425,7 +432,8 @@ nothing below `0x020000`, where the firmware is.
 
 A configuration imported and built again does what it did, with these differences:
 
-- Texts are in English and in another typeface, so a long name may be cut a letter earlier.
+- Texts are in English, where their language has no catalogue, and in another typeface, so a
+  long name may be cut a letter earlier.
 - The clock's settings offer eight years from the build's own, and name hours with AM and PM.
 - Lists, records, maps and copied key lists that nothing uses are not written.
 - A favourite is dialled with the digits' own codes, not through a number sender.
@@ -439,7 +447,8 @@ A configuration imported and built again does what it did, with these difference
   has them, and a key there that sends two commands. The notes name them.
 - **Names the file cuts short** with "..", when nothing in it holds the whole name.
 - **A picture that stands for no type**. The notes name the entry.
-- **The language** of the remote's own texts, but for the clock's weekdays.
+- **The language** of the remote's own texts where `locale/` has none of it, but for the
+  clock's weekdays.
 
 A build leaves one thing of a project out: it does not wait for a television's apps to start
 before it chooses one of them (`app_power_delay`), and says so.

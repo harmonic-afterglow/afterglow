@@ -14,7 +14,7 @@ import datetime
 
 from ... import limits, project_devices
 from . import (activities, artwork, catalogue, clock, devices, gspm, helping, keys, rules,
-               wiring)
+               translation_room, wiring)
 from .linking import Image, Node, Number, link
 from .pages import CELLS, ROWS, Pages
 from .typeset import MOST_CODES, Fonts
@@ -82,6 +82,7 @@ class Builder:
                                 "translation for the project's language yet"
                                 + (", but for the clock's weekdays"
                                    if self.words.fell_back in catalogue.WEEKDAYS_IN else ""))
+        self.skipped += translation_room.notes(self.words, self.fonts, self.pages.layout)
         self.assistant = self.settings.get("remote_assistant", True) not in (False, "false")
         self.one_column = str(self.settings.get("menu_columns", "2")) == "1"
         self.icons = str(self.settings.get("menu_icons", "on")) != "off"

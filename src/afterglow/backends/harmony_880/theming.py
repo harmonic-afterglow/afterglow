@@ -21,10 +21,13 @@ from ... import paths, themes
 from . import artwork, bitmap, container, font_index, gspm, typeset, ui_index
 
 BACKEND = "harmony-880"
-# what a typeface is asked to draw, to know its shapes: ASCII, Latin-1 and the letters and
-# quotes of the languages the remote's texts may come in
-CHARACTERS = "".join(map(chr, (*range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x180),
-                               0x2013, 0x2018, 0x2019, 0x201C, 0x201D, 0x201E, 0x20AC)))
+# what a typeface is asked to draw, to know its shapes: ASCII, Latin-1, and the letters and
+# quotes of the languages the remote's texts may come in, Greek, Cyrillic and Vietnamese too
+CHARACTERS = "".join(map(chr, (
+    *range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x180),
+    0x2013, 0x2018, 0x2019, 0x201C, 0x201D, 0x201E, 0x20AC,
+    0x1A0, 0x1A1, 0x1AF, 0x1B0, *range(0x218, 0x21C), *range(0x386, 0x3CF),
+    *range(0x400, 0x460), 0x490, 0x491, *range(0x1EA0, 0x1EFA))))
 SHADOW = [0, 0, 0]               # any: a letter's shape is known without its colours
 
 

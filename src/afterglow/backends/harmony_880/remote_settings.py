@@ -20,7 +20,6 @@ WEEKDAY = 4                      # the clock's variable for it
 TIMER_START = 0xEB
 STATE_LOADED = (0xFEFE, 0x1F)    # the opening list shows the first screen after it
 ENTERED = 0x06
-HALVES = ("AM", "PM")
 
 
 def read(image: Image) -> dict:
@@ -35,8 +34,10 @@ def read(image: Image) -> dict:
             else "off"
     drawn = clock_words(image)
     if drawn:
-        out["time_format"] = "Civilian" if drawn & set(HALVES) else "Military"
-    language = catalogue.language_of(drawn)
+        out["time_format"] = "Civilian" if drawn & set(
+            catalogue.wordings("clock.am", "clock.pm")) else "Military"
+    language = catalogue.language_of(
+        drawn | {image.title(screen) for screen in range(len(image.screens))})
     if language:
         out["locale"] = language
     out["remote_assistant"] = _assistant(image)

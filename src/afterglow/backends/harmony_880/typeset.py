@@ -19,6 +19,10 @@ from . import bitmap
 from .linking import Node
 
 MOST_CODES = 0xFF
+FURTHER = 0x180                  # letters from here may be drawn as a plainer one is
+# those plainer ones, letters before digits
+PLAIN = "".join(filter(str.isalnum, map(chr, (
+    *range(0x41, 0x7B), *range(0x30, 0x3A), *range(0xC0, FURTHER)))))
 FIRST_CODES = "0l"               # an O is drawn like the one, a capital I may be like the other
 # For each font height, the row a capital stands on, from the top, as Logitech's fonts of
 # that height have it.
@@ -67,6 +71,7 @@ class Fonts:
         # typeface draws like another from it (labels.py)
         self.codes: dict[str, int] = {char: code for code, char in enumerate(FIRST_CODES, 1)}
         self._glyphs: dict[str, dict[str, dict]] = {role: {} for role in self.entries}
+        self._plain: dict[tuple, str] = {}       # each plain letter by its font and pixels
         self._used: dict[str, set[str]] = {role: set() for role in self.entries}
         self._faces = {kind: face(str(Path(directory) / name))
                        for kind, name in manifest["typeface"].items()}
@@ -97,7 +102,20 @@ class Fonts:
                                  entry["look"]["shadow"])
         return glyphs[char]
 
+    def check(self, text: str, role: str) -> None:
+        """Refuse a text the typeface cannot draw, naming the text and what it lacks."""
+        lacks = []
+        for char in dict.fromkeys(text):
+            try:
+                self.glyph(role, char)
+            except ValueError:
+                lacks.append(char)
+        if lacks:
+            raise ValueError(f"{text!r}: the remote's typeface has no "
+                             f"{', '.join(map(repr, lacks))}")
+
     def width(self, text: str, role: str) -> int:
+        self.check(text, role)
         return sum(self.glyph(role, char)["width"] for char in text)
 
     def write(self, text: str, role: str) -> str:
@@ -106,10 +124,27 @@ class Fonts:
         for char in text:
             self.glyph(role, char)
             if char not in self.codes:
+                # a Cyrillic A is drawn as the Latin one is, which gets the code before
+                # it even if nothing says it: so a reader can tell them apart (labels.py)
+                plain = self._drawn_as(char) if ord(char) >= FURTHER else None
+                if plain and plain not in self.codes:
+                    self.codes[plain] = len(self.codes) + 1
                 self.codes[char] = len(self.codes) + 1
             self._used[role].add(char)
             out.append(min(self.codes[char], MOST_CODES))
         return out.hex()
+
+    def _drawn_as(self, char: str) -> str | None:
+        """The plainer letter ``char`` is drawn as in some font, None for none."""
+        if not self._plain:
+            for role in self.roles:
+                for plain in PLAIN:
+                    try:
+                        self._plain.setdefault((role, _pixels(self.glyph(role, plain))), plain)
+                    except ValueError:
+                        continue                 # not in the typeface
+        return next((found for role in self.roles if (found := self._plain.get(
+            (role, _pixels(self.glyph(role, char)))))), None)
 
     def nodes(self) -> list[Node]:
         """Every font with the glyphs its texts use, once every text is written."""
@@ -172,6 +207,7 @@ class Fonts:
         also be broken after a hyphen it has."""
         out = []
         for line in text.split("\n"):
+            self.check(line, role)
             current = ""
             for word, glue in ((part, "" if at else " ") for whole in line.split(" ")
                                for at, part in enumerate(_HYPHENS.split(whole))):
@@ -183,6 +219,10 @@ class Fonts:
                     current = longer
             out.append(self.cut(current, role, room))
         return out
+
+
+def _pixels(glyph: dict) -> tuple:
+    return tuple(map(tuple, glyph["rows"]))
 
 
 def drawn(glyph: dict, height: int, colour, shadow) -> dict:
