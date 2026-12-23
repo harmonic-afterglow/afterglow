@@ -214,7 +214,7 @@ def test_a_theme_that_is_not_there_stops_the_build_by_its_name(home):
     made = project()
     made["settings"].update(theme_folder="Gone", out_file=str(home / "out.ezhex"))
     context = BuildContext(home, lambda _line: None, find_scaffold, themes.path)
-    with pytest.raises(ValueError, match="there is no theme 'Gone'"):
+    with pytest.raises(ValueError, match="The theme 'Gone' chosen in Remote Settings is no longer"):
         backend.build_project(made, remotes.get("harmony-1000"), context)
 
 

@@ -175,8 +175,8 @@ def build_folder(settings: dict, remote_id: str, context) -> Path | None:
     if not directory.is_absolute():
         directory = Path(context.root) / directory
     if not (directory / MANIFEST).is_file():
-        raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                         "folder, and no scaffold folder of that name")
+        from .problems import Problem, say
+        raise Problem(say("build.theme_gone", theme=theme))
     return directory
 
 
@@ -197,8 +197,9 @@ def refuse(folder: Path, problems: list[str]) -> None:
     if not problems:
         return
     more = f"; and {len(problems) - MOST_SAID} more" if len(problems) > MOST_SAID else ""
-    raise ValueError(f"the theme {folder.name!r} cannot be used: "
-                     + "; ".join(problems[:MOST_SAID]) + more)
+    from .problems import Problem, say
+    raise Problem(say("build.theme_unusable", theme=folder.name,
+                      problems="; ".join(problems[:MOST_SAID]) + more))
 
 
 def picture_problem(path: Path, folder: Path, size, *, solid: bool = False) -> list[str]:

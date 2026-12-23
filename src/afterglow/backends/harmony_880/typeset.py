@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ... import bdf
+from ...problems import Problem, say
 from . import bitmap
 from .linking import Node
 
@@ -111,8 +112,7 @@ class Fonts:
             except ValueError:
                 lacks.append(char)
         if lacks:
-            raise ValueError(f"{text!r}: the remote's typeface has no "
-                             f"{', '.join(map(repr, lacks))}")
+            raise Problem(say("build.cannot_show", name=text, characters=" ".join(lacks)))
 
     def width(self, text: str, role: str) -> int:
         self.check(text, role)

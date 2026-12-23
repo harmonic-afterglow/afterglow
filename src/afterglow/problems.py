@@ -125,6 +125,9 @@ TEXT = {
         "The theme '{theme}' chosen in Remote Settings is no longer in the Themes "
         "folder. Choose another theme in Remote Settings, or put the theme's folder back "
         "in Documents/Afterglow/Themes."),
+    "build.theme_unusable": (
+        "The theme '{theme}' cannot be used: {problems}. Put it right in the theme's folder "
+        "(Open folder in Remote Settings), or choose another theme."),
     "build.wrong_model": (
         "This project is set for a remote model Afterglow cannot build for this way "
         "(Logitech model number {skin}). Use File > Change Remote to choose the model "

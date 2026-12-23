@@ -153,7 +153,7 @@ def test_everything_wrong_with_a_theme_is_said_by_its_files_names(tmp_path):
 def test_a_manifest_that_is_none_is_refused_in_words(text, tmp_path):
     theme = partial(tmp_path)
     (theme / "assets.json").write_text(text, "utf-8")
-    with pytest.raises(ValueError, match="the theme 'Mine' cannot be used: .*assets.json"):
+    with pytest.raises(ValueError, match="The theme 'Mine' cannot be used: .*assets.json"):
         built(household(), theme=theme)
 
 
@@ -175,7 +175,7 @@ def test_a_theme_made_where_capitals_do_not_matter_works_where_they_do(tmp_path)
 def test_a_theme_that_is_not_there_stops_the_build_by_its_name(home):
     project = household(theme_folder="Gone", out_file=str(home / "out.ezhex"))
     context = BuildContext(home, lambda _line: None, find_scaffold, themes.path)
-    with pytest.raises(ValueError, match="there is no theme 'Gone'"):
+    with pytest.raises(ValueError, match="The theme 'Gone' chosen in Remote Settings is no longer"):
         backend.build_project(project, remotes.get("harmony-880"), context)
 
 

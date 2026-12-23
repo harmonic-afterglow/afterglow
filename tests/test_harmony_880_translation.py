@@ -122,11 +122,11 @@ def test_what_a_translation_has_no_room_for_is_named_with_its_width(translate):
 def test_a_character_the_typeface_lacks_is_refused_with_its_text(translate):
     project = household()
     project["devices"][0]["label"] = "TV \U0001f4fa"
-    with pytest.raises(ValueError, match="'TV \U0001f4fa': the remote's typeface has no "
-                                         "'\U0001f4fa'"):
+    with pytest.raises(ValueError, match="'TV \U0001f4fa' uses characters this remote "
+                                         "cannot show: \U0001f4fa"):
         made(project)
     translate("xx", {"devices.title": "\U0001f4fa"})
-    with pytest.raises(ValueError, match="typeface has no '\U0001f4fa'"):
+    with pytest.raises(ValueError, match="cannot show: \U0001f4fa"):
         made(household(locale="xx"))
 
 
