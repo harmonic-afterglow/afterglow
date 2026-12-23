@@ -202,3 +202,38 @@ def test_a_fault_s_details_line_is_written_only_when_there_are_details(tab, deta
     log = tab.log_box.toPlainText()
     assert ("Details:" in log) is bool(details)
     assert problem_boxes == [said]
+
+
+def _relayed(*calls):
+    """What the window is told for libconcord's callbacks (stage, current, total, kind)."""
+    from afterglow import concord
+    seen = []
+    callback = concord.Remote._callback(
+        type("Session", (), {})(), lambda *step: seen.append(step))
+    for count, (stage, current, total, kind) in enumerate(calls):
+        callback(stage, count, current, total, kind, None, None)
+    return seen
+
+
+STEPS, BYTES = 5, 6                        # libconcord.h, LC_CB_COUNTER_TYPE_*
+
+
+def test_identifying_is_no_percentage(tab):
+    """Its two steps are over at once; "100%" then stood for as long as a 900 or 1100
+    takes to send its whole configuration (#40, #43)."""
+    seen = _relayed((7, 1, 2, STEPS), (7, 2, 2, STEPS))
+    assert seen == [("Identifying the remote", 0, 0)] * 2
+    tab._busy(True)
+    tab._on_remote_progress(*seen[-1])
+    assert (tab.progress.minimum(), tab.progress.maximum()) == (0, 0)      # a busy bar
+    assert "%" not in tab.progress_text.text()
+
+
+def test_measuring_the_configuration_says_so_and_how_far(tab):
+    """A libconcord that reports the bytes of that read: they are a line of their own."""
+    seen = _relayed((7, 2, 2, STEPS), (7, 25, 100, BYTES), (14, 10, 100, BYTES))
+    assert seen[1:] == [("Measuring the configuration on the remote", 25, 100),
+                        ("Reading configuration", 10, 100)]
+    tab._busy(True)
+    tab._on_remote_progress(*seen[1])
+    assert tab.progress_text.text() == "Measuring the configuration on the remote - 25%"

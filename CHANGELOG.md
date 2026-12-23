@@ -95,6 +95,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Harmony 900 and 1100: connecting no longer stands at 100%.** "Identifying the remote -
+  100%" stayed up while the remote sent its whole configuration to be measured, which can
+  take minutes. That part now has its own line and percentage.
 - **A device's Screen page keeps its buttons through more renames.** A command renamed and
   named back lost its button if the page was looked at in between, and a command renamed
   to a removed one's name took over the removed one's button.

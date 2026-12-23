@@ -78,6 +78,7 @@ class DeviceLayoutPage(DeviceScreenPage):
 
     def _fold(self):
         """The command list stays: a page of a few settings never has every command."""
+        self.fold_btn.setText("Hide the commands")
         self.fold_btn.hide()
         self._state()
 

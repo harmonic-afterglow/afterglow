@@ -93,6 +93,14 @@ STAGES = {
     0xFF: "Planning",
 }
 
+# LC_CB_STAGE_GET_IDENTITY, and how a callback counts in it. The steps are two short
+# questions, done before anything slow: "100%" on them stood for a minute while a 900 or
+# 1100 sent its whole configuration to be measured (#40, #43). Those bytes are reported
+# by a libconcord that knows to; the steps are shown as a bar with no percentage.
+STAGE_GET_IDENTITY = 7
+COUNTER_BYTES = 6
+MEASURING = "Measuring the configuration on the remote"
+
 LC_CALLBACK = ctypes.CFUNCTYPE(
     None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32,
     ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32))
@@ -923,7 +931,7 @@ class Remote:
         self._planned_stages = ()
         self._saw_verify = False
 
-        def relay(stage, count, current, total, _kind, _arg, stages):
+        def relay(stage, count, current, total, kind, _arg, stages):
             # the stage reached, so an error after the write can be told from one in it
             self._last_stage = stage
             if stage == STAGE_VERIFY_CONFIG:
@@ -932,8 +940,14 @@ class Remote:
                 self._planned_stages = tuple(stages[i] for i in range(count))
             if on_progress is None:
                 return
+            text = STAGES.get(stage, f"stage {stage}")
+            if stage == STAGE_GET_IDENTITY:
+                if kind == COUNTER_BYTES:
+                    text = MEASURING
+                else:
+                    current = total = 0
             try:
-                on_progress(STAGES.get(stage, f"stage {stage}"), current, total)
+                on_progress(text, current, total)
             except Exception:                 # a failing UI must not abort a flash
                 pass
         holder = LC_CALLBACK(relay)
