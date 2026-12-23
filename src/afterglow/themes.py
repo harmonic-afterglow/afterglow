@@ -13,9 +13,12 @@ project names its theme by folder name, so a project moved to another computer f
 theme of that name there.
 
 A scaffold's manifest may narrow the example to the files a theme can change
-(`theme_files`, paths in the scaffold), where the rest of the scaffold is the platform a
-build takes from the scaffold whatever the theme; and a scaffold derived from another
-names the one its example comes from (`theme_from`, a scaffold beside it).
+(`theme_files`, files and folders in the scaffold), where the rest of the scaffold is the
+platform a build takes from the scaffold whatever the theme; and a scaffold derived from
+another names the one its example comes from (`theme_from`, a scaffold beside it).
+
+What a theme may hold is each backend's to say; how it is refused is said here, so that
+every remote says it alike (`refuse`, `unused`).
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ EXAMPLE = "Example"
 MANIFEST = "assets.json"
 # In an example: which scaffold it was copied from, as its fingerprint.
 STAMP = ".afterglow-example"
+MOST_SAID = 8                    # problems of a theme named one by one
 
 
 def themed_remotes() -> list:
@@ -86,9 +90,28 @@ def example_source(scaffold: Path) -> tuple[Path, list | None]:
         source = manifest.get("theme_from")
         if not source:
             files = manifest.get("theme_files")
-            return scaffold, (None if files is None else sorted({MANIFEST, *files}))
+            return scaffold, (None if files is None
+                              else sorted({MANIFEST, *_listed(scaffold, files)}))
         scaffold = scaffold.parent / Path(source).name
     return scaffold, None
+
+
+def _listed(scaffold: Path, names) -> list[str]:
+    """The files `theme_files` names: each file, and every file in each folder but those
+    after a `!`. Of names that differ only in their capitals, one file where Windows and
+    macOS keep it, the last."""
+    found: dict[str, str] = {}
+    for name in names:
+        item = scaffold / name
+        if name.startswith("!"):
+            found.pop(name[1:].casefold(), None)
+        elif item.is_dir():
+            found.update((name.casefold(), name) for name in sorted(
+                path.relative_to(scaffold).as_posix() for path in item.rglob("*")
+                if path.is_file()))
+        else:
+            found[name.casefold()] = name
+    return list(found.values())
 
 
 def seed_examples() -> list[str]:
@@ -152,6 +175,67 @@ def build_folder(settings: dict, remote_id: str, context) -> Path | None:
     if not directory.is_absolute():
         directory = Path(context.root) / directory
     if not (directory / MANIFEST).is_file():
-        raise ValueError(f"there is no theme {theme!r}: no such theme in the Themes "
-                         "folder, and no scaffold folder of that name")
+        from .problems import Problem, say
+        raise Problem(say("build.theme_gone", theme=theme))
     return directory
+
+
+def manifest_of(folder: Path) -> dict:
+    """What a theme's `assets.json` says; ValueError, naming the theme, when it is not one."""
+    try:
+        found = json.loads((folder / MANIFEST).read_text("utf-8"))
+    except (OSError, ValueError) as exc:
+        refuse(folder, [f"{MANIFEST} cannot be read: {exc}"])
+    if not isinstance(found, dict):
+        refuse(folder, [f"{MANIFEST} is a list or a word where it should be {{...}}"])
+    return found
+
+
+def refuse(folder: Path, problems: list[str]) -> None:
+    """Stop a build whose theme it cannot draw, every problem said by its file's name.
+    Nothing happens where there is none."""
+    if not problems:
+        return
+    more = f"; and {len(problems) - MOST_SAID} more" if len(problems) > MOST_SAID else ""
+    from .problems import Problem, say
+    raise Problem(say("build.theme_unusable", theme=folder.name,
+                      problems="; ".join(problems[:MOST_SAID]) + more))
+
+
+def picture_problem(path: Path, folder: Path, size, *, solid: bool = False) -> list[str]:
+    """What keeps a theme's PNG from standing in for a picture of ``size``, if anything:
+    another size, a file that is no picture, or, for one that is ``solid`` because
+    nothing is behind it, pixels less than half covered."""
+    import struct
+    import zlib
+
+    from . import imaging
+
+    name, (width, height) = path.relative_to(folder).as_posix(), size
+    try:
+        data = path.read_bytes()
+        found = struct.unpack(">II", data[16:24]) if data[:8] == imaging.SIGNATURE else None
+        if found not in (None, (width, height)):
+            return [f"{name} is {found[0]}x{found[1]} pixels, and has to be {width}x{height}"]
+        rows = imaging.decode(data)["rows"]
+    except (OSError, ValueError, IndexError, struct.error, zlib.error) as exc:
+        return [f"{name} cannot be read as a PNG picture: {exc}"]
+    if solid and any(pixel[3] < 128 for row in rows for pixel in row):
+        return [f"{name} has transparent pixels, and there is nothing behind it to show"]
+    return []
+
+
+def files(folder: Path) -> dict[str, Path]:
+    """A theme's files by their path in it, in small letters: a theme made on a computer
+    that takes `Background.png` for `background.png` works on one that does not."""
+    return {path.relative_to(folder).as_posix().casefold(): path
+            for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def unused(folder: Path, used) -> list[str]:
+    """The files of a theme that no part of the remote is drawn with, the texts that go
+    with it aside: a picture under a mistyped name would otherwise just not show."""
+    known = {str(name).casefold() for name in used} | {MANIFEST, STAMP}
+    return sorted(path.relative_to(folder).as_posix() for name, path in files(folder).items()
+                  if name not in known and not name.endswith((".md", ".txt"))
+                  and not name.rpartition("/")[2].startswith((".", "thumbs.db")))

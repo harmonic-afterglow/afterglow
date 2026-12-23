@@ -218,6 +218,23 @@ def test_a_project_opened_after_another_is_never_shown_with_the_other_s_number(
     assert window._space["limits"] == [] and forgotten == [1]
 
 
+def test_a_theme_chosen_on_remote_settings_is_measured_before_a_save(qapp_or_skip,
+                                                                    monkeypatch):
+    """The tab's choices reached the project only with a save, and the bar kept the number
+    of the theme before."""
+    from afterglow.gui import app as app_module
+    project = {"settings": {}}
+    window = app_module.MainWindow.__new__(app_module.MainWindow)
+    window.project = project
+    window.settings_tab = type("S", (), {
+        "save": lambda self: project["settings"].update(theme_folder="Dusk")})()
+    measured = []
+    monkeypatch.setattr(window, "_show_state", lambda: measured.append(
+        dict(project["settings"])), raising=False)
+    app_module.MainWindow._settings_changed(window)
+    assert window._dirty and measured == [{"theme_folder": "Dusk"}]
+
+
 def test_forget_measures_the_same_project_again(qapp_or_skip, tmp_path):
     meter, project = _meter(tmp_path)
     from afterglow import remotes

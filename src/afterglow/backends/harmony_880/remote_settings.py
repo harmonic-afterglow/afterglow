@@ -3,7 +3,7 @@ picking the remote up wakes it, the clock's form, the Remote Assistant, the menu
 and the owner's own pictures behind the menus and in the slide show.
 
 A project keeps each as a setting; the ones the remote comes with - its own background,
-its own slides - are kept as nothing.
+its own slides, or a theme's - are kept as nothing.
 
 Format reference: docs/harmony_880/image.md, "Remote settings"
 """
@@ -13,7 +13,7 @@ from collections import defaultdict
 import functools
 
 from ... import paths
-from . import artwork, catalogue, gspm, type_icons, ui_index
+from . import artwork, catalogue, gspm, theming, type_icons, ui_index
 from .reading import MODE, OBJECT, SCREEN_SIZE, Image
 
 GLOW_START, TILT_ON = (0xE910, 0x1F), (0xF101, 0x3F)
@@ -22,7 +22,6 @@ WEEKDAY = 4                      # the clock's variable for it
 TIMER_START = 0xEB
 STATE_LOADED = (0xFEFE, 0x1F)    # the opening list shows the first screen after it
 ENTERED = 0x06
-HALVES = ("AM", "PM")
 SCAFFOLDS = ("harmony-880", "harmony-785")      # those with slides of their own
 
 
@@ -38,8 +37,10 @@ def read(image: Image) -> dict:
             else "off"
     drawn = clock_words(image)
     if drawn:
-        out["time_format"] = "Civilian" if drawn & set(HALVES) else "Military"
-    language = catalogue.language_of(drawn)
+        out["time_format"] = "Civilian" if drawn & set(
+            catalogue.wordings("clock.am", "clock.pm")) else "Military"
+    language = catalogue.language_of(
+        drawn | {image.title(screen) for screen in range(len(image.screens))})
     if language:
         out["locale"] = language
     out["remote_assistant"] = _assistant(image)
@@ -132,8 +133,10 @@ def pictures(image: Image) -> tuple[int | None, list[int]]:
     order = _slide_show(image, own)
     slides = list(dict.fromkeys(own[number] for number in order))
 
+    stock = _stock() | theming.backdrops(SCREEN_SIZE)
+
     def ours(offset):
-        return type_icons.digest(image.picture(offset)[0]) not in _stock()
+        return type_icons.digest(image.picture(offset)[0]) not in stock
     return (background if background is not None and ours(background) else None,
             slides if any(map(ours, slides)) else [])
 

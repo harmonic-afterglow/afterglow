@@ -791,10 +791,10 @@ class SettingsTab(QWidget):
         # Pictures of the owner's own for the whole remote (the Harmony 1000)
         from .remote_pictures import BackgroundPicture, SlideshowPictures
         self.background = BackgroundPicture()
-        self.background.changed.connect(self.changed)
+        self.background.changed.connect(self._picture_changed)
         form.addRow("Background picture:", self.background)
         self.slideshow = SlideshowPictures()
-        self.slideshow.changed.connect(self.changed)
+        self.slideshow.changed.connect(self._picture_changed)
         form.addRow("Slideshow:", self.slideshow)
 
         # The Remote Assistant's notes after an activity starts and after Off. Every
@@ -923,6 +923,10 @@ class SettingsTab(QWidget):
             widget.setToolTip("Applied to the remote when you flash this configuration.")
             self.prefs[key] = widget
             self.prefs_form.addRow(QLabel(definition["label"] + ":"), widget)
+
+    def _picture_changed(self):
+        if not self._loading:
+            self.changed.emit()
 
     def _fill_themes(self, profile, chosen: str):
         """The themes this remote has, the default first; a project's theme that is not

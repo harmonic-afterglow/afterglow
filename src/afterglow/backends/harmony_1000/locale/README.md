@@ -11,8 +11,9 @@ To translate:
    `de.po`, `fr.po`...).
 2. Fill in the `msgstr` lines with Poedit, Weblate or any text editor, and set the
    `Language` header.
-3. Put the file here. A project whose `settings.locale` is that code (or a regional form of
-   it: `pt_PT` finds `pt.po`) builds with it; nothing else needs changing.
+3. Put the file here. The language then appears in the app's Remote Settings, and a
+   project whose `settings.locale` is that code (or a regional form of it: `pt_PT` finds
+   `pt.po`) builds with it; nothing else needs changing.
 
 Each entry's `#.` comment says where the text is drawn and roughly how much room it has. The
 screen is 320 pixels wide, and the remote draws in PrimaSans BT, from its firmware, which
@@ -26,6 +27,10 @@ Anything left empty, or marked fuzzy, stays English, so a partial translation st
 English is `en.po`: edit it to reword the English remote. After adding or changing a message
 in `catalogue.py`, bring the template and `en.po` in step with
 `python3 tools/harmony_1000_pot.py`.
+
+Not in the template: `Rec`, `Slow` and the letters under the digits, which are in the
+toolkit's pictures (a theme can replace those), and what the firmware shows by itself
+before a configuration runs.
 
 `pt.po` is Portuguese (Portugal), the language of the configuration the scaffold was made
 from.

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+import projects
 from afterglow import backends, remotes
 from test_screen_sheet import DEVICES, _opened_through_every_section
 
@@ -111,3 +112,33 @@ def test_ok_with_nothing_changed_writes_nothing_on_other_models(qapp_or_skip, sk
     project = projects.project_for("harmony-688", skin)
     for index, activity in enumerate(project["activities"]):
         assert json.dumps(_ok(project, index), indent=2) == json.dumps(activity, indent=2)
+
+
+def test_favourites_saved_without_a_picture_field_open_in_the_editor(
+        qapp_or_skip, tmp_path):
+    """A test build of 16 December imported a 659's favourites as [name, kind, payload].
+    A project saved from it stopped its activity's editor: "expected 4, got 3"."""
+    import json
+
+    from afterglow.gui import app
+    from afterglow.gui.activity_wizard import ActivityEditor
+    project = projects.project_for("harmony-688")
+    tv, watch = project["devices"][0]["id"], project["activities"][0]
+    watch["image_buttons"] = [["CBC", "channel", "4"], ["Guide", "command", [tv, "Guide"]],
+                              ["Logo", "channel", "5", "logo.png"]]
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(project))
+    window = app.MainWindow()
+    try:
+        window._load_project_file(path)
+        activity = window.project["activities"][0]
+        assert activity["image_buttons"] == [
+            ["CBC", "channel", "4", None], ["Guide", "command", [tv, "Guide"], None],
+            ["Logo", "channel", "5", "logo.png"]]
+        editor = ActivityEditor(window.project["devices"], window, existing=activity,
+                                remote=remotes.get("harmony-688"),
+                                activities=window.project["activities"])
+        editor.deleteLater()
+    finally:
+        window._dirty = False
+        window.close()

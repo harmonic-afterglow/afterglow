@@ -278,7 +278,8 @@ class ActivityScreens:
             render["m_TextOffsets"].data[0].values.update(
                 x=box[0], y=box[1], width=box[2], height=box[3])
             if kind == "slot":
-                render["m_foreground"].data[0].values["value"] = DARK if enabled else PALE
+                lit, dim = builder.look.slot_colours(DARK, PALE)
+                render["m_foreground"].data[0].values["value"] = lit if enabled else dim
             builder.lay_out(values["m_FontRender"], words or "")
         return item
 

@@ -4,7 +4,8 @@ Logitech's menus draw a picture behind the name of each activity and device, by 
 and keep no other record of the type. `SHOWN` has each of its pictures - the same ones have
 other sums in the 785's and the 720's taller cells - by the start of the SHA-256 of its
 stored bytes, never its pixels, with the type its name in the configurations gives it. A
-build of this program draws the scaffold's pictures, which are known by the same sum.
+build of this program draws the scaffold's pictures, or a theme's (theming.py), which are
+known by the same sum.
 
 One picture may stand for several types here: then the one Logitech drew it for is read,
 and `Found.others` names the rest, for the import to say.
@@ -14,13 +15,13 @@ Format reference: docs/harmony_880/image.md, "Type icons"
 from __future__ import annotations
 
 import functools
-import hashlib
 from collections import defaultdict
 from dataclasses import dataclass
 
 from ... import paths
-from . import artwork
+from . import artwork, theming
 
+digest = theming.digest
 DEVICES, ACTIVITIES = "devices", "activities"
 SCAFFOLD = "harmony-880"
 # a row with nothing but the line below it draws no more than this many rows of pixels
@@ -68,10 +69,6 @@ class Found:
     others: tuple[str, ...] = ()
 
 
-def digest(body: bytes) -> str:
-    return hashlib.sha256(body).hexdigest()[:16]
-
-
 @functools.lru_cache(maxsize=1)
 def _logitech() -> dict[str, str]:
     return {mark: role for role, marks in SHOWN.items() for mark in marks.split()}
@@ -98,7 +95,8 @@ def find(mark: str, kind: str) -> Found:
     role = _logitech().get(mark)
     if role is not None:
         return Found(role.partition("/")[2] if role.startswith(kind) else None)
-    roles = [role for role in _own().get(mark, ()) if role.startswith(f"{kind}/")]
+    roles = [role for role in _own().get(mark) or theming.icons(mark)
+             if role.startswith(f"{kind}/")]
     # the type Logitech's own files show the picture for, before any that borrows it
     roles.sort(key=lambda role: (role not in SHOWN, role))
     names = [role.partition("/")[2] for role in roles]

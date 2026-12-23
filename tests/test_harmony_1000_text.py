@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from afterglow import po
+from afterglow import backends, po, remotes
 from afterglow.backends.harmony_1000 import catalogue, config, text
 from afterglow.backends.harmony_1000 import model as M
 
@@ -30,6 +30,56 @@ def test_portuguese_translates_every_message_with_the_counter_kept():
     assert "%#" in words("pages.format") and "%$" in words("pages.format")
     assert not METRICS.missing("".join(words(m.context) for m in catalogue.MESSAGES))
     assert catalogue.load("xx")("devices.title") == "Devices"
+
+
+def _translated(tmp_path, monkeypatch, code, answers):
+    from afterglow.backends.harmony_1000 import generate
+    from test_harmony_1000_generate import SCAFFOLD, project
+    if not (tmp_path / "en.po").is_file():
+        (tmp_path / "en.po").write_bytes((catalogue.LOCALE_DIR / "en.po").read_bytes())
+        monkeypatch.setattr(catalogue, "LOCALE_DIR", tmp_path)
+    (tmp_path / f"{code}.po").write_text(
+        po.template(catalogue.MESSAGES, catalogue.DOMAIN, answers, code), "utf-8")
+    built, skipped = generate.build(project(code), directory=SCAFFOLD)
+    drawn = set()
+    configuration = config.read(built)
+    for name in configuration.menus():
+        for value in M.walk(configuration.menu(name)):
+            for part in value.data:
+                drawn |= {str(part.values[key]) for key in ("m_wholeText", "m_format")
+                          if part.values.get(key) is not None}
+    return drawn, skipped
+
+
+def test_every_word_drawn_that_is_not_a_projects_is_the_catalogues(tmp_path, monkeypatch):
+    """In a language of one letter, what is left in other letters is a name."""
+    import json
+    import re
+
+    from test_harmony_1000_generate import project
+    drawn, _skipped = _translated(tmp_path, monkeypatch, "xx", lambda message: [
+        re.sub(r"[A-Za-z]", "\u0436", message.text)])
+    names = json.dumps(project("xx"))
+    left = {word for text in drawn for word in re.findall("[A-Za-z]+", text)}
+    assert left and [word for word in left if word not in names] == []
+    assert {"10\u0436", "60\u0436"} <= drawn          # the ends of the backlight's slider
+
+
+def test_a_catalogue_in_the_folder_is_a_language_and_its_missing_letters_are_said(
+        tmp_path, monkeypatch):
+    drawn, skipped = _translated(tmp_path, monkeypatch, "el", lambda message: [
+        {"devices.title": "\u03a3", "pages.format": "%# \u03b1 %$"}.get(message.context, "")])
+    assert "el" in backends.translations(remotes.get("harmony-1000"))
+    assert "\u03a3" in drawn and "Slideshow" in drawn       # the rest stays English
+    said = [line for line in skipped if "the remote's font has no" in line]
+    assert len(said) == len(set(said)) == 2
+
+
+def test_a_language_with_no_translation_is_said():
+    assert catalogue.load("ptg").language == "pt"           # as a 900's project names it
+    for asked, fell_back in (("deu", True), ("xx", True), ("enu", False), ("en_GB", False),
+                             ("ptg", False), (None, False)):
+        assert catalogue.fell_back({"settings": {"locale": asked}}) is fell_back, asked
 
 
 def test_a_label_breaks_where_logitech_breaks_it():

@@ -83,6 +83,13 @@ def drop_retired_fields(project: dict) -> dict:
     for activity in project.get("activities") or []:
         for field in RETIRED_ACTIVITY_FIELDS:
             activity.pop(field, None)
+        # The 688 family's first import wrote a favourite without its picture, the fourth
+        # of its fields; every reader since takes four, and the activity did not open.
+        favourites = activity.get("image_buttons")
+        if favourites:
+            activity["image_buttons"] = [
+                [*entry, None] if isinstance(entry, (list, tuple)) and len(entry) == 3
+                else entry for entry in favourites]
     return project
 
 

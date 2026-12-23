@@ -154,6 +154,6 @@ def test_a_project_names_its_theme_and_a_missing_one_is_refused(tmp_path):
     assert asked == [("harmony-525", "Mario")]
     assert result.artifact.is_file()
     assert any("with the theme 'Mario'" in line for line in lines)
-    with pytest.raises(ValueError, match="no theme 'Luigi'"):
+    with pytest.raises(ValueError, match="The theme 'Luigi' chosen in Remote Settings is no longer"):
         backends.for_profile(profile).build_project(
             dict(project, settings={"theme_folder": "Luigi"}), profile, context)

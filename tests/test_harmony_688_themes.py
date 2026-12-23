@@ -131,7 +131,7 @@ def test_a_project_names_its_theme_and_a_missing_one_is_an_error(tmp_path, monke
     layout_payload = payload[payload.index(bmbm.MAGIC):]
     assert _off(layout_payload)[:4] == _off(generate.platform(BUILT, scaffold=theme))[:4]
     project["settings"]["theme_folder"] = "Gone"
-    with pytest.raises(ValueError, match="no theme 'Gone'"):
+    with pytest.raises(ValueError, match="The theme 'Gone' chosen in Remote Settings is no longer"):
         backend.build_project(project, profile, context)
 
 

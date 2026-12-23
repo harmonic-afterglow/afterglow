@@ -21,7 +21,8 @@ from ... import activity_layouts, imaging, paths, project_devices
 from ...pauses import one_step_per_pause
 from .. import help_inputs
 from . import (
-    activity_index, command_index, help_states, keys, remote_settings, states, type_icons)
+    activity_index, catalogue, command_index, help_states, keys, remote_settings, states,
+    type_icons)
 from .reading import (
     CONTEXT, CUT, MODE, SEND, SET, WAIT, WRITE, Image, join)
 
@@ -33,19 +34,16 @@ COMMAND_FIELDS = ("on", "off", "off_steps", "next", "previous", "start", "finish
 DIGIT_KEYS = {f"Number{digit}": str(digit) for digit in range(10)}
 MOST_NOTES = 4                   # the most one activity's start goes through
 VOLUME_KEYS = project_devices.VOLUME_KEYS
-# the titles of the menus every configuration has
-ENGLISH_TITLES = ("Choose an Activity", "Devices")
 SOUND, PICTURE = ("sound", "Sound"), ("picture", "Picture")
 
 # Help's key in an activity, the entry of the screen it opens, and its answers Yes and No
 ENTERED = 0x06
-HELP_QUESTIONS = help_inputs.questions("", (), (
-    "Is the {device} set to the {input} input?",
-    "Now is the {device} set to the {input} input?",
+# its question about an input as Logitech asked it in German
+GERMAN_QUESTIONS = (
     "Ist f\u00fcr {device} jetzt der Eingang {input} gew\u00e4hlt?",
     "Ist f\u00fcr {device} der Eingang {input} gew\u00e4hlt?",
-    "Ensure the {device} is set to the {input} input.",
-))
+)
+INPUT_QUESTIONS = ("help.input", "help.now-input", "help.ensure-input")
 
 
 def read_project(payload: bytes, keypad: keys.Keypad,
@@ -75,8 +73,9 @@ def read_project(payload: bytes, keypad: keys.Keypad,
     project["settings"]["menu_columns"] = "1" if types.one_column else "2"
     notes = devices.notes + activities.notes + types.notes
     notes += _own_pictures(image, project["settings"], logos)
-    if image.screens and not any(image.title(screen) in ENGLISH_TITLES
-                                 for screen in range(len(image.screens))):
+    menus = catalogue.wordings("activities.title", "devices.title")
+    if image.screens and project["settings"].get("locale") not in catalogue.translations() \
+            and not any(image.title(screen) in menus for screen in range(len(image.screens))):
         notes.append("the remote's own words are not in English in this configuration; a "
                      "build writes them in English, but for the clock's weekdays in a "
                      "language it knows them in")
@@ -729,7 +728,9 @@ class Activities:
         help_states.apply(self)
         help_inputs.apply(self.devices, help_inputs.read(
             self, enter=activity_index.ENTER, help_key=self.image.keypad.by_name("Help"),
-            entered=ENTERED, answers=self.image.keypad.answers, questions=HELP_QUESTIONS))
+            entered=ENTERED, answers=self.image.keypad.answers,
+            questions=help_inputs.questions(
+                catalogue.LOCALE_DIR, INPUT_QUESTIONS, GERMAN_QUESTIONS)))
         rows = self.menu_rows()
         out = self.found = [self.activity(ordinal, rows.get(ordinal))
                             for ordinal in self.starts()]

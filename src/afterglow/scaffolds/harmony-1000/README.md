@@ -10,5 +10,8 @@ hand: run the tool again.
   `Device`, `Activity`, `ActivityStarting` and the Help and Assistant screens, which a
   build makes copies of.
 - `metrics.json`: PrimaSans BT's character widths (backends/harmony_1000/text.py).
+- `assets.json`, `THEME.md`: what a theme may change of these files, and the looks of the
+  screens' texts by name (backends/harmony_1000/theming.py). Written by hand; the tool keeps
+  them.
 
 docs/harmony_1000/generating.md says how a build uses them.

@@ -40,7 +40,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A key can be learned from another remote. The 1000 needs its own way of asking, worked
     out from its firmware and tried in an emulator whose infrared receiver is a stand-in:
     no real 1000 has learned a key with it yet.
-  - Not there yet: RF devices, the remote's built-in tutorial, and a choice of theme.
+  - Themes: every picture the screens are made of, the picture while the remote starts, and
+    the colour, shadow, size and weight of each kind of text. A picture of the wrong size
+    is refused by name. The typeface is the remote's own and stays. Seen in emulators only.
+  - Not there yet: RF devices and the remote's built-in tutorial.
 - **New, experimental: the Harmony 688, 676, 670, 659 and 620.** Afterglow reads
   their configurations, and builds and writes new ones in the layout Logitech's software
   wrote: each device's and activity's page, key map and Help, the Activities and Devices
@@ -82,6 +85,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     Remote Assistant, one or two columns in the menus, and whether they have pictures.
   - Your own background and slide show pictures. Remote Settings shows them, and lets you
     choose others.
+  - Every word the remotes show can be translated; there is English so far. Names can be in
+    Cyrillic or Greek too, and read back as they were.
+  - Themes: every picture on the screens, the typeface, and the colours of the text. A
+    picture of the wrong size is refused by name. A picture you chose yourself on Remote
+    Settings is shown instead of the theme's.
   - The keys view draws all three remotes, from Danny Bloemendaal's harmony-explorations.
   - Every file is held against the remote's own rules before it is written, and one that
     breaks them is refused.
@@ -111,6 +119,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **The space bar counts a change on Remote Settings at once.** Another theme, background,
+  slideshow or language was measured only after the project was saved.
 - **Harmony 900 and 1100: connecting no longer stands at 100%.** "Identifying the remote -
   100%" stayed up while the remote sent its whole configuration to be measured, which can
   take minutes. That part now has its own line and percentage.

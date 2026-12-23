@@ -136,11 +136,35 @@ Assistant notice, an Assistant question), and a build clones and fills them.
 
 ## Words
 
-The project's `settings.locale` picks `locale/<code>.po` (`pt_PT` finds `pt.po`), English
-otherwise. Each `@<message>` label is laid out in its own box (text.py, [text.md](text.md)),
+The project's `settings.locale` picks `locale/<code>.po` (`pt_PT` and Logitech's `ptg` find
+`pt.po`), English otherwise, which the build's log says. Each `@<message>` label is laid out in its own box (text.py, [text.md](text.md)),
 as are names: titles at the top, buttons centred, tiles from the bottom up, two lines at
 most. The page counter's format (`%# of %$`) is a message too. A Help or Assistant prompt is
 a message with the device's and input's names put in (`%$`, `%#`), laid out the same way.
+
+## Themes
+
+A theme is a folder in `Documents/Afterglow/Themes/harmony-1000/` with the scaffold's
+pictures and an `assets.json`;
+[`THEME.md`](../../src/afterglow/scaffolds/harmony-1000/THEME.md) there tells its maker
+what is in it. The toolkit has no colours or pictures of its own: every colour, size and
+place is in a serialised screen, and a picture is found by its file name in the table
+`m_imageStrings` and drawn at its own size. So `theming.look` puts a theme's picture in the
+jar under the name of the one it replaces, and refuses another size.
+
+- **A slide** is a GIF in the scaffold and a PNG in a theme: its name in the table changes
+  with it. The toolkit draws either.
+- **Texts** have ten kinds, told apart by their look in the scaffold and what they stand on
+  (`theming.role_of`). `text` in `assets.json` gives a kind another colour, shadow, size or
+  weight, before the texts are laid out, so lines break at the new size.
+- **`launch.png`** is drawn by the firmware, not the toolkit: 6 pixels to the right and 10
+  down on white, with a green bar over it (seen in the emulator with firmware 5.0.0).
+- **Not a theme's**: the typeface (PrimaSans BT, in the firmware), places, the sounds, the
+  shape of the pause button's touch area, and the firmware's own white Logitech screen
+  before `launch.png`.
+
+The owner's own background and slides go over the theme's. An import
+(`theming.recognised`) knows a theme that is in the folder by its pictures and text looks.
 
 ## Checked
 
@@ -208,5 +232,5 @@ for a zip of Data.xml. A 1000 took a build so wrapped and read it back byte for 
 
 ## Not yet
 
-RF devices, the five-language tutorial and a choice of theme. The 1000 has no transport or
+RF devices and the five-language tutorial. The 1000 has no transport or
 number keys, so the profile offers none: they are on the activity's screens.

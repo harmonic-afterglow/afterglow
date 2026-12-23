@@ -16,10 +16,10 @@ import shutil
 import struct
 import tempfile
 
-from ... import ezhex, limits as counts, paths, payloads, remotes
+from ... import ezhex, limits as counts, paths, payloads, remotes, themes
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
-from . import artwork, catalogue, container, generate, gspm, importing, keys, labels, rules
+from . import artwork, catalogue, container, generate, gspm, importing, keys, labels, rules, theming
 from .typeset import Fonts
 
 SCREEN_GAPS = True               # a page's program draws and binds only the places it has
@@ -71,6 +71,9 @@ def import_project(source, profile, context) -> ImportResult:
         notes.append(f"{validation['unread_bytes']} byte(s) of the configuration are not "
                      "understood; they are kept with it")
     settings = {"remote": profile.id, **project["settings"]}
+    theme = theming.recognised(payload, layout, profile.id)
+    if theme:
+        settings["theme_folder"] = theme
     if context.get("out_file"):
         settings["out_file"] = str(context["out_file"])
     return ImportResult(
@@ -137,14 +140,15 @@ def compare_payloads(recovery: bytes, candidate: bytes, _profile) -> dict:
     }
 
 
-def drawn_labels(_project, profile, kind, wanted, context) -> list | None:
+def drawn_labels(project, profile, kind, wanted, context) -> list | None:
     """An activity's favourites as a build draws them beside the keys: one line or two,
     cut with ".." where neither holds the name."""
     folder = context.find_scaffold(profile.id, context.root)
     if kind != "favourites" or folder is None:
         return None
-    manifest = artwork.manifest(folder)
-    fonts, room = Fonts(artwork.source(folder), manifest), manifest["layout"]["cell"]["room"]
+    source, manifest, _unused = artwork.look(folder, themes.build_folder(
+        project.get("settings") or {}, profile.id, context))
+    fonts, room = Fonts(source, manifest), manifest["layout"]["cell"]["room"]
     out = []
     for label in wanted:
         lines = fonts.label(str(label), "label", room, words=True) if label else None
@@ -160,10 +164,14 @@ def translations() -> list[str]:
 def limits(project, profile) -> list:
     """What the project uses of what the remote's format counts."""
     from ...build_service import find_scaffold
+    from ..contracts import BuildContext
 
+    context = BuildContext(root=paths.root(), log=lambda _message: None,
+                           find_scaffold=find_scaffold, find_theme=themes.path)
+    theme = themes.build_folder(project.get("settings") or {}, profile.id, context)
     folder = find_scaffold(profile.id, paths.root())
     return counts.measured(
-        lambda: generate.Builder(project, folder, profile.skin).compose())
+        lambda: generate.Builder(project, folder, profile.skin, theme=theme).compose())
 
 
 def build_project(project, profile, context) -> BuildResult:
@@ -179,7 +187,10 @@ def build_project(project, profile, context) -> BuildResult:
     if folder is None:
         raise ValueError(f"there is no scaffold for the {profile.model}")
     context.log(f"Building for {profile.model}")
-    built = generate.build(project, folder, profile.skin)
+    theme = themes.build_folder(settings, profile.id, context)
+    if theme is not None:
+        context.log(f"With the theme {settings['theme_folder']!r}")
+    built = generate.build(project, folder, profile.skin, theme=theme)
     payload = built["image"]
     validation = _said(container.read(payload))      # generate.build held it to the rules
 
@@ -202,5 +213,6 @@ def build_project(project, profile, context) -> BuildResult:
         validation=validation,
         changes={"skipped": list(built["skipped"])},
         metadata={"backend": "harmony-880", "generator": "from-project",
-                  "scaffold": str(folder), "size": len(payload)},
+                  "scaffold": str(folder), "theme": settings.get("theme_folder"),
+                  "size": len(payload)},
     )

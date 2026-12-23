@@ -3,8 +3,8 @@
 Text is stored as glyph codes, and a household's characters are numbered as they are
 first used, so code 40 is a T in one configuration and a Z in the next. The numbering is
 the whole image's, though: a code is one character in every font. The shapes are
-Logitech's own faces (glyph_shapes.py) or, in a build of ours, the scaffold's, and do
-not change, so a code is read by its glyph's shape in whichever font has one known.
+Logitech's own faces (glyph_shapes.py) or, in a build of ours, the scaffold's or a
+theme's, and do not change, so a code is read by its glyph's shape in whichever font has one known.
 
 Some faces draw an O and a 0 alike, and another font settles which code is which. Every
 face draws a capital I as a small l; the order the codes were numbered in tells the two
@@ -15,22 +15,16 @@ Format reference: docs/harmony_880/image.md
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 
 from ... import paths
-from . import artwork, bitmap, font_index, glyph_shapes, gspm, typeset, ui_index
+from . import artwork, bitmap, font_index, glyph_shapes, gspm, theming, typeset, ui_index
 
 # A character no shape reads, plain so that a name holding one can still be typed over.
 UNKNOWN = "?"
 LOOK_ALIKES = ("Il", "0O")
-# what the scaffold's typeface is asked to draw, to know its shapes: ASCII, Latin-1, the
-# letters and quotes of the languages the remote's texts may come in, and whatever else
-# Logitech's texts are known to hold, such as arrows
-OWN_CHARACTERS = "".join(dict.fromkeys((
-    *map(chr, (*range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x180), 0x2013, 0x2018,
-               0x2019, 0x201C, 0x201D, 0x201E, 0x20AC)),
-    *"".join(glyph_shapes.SHAPES))))
+OWN_CHARACTERS = theming.CHARACTERS
 
 
 def fingerprint(glyph: dict) -> str:
@@ -65,19 +59,50 @@ def own_shapes() -> dict[str, list[str]]:
 @lru_cache(maxsize=1)
 def known_shapes() -> dict[str, str]:
     """Logitech's shapes and those the scaffold's fonts draw."""
-    out, own = dict(logitech_shapes()), own_shapes()
+    return _with(logitech_shapes(), own_shapes())
+
+
+def _with(known: dict[str, str], own: dict[str, list[str]],
+          ours: bool = False) -> dict[str, str]:
+    """``known`` and a typeface's own shapes, which in a build of ``ours`` are all there
+    is to go by. Only there may a letter be of another alphabet than Latin, drawn as a
+    plain one or not: a build's codes tell the two apart."""
+    out = dict(known)
     for shape, characters in own.items():
         # letters a face draws alike are the plain one, which a text more likely has
-        plain = [char for char in characters if char.isascii()] or characters[:1]
-        out[shape] = "".join(sorted({*out.get(shape, ""), *plain}))
+        latin = [char for char in characters if not _further(char)]
+        plain = [char for char in latin if char.isascii()] or latin[:1]
+        if ours:
+            out[shape] = "".join(sorted({*plain, *filter(_further, characters)}))
+        elif plain:
+            out[shape] = "".join(sorted({*out.get(shape, ""), *plain}))
     return out
+
+
+def _drawn_with(drawn: list[str]) -> tuple[dict[str, str], bool]:
+    """The table that reads an image's letters, and whether it is a build of ours: they
+    are the scaffold's, or its in another weight, or an installed theme's."""
+    def most(shapes) -> bool:
+        return 2 * sum(shape in shapes for shape in drawn) > len(drawn)
+    if most(own_shapes()):
+        return _with(logitech_shapes(), own_shapes(), ours=True), True
+    if drawn and not most(logitech_shapes()):
+        own_faces = [theme for theme in theming.installed() if theme.own_typeface()]
+        for theme in (None, *own_faces):
+            shapes = theming.shapes(theme)
+            if most(shapes):
+                return _with(known_shapes(), shapes, ours=True), True
+    return known_shapes(), False
 
 
 class Text:
     """An image's text reader: each font's codes as the characters they may be."""
 
     def __init__(self, payload: bytes, table=None):
-        table = known_shapes() if table is None else table
+        drawn = [fingerprint(glyph) for font in font_index.fonts(payload)
+                 for glyph in font["glyphs"].values()]
+        found, self.ours = _drawn_with(drawn)
+        table = found if table is None else table
         self.fonts: list[dict[int, str]] = []
         self.widths: list[dict[int, int]] = []
         for font in font_index.fonts(payload):
@@ -88,10 +113,6 @@ class Text:
                 read[code] = ("".join(sorted(table.get(fingerprint(glyph), "")))
                               if any(map(any, rows)) else " ")
             self.fonts.append(read)
-        drawn = [fingerprint(glyph) for font in font_index.fonts(payload)
-                 for glyph in font["glyphs"].values()]
-        # whether they are the scaffold's typeface, as in a build of ours
-        self.ours = 2 * sum(shape in own_shapes() for shape in drawn) > len(drawn)
         self.drawn = len(drawn)
         self.codes = _settled(self.fonts)
         if self.ours:
@@ -101,12 +122,35 @@ class Text:
 
     def _tell_apart(self) -> None:
         """A build's codes begin with the look-alikes' own (typeset.FIRST_CODES): any
-        other code that may be one of them is what looks like it."""
+        other code that may be one of them is what looks like it. A letter of another
+        alphabet comes after the plain one it is drawn as, which has a code even where
+        no font has its glyph (typeset.Fonts.write)."""
         for code, plain in enumerate(typeset.FIRST_CODES, 1):
             pair = next(pair for pair in LOOK_ALIKES if plain in pair)
             for other, characters in self.codes.items():
-                if set(characters) & set(pair) and len(characters) > 1 or other == code:
-                    self.codes[other] = plain if other == code else pair.replace(plain, "")
+                if other == code:
+                    self.codes[other] = plain
+                elif set(characters) & set(pair) and len(characters) > 1:
+                    self.codes[other] = pair.replace(plain, "") + "".join(
+                        filter(_further, characters))
+        plains: set[str] = set()
+        further: dict[int, list[str]] = {}
+        for code in sorted(self.codes):
+            characters = self.codes[code]
+            plain = "".join(char for char in characters if not _further(char))
+            unsaid = code - 1 > len(typeset.FIRST_CODES) and code - 1 not in self.codes
+            others = list(filter(_further, characters))
+            if others and (not plain or unsaid or plain in plains):
+                further[code] = others
+            elif others:
+                self.codes[code] = plain
+            plains.add(plain)
+        # a Greek A and a Cyrillic one are alike too: the letters only one of them has tell
+        alphabets = Counter(next(iter(only)) for others in further.values()
+                            if len(only := set(map(_alphabet, others))) == 1)
+        for code, others in further.items():
+            self.codes[code] = max(others, key=lambda char: (
+                alphabets[_alphabet(char)], _alphabet(char) == CYRILLIC))
 
     @classmethod
     def empty(cls) -> Text:
@@ -145,6 +189,17 @@ class Text:
         if not all(read):
             self.unread.add(out)
         return out
+
+
+CYRILLIC = 0x400 >> 8
+
+
+def _further(char: str) -> bool:
+    return ord(char) >= typeset.FURTHER
+
+
+def _alphabet(char: str) -> int:
+    return ord(char) >> 8             # Greek, Cyrillic, or more of the Latin
 
 
 def _settled(fonts: list[dict[int, str]]) -> dict[int, str]:

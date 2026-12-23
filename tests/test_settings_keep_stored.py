@@ -54,3 +54,21 @@ def test_a_remote_setting_the_tab_does_not_offer_is_kept(settings_tab):
     assert isinstance(tab.prefs[key], QComboBox)
     tab.save()
     assert project["settings"][key] == "a value no choice has"
+
+
+def test_showing_a_project_changes_nothing_in_it(qapp_or_skip):
+    """The slideshow's seconds took their range as a change: a 1000's project was unsaved
+    as soon as it was opened. Every remote, each after another one on the same tab."""
+    import copy
+
+    from afterglow import remotes
+    from afterglow.gui.tabs import SettingsTab
+    tab = SettingsTab({"settings": {"remote": "harmony-900"}})
+    for profile in remotes.load_all():
+        tab.project = {"devices": [], "activities": [],
+                       "settings": {"remote": profile.id, "theme_folder": "Gone"}}
+        before, said = copy.deepcopy(tab.project), []
+        tab.changed.connect(lambda: said.append(1))          # noqa: B023 - read at once
+        tab.refresh()
+        assert said == [] and tab.project == before, profile.id
+        assert tab.slideshow.seconds() is None, profile.id
