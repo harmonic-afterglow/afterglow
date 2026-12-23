@@ -422,14 +422,22 @@ class RemoteProfile:
         the page the build writes: the backend's own rule where it has one (the One's
         and 650 family's `keys.off_device_page`: any command a key sends but Return and
         Home), else `keys_off_device_page`."""
+        rule = getattr(self._backend_keys(), "off_device_page", None)
+        return rule if callable(rule) else self.keys_off_device_page
+
+    @property
+    def layout_rows_need_text(self) -> bool:
+        """Whether this remote's builder leaves a command whose text was cleared off a
+        device's Sound or Picture page nobody arranged, as the 5xx's does."""
+        return bool(getattr(self._backend_keys(), "LAYOUT_ROWS_NEED_TEXT", False))
+
+    def _backend_keys(self):
         import importlib
         try:
-            keys = importlib.import_module(
+            return importlib.import_module(
                 f"afterglow.backends.{self.backend.replace('-', '_')}.keys")
         except ImportError:
-            keys = None
-        rule = getattr(keys, "off_device_page", None)
-        return rule if callable(rule) else self.keys_off_device_page
+            return None
 
     @property
     def keys_off_device_page(self) -> bool:

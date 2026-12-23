@@ -2,7 +2,7 @@
 is pressed on the device's page, arranged as the device's Screen page is.
 
 On a remote whose profile lists the page (`RemoteProfile.device_layout_pages`: the 688
-family), the key turns the device's page to a copy of it, with the same keys and buttons
+family, the 550, the 555 and the 880 Pro), the key turns the device's page to a copy of it, with the same keys and buttons
 of its own. Which of the two a device has goes by its type until it is chosen here
 (``device["layouts"]``), and its buttons are its sound or picture settings, picked by their
 names, until they are arranged here (``device["layout_buttons"]``) - an empty list then
@@ -30,6 +30,7 @@ class DeviceLayoutPage(DeviceScreenPage):
         self.kind = kind
         self.name = activity_layouts.TITLES[kind]
         self._type_of = type_of
+        self._need_text = remote is not None and remote.layout_rows_need_text
         super().__init__(existing, rows, parent, remote=remote)
         self.setTitle(f"{self.name} page")
         self.setSubTitle(
@@ -59,7 +60,8 @@ class DeviceLayoutPage(DeviceScreenPage):
         self._loaded = [[row[1], row[0]] for row in rows or () if row]
 
     def _shown(self, device: dict) -> list:
-        names = {row[0] for row in device["commands"]}
+        names = {row[0] for row in device["commands"]
+                 if self._explicit or not self._need_text or len(row) < 2 or row[1] != ""}
         kept = {self.kind: [[text, command] for command, text in self._loaded]} \
             if self._explicit else {}
         given = {"id": None, "commands": device["commands"], "layout_buttons": kept}

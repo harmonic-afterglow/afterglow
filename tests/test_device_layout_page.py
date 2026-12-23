@@ -1,5 +1,5 @@
 """A device's own Sound and Picture pages in the device editor, on the remotes whose
-profile lists them (the 688 family).
+profile lists them (the 688 family, the 550, the 555 and the 880 Pro).
 
 An import kept each device's rows (``layout_buttons``) and a build listed them, but no
 window showed or changed them: a 659's receiver page could be read, never edited."""
@@ -63,14 +63,15 @@ def _built(device) -> bytes:
 
 
 # which remotes have the pages
-def test_only_the_688_family_lists_the_pages(qapp_or_skip):
+def test_every_remote_with_the_two_keys_lists_the_pages(qapp_or_skip):
     listed = {p.id for p in remotes.load_all() if p.device_layout_pages()}
-    assert listed == {"harmony-688"}
+    assert listed == {"harmony-688", "harmony-550", "harmony-555", "harmony-880-pro"}
+    assert listed == {p.id for p in remotes.load_all() if p.layout_kinds()}
     for skin in keys.SKINS:
         assert keys.SKINS[skin].sound and keys.SKINS[skin].picture
         names = _editor(_project(_tv(), skin=skin)).section_names()
         assert names[names.index("screen") + 1:][:2] == ["sound", "picture"]
-    for remote in ("harmony-555", "harmony-900"):
+    for remote in ("harmony-525", "harmony-880", "harmony-900"):
         assert not {"sound", "picture"} & set(
             _editor(_project(_tv(), remote=remote)).section_names())
 
@@ -204,6 +205,52 @@ def test_which_pages_a_device_has_follows_its_type_until_chosen(qapp_or_skip, mo
     device = _saved(project, monkeypatch,
                     lambda editor: editor.layout_pages["picture"].default_btn.click())
     assert "layouts" not in device
+
+
+# the 550, the 555 and the 880 Pro
+def _there_and_back(project, folder) -> dict:
+    """The project's first device, built and read back."""
+    from test_device_layout_buttons import _imported
+    if project["settings"]["remote"] == "harmony-880-pro":
+        from test_harmony_880_build import back
+        return back(project)[0]["devices"][0]
+    return _imported(project, folder)["devices"][0]
+
+
+@pytest.mark.parametrize("remote", ["harmony-550", "harmony-555", "harmony-880-pro"])
+def test_the_other_remotes_build_the_page_the_editor_shows(qapp_or_skip, monkeypatch,
+                                                           tmp_path, remote):
+    """Six settings, more than a 5xx's four a page, one of them with its text cleared: a
+    5xx leaves that one off a page nobody arranged."""
+    tv = _tv()
+    for n, name in enumerate(("SoundA", "SoundB", "SoundC", "SoundD")):
+        tv["commands"].append([name, "" if name == "SoundB" else name, "00", "", None])
+        tv["signals"][name] = ir_signal.protocol_signal(
+            "samsung32", {"address": 7, "command": 80 + n}, name=name)
+    project = _project(tv, remote=remote)
+    page = _editor(project).layout_pages["sound"]
+    texts = [text for text, _command in _shown(page)]
+    assert "SoundA" in texts and ("SoundB" in texts) == (remote == "harmony-880-pro")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    read = _there_and_back(copy.deepcopy(project), tmp_path / "a")["layout_buttons"]["sound"]
+    assert [row[0] for row in read] == texts
+
+    def change(editor):
+        page = editor.layout_pages["sound"]
+        editor.show_section("sound")
+        _pick(page, "Hall", "SoundB")
+        page._add()
+        page.sheet.set_current(0)
+        page._remove()
+        editor.layout_pages["picture"].opens_box.click()
+    device = _saved(project, monkeypatch, change)
+    rows = device["layout_buttons"]["sound"]
+    assert device["layouts"] == ["sound"] and len(rows) > 4
+    assert {"Hall", "SoundB"} <= {command for _text, command in rows}
+    read = _there_and_back(copy.deepcopy(project), tmp_path / "b")
+    assert [row[0] for row in read["layout_buttons"]["sound"]] == [row[0] for row in rows]
+    assert "picture" not in read["layout_buttons"]
 
 
 # a command renamed or removed

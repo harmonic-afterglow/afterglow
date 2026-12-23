@@ -72,6 +72,11 @@ def is_own_command(key: str, command: str) -> bool:
             or command in KEY_STAND_INS.get(key, ()))
 
 
+# A Sound or Picture page nobody arranged leaves off a command with no text of its own
+# (generate.Builder.layout_screen, "hidden"; `RemoteProfile.layout_rows_need_text`).
+LAYOUT_ROWS_NEED_TEXT = True
+
+
 def off_device_page(command: str, bound) -> bool:
     """Whether a device page not arranged yet leaves ``command`` off, as the 5xx's build
     does (`devices.lowered_devices`, "hidden"): a key it is on is the key it is for -

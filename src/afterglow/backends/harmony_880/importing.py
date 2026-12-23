@@ -445,15 +445,21 @@ class Devices:
         drawn, bound = {}, {}
         if screen is None:
             return drawn, bound
-        for _cell, entry, lines in self.image.buttons(screen):
-            sends = self._sends(entry)
-            if len(sends) == 1 and sends[0] >> 8 == index and lines:
-                drawn.setdefault(sends[0], join(lines))
+        for command, text in self._drawn(index, screen):
+            drawn.setdefault(command, text)
         for entry in self.image.screens[screen]["header_entries"]:
             name, sends = self.image.keypad.name_of(entry["key_code"]), self._sends(entry)
             if name and len(sends) == 1 and sends[0] >> 8 == index:
                 bound.setdefault(name, sends[0])
         return drawn, bound
+
+    def _drawn(self, index: int, screen: int):
+        """Each button of a device's screen that sends one of its commands, as
+        ``(command, label)``: one shown twice is there twice."""
+        for _cell, entry, lines in self.image.buttons(screen):
+            sends = self._sends(entry)
+            if len(sends) == 1 and sends[0] >> 8 == index and lines:
+                yield sends[0], join(lines)
 
     def _sends(self, entry: dict) -> list[int]:
         return [step[1] for step in self.image.row(entry) if step[0] == SEND]
@@ -648,8 +654,8 @@ class Devices:
         opened = layout_screens(self.image, screen)
         device["layouts"] = list(opened)
         device["layout_buttons"] = {
-            kind: [[button, names[command]] for command, button in
-                   self._screen(index, own)[0].items() if command in names]
+            kind: [[button, names[command]] for command, button in self._drawn(index, own)
+                   if command in names]
             for kind, own in opened.items()}
 
 

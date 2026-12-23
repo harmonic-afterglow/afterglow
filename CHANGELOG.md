@@ -75,7 +75,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
     lists them in. A command nothing in the file names keeps a number.
   - Activities with their devices, inputs, keys, screen buttons and macros, in the order
     of the Activities menu. The Remote Assistant's notes are read past.
-  - Favourite channels, with their logos; on the 880 Pro, Sound and Picture layouts.
+  - Favourite channels, with their logos; on the 880 Pro, Sound and Picture layouts,
+    a device's own arranged in its editor.
   - Device and activity types, where the picture in the remote's menus tells one.
   - The remote's settings: backlight timeout, wake when picked up, 12 or 24 hours, the
     Remote Assistant, one or two columns in the menus, and whether they have pictures.
@@ -87,6 +88,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - A write that stops, or a remote that no longer answers, is met with how to reach its
     safe mode. In that mode Afterglow can write to the remote, but cannot save or check
     what is on it.
+- **Harmony 550 and 555: a device's own Sound and Picture pages can be arranged.** The
+  device editor has a Sound and a Picture section: which buttons the page shows, in what
+  order, under what text, and whether the device has the page. They were read and built
+  back before, with no way to change them.
 
 ### Fixed
 
