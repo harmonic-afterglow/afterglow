@@ -1575,6 +1575,7 @@ def _error_notice(window):
 def main():
     from .. import applog
     applog.setup()
+    applog.catch_crashes()
     from ..certificates import use_system_store
     use_system_store()
     from ..qt import prepare_application

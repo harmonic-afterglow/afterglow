@@ -1400,6 +1400,8 @@ class Remote:
             # A planned stage alone proves nothing. Record the observed stage only
             # after the update succeeded, before restart resets the callback state.
             self.last_write_verified = self._saw_verify and not self.last_write_unchecked
+            LOG.info("configuration sent%s",
+                     " and checked" if self.last_write_verified else "")
         finally:
             self.lib.delete_opfile_obj()
         if reset:
@@ -1445,7 +1447,9 @@ class Remote:
         only re-initialises it if the remote answers again. So on the failure path this
         object no longer holds an open connection, and `__exit__` must not close it twice.
         """
+        LOG.info("restarting the remote")
         error = self.lib.reset_remote(self._callback(on_progress), None)
+        LOG.info("restart ended: %s", error)
         if error:
             self._open = False
             self.last_restart_error = (

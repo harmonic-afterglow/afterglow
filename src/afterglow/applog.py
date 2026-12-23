@@ -8,6 +8,7 @@ operation's steps and outcome, and any error the interface did not expect, go to
 from __future__ import annotations
 
 import contextlib
+import faulthandler
 import logging
 import logging.handlers
 import sys
@@ -18,6 +19,8 @@ from . import paths
 
 LOG = logging.getLogger("afterglow")
 NAME = "afterglow.log"
+CRASH_NAME = "afterglow-crash.txt"
+_crash_file = None
 
 
 def path() -> Path:
@@ -50,6 +53,26 @@ def setup() -> Path | None:
              sys.version.split()[0])
     _catch_uncaught()
     return written
+
+
+def catch_crashes() -> None:
+    """Keep where each thread was when the program is ended by a crash outside Python (in
+    Qt, libconcord or a system library), which leaves the log without a word. It goes to a
+    file of its own, as the log's may be rotated, and the next start moves it to the log.
+
+    Not on Windows, where Python reports errors there that Windows itself then handles.
+    The system's own crash report is still written."""
+    global _crash_file
+    if sys.platform == "win32" or _crash_file is not None:
+        return
+    with contextlib.suppress(OSError):
+        target = paths.app_dir() / CRASH_NAME
+        if target.exists():
+            left = target.read_text("utf-8", "replace").strip()
+            if left:
+                LOG.error("An earlier session ended in a crash:\n%s", left)
+        _crash_file = open(target, "w", encoding="utf-8")        # noqa: SIM115
+        faulthandler.enable(_crash_file, all_threads=True)
 
 
 # Told of each unexpected error on the main thread, after it is logged: the interface
