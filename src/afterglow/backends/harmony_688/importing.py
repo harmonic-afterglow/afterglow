@@ -27,6 +27,7 @@ import re
 from collections import Counter
 
 from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal
+from ...bold import glyph as emboldened, smeared
 from ...problems import Problem, say
 from . import bmbm, catalogue, generate, infrared, keys, reading
 
@@ -1028,13 +1029,18 @@ def _reading_fonts(config: reading.Config, languages) -> tuple[dict, dict]:
     if not letters:
         return bold, regular
     face = _our_face(config)
+    # in the bold the configuration has: ours, or the one our builds drew before it
+    before = any(bold.get(code) == smeared(columns) != emboldened(chr(code), columns)
+                 for code, columns in regular.items())
     for char in letters:
         try:
-            columns = generate.drawing.glyph_columns(face.glyph(char))
-        except (ValueError, IndexError, TypeError):
+            columns = generate._columns(face, char, False)
+            drawn = generate._columns(face, char, True)
+        except (ValueError, IndexError):
             continue
-        regular.setdefault(ord(char), bytes(columns))
-        bold.setdefault(ord(char), bytes(generate.drawing.emboldened(columns)))
+        if columns is not None:
+            regular.setdefault(ord(char), columns)
+            bold.setdefault(ord(char), smeared(columns) if before else drawn)
     return bold, regular
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from afterglow import ezhex, paths
+from afterglow.bold import glyph as emboldened, smeared
 from afterglow.backends.harmony_688 import bmbm, drawing, generate, preview
 from afterglow.problems import Problem
 from conftest import CONFIGS_688
@@ -77,7 +78,7 @@ def test_a_picture_comes_back_from_its_png_as_it_was_drawn():
                            generate.LOGO_ROWS) == pages
 
 
-def test_the_bold_font_is_the_regular_drawn_again_a_column_to_the_right(layout):
+def test_the_bold_font_is_the_regular_with_wider_strokes_and_every_gap_open(layout):
     fonts = layout.target(5 + 4 * bmbm.FONTS)
     bold, regular = (layout.target(fonts + 1 + 3 * n) for n in range(2))
 
@@ -85,9 +86,12 @@ def test_the_bold_font_is_the_regular_drawn_again_a_column_to_the_right(layout):
         at = layout.target(font + 2 + 3 * ord(char))
         return layout.payload[at + 1:at + 1 + layout.u8(at)]
 
-    assert glyph(bold, "A") == drawing.emboldened(glyph(regular, "A"))
+    assert glyph(bold, "A") == emboldened("A", glyph(regular, "A"))
     assert len(glyph(bold, "A")) == len(glyph(regular, "A")) + 1
     assert glyph(bold, " ") == glyph(regular, " ")
+    # "No Menu" read "Mo Menu": the gaps of an N drawn the simple way close
+    assert glyph(bold, "N") != smeared(glyph(regular, "N"))
+    assert len(glyph(bold, "N")) == len(glyph(regular, "N")) + 2
 
 
 def test_every_character_a_label_holds_is_in_both_fonts(layout):
