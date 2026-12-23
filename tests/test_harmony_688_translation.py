@@ -224,3 +224,11 @@ def test_a_configuration_built_with_the_earlier_bold_reads_the_same(
                 said = [reading.text_in(item.bitmap, row, font)
                         for row, font in ((0, bold), (1, regular), (2, bold), (3, regular))]
                 assert all(said) and "?" not in "".join(said), said
+
+
+def test_a_question_too_long_for_four_lines_is_built_and_read_back():
+    """It stopped the build. Wider bold letters would have made it stop for more names."""
+    tv = {**television(), "label": "Marantz Denon Bedroom Server and Player of the Kitchen"}
+    built = generate.platform(BUILT, [tv])
+    read, _notes = importing.read_project(built)
+    assert read["devices"][0]["label"] == tv["label"]

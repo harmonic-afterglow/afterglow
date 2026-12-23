@@ -1154,13 +1154,12 @@ def _question(face, segments, yes, no, screen_keys, text,
               words: catalogue.Words = catalogue.ENGLISH) -> tuple:
     """A type 9 screen: up to four lines of the question, then Yes and No. A word too
     wide for a line is cut onto the next, unless that takes a fifth line: then it runs
-    past the line's end."""
+    past the line's end, and so does whatever a fifth line would still hold."""
     lines = wrapped_lines(face, segments, bold=True)
     if len(lines) > 4:
         lines = wrapped_lines(face, segments, bold=True, cut=False)
-    if len(lines) > 4:
-        asked = " ".join(" ".join(segment) for segment in segments)
-        raise ValueError(f"{asked!r} does not fit a Harmony 688 question")
+    if len(lines) > 4:                               # a long name's: past the edge, but whole
+        lines = [*lines[:3], "".join(lines[3:])]
     lines += [""] * (4 - len(lines))
     items = [(op(0), text(line)) for line in lines] + [(yes, text(words("answer.yes"))),
                                                        (no, text(words("answer.no")))]

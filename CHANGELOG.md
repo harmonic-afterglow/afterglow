@@ -107,6 +107,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   so full that "No Menu" read "Mo Menu"; M, W, K, m and w were filled in too. They are now
   a little wider, as in Logitech's own configurations. Configurations built before still
   open as they did.
+- **Harmony 688, 676, 670, 659 and 620: a long device name no longer stops a build.** A
+  Help question that needed a fifth line for it was refused; the end of it now runs past
+  the edge of the screen.
 - **The space bar counts a change on Remote Settings at once.** Another theme, background,
   slideshow or language was measured only after the project was saved.
 - **Harmony 900 and 1100: connecting no longer stands at 100%.** "Identifying the remote -
