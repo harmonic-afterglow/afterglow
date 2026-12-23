@@ -1251,6 +1251,7 @@ class Remote:
         identity = self.identity()
         if not identity["can_write"]:
             raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
+        self._require_writing_on(identity)
         self._verify_intended_for(path, identity, accept_unconfirmed=accept_unconfirmed,
                                   accept_unknown_skin=accept_unknown_skin,
                                   accept_mismatched=accept_mismatched)
@@ -1260,6 +1261,7 @@ class Remote:
                     accept_unknown_skin=False, accept_mismatched=False) -> None:
         """What write_config checks before anything is written, on its own: so a backup
         is not taken for a write that then stops to ask."""
+        self._require_writing_on(identity)
         self._verify_intended_for(Path(path), identity, accept_unconfirmed=accept_unconfirmed,
                                   accept_unknown_skin=accept_unknown_skin,
                                   accept_mismatched=accept_mismatched)
@@ -1280,6 +1282,7 @@ class Remote:
         identity = self.identity()
         if not identity["can_write"]:
             raise RemoteError(wording.say("write.unsupported", model=identity["model"]))
+        self._require_writing_on(identity)
         if not force:
             try:
                 problems = file_mismatches(path, identity)
@@ -1339,6 +1342,20 @@ class Remote:
                 + "; ".join(problems))
         if not identity["can_write"]:
             raise RemoteError(f"{identity['model']} does not support configuration updates")
+        Remote._require_writing_on(identity)
+
+    @staticmethod
+    def _require_writing_on(identity: dict) -> None:
+        """Refuse the attached remote where its profile turns writing off (`write_off`),
+        whatever the file is and whether or not the write is forced."""
+        from . import remotes
+        profile = remotes.writing_off(identity)
+        if profile is None:
+            return
+        try:
+            profile.require_writable()
+        except remotes.NotWritable as exc:
+            raise RemoteError(str(exc)) from exc
 
     def _apply_config(self, path, on_progress=None, reset=True) -> None:
         """Parse and apply a config whose safety policy has already authorized it."""
@@ -1404,7 +1421,7 @@ class Remote:
                      " and checked" if self.last_write_verified else "")
         finally:
             self.lib.delete_opfile_obj()
-        if reset:
+        if reset and self._usb.get("restart_after_write", True):
             back = self.restart(on_progress)
             if self._usb.get("clock_after_restart"):
                 self.last_clock_error = self._set_clock() if back else (

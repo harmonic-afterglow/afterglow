@@ -207,9 +207,11 @@ def harmony_880(folder: Path, remote: str = "harmony-880") -> Path:
                                          else (INK, ROSE)))
     picture("status-bar", Canvas(128, 24, lambda _x, _y: INK).paint(box(64, 23.5, 64, 0.5), AMBER))
     picture("footer", Canvas(128, 8, lambda _x, _y: INK))
-    picture("note", Canvas(128, 160, evening(160, INK, WINE)))
+    kinds = (("note", ROSE), ("help", TEAL)) if "note" in known else (("help", TEAL),)
+    if "note" in known:
+        picture("note", Canvas(128, 160, evening(160, INK, WINE)))
     picture("help", Canvas(128, 160, evening(160, (214, 236, 226), TEAL)))
-    for kind, ground in (("note", ROSE), ("help", TEAL)):
+    for kind, ground in kinds:
         for answer, colour, x in (("yes", (46, 140, 90), 16), ("no", RED, 48)):
             picture(f"{kind}-{answer}", Canvas(64, 32, lambda _x, _y, g=ground: g)
                     .paint(disc(x, 16, 13), CREAM).symbol(answer, x, 16, 8, colour))
@@ -234,13 +236,19 @@ def harmony_880(folder: Path, remote: str = "harmony-880") -> Path:
             canvas.paint(box(2 + full / 2, 5, full / 2, 2), RED if full < 6 else TEAL)
         picture(f"status/battery-{name}", canvas)
     for name, symbol, wide in (("signal-idle", None, 16), ("signal-sending", "waves", 16),
+                               ("radio-idle", None, 16), ("radio-sending", "waves", 16),
                                ("usb-off", None, 18), ("usb-on", "plug", 19)):
+        if f"status/{name}" not in known:
+            continue
         canvas = Canvas(wide, 10, lambda _x, _y: INK)
+        colour = ROSE if "radio" in name else AMBER
         picture(f"status/{name}",
-                canvas.symbol(symbol, wide / 2, 5, 4.5, AMBER) if symbol else canvas)
+                canvas.symbol(symbol, wide / 2, 5, 4.5, colour) if symbol else canvas)
     texts = {"title": (AMBER, None), "clock": (CREAM, None), "notice": (CREAM, INK),
              "label": (CREAM, INK), "counter": (CREAM, INK), "question": (INK, None),
              "answer": (INK, CREAM), "heading": (AMBER, INK), "note": (CREAM, INK)}
+    if "note" not in known:
+        del texts["heading"], texts["note"]
     (folder / "assets.json").write_text(json.dumps({
         "schema": "afterglow-scaffold-assets/1",
         "layout": {"cell": {"icon_line": {"colour": AMBER}}, "message": {"notice_colour": WINE}},
@@ -251,6 +259,10 @@ def harmony_880(folder: Path, remote: str = "harmony-880") -> Path:
 
 def harmony_785(folder: Path) -> Path:
     return harmony_880(folder, "harmony-785")
+
+
+def harmony_890(folder: Path) -> Path:
+    return harmony_880(folder, "harmony-890")
 
 
 # --- the 1000
@@ -386,7 +398,8 @@ def _of_1000(name: str, stem: str, wide: int, high: int, x: float, y: float) -> 
 
 FAMILIES = {"harmony-880": harmony_880, "harmony-885": harmony_880,
             "harmony-880-pro": harmony_880, "harmony-785": harmony_785,
-            "harmony-720": harmony_785, "harmony-1000": harmony_1000}
+            "harmony-720": harmony_785, "harmony-890": harmony_890, "harmony-895": harmony_890,
+            "harmony-1000": harmony_1000}
 
 
 if __name__ == "__main__":

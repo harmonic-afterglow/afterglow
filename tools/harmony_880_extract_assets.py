@@ -31,7 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from afterglow import ezhex, imaging, paths, themes  # noqa: E402
-from afterglow.backends.harmony_880 import bitmap, container  # noqa: E402
+from afterglow.backends.harmony_880 import backend, bitmap, container  # noqa: E402
 
 # Logitech's own pictures: where each goes, and the start of its SHA-256 as it is stored.
 PICTURES = {
@@ -51,12 +51,16 @@ PICTURES = {
     "status/signal-sending": "01c34aa0a644fa91",
 }
 # The scaffolds that share the 880's pictures but for these: the 785's and the 720's cells
-# are ten rows taller, and their slide show shows a remote of theirs.
+# are ten rows taller, and their slide show shows a remote of theirs. The 890 and the 895
+# have a mark for sending by radio, and another for sending infrared.
 OWN = {
     "harmony-785": {
         "frame-left": "c60701203897d2ae", "frame-right": "fb3b85e0f4bc5242",
         "frame-wide": "e9260c9f2b7c77cf", "slide-1": "be0546bc31877c7e",
         "slide-2": "01dcfc1a30417485", "slide-3": "bb425e88ebf0f2d1",
+    },
+    "harmony-890": {
+        "status/radio-sending": "a286ed048af2a36f", "status/signal-sending": "7264c14b087abd48",
     },
 }
 # The drawing for each type, by the picture it is taken from. Which type a drawing belongs
@@ -154,7 +158,7 @@ def pictures(paths_: list[Path], wanted: set[str]) -> dict[str, list[list[tuple 
     """The wanted pictures of these configurations as pixels, by checksum."""
     out = {}
     for path in paths_:
-        for block in container.read(payload_of(path)).of("picture"):
+        for block in backend.read_layout(payload_of(path)).of("picture"):
             data = container.encode(block)
             digest = hashlib.sha256(data).hexdigest()[:16]
             if digest in wanted and digest not in out:

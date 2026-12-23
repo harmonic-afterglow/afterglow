@@ -15,7 +15,7 @@ Format reference: docs/harmony_880/image.md
 """
 from __future__ import annotations
 
-from . import container, gspm
+from . import arch10, container, gspm
 
 FLASH_END = 0x1D0000             # the write stops before it; the log is behind
 MOST_BYTES = FLASH_END - gspm.BASE
@@ -38,7 +38,6 @@ RUNS, NEXT_ROW = 1, 0x80         # a picture in runs, and the run that ends a ro
 STORE = 0x80
 # the bands of an instruction whose operand's high byte says what it does
 BANDS = {0x3F: (0xF0, 0xE0, 0xD0), 0x0F: (0xF0, 0xE0, 0xD0, 0xC0, 0xB0, 0xA0, 0x80, 0x70)}
-LOWEST_CONTROL = 0xF6            # `07`: 0xFF down to here, in the operand's low byte
 POWER_DOWN = (0xFFF6, 0x07)
 CONTEXT, START, STOP = 0xFF, 0xEB, 0xEA
 VARIABLE_BANDS = (0xEC, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0xF2)
@@ -66,10 +65,25 @@ def check(payload: bytes) -> None:
 
 def broken(payload: bytes) -> list[str]:
     """Every rule an image breaks, said plainly."""
-    return _Check(payload).run()
+    if arch10.is_one(payload):
+        from . import arch10_rules
+        return arch10_rules.Check(payload).run()
+    return Check(payload).run()
 
 
-class _Check:
+class Check:
+    """One image held against the rules. What differs in another architecture's remotes is
+    named here, for arch10_rules.py to say."""
+
+    most_bytes = MOST_BYTES
+    # the least of each: the firmware knows the first ones by number
+    least = (("screens", 6, FIRMWARE_SCREENS), ("programs", 12, FIRMWARE_PROGRAMS),
+             ("contexts", 10, PLATFORM_CONTEXTS + 1), ("variables", 14, FIRMWARE_VARIABLES + 1))
+    parameter_lengths = PARAMETER_LENGTHS
+    lowest_control = 0xF6        # `07`: 0xFF down to here, in the operand's low byte
+    # what sends waits until its event is answered
+    acknowledged = {SEND_EVENT: ACKNOWLEDGE}
+
     def __init__(self, payload: bytes):
         self.payload, self.layout = payload, container.read(payload)
         self.problems: dict[str, None] = {}      # each said once, in the order found
@@ -97,8 +111,9 @@ class _Check:
     # ---
 
     def run(self) -> list[str]:
-        if len(self.payload) > MOST_BYTES:
-            self.say(f"it is {len(self.payload):,} bytes and the remote holds {MOST_BYTES:,}")
+        if len(self.payload) > self.most_bytes:
+            self.say(f"it is {len(self.payload):,} bytes and the remote holds "
+                     f"{self.most_bytes:,}")
         for kind, count in sorted(self.layout.refused.items()):
             self.say(f"{count} {kind} structure(s) do not read as one")
         if self.layout.unread:
@@ -129,20 +144,13 @@ class _Check:
         for section, kind in container.SECTIONS.items():
             if section not in EMPTY_SECTIONS and self._section(section) is None:
                 self.say(f"it has no {kind}")
-        opening = self._section(9)
-        if opening and len(opening.fields["atoms"]) != 1:
-            self.say("the list it opens with is not one instruction")
-        elif opening and self._runs(opening.fields["atoms"][0], POWER_DOWN):
-            self.say("the list it opens with switches the remote off")
-        for name, section, least in (("screens", 6, FIRMWARE_SCREENS),
-                                     ("programs", 12, FIRMWARE_PROGRAMS),
-                                     ("contexts", 10, PLATFORM_CONTEXTS + 1),
-                                     ("variables", 14, FIRMWARE_VARIABLES + 1)):
+        self._opening()
+        for name, section, least in self.least:
             if len(self.tables[section]) < least:
                 self.say(f"it has {len(self.tables[section])} {name}; the firmware uses {least}")
         parameters = [self._at(target, "parameters").get("values", ())
                       for target in self.tables[16]]
-        for number, length in PARAMETER_LENGTHS.items():
+        for number, length in self.parameter_lengths.items():
             if number >= len(parameters) or len(parameters[number]) != length:
                 self.say(f"parameter group {number} does not hold {length} value(s)")
         events = self._section(4)
@@ -150,19 +158,29 @@ class _Check:
             for screen in (events.fields["fallback"], *(row[1] for row in events.fields["rows"])):
                 self._place(6, screen, "the event map", "screen")
 
+    def _opening(self) -> None:
+        opening = self._section(9)
+        if opening and len(opening.fields["atoms"]) != 1:
+            self.say("the list it opens with is not one instruction")
+        elif opening and self._runs(opening.fields["atoms"][0], POWER_DOWN):
+            self.say("the list it opens with switches the remote off")
+
+    def _memory(self, taken: int) -> None:
+        if taken > VARIABLE_BYTES:
+            self.say(f"its variables take {taken} bytes of memory and the remote has "
+                     f"{VARIABLE_BYTES}")
+
     def _variables(self) -> None:
         block = self._section(14)
         if block is None:
             return
-        narrow, wide = block.fields["narrow"], block.fields["wide"]
-        if narrow + 2 * wide > VARIABLE_BYTES:
-            self.say(f"its variables take {narrow + 2 * wide} bytes of memory and the remote "
-                     f"has {VARIABLE_BYTES}")
+        narrow = block.fields["narrow"]
+        self._memory(narrow + 2 * block.fields["wide"])
         for number, target in enumerate(self.tables[14]):
             fields, where = self._at(target, "variable"), f"variable {number}"
             if not fields:
                 continue
-            most = 0xFF if number < narrow else 0xFFFF
+            most = self._most_held(number, narrow)
             if not fields["first"] <= most or not fields["highest"] <= most:
                 self.say(f"{where} holds more than its memory")
             if fields["after_count"]:              # the count's high byte: it runs away
@@ -172,6 +190,10 @@ class _Check:
                         or source not in (*range(fields["highest"] + 1), *EVERY_FROM):
                     self.say(f"{where} changes from {source} to {to}, which it never does")
                 self._instruction((operand, opcode), where)
+
+    def _most_held(self, number: int, narrow: int) -> int:
+        """The most a variable's memory holds: the last one's has two bytes."""
+        return 0xFF if number < narrow else 0xFFFF
 
     # --- instructions
 
@@ -219,7 +241,7 @@ class _Check:
                 self.say(f"{where} has an instruction {opcode:02X} {operand:04X} the firmware "
                          "has not")
         elif opcode == 0x07:
-            if low < LOWEST_CONTROL:
+            if low < self.lowest_control:
                 self.say(f"{where} has an instruction 07 {operand:04X} the firmware has not")
         elif not (opcode == 0 and operand == 0) and not 0x74 <= opcode <= 0x7B:
             self.say(f"{where} has an instruction {opcode:02X} the firmware has not")
@@ -237,9 +259,10 @@ class _Check:
     def _answers(self, rows: list[tuple], where: str, must: bool = False) -> None:
         """What binds the transmitter's event has to answer it; the context that is always
         there has to, for the screens that do not bind it."""
-        bound = [atom for tags, atom in rows if tags[-1] == SEND_EVENT]
-        if (bound or must) and not any(self._runs(atom, ACKNOWLEDGE) for atom in bound):
-            self.say(f"{where} does not answer the event that holds the transmitter")
+        for event, answer in self.acknowledged.items():
+            bound = [atom for tags, atom in rows if tags[-1] == event]
+            if (bound or must) and not any(self._runs(atom, answer) for atom in bound):
+                self.say(f"{where} does not answer the event that holds the transmitter")
 
     # --- screens
 

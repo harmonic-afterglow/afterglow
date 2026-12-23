@@ -3,7 +3,7 @@ and which output its codes are sent from.
 """
 from ..qt.QtWidgets import QComboBox, QFormLayout, QLabel, QLineEdit, QWizardPage
 
-from .. import remotes, vocabulary
+from .. import ir_signal, remotes, vocabulary
 from .icons import populate as populate_types
 from .protocol_names import _protocol_name
 from .rf_routing import rf_get, rf_options, rf_receivers
@@ -111,12 +111,17 @@ class IdentityPage(QWizardPage):
                             for signal in signals.values()
                             if signal.get("kind") == "protocol"})
         waveforms = sum(signal.get("kind") == "waveform" for signal in signals.values())
-        opaque = sum(signal.get("kind") == "backend-opaque" for signal in signals.values())
+        extender = sum(ir_signal.through_extender(signal) for signal in signals.values())
+        opaque = sum(signal.get("kind") == "backend-opaque"
+                     for signal in signals.values()) - extender
         parts = protocols
         if waveforms:
             parts.append(f"{waveforms} recorded waveform(s)")
         if opaque:
             parts.append(f"{opaque} command(s) in a Harmony 900 or 1100's own code")
+        if extender:
+            parts.append(f"{extender} command(s) through the wireless extender, which "
+                         "Afterglow cannot send yet")
         return ", ".join(parts) if parts else "Choose a device or learn a command."
 
 

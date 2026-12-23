@@ -15,7 +15,7 @@ from ..qt.QtWidgets import (
 from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QColor, QCursor
 
-from .. import problems, project_devices, remotes
+from .. import ir_signal, problems, project_devices, remotes
 from . import log_style
 from .keys_view import ASSIGNED, CHANGED, FREE, KeysViewChoice, RemoteKeys, legend
 from .learned_codes import common_capture, learned_signal
@@ -395,7 +395,8 @@ class CommandsPage(QWizardPage):
                 else:
                     kind = signal.get("kind", "captured")
                     item.setText(
-                        "900 code" if kind == "backend-opaque"
+                        "extender" if ir_signal.through_extender(signal)
+                        else "900 code" if kind == "backend-opaque"
                         else _protocol_name(signal.get("protocol"), {
                             "portable_protocol_definitions": self._definitions})
                         if fixed else kind)
@@ -416,8 +417,15 @@ class CommandsPage(QWizardPage):
             return ""
         from .. import migrate
         probe = {"devices": [{"signals": {"Probe": signal}}]}
-        if not migrate.unsendable(probe, self._remote):
+        lost = migrate.unsendable(probe, self._remote)
+        if not lost:
             return ""
+        if ir_signal.through_extender(signal):
+            return (f"Afterglow cannot send this command: "
+                    f"{migrate.plain_reason(lost[0][1][0][1])}. It is left out when the "
+                    "configuration is built. To send it straight from the remote, add the "
+                    "device again with Find model, or learn the command from the original "
+                    "remote.")
         return (f"{self._remote.model} cannot send this command: it is a Harmony 900 "
                 "or 1100's own code, read from its configuration. It is left out when "
                 "the configuration is built. Delete the device and add it again with "

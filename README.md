@@ -41,6 +41,9 @@ Nothing is sent anywhere.
     builds for them has run only in an emulator, not on a real remote yet
   - Harmony 880, 885 and 880 Pro (development builds only, starting after v0.3.0) - what
     Afterglow builds for them has run only in an emulator, not on a real remote yet
+  - Harmony 890 and 895 (development builds only, starting after v0.3.0) - read, edited and
+    exported, **not written**: nothing built for them has run anywhere yet. Devices behind
+    the wireless extender open, and their commands cannot be sent
   - Harmony 600, 650, 665 and 700
   - Harmony 510, 515, 520, 525, 550, 555 and Harmony for Xbox 360
   - Harmony 800 - a prototype Logitech never sold

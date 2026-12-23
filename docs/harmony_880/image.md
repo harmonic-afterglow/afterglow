@@ -32,7 +32,7 @@ the firmware's rules. Each was checked against our own configurations.
 
 | Field | Value |
 | --- | --- |
-| architecture (`PROTOCOL`) | 8 (arch 10, the 890, uses the same cookie) |
+| architecture (`PROTOCOL`) | 8 (arch 10, the 890 and 895, has the same cookie: [arch10.md](arch10.md)) |
 | skin | 15 (880), 17 (885), 39 (880 Pro); 37 (Monster AV-100), 44 (720), 45 (785), 47 (882) |
 | flash | `0x01:0x49`, 2 MiB |
 | board | 1.8.0 (880), 2.1.0 (885), 2.2.0 (880 Pro), 0.8.0 (785, 720) in every file seen |

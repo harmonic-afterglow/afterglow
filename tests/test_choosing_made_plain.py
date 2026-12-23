@@ -171,9 +171,13 @@ def test_experimental_and_verified_are_explained(qapp_or_skip):
     from afterglow.gui.default_remote import remote_profiles
     experimental = [p for p in remotes.load_all() if p.status == "experimental"]
     for profile in experimental:
-        assert ("only in an emulator" if profile.tried else "tried on few remotes") \
+        assert {"": "tried on few remotes", remotes.EMULATOR: "only in an emulator",
+                remotes.NOWHERE: "nor in an emulator"}[profile.tried] \
             in status_meaning(profile), profile.id
-    assert {p.id for p in experimental if p.tried} == {
+        assert ("Writing to it is off" in status_meaning(profile)) == bool(profile.write_off)
+    assert {p.id for p in experimental if p.tried == remotes.NOWHERE} == {
+        "harmony-890", "harmony-895"}
+    assert {p.id for p in experimental if p.tried == remotes.EMULATOR} == {
         "harmony-720", "harmony-785", "harmony-880", "harmony-885", "harmony-880-pro"}
     dialog = ChooseRemoteDialog(remote_profiles(), "Your remote", "Which?")
     texts = " ".join(label.text() for label in dialog.findChildren(QLabel))

@@ -13,8 +13,8 @@ from __future__ import annotations
 import datetime
 
 from ... import limits, project_devices
-from . import (activities, artwork, catalogue, clock, devices, gspm, helping, keys, rules,
-               translation_room, wiring)
+from . import (activities, arch10, arch10_building, artwork, catalogue, clock, container,
+               devices, gspm, helping, keys, rules, translation_room, wiring)
 from .linking import Image, Node, Number, link
 from .pages import Pages
 from .typeset import MOST_CODES, Fonts
@@ -22,12 +22,13 @@ from .typeset import MOST_CODES, Fonts
 IDENTITY_VERSION = 13
 LOG_AREA = {"records": 15360, "start": 0x1E0000, "end": 0x1FE000}
 NOTICES = 30                     # the firmware's own, by its events' numbers
-FIRST_NOTICE = 4
 SCREENS_FIRST = ("battery-low", "usb-connected", "blank", "blank-menu")
 SLIDES, MOST_SLIDES = 3, 8        # the remote's own, and the most an owner can have
 SCREEN_PIXELS = (128, 160)
 GLOW = {"seconds": 20, "range": (1, 300)}
-ASSISTANT = "assistant"
+ASSISTANT, RADIO = "assistant", "radio"
+# the events that hold what sends until a drawing answers them, on every screen
+SIGNALS = {"2d": "draw signal", "2e": "draw radio"}
 TILT_STEP, TILT_KEY = "3F:F101", "01/17"
 # Keys a device's own screen leaves to what is behind it.
 FLOW_ON_DEVICES = ("Activities", "Off", "Help", "Device", "ScreenPrev", "ScreenNext", "Glow")
@@ -61,8 +62,8 @@ class Builder:
         self.codes = [f"{code:02x}" for code in self.keypad.screen_codes]
         self.yes, self.no = self.codes[-2:]
         self.words = words or catalogue.load(self.settings.get("locale"))
-        self.stamp = clock.stamp(when or datetime.datetime.now())
-        self.year = (when or datetime.datetime.now()).year
+        self.when = when or datetime.datetime.now()
+        self.stamp, self.year = clock.stamp(self.when), self.when.year
         self.image = Image()
         source, manifest, unused = artwork.look(directory, theme)
         self.pictures = artwork.Pictures(source, manifest["pictures"])
@@ -88,18 +89,23 @@ class Builder:
         self.skipped += translation_room.notes(
             self.words, self.fonts, self.pages.layout,
             () if "Media" in self.keypad.scans else FAVOURITES_CELLS)
-        self.assistant = self.settings.get("remote_assistant", True) not in (False, "false")
+        platform = wiring.load(source)
+        self.assistant = ASSISTANT in platform["variables"] and self.settings.get(
+            "remote_assistant", True) not in (False, "false")
+        self.radio = RADIO in platform["variables"]
         self.one_column = str(self.settings.get("menu_columns", "2")) == "1"
         self.icons = str(self.settings.get("menu_icons", "on")) != "off"
         self.twelve = self.settings.get("time_format", "Civilian") != "Military"
         self.background = self._background()
         self.slides = self._slides()
         source_wiring = wiring.with_keys(
-            wiring.with_slides(wiring.load(source), len(self.slides)),
+            wiring.with_slides(platform, len(self.slides)),
             [self.key(name) for name in self.keypad.scans], self.key("Number5"))
         tilt = str(self.settings.get("tilt", "on")) != "off"
-        instead = {} if self.assistant else {
+        # what comes after Off: the assistant's first note, or the Activities menu
+        instead = {} if self.assistant or self.radio else {
             "assistant-start": ["map activities by location"], "after-usb": []}
+        self.after_off = "run first-screen" if self.radio else "run assistant-start"
         self.wiring = wiring.Wiring(self.image, source_wiring,
                                     () if tilt else (TILT_STEP,), instead)
         self.tilt = tilt
@@ -135,7 +141,7 @@ class Builder:
         is the screen's own."""
         # a list with two tags to a key: the first says whether others hear the key too
         wide = any("/" in row[0] for row in rows)
-        bindings = self.bindings([*rows, ("00/2d" if wide else "2d", "draw signal")], wide)
+        bindings = self.bindings([*rows, *self.signals("00/" if wide else "")], wide)
         if own is not None:
             own = own.end(after=bindings)
         targets = []
@@ -146,6 +152,12 @@ class Builder:
                                          "program": program}))
         self.image.tables["screen"].put(name, Node("screen", {
             "kind": kind, "bindings": bindings, "targets": targets}))
+
+    def signals(self, tag: str = "") -> list[tuple]:
+        """What every screen answers while something is sent: infrared, and on a remote
+        with a radio that too."""
+        return [(tag + event, drawn) for event, drawn in SIGNALS.items()
+                if self.radio or event == "2d"]
 
     def bindings(self, rows, wide: bool = False) -> Node:
         made = self.wiring.rows(rows, wide)
@@ -231,7 +243,8 @@ class Builder:
 
     def build(self) -> bytes:
         self.compose()
-        return link(self.image, self.header())
+        form = arch10.FORM if self.keypad.arch == arch10.ARCH else container.ARCH_8
+        return link(self.image, self.header(), form)
 
     def compose(self) -> None:
         limits.count("devices", "devices", len(self.devices), MOST_DEVICES, "The project",
@@ -252,18 +265,21 @@ class Builder:
     def _reserve(self) -> None:
         """The places the firmware knows by number, before anything else has one."""
         tables = self.image.tables
-        for name in (*SCREENS_FIRST, *(f"notice-{n}" for n in range(NOTICES))):
+        for name in (*SCREENS_FIRST, *self.wiring.wiring.get("states", ()),
+                     *(f"notice-{n}" for n in range(NOTICES))):
             tables["screen"].reserve(name)
         for number in range(len(self.wiring.wiring["contexts"])):
             tables["context"].reserve(f"platform-{number}")
         for number in range(len(self.activities)):
             tables["context"].reserve(f"activity-{number}")
         tables["context"].reserve("off")
-        for name in ("usb", "battery", "clock", "signal"):
+        for name in (*([RADIO] if self.radio else ()), "usb", "battery", "clock", "signal"):
             tables["program"].reserve(name)
-        # a wide variable has to be the last: the platform's, then the devices', then it
-        *narrow, wide = self.wiring.wiring["variables"]
-        for name in narrow:
+        # the 880's wide variable has to be the last: the platform's, the devices', then it
+        names, last = list(self.wiring.wiring["variables"]), []
+        if self.keypad.arch != arch10.ARCH:
+            last = [names.pop()]
+        for name in names:
             if name != ASSISTANT or self.assistant:
                 tables["variable"].reserve(name)
         self.variable_names = {"location": "CurrentLocation_1",
@@ -276,7 +292,8 @@ class Builder:
                 on = kind == "power" and bool(device.spec.get("always_on"))
                 tables["variable"].put(name, Node("variable", {
                     "first": int(on), "highest": count - 1, "after_count": 0, "transitions": []}))
-        tables["variable"].reserve(wide)
+        for name in last:
+            tables["variable"].reserve(name)
 
     def _platform(self) -> None:
         """Logitech's own contexts, timers, variables and status screens."""
@@ -319,7 +336,7 @@ class Builder:
             else:
                 self.pages.slide(on, self.slides[int(number) - 1]
                                  if kind.endswith("slide") else None)
-            rows = [row for row in rows if row[0] != "2d"]
+            rows = [row for row in rows if row[0] not in SIGNALS]
             self.screen(name, rows, [([], on)])
 
     def _slides(self) -> list[Node]:
@@ -340,10 +357,13 @@ class Builder:
         return own or [self.pictures[f"slide-{number + 1}"] for number in range(SLIDES)]
 
     def _notices(self) -> None:
-        for number in range(NOTICES):
+        for name in (*self.wiring.wiring.get("states", ()),
+                     *(f"notice-{number}" for number in range(NOTICES))):
+            words = self.words(name.replace("-", ".") if name.startswith("notice")
+                               else f"state.{name}")
             bindings = self.bindings([])
-            program = self.pages.notice(self.words(f"notice.{number}"), bindings)
-            self.image.tables["screen"].put(f"notice-{number}", Node("screen", {
+            program = self.pages.notice(words, bindings)
+            self.image.tables["screen"].put(name, Node("screen", {
                 "kind": 0, "bindings": bindings,
                 "targets": [Node("page", {"bindings": self.bindings([]),
                                           "program": program})]}))
@@ -383,6 +403,10 @@ class Builder:
                           [(1, 2, every(4, "low", "empty")), (4, 7, every(4, "most", "full"))])
         put("battery", switch("charging", [(0, level), (3, drawn["charged"])],
                               [(1, 2, charging)]))
+        if self.radio:
+            put(RADIO, switch(RADIO, [(0, picture("radio-idle", "signal", "07:FFF2"))],
+                              [(1, 3, picture("radio-sending", "signal", "07:FFF2"))],
+                              "07:FFF2"))
         put("signal", switch("sending", [(0, picture("signal-idle", "signal", "07:FFFA"))],
                              [(1, 3, picture("signal-sending", "signal", "07:FFFA"))],
                              "07:FFFA"))
@@ -518,12 +542,16 @@ class Builder:
             *([] if activity.control is None else [activity.control]), *activity.needs])
         shows = helping.activity_notes(self, name, title, home) if self.assistant else home
         ends = ["byte 2", ["either battery <= byte", "run show-battery-low", shows]]
+        first_ends = ends
+        if self.radio:           # started while the remote says how an update went
+            shown = ["byte 1", ["if show-home == byte", home]]
+            first_ends = [*ends[:1], [*ends[1][:2], shown]]
         inputs = [self.write(device, "input", value) for device, value in activity.inputs]
         start = [f"screen {name}-starting",
                  [self.write(device, "power", 1) for device in activity.on],
                  *inputs, *self.macro(activity.enter),
                  [self.write(device, "power", 0) for device in activity.off],
-                 f"set activity {number}", ["3F:D000", ends]]
+                 f"set activity {number}", ["3F:D000", first_ends]]
         # started once more it sends the same, but does not play again what is playing
         repeated = activity.enter[:-1] if activity.enter and _plays(activity.enter[-1]) \
             else activity.enter
@@ -590,7 +618,7 @@ class Builder:
     def _off(self) -> None:
         if self.assistant:
             helping.off_notes(self)
-        shown = "run assistant-start"
+        shown = self.after_off
         self.map("help-off", {0: helping.place(
             self, "help-off", self.words("off.help-title"), "map activities by location",
             helping.off_questions(self))})
@@ -623,7 +651,7 @@ class Builder:
                      [(0, 2, ["set assistant 3", "07:FFF7"])])
         bindings = self.bindings([
             ("06", "start tick-options"), ("07", "stop tick-options"),
-            (self.key("Help"), "00:0000"), ("2d", "draw signal")])
+            (self.key("Help"), "00:0000"), *self.signals()])
         title, most = words("options.title"), len(self.codes) // 2
         chunks = [choices[at:at + most] for at in range(0, len(choices), most)]
         own = None
@@ -668,10 +696,11 @@ class Builder:
                     device, kind, self.sender)
 
     def _count(self) -> None:
-        limits.count("state_memory", "bytes of states, the remote's own among them",
-                     len(self.image.tables["variable"].nodes) + 1,        # the last has two
-                     rules.VARIABLE_BYTES, "The project",
-                     "Remove devices, or states of theirs.")
+        if self.keypad.arch != arch10.ARCH:      # there the number of variables ends first
+            limits.count("state_memory", "bytes of states, the remote's own among them",
+                         len(self.image.tables["variable"].nodes) + 1,    # the last has two
+                         rules.VARIABLE_BYTES, "The project",
+                         "Remove devices, or states of theirs.")
         for name, table in self.image.tables.items():
             limits.count(f"{name}s", f"{name}s of the image", len(table.nodes), table.most,
                          "The whole configuration", "Remove activities or devices.")
@@ -679,25 +708,49 @@ class Builder:
                      len(self.fonts.codes), MOST_CODES, "The whole configuration",
                      "Use fewer different letters in names.")
 
+    def events(self) -> Node:
+        return Node("event map", {
+            "fallback": Number("screen", "notice-0"),
+            "rows": [(event, Number("screen", f"notice-{event}")) for event in range(NOTICES)]})
+
+    def device_table(self) -> Node:
+        return Node("device table", {"targets": [
+            Node("command table", {"targets": device.records}) for device in self.devices]})
+
     def header(self) -> Node:
         """The header: the platform's keys behind it, and every section."""
         tables, source = self.image.tables, self.wiring.wiring
 
         def table(kind, name):
             return Node(kind, {"targets": tables[name].nodes})
+        if self.keypad.arch == arch10.ARCH:
+            sections = arch10_building.sections(self, self.when)
+            header = Node("header", {"constant": arch10.HEADER_CONSTANT, "sections": []})
+            fonts, lists, count = 10, 12, arch10.SLOTS
+        else:
+            sections, fonts, lists, count = self._sections(), 7, 11, gspm.SECTION_COUNT
+            header = Node("header", {"constant": gspm.HEADER_CONSTANT, "sections": []})
+        every = self.bindings(source["every_screen"])
+        every.after = header
+        # last, once every list and every letter is known
+        sections[fonts] = Node("font table", {"targets": self.fonts.nodes()})
+        sections[lists] = table("action table", "list")
+        header.fields["sections"] = [sections.get(number) for number in range(count)]
+        header.fields["keys"] = every          # not a pointer the header has: they follow it
+        return header
+
+    def _sections(self) -> dict[int, Node]:
+        """The 880's sections but for the lists and the fonts."""
+        tables, source = self.image.tables, self.wiring.wiring
+
+        def table(kind, name):
+            return Node(kind, {"targets": tables[name].nodes})
         variables, wide = tables["variable"].nodes, 1
-        sections = {
+        return {
             0: self._names(), 1: Node("identity", {"skin": self.skin,
                                                    "version": IDENTITY_VERSION}),
             2: Node("log area", dict(LOG_AREA)), 3: Node("build date", dict(self.stamp)),
-            4: Node("event map", {
-                "fallback": Number("screen", "notice-0"),
-                "rows": [(event, Number("screen", f"notice-{event}"))
-                         for event in range(NOTICES)]}),
-            5: Node("device table", {"targets": [
-                Node("command table", {"targets": device.records})
-                for device in self.devices]}),
-            6: table("screen table", "screen"), 7: Node("font table", {"targets": []}),
+            4: self.events(), 5: self.device_table(), 6: table("screen table", "screen"),
             9: Node("actions", {"atoms": [self.do(source["opening"])]}),
             10: table("context table", "context"), 12: table("program table", "program"),
             13: table("timer table", "timer"),
@@ -708,16 +761,6 @@ class Builder:
                 Node("parameters", {"values": values})
                 for values in source["parameters"]]}),
             17: Node("number sender table", {"targets": []}), 18: Node("digit entries", {})}
-        header = Node("header", {"constant": gspm.HEADER_CONSTANT, "sections": []})
-        every = self.bindings(source["every_screen"])
-        every.after = header
-        # last, once every list and every letter is known
-        sections[7].fields["targets"] = self.fonts.nodes()
-        sections[11] = table("action table", "list")
-        header.fields["sections"] = [sections.get(number)
-                                     for number in range(gspm.SECTION_COUNT)]
-        header.fields["keys"] = every          # not a pointer the header has: they follow it
-        return header
 
     def _names(self) -> Node:
         records = [(0, 0, "Root"), (0, 1, "State"), (0, 2, "HarmonyAssistant")]

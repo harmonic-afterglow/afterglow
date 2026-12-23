@@ -144,3 +144,13 @@ def test_verification_belongs_only_to_the_successful_update(monkeypatch, tmp_pat
     with pytest.raises(concord.RemoteError):
         remote._apply_config(config, reset=False)
     assert not remote.last_write_verified
+
+
+@pytest.mark.parametrize("usb, restarts", [({}, 1), ({"restart_after_write": False}, 0)])
+def test_a_remote_whose_profile_says_so_is_not_restarted_after_a_write(usb, restarts,
+                                                                       monkeypatch, tmp_path):
+    remote, config = _remote(None, monkeypatch, tmp_path)
+    remote._usb, asked = usb, []
+    monkeypatch.setattr(remote, "restart", lambda _progress: asked.append(1) or True)
+    remote._apply_config(config)
+    assert len(asked) == restarts

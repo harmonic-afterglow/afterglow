@@ -40,13 +40,18 @@ def test_every_config_is_identified(configs):
 def test_a_remote_only_read_is_neither_written_nor_offered_for_building():
     """See docs/harmony_pk/remote-identities.md. A profile that has only been read is not
     a build target and refuses a write; an experimental one is written like a verified
-    one, the interface backing the remote up first."""
+    one, the interface backing the remote up first, unless its profile turns writing off
+    (test_writing_off.py)."""
     for profile in remotes.load_all():
         if profile.status == remotes.READ_ONLY:
             with pytest.raises(remotes.NotWritable):
                 profile.require_writable()
             with pytest.raises(remotes.NotBuildable):
                 profile.require_buildable()
+        elif profile.write_off:
+            profile.require_buildable()
+            with pytest.raises(remotes.NotWritable):
+                profile.require_writable()
         else:
             profile.require_writable()
 

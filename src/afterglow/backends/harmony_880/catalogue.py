@@ -45,6 +45,11 @@ NOTICES = (
     "Revision ADC\nNot Calibrated", "Application\nTerminated", "Configuration\nCorrupted",
     "Missing\nLicense", "USB Connected", "Needs to be\nsetup.\nBattery\nCharging")
 
+STATES = {
+    "updated": "Update Successful", "upgraded": "Upgrade Success",
+    "updating": "Update in progress", "learning": "Learning...",
+    "upgrading": "Firmware upgrade in\nprogress"}
+
 TITLE = "a screen's title, top left; about 120 pixels in the title font"
 CELL = ("a label beside one of the keys at the screen; about 58 pixels a line, two "
         "lines at most")
@@ -146,6 +151,8 @@ def _messages() -> list[po.Message]:
         message("clock.pm", "PM", CLOCK),
         *(message(f"notice.{number}", text, "A notice of the firmware's own: " + CENTRED)
           for number, text in enumerate(NOTICES)),
+        *(message(f"state.{name}", text, "An 890's or 895's while it is updated: " + CENTRED)
+          for name, text in STATES.items()),
     ]
 
 

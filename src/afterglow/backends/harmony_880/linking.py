@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import container, gspm
+from . import container
 
 CALL, SHOW, MAP, DRAW, SET = 0x7F, 0x7E, 0x72, 0x73, 0x80
 BANDS = 0x1F                     # the `1F` instruction: its operand's high byte says what
@@ -223,7 +223,7 @@ def _leads_to(node: Node) -> list[Node]:
     return out
 
 
-def link(image: Image, header: Node) -> bytes:
+def link(image: Image, header: Node, form: container.Form = container.ARCH_8) -> bytes:
     """The image ``header`` leads to: each block placed once, in the order it is first
     pointed at, blocks that follow another directly behind it, and the whole sealed."""
     followers: dict[int, Node] = {}
@@ -243,14 +243,14 @@ def link(image: Image, header: Node) -> bytes:
 
     def nowhere(target):
         return None if target is None else 0
-    placed, cursor = [], 0
+    placed, cursor = [], form.origin
     for node in order:
         if node.after is not None:
             continue
         while node is not None:
             node.start = cursor
             cursor += len(container.encode(container.Block(
-                cursor, node.kind, _resolved(image, node, nowhere))))
+                cursor, node.kind, _resolved(image, node, nowhere)), form))
             placed.append(node)
             node = followers.get(id(node))
     if len(placed) != len(order):
@@ -259,8 +259,8 @@ def link(image: Image, header: Node) -> bytes:
     out = bytearray()
     for node in placed:
         fields = _resolved(image, node, lambda target: None if target is None else target.start)
-        data = container.encode(container.Block(node.start, node.kind, fields))
-        if node.start != len(out):
+        data = container.encode(container.Block(node.start, node.kind, fields), form)
+        if node.start != form.origin + len(out):
             raise ValueError(f"the {node.kind} at {node.start:#x} moved while it was placed")
         out += data
-    return gspm.seal(bytes(out))
+    return form.seal(bytes(out))

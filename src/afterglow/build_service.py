@@ -76,9 +76,9 @@ class ConfigBuildService:
     def _build_result(self, project: dict):
         from . import backends, remotes, themes
 
-        # Which remote is this for, and may it be built? The same gate as writing
-        # (Remote.require_writable): an experimental profile is built and written, the
-        # Flash tab warning first; a read-only one is neither.
+        # Which remote is this for, and may it be built? An experimental profile is built
+        # and written, the Flash tab warning first; a read-only one is neither, and one
+        # whose profile turns writing off (`write_off`) is built and exported.
         profile = remotes.for_project(project)
         profile.require_buildable()
         backend = backends.for_profile(profile)
@@ -117,7 +117,9 @@ class ConfigBuildService:
             fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
-        self.log(f"Built {Path(result.artifact).name}. It is ready to write.")
+        ready = "It can be exported; writing to this remote is off" if profile.write_off \
+            else "It is ready to write"
+        self.log(f"Built {Path(result.artifact).name}. {ready}.")
         if self.record:
             log_build(result.artifact, profile, project)
         return result

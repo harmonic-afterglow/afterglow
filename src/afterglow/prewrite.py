@@ -196,9 +196,16 @@ def fits(plan: Plan) -> None:
 
 
 def file_checks(path) -> Plan:
-    """What needs no remote: the envelope and the backend's validator. Run on every
-    write, just before libconcord parses the file."""
+    """What needs no remote: the envelope, a profile that turns writing off (its
+    `write_off`) and the backend's validator. Run on every write, just before libconcord
+    parses the file."""
+    from . import remotes
     plan = read(path)
+    if plan.profile is not None and plan.profile.write_off:
+        try:
+            plan.profile.require_writable()
+        except remotes.NotWritable as exc:
+            raise Refused(str(exc)) from exc
     validate(plan)
     return plan
 

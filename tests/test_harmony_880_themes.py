@@ -15,8 +15,10 @@ from afterglow.backends.harmony_880 import artwork, backend, container, generate
 from afterglow.build_service import find_scaffold
 from test_harmony_880_build import household
 
-REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720")
+REMOTES = ("harmony-880", "harmony-885", "harmony-880-pro", "harmony-785", "harmony-720",
+           "harmony-890", "harmony-895")
 SIX_CELLS = ("harmony-785", "harmony-720")
+TEN = ("harmony-890", "harmony-895")
 SQUARE = """STARTFONT 2.1
 FONT -theme-square
 FONTBOUNDINGBOX 6 9 0 0
@@ -55,6 +57,7 @@ def built(project, remote="harmony-880", theme=None) -> dict:
 
 
 def drawn(image: bytes) -> set[str]:
+    image = backend.in_arch8(image)
     return {theming.digest(body) for body in theming._pictures(image, container.read(image))}
 
 
@@ -151,6 +154,25 @@ def test_an_880s_theme_works_on_a_785_without_its_frames(dusk, tmp_path):
         frame.unlink()
     shown = drawn(built(household("harmony-785"), "harmony-785", mine)["image"])
     assert own(mine, "background", "harmony-785") in shown
+
+
+@pytest.mark.parametrize("remote", TEN)
+def test_an_890s_theme_draws_its_own_marks_and_nothing_of_the_defaults(remote, tmp_path, home):
+    theme = demo_themes.harmony_890(tmp_path / "Dusk")
+    installed(home, theme, remote=remote)
+    image = built(household(remote), remote, theme)
+    shown = drawn(image["image"])
+    for role in ("background", "status/radio-sending", "status/signal-sending", "frame-left"):
+        assert own(theme, role, remote) in shown, role
+    assert not drawn(built(household(remote), remote)["image"]) & shown
+    assert not any("theme" in note for note in image["skipped"])
+    assert back(image["image"], home, remote).project["settings"]["theme_folder"] == "Dusk"
+
+
+def test_an_880s_theme_works_on_an_890(dusk):
+    shown = drawn(built(household("harmony-890"), "harmony-890", dusk)["image"])
+    assert own(dusk, "background", "harmony-890") in shown
+    assert own(dusk, "note", "harmony-880") not in shown       # it has no assistant
 
 
 def test_a_theme_draws_its_pictures_and_colours_and_nothing_of_the_defaults(dusk):

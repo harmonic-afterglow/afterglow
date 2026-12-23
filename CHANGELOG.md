@@ -118,6 +118,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   in an emulator with the 720's own firmware; **none has been written to a real remote**,
   so keep the backup it takes first.
   - A 785's project can be changed to a 720's. It is told which colour keys did something.
+- **Harmony 890 (experimental, without its wireless extender, and not written yet).** Read,
+  edited and built as the 880 is. **Nothing built for it has run anywhere**, on a remote or
+  in an emulator, so Flash is off for it: a build can be exported and looked at, and is not
+  written, from the Flash tab or as a file.
+  - Devices, activities, pages, keys, favourites, the remote's settings, your own background
+    and slide show, themes and translations, as on the 880. These remotes have no Remote
+    Assistant.
+  - Devices behind the wireless extender open with their names, keys and pages. Afterglow
+    cannot send their commands yet: opening the file, the device's editor and a build all
+    say so, and a project with nothing else to send is not built. Give such a device
+    infrared codes, from the library or learned, and the remote sends them itself.
+  - The keys view shows the 880's drawing, whose keys are the same.
+- **Harmony 895 (experimental, without its wireless extender, and not written yet).** The 890
+  with the 885's four colour keys: everything above is so for it too.
 - **Harmony 550 and 555: a device's own Sound and Picture pages can be arranged.** The
   device editor has a Sound and a Picture section: which buttons the page shows, in what
   order, under what text, and whether the device has the page. They were read and built

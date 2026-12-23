@@ -13,6 +13,7 @@ runs. A step is one of
     either VAR == byte          the next step if it holds, the one after it if not
     set VAR N                   write a variable
     load, store, over, keep, shown VAR      the number register and a variable
+    count VAR                   write a variable one more than it is
     map MAP by VAR              run what MAP has for the variable's value
     draw PROGRAM, run LIST
 
@@ -31,7 +32,8 @@ COMPARE = {"==": 0, "!=": 1, "<": 2, ">": 3, "<=": 4, ">=": 5, "s6": 6, "s7": 7}
 AGAINST = {"number": 0x70, "byte": 0x71}
 EITHER = 0x80                    # in a test's high byte: a second step for when it fails
 LOAD_BYTE = 0xFB
-REGISTER = {"load": 0xEF, "store": 0xED, "over": 0xEE, "keep": 0xEC, "shown": 0xF0}
+REGISTER = {"load": 0xEF, "store": 0xED, "over": 0xEE, "keep": 0xEC, "shown": 0xF0,
+            "count": 0xF2}
 
 
 def load(directory) -> dict:

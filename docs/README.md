@@ -12,6 +12,7 @@ Reference documentation for supported remote architectures and configuration for
 | [harmony_800/](harmony_800/README.md) | Harmony 800 (`harmony-800`) | `GSGD` image read from the 800's firmware |
 | [harmony_5xx/](harmony_5xx/ahcm.md) | Harmony 510-555 and Xbox 360 (`harmony-555`) | arch-9 `AHCM`: where it differs from arch 14 |
 | [harmony_880/](harmony_880/image.md) | Harmony 880, 885, 880 Pro, 785 and 720 (`harmony-880`) | arch-8 `TPTP`: where it differs from the One's, what a build keeps to, and what to do when a write goes wrong |
+| [harmony_880/](harmony_880/arch10.md) | Harmony 890 and 895 (`harmony-880`) | arch-10 `TPTP`: the 880's structures in another container, and the wireless extender. Built, never run, not written |
 | [harmony_688/](harmony_688/README.md) | Harmony 688, 676, 670, 659 and 620 (`harmony-688`) | arch-7 `BMBM` configuration: a program for the remote's interpreter |
 | [harmony_1000/](harmony_1000/configuration.md) | Harmony 1000 and 1000i (`harmony-1000`) | arch-11 `Config.EzHex` jar: Logitech's Java toolkit and serialised data |
 
@@ -51,6 +52,7 @@ Reference documentation for supported remote architectures and configuration for
 ### Harmony 880, 885, 880 Pro, 785 and 720 Format Documents
 
 - [image.md](harmony_880/image.md) — The arch-8 indexed image, whose builds have run only in an emulator: where it differs from the One's, commands, screens, text, keys, devices, activities, favourites, type icons, remote settings, the firmware's rules, recovery after a failed write, what an import leaves out
+- [arch10.md](harmony_880/arch10.md) — The 890's and 895's container: the header's order, the eleven starts, variables and their memory, the platform's differences, commands sent through the wireless extender, what is not known of writing
 
 ### Harmony 800 (`harmony-800`) Format Documents
 
