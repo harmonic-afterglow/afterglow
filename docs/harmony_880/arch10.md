@@ -81,12 +81,13 @@ files do.
 
 ### Variables and their memory
 
-A variable's record is: its width in bytes (1, or 2 for the digits being entered), its place
-in memory, a u16 that is always 0, its highest value, a signed 64-bit number and a u32 mark,
-both with the high byte first, and its changes. The number is -1, -2 and so on for the platform's variables, 0 for the location
-and the activity, and for a device's the number the device has in its owner's account: it
-is not taken over, and a build puts the device's place in the project there. The mark counts
-up through a file; what it is for is not known, and a build gives each variable one.
+A variable's record is: its width in bytes (1, or 2 for the digits being entered), its place in
+memory, a u16 that is always 0, its highest value, a signed 64-bit number and a u32 mark, both
+with the high byte first, and its changes. The number is -1, -2 and so on for the platform's
+variables, 0 for the location and the activity, and for a device's the number the device has in
+its owner's account: it is not taken over, and a build puts the device's place in the project
+there. The mark counts up through a file; what it is for is not known, and a build gives each
+variable one.
 
 The first 21 bytes of memory are the firmware's. Slot 16 has what the rest starts out as: a
 u32 count, 1,020 on an 890 and 1,023 on an 895, and that many bytes [observed]. The last
@@ -153,11 +154,11 @@ What Afterglow does with it:
 
 ## Rules
 
-`backends/harmony_880/arch10_rules.py` holds a build to the 880's rules, on the image laid out as the
-880's, and to what every file has alike: eleven starts, none of which switches the remote
-off; variables side by side in memory and none in the last bytes; starting values no higher
-than a variable goes; parameters that lead to the numbers; the radio's event answered. These
-are what the files have in common, not what the firmware checks: that has not been read.
+`backends/harmony_880/arch10_rules.py` holds a build to the 880's rules, on the image laid out
+as the 880's, and to what every file has alike: eleven starts, none of which switches the remote
+off; variables side by side in memory and none in the last bytes; starting values no higher than
+a variable goes; parameters that lead to the numbers; the radio's event answered. These are what
+the files have in common, not what the firmware checks: that has not been read.
 
 ## Writing
 
