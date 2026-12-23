@@ -157,3 +157,25 @@ def test_a_notice_longer_than_the_english_stays_on_the_screen():
     assert len(texts) == height // spacing and texts[-1].endswith("..")
     assert top >= 0 and top + spacing * len(texts) <= height
     assert platform_text._on_screen(["a", "b"], 64, spacing) == (["a", "b"], 58)
+
+
+@pytest.mark.parametrize("remote, skin", [
+    ("harmony-650", 71), ("harmony-650", 72), ("harmony-650", 75), ("harmony-700", None)],
+    ids=["600", "650", "665", "700"])
+def test_a_language_whose_file_is_put_in_is_offered_and_chosen(
+        remote, skin, qapp_or_skip, tmp_path, monkeypatch):
+    """The translators' README says a file is enough: Remote Settings offers it on every
+    arch-14 remote, named in its own language, and keeps it in the project."""
+    from afterglow.gui.tabs import SettingsTab
+    catalogue = _translated(remote, tmp_path, monkeypatch)
+    (tmp_path / "xx.po").rename(tmp_path / "fr.po")
+    assert catalogue.translations() == ["fr"]
+    settings = {"remote": remote, **({"skin": skin} if skin else {})}
+    tab = SettingsTab({"settings": settings, "devices": [], "activities": [], "assets": []})
+    tab.refresh()
+    offered = {tab.locale.itemText(at): tab.locale.itemData(at)
+               for at in range(tab.locale.count())}
+    assert offered == {"English": "enu", "Fran\u00e7ais": "fr"}
+    tab.locale.setCurrentIndex(tab.locale.findData("fr"))
+    tab.save()
+    assert tab.project["settings"]["locale"] == "fr"

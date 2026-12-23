@@ -154,6 +154,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Change model no longer saves protocol definitions nothing uses.** One copied in with
   a command from another device stayed when another model took that command's place. A
   definition a command still needs is kept.
+- **Harmony 600, 650, 665 and 700: a translation put in the locale folder is offered in
+  Remote Settings**, as on the One. It could be built in, but not chosen.
 
 ## [0.3.0] - 2026-12-22
 
