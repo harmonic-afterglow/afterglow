@@ -22,6 +22,11 @@ from ... import po
 
 DOMAIN = "harmony-1000"
 LOCALE_DIR = Path(__file__).resolve().parent / "locale"
+# a project from another remote names its language by Logitech's code; a catalogue its
+# gettext one
+LOCALES = {"enu": "en", "ptg": "pt", "deu": "de", "fra": "fr", "esp": "es", "ita": "it",
+           "nld": "nl", "dan": "da", "nor": "nb", "sve": "sv", "fin": "fi", "plk": "pl",
+           "rus": "ru"}
 # A scaffold label holding this, then a key, is a message of this catalogue.
 MARK = "@"
 
@@ -105,6 +110,11 @@ def _messages() -> list[po.Message]:
         po.Message("backlight.timeout", "Timeout Duration (seconds)",
                    "The Backlight screen, over the slider for how long the screen stays "
                    "lit: " + CAPTION),
+        po.Message("backlight.shortest", "10s",
+                   "Under the left end of that slider, ten seconds: about 40 pixels in "
+                   "12-pixel type"),
+        po.Message("backlight.longest", "60s",
+                   "Under its right end, sixty seconds: about 40 pixels in 12-pixel type"),
         po.Message("assistant.explain",
                    "For help with correcting a problem, turn on the Remote Assistant, "
                    "which will ask you for feedback.",
@@ -192,8 +202,9 @@ def translations() -> list[str]:
 
 def load(language: str | None, directory: Path | None = None) -> Words:
     """The words for ``language`` (a gettext code: ``pt``, or ``pt_PT``, which falls back
-    to ``pt``), from its catalogue; English when there is none."""
+    to ``pt``; or Logitech's, ``ptg``), from its catalogue; English when there is none."""
     folder = LOCALE_DIR if directory is None else Path(directory)
+    language = LOCALES.get(language, language) if language else None
     for code in ([language, language.split("_")[0].split("-")[0]] if language else []):
         path = folder / f"{code}.po"
         if path.is_file():
@@ -209,6 +220,13 @@ def load(language: str | None, directory: Path | None = None) -> Words:
 
 def for_project(project: dict) -> Words:
     return load((project.get("settings") or {}).get("locale"))
+
+
+def fell_back(project: dict) -> bool:
+    """Whether a project asks for a language no catalogue here has."""
+    asked = (project.get("settings") or {}).get("locale")
+    return bool(asked) and not LOCALES.get(asked, asked).startswith("en") \
+        and for_project(project).language == "en"
 
 
 def template() -> str:

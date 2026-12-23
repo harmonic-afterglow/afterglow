@@ -14,7 +14,7 @@ import datetime
 
 from ... import limits, project_devices
 from . import (activities, artwork, catalogue, clock, devices, gspm, helping, keys, rules,
-               wiring)
+               translation_room, wiring)
 from .linking import Image, Node, Number, link
 from .pages import CELLS, ROWS, Pages
 from .typeset import MOST_CODES, Fonts
@@ -53,7 +53,7 @@ class Builder:
     """One image being built. ``skipped`` collects what the remote cannot do."""
 
     def __init__(self, project: dict, directory, skin: int, *, words=None, library=None,
-                 when: datetime.datetime | None = None):
+                 when: datetime.datetime | None = None, theme=None):
         self.project = project
         self.settings = project.get("settings") or {}
         self.keypad, self.skin = keys.SKINS[skin], skin
@@ -61,7 +61,7 @@ class Builder:
         self.stamp = clock.stamp(when or datetime.datetime.now())
         self.year = (when or datetime.datetime.now()).year
         self.image = Image()
-        source, manifest = artwork.source(directory), artwork.manifest(directory)
+        source, manifest, unused = artwork.look(directory, theme)
         self.pictures = artwork.Pictures(source, manifest["pictures"])
         self.fonts = Fonts(source, manifest)
         self.pages = Pages(self.image, self.fonts, self.pictures, self.words,
@@ -71,7 +71,7 @@ class Builder:
                                      devices.protocol_library(project, library))
         planner = activities.Planner(project, self.devices, self.keypad)
         self.activities, self.off = planner.activities(), planner.switched_off()
-        self.skipped = planner.skipped
+        self.skipped = planner.skipped + unused
         self.skipped += [
             f"device {device.label!r}: this remote does not wait for a television's apps to "
             "start; its online inputs are chosen like the others"
@@ -82,6 +82,7 @@ class Builder:
                                 "translation for the project's language yet"
                                 + (", but for the clock's weekdays"
                                    if self.words.fell_back in catalogue.WEEKDAYS_IN else ""))
+        self.skipped += translation_room.notes(self.words, self.fonts, self.pages.layout)
         self.assistant = self.settings.get("remote_assistant", True) not in (False, "false")
         self.one_column = str(self.settings.get("menu_columns", "2")) == "1"
         self.icons = str(self.settings.get("menu_icons", "on")) != "off"

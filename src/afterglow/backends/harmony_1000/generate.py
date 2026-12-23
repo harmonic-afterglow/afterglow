@@ -17,7 +17,8 @@ button. A build writes the rest the way Logitech's server did:
 - every lookup of the running activity - which screen the Activities key, the cradle and
   the slideshow come back to - with an entry per activity;
 - every word of the fixed screens, in the project's language (catalogue.py), laid out
-  (text.py).
+  (text.py);
+- a theme's pictures and text colours, where the project names one (theming.py).
 
 Format reference: docs/harmony_1000/generating.md
 """
@@ -28,7 +29,7 @@ from pathlib import Path
 
 from ... import project_devices
 from . import activities as activity_plan
-from . import activity_screens, catalogue, config, jser, pictures, ssir_sequence
+from . import activity_screens, catalogue, config, jser, pictures, ssir_sequence, theming
 from . import devices as device_lowering
 from . import model as M
 from . import text as T
@@ -60,6 +61,8 @@ TILE_LINES = 2                     # a tile's name, under its picture
 
 
 BACKGROUND = f"{IMAGES}DefaultBackground (320x240).png"
+# the texts under the timeout slider's ends: flush with them, at the top of their boxes
+SLIDER_ENDS = ("backlight.shortest", "backlight.longest")
 SCREEN, SLIDES = (320, 240), 8                 # the owner's own pictures, and how many
 
 
@@ -150,7 +153,8 @@ def _shows_a_screen(step) -> bool:
 
 
 class Builder:
-    def __init__(self, project: dict, directory: Path, *, library=None, profile=None):
+    def __init__(self, project: dict, directory: Path, *, library=None, profile=None,
+                 theme: Path | None = None):
         if profile is None or not getattr(profile, "activity_screens", None):
             from ... import remotes
             profile = remotes.get("harmony-1000")
@@ -158,13 +162,18 @@ class Builder:
         self.pictures: dict[str, bytes] = {}      # the owner's, by name under image/
         self.project = project
         self.scaffold = Scaffold(directory)
+        self.look = theming.look(directory, theme)
+        self.look.dress(self.scaffold)
         self.words = catalogue.for_project(project)
         self.metrics = self.scaffold.metrics
         self.kit = M.Kit.collect(self.scaffold.context, *self.scaffold.menus.values())
         self.devices, self.skipped = device_lowering.lower(project, library=library)
         self.activities, self.off, skipped = activity_plan.plan(
             project, self.devices, profile)
-        self.skipped += skipped
+        self.skipped += skipped + self.look.notes
+        if catalogue.fell_back(project):
+            self.skipped.append("the remote's own words are in English: there is no "
+                                "translation for the project's language yet")
         # The devices in the order of their numbers in SsIr.bin, which is Off's order. The
         # firmware keeps a queue for each device: it sends the first one's code, then goes
         # round the others by number, whatever order they were asked in.
@@ -327,10 +336,7 @@ class Builder:
         lines, xs, ys = T.layout(self.metrics, words,
                                  T.Box(box["x"], box["y"], box["width"], box["height"]),
                                  style["size"], bool(style["style"] & 1), place, most)
-        missing = self.metrics.missing(words)
-        if missing:
-            self.skipped.append(f"{words!r}: the remote's font has no "
-                                f"{''.join(sorted(missing))!r}; it draws a box")
+        self.look_for_boxes(words)
         values["m_wholeText"] = jser.JString(words)
         values["m_Text"] = jser.JArray(values["m_Text"].desc, [jser.JString(s) for s in lines])
         values["m_textLineX"] = jser.JArray(values["m_textLineX"].desc, list(xs))
@@ -338,17 +344,37 @@ class Builder:
         values["m_font"] = jser.JArray(values["m_font"].desc, [font] * len(lines))
         values["m_lines"] = len(lines)
 
+    def _flush(self, render, right: bool) -> None:
+        """Move a line laid out in the middle of its box to its left or right edge."""
+        values = render.data[0].values
+        style, box = values["m_font"].items[0].values(), values["m_TextOffsets"].values()
+        spare = box["width"] - self.metrics.width(str(values["m_Text"].items[0]),
+                                                  style["size"], bool(style["style"] & 1))
+        values["m_textLineX"] = jser.JArray(values["m_textLineX"].desc,
+                                            [box["x"] + (spare if right else 0)])
+
+    def look_for_boxes(self, words: str) -> None:
+        missing = self.metrics.missing(words)
+        said = f"{words!r}: the remote's font has no {''.join(sorted(missing))!r}; it draws a box"
+        if missing and said not in self.skipped:       # once, however many screens show it
+            self.skipped.append(said)
+
     def translate(self, root) -> None:
         for value in M.walk(root):
             if value.classname.endswith("FontRenderImp"):
                 said = value.values().get("m_wholeText")
                 words = self.words.marked(str(said)) if said is not None else None
-                if words is not None:
+                if words is not None and str(said)[len(catalogue.MARK):] in SLIDER_ENDS:
+                    self.lay_out(value, words, T.TOP)
+                    self._flush(value, right=str(said).endswith(".longest"))
+                elif words is not None:
                     self.lay_out(value, words)
             elif value.classname.endswith("PageChangerImp"):
                 for part in value.data:
                     if "m_format" in part.values:
-                        part.values["m_format"] = jser.JString(self.words("pages.format"))
+                        words = self.words("pages.format")
+                        self.look_for_boxes(words)
+                        part.values["m_format"] = jser.JString(words)
 
     # -- screens --
     def image_index(self, name: str) -> int:
@@ -854,7 +880,8 @@ class Builder:
         stamp = (when.year, when.month, when.day, when.hour, when.minute, when.second)
         out = config.Configuration()
         for name, path in self.scaffold.platform:
-            data = path.read_bytes()
+            name = self.look.renamed.get(name, name)
+            data = self.look.files.get(name) or path.read_bytes()
             if name == config.MANIFEST:
                 data = manifest(data, skin=settings.get("skin"), when=when)
             out.put(name, data, stamp)
@@ -890,10 +917,10 @@ def manifest(data: bytes, *, skin=None, when=None) -> bytes:
     return "\r\n".join(out).encode("latin1")
 
 
-def build(project: dict, *, directory: Path, library=None,
-          profile=None) -> tuple[bytes, list[str]]:
+def build(project: dict, *, directory: Path, library=None, profile=None,
+          theme: Path | None = None) -> tuple[bytes, list[str]]:
     """(the configuration's bytes, what was skipped and why)."""
-    builder = Builder(project, directory, library=library, profile=profile)
+    builder = Builder(project, directory, library=library, profile=profile, theme=theme)
     configuration = builder.build()
     return config.write(configuration), builder.skipped
 

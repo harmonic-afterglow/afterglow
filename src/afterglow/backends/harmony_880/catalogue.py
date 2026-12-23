@@ -20,7 +20,8 @@ DOMAIN = "harmony-880"
 LOCALE_DIR = Path(__file__).resolve().parent / "locale"
 # a project's language (settings.locale) uses Logitech's codes; a catalogue its gettext one
 LOCALES = {"enu": "en", "esp": "es", "rus": "ru", "deu": "de", "nld": "nl", "dan": "da",
-           "fin": "fi", "ita": "it", "sve": "sv"}
+           "fin": "fi", "ita": "it", "sve": "sv", "fra": "fr", "nor": "nb", "plk": "pl",
+           "ptg": "pt"}
 
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
           "September", "October", "November", "December")
@@ -158,8 +159,10 @@ class Words:
         message = _ENGLISH[key]
         found = self.catalogue.get(key, message.text) if self.catalogue else None
         part, _dot, number = key.partition(".")
-        if part == "weekday" and self.fell_back in WEEKDAYS_IN:
-            return WEEKDAYS_IN[self.fell_back][int(number)]
+        if part == "weekday" and (self.fell_back or found is None):
+            days = WEEKDAYS_IN.get(self.fell_back or self.language)
+            if days:
+                return days[int(number)]
         text = message.text if found is None else found
         if not message.brace_format:
             return text
@@ -178,9 +181,11 @@ def translations() -> list[str]:
 
 
 def load(language: str | None) -> Words:
-    """The words for a gettext code (``fi``) or a project's Logitech code (``fin``);
-    English when it has no catalogue."""
+    """The words for a gettext code (``fi``; ``pt_PT`` finds ``pt``) or a project's
+    Logitech code (``fin``); English when it has no catalogue."""
     language = LOCALES.get(language, language) if language else "en"
+    if not (LOCALE_DIR / f"{language}.po").is_file():
+        language = language.replace("-", "_").split("_")[0]
     path = LOCALE_DIR / f"{language}.po"
     fell_back = None
     if not path.is_file():
@@ -207,8 +212,30 @@ def english_catalogue(existing: str | None = None) -> str:
     return po.template(MESSAGES, DOMAIN, answers, "en")
 
 
-def language_of(clock_words: set[str]) -> str | None:
-    """The project's code of the language a clock's weekdays are in, where it is known."""
+def wordings(*keys: str) -> list[str]:
+    """What English and every translation say for ``keys``, their fields left in."""
+    said = [_ENGLISH[key].text for key in keys]
+    for words in map(load, ("en", *translations())):
+        said += [found for key in keys if words.catalogue
+                 and (found := words.catalogue.get(key, _ENGLISH[key].text))]
+    return list(dict.fromkeys(said))
+
+
+def language_of(shown: set[str]) -> str | None:
+    """The language of what a remote shows, its titles and its clock's words: the code of
+    the translation more of whose words are there than of the English for them; else, by
+    the weekdays, a project's code for English or a language that has only those here."""
+    best, most = None, 0
+    for code in translations():
+        words = load(code)
+        pairs = [(words(key), message.text) for key, message in _ENGLISH.items()
+                 if not message.brace_format and words(key) != message.text]
+        ahead = sum(own in shown for own, _english in pairs) \
+            - sum(english in shown for _own, english in pairs)
+        if ahead > most:
+            best, most = code, ahead
+    if best:
+        return best
     days = {"en": WEEKDAYS, **WEEKDAYS_IN}
-    found = next((code for code, names in days.items() if set(names) <= clock_words), None)
+    found = next((code for code, names in days.items() if set(names) <= shown), None)
     return next((code for code, name in LOCALES.items() if name == found), None)

@@ -2,6 +2,16 @@
  "schema": "afterglow-scaffold-assets/1",
  "remote": "harmony-880",
  "extractor": "tools/harmony_880_extract_assets.py",
+ "theme_files": [
+  "THEME.md",
+  "NOTICE.md",
+  "images",
+  "fonts/galmuri/GalmuriAfterglow9.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow9-Bold.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow11-Bold.bdf.gz",
+  "fonts/galmuri/GalmuriAfterglow7.bdf.gz",
+  "fonts/galmuri/OFL.txt"
+ ],
  "layout": {
   "bar": {
    "height": 12,

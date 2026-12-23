@@ -12,13 +12,12 @@ from __future__ import annotations
 import re
 
 from .. import help_inputs
-from . import keys
+from . import catalogue, keys
 from .reading import CUT, WRITE
 
-# as Logitech's software asks it, in English, German and Dutch; each with the device, the
-# state and the value
+# as Logitech's software asks it in German and Dutch, beside the catalogue's own words in
+# English and every translation; each with the device, the state and the value
 QUESTIONS = (
-    "Is the {device} {state} set to {value}?", "Now is the {device} {state} set to {value}?",
     "Ist {device} {state} auf {value} gesetzt?",
     "Ist {device} {state} jetzt auf {value} gesetzt?",
     "Is de modus {state} van uw {device} ingesteld op {value}?",
@@ -58,6 +57,7 @@ def apply(reader) -> None:
     """Name the states and values the activities' Help asks about, and the inputs that
     set them. ``reader`` is importing.Activities."""
     found: dict[tuple[int, str, str], str] = {}
+    questions = (*catalogue.wordings("help.state", "help.now-state"), *QUESTIONS)
     for ordinal in reader.starts():
         hooks = reader.hooks(reader.contexts[ordinal])
         wanted = []
@@ -68,14 +68,14 @@ def apply(reader) -> None:
                      if step[0] == "state"]
             wanted += [(device, state, value, [
                 _pattern(question, reader.devices[device]["label"], state)
-                for question in QUESTIONS]) for _kind, state, value in named]
+                for question in questions]) for _kind, state, value in named]
             inputs = (reader.devices.get(device) or {}).get("inputs") or []
             if kind != "input" or step[2] >= len(inputs) or len(inputs[step[2]]) < 2 \
                     or not isinstance(inputs[step[2]][1], list):
                 continue
             own = reader.devices[device]
             wanted += [(device, state, value, [
-                _pattern(question, own["label"], state) for question in QUESTIONS])
+                _pattern(question, own["label"], state) for question in questions])
                 for state, value in after(own, inputs[step[2]][1]).items()]
         if not wanted:
             continue
