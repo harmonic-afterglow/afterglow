@@ -353,7 +353,7 @@ def test_the_scaffold_carries_no_owner_and_no_words():
         for value in M.walk(jser.read_object(path.read_bytes())):
             if value.classname.endswith("FontRenderImp"):
                 said = value.values().get("m_wholeText")
-                assert said is None or str(said) in ("", "60s", "10s") or \
+                assert said is None or str(said) == "" or \
                     catalogue.ENGLISH.marked(str(said)) is not None, (path.name, str(said))
 
 

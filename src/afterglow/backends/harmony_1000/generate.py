@@ -61,6 +61,8 @@ TILE_LINES = 2                     # a tile's name, under its picture
 
 
 BACKGROUND = f"{IMAGES}DefaultBackground (320x240).png"
+# the texts under the timeout slider's ends: flush with them, at the top of their boxes
+SLIDER_ENDS = ("backlight.shortest", "backlight.longest")
 SCREEN, SLIDES = (320, 240), 8                 # the owner's own pictures, and how many
 
 
@@ -169,6 +171,9 @@ class Builder:
         self.activities, self.off, skipped = activity_plan.plan(
             project, self.devices, profile)
         self.skipped += skipped + self.look.notes
+        if catalogue.fell_back(project):
+            self.skipped.append("the remote's own words are in English: there is no "
+                                "translation for the project's language yet")
         # The devices in the order of their numbers in SsIr.bin, which is Off's order. The
         # firmware keeps a queue for each device: it sends the first one's code, then goes
         # round the others by number, whatever order they were asked in.
@@ -331,10 +336,7 @@ class Builder:
         lines, xs, ys = T.layout(self.metrics, words,
                                  T.Box(box["x"], box["y"], box["width"], box["height"]),
                                  style["size"], bool(style["style"] & 1), place, most)
-        missing = self.metrics.missing(words)
-        if missing:
-            self.skipped.append(f"{words!r}: the remote's font has no "
-                                f"{''.join(sorted(missing))!r}; it draws a box")
+        self.look_for_boxes(words)
         values["m_wholeText"] = jser.JString(words)
         values["m_Text"] = jser.JArray(values["m_Text"].desc, [jser.JString(s) for s in lines])
         values["m_textLineX"] = jser.JArray(values["m_textLineX"].desc, list(xs))
@@ -342,17 +344,37 @@ class Builder:
         values["m_font"] = jser.JArray(values["m_font"].desc, [font] * len(lines))
         values["m_lines"] = len(lines)
 
+    def _flush(self, render, right: bool) -> None:
+        """Move a line laid out in the middle of its box to its left or right edge."""
+        values = render.data[0].values
+        style, box = values["m_font"].items[0].values(), values["m_TextOffsets"].values()
+        spare = box["width"] - self.metrics.width(str(values["m_Text"].items[0]),
+                                                  style["size"], bool(style["style"] & 1))
+        values["m_textLineX"] = jser.JArray(values["m_textLineX"].desc,
+                                            [box["x"] + (spare if right else 0)])
+
+    def look_for_boxes(self, words: str) -> None:
+        missing = self.metrics.missing(words)
+        said = f"{words!r}: the remote's font has no {''.join(sorted(missing))!r}; it draws a box"
+        if missing and said not in self.skipped:       # once, however many screens show it
+            self.skipped.append(said)
+
     def translate(self, root) -> None:
         for value in M.walk(root):
             if value.classname.endswith("FontRenderImp"):
                 said = value.values().get("m_wholeText")
                 words = self.words.marked(str(said)) if said is not None else None
-                if words is not None:
+                if words is not None and str(said)[len(catalogue.MARK):] in SLIDER_ENDS:
+                    self.lay_out(value, words, T.TOP)
+                    self._flush(value, right=str(said).endswith(".longest"))
+                elif words is not None:
                     self.lay_out(value, words)
             elif value.classname.endswith("PageChangerImp"):
                 for part in value.data:
                     if "m_format" in part.values:
-                        part.values["m_format"] = jser.JString(self.words("pages.format"))
+                        words = self.words("pages.format")
+                        self.look_for_boxes(words)
+                        part.values["m_format"] = jser.JString(words)
 
     # -- screens --
     def image_index(self, name: str) -> int:

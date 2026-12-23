@@ -136,8 +136,8 @@ Assistant notice, an Assistant question), and a build clones and fills them.
 
 ## Words
 
-The project's `settings.locale` picks `locale/<code>.po` (`pt_PT` finds `pt.po`), English
-otherwise. Each `@<message>` label is laid out in its own box (text.py, [text.md](text.md)),
+The project's `settings.locale` picks `locale/<code>.po` (`pt_PT` and Logitech's `ptg` find
+`pt.po`), English otherwise, which the build's log says. Each `@<message>` label is laid out in its own box (text.py, [text.md](text.md)),
 as are names: titles at the top, buttons centred, tiles from the bottom up, two lines at
 most. The page counter's format (`%# of %$`) is a message too. A Help or Assistant prompt is
 a message with the device's and input's names put in (`%$`, `%#`), laid out the same way.

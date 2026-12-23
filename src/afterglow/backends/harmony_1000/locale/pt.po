@@ -167,6 +167,16 @@ msgctxt "backlight.timeout"
 msgid "Timeout Duration (seconds)"
 msgstr "Desliga-se após (segundos)"
 
+#. Under the left end of that slider, ten seconds: about 40 pixels in 12-pixel type
+msgctxt "backlight.shortest"
+msgid "10s"
+msgstr "10s"
+
+#. Under its right end, sixty seconds: about 40 pixels in 12-pixel type
+msgctxt "backlight.longest"
+msgid "60s"
+msgstr "60s"
+
 #. The Remote Assistant screen, above its switch; about 250 pixels a line in 12-pixel type, five lines
 msgctxt "assistant.explain"
 msgid "For help with correcting a problem, turn on the Remote Assistant, which will ask you for feedback."

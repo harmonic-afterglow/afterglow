@@ -49,7 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from afterglow.backends.harmony_1000 import catalogue, config, jser  # noqa: E402
+from afterglow.backends.harmony_1000 import catalogue, config, generate, jser  # noqa: E402
 from afterglow.backends.harmony_1000 import model as M  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,7 +104,8 @@ WORDS = {
     "A desligar o sistema... \\n Mantenha o controlo remoto apontado para o sistema.":
         "power-off.stopping",
     "Ajuda": "topbar.help",
-    "60s": None, "10s": None,          # numbers: kept as they are
+    "10s": "backlight.shortest",
+    "60s": "backlight.longest",
 }
 STARTING = {"Starting Activity... \\n Please keep your remote pointed at your system.":
             "activity.starting"}
@@ -371,11 +372,9 @@ def mark_words(root, words: dict, where: str) -> None:
                 continue
             if str(text) not in words:
                 raise SystemExit(f"{where}: no message for the label {str(text)!r}")
-            key = words[str(text)]
-            if key is None:
-                continue
-            values["m_textAlignY"] = placement(values)
-            values["m_wholeText"] = jser.JString(catalogue.MARK + key)
+            if words[str(text)] not in generate.SLIDER_ENDS:      # a build knows their place
+                values["m_textAlignY"] = placement(values)
+            values["m_wholeText"] = jser.JString(catalogue.MARK + words[str(text)])
             values["m_Text"] = jser.JArray(values["m_Text"].desc, [jser.JString("")])
             for name in ("m_textLineX", "m_textLineY"):
                 values[name] = jser.JArray(values[name].desc, [0])
@@ -737,7 +736,7 @@ def main(argv) -> int:
         for value in M.walk(root):
             if value.classname.endswith("FontRenderImp"):
                 said = value.values().get("m_wholeText")
-                if said is not None and str(said) not in ("", "60s", "10s") and \
+                if said is not None and str(said) != "" and \
                         catalogue.ENGLISH.marked(str(said)) is None:
                     raise SystemExit(f"{stream_name} has the unmarked label {str(said)!r}")
         left = {s for s in M.strings(root) if not s.startswith("themes/")
