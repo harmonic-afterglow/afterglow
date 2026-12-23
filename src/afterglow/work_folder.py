@@ -80,6 +80,26 @@ def _unlock(handle) -> None:
         pass
 
 
+def hold(path):
+    """Open the lock file at `path` (made if it is not there) and take its lock for as
+    long as the handle stays open; None if another process has it. The system lets go of
+    it when the process ends however it ends. Raises if the file cannot be opened."""
+    handle = open(path, "a+b")
+    if sys.platform == "win32":
+        handle.write(b"\0")
+        handle.flush()
+    if _lock(handle):
+        return handle
+    handle.close()
+    return None
+
+
+def let_go(handle) -> None:
+    """Unlock and close what `hold` gave, so that the file can be removed."""
+    _unlock(handle)
+    handle.close()
+
+
 def folder() -> Path:
     """This process's folder, made (and locked) the first time it is asked for."""
     with _guard:
@@ -97,11 +117,7 @@ def folder() -> Path:
             path = Path(tempfile.mkdtemp(prefix=f"{FALLBACK}{os.getpid()}-"))
         handle = None
         try:
-            handle = open(path / LOCK, "a+b")
-            if sys.platform == "win32":
-                handle.write(b"\0")
-                handle.flush()
-            _lock(handle)
+            handle = hold(path / LOCK)
         except OSError as exc:
             LOG.warning("work folder: no lock in %s (%s)", path, exc)
         _mine.update(path=path, handle=handle)
