@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from copy import deepcopy
 
-from . import ir_protocol, project_devices, remotes
+from . import ir_protocol, ir_signal, project_devices, remotes
 from .problems import say, sentence_start
 
 LOG = logging.getLogger(__name__)
@@ -593,7 +593,10 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
                 details=f"{device.get('label')!r} / {vital[0]}: {reason}")
     out, report = deepcopy(project), []
     _signals(out, target, report)
-    reasons = {str(device.get("id")): commands[0][1] for device, commands in lost}
+    # a device controlled through a wireless extender may lose every command it has
+    reasons = {str(device.get("id")): commands[0][1] for device, commands in lost
+               if any(ir_signal.through_extender((device.get("signals") or {}).get(name) or {})
+                      for name, _reason in commands)}
     silent = [device for device in out.get("devices") or [] if not device.get("signals")
               and str(device.get("id")) in reasons]
     if silent and not any(device.get("signals") for device in out["devices"]):
