@@ -193,6 +193,14 @@ def normalise(spec: dict) -> dict:
     return out
 
 
+def through_extender(signal: dict) -> bool:
+    """Whether a native-only command is one a remote hands to its wireless extender: the
+    extender keeps the code, so no file of the remote's says what it is."""
+    return signal.get("kind") == "backend-opaque" and any(
+        isinstance(native, dict) and "extender" in native
+        for native in (signal.get("native") or {}).values())
+
+
 def validate(spec: dict) -> None:
     """Reject ambiguous signals before a backend tries to compile them."""
     if spec.get("schema") != SCHEMA:

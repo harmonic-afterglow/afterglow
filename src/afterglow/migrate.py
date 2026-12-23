@@ -532,6 +532,7 @@ def unsendable(project, target) -> list[tuple[dict, list[tuple[str, str]]]]:
 # ("an opaque command from another remote has no meaning to lower"). What the person
 # reads is one of these; the backend's reason goes to the log.
 _PLAIN_REASONS = (
+    (("extender",), "it goes through the wireless extender, which Afterglow cannot use yet"),
     (("opaque",), "its code is in another remote's own format"),
     (("unmodulated", "without a carrier"),
      "it is sent without a carrier, which this remote cannot do"),
@@ -592,7 +593,17 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
                 details=f"{device.get('label')!r} / {vital[0]}: {reason}")
     out, report = deepcopy(project), []
     _signals(out, target, report)
-    return out, [row["sentence"] for row in report]
+    reasons = {str(device.get("id")): commands[0][1] for device, commands in lost}
+    silent = [device for device in out.get("devices") or [] if not device.get("signals")
+              and str(device.get("id")) in reasons]
+    if silent and not any(device.get("signals") for device in out["devices"]):
+        from .problems import Problem
+        raise Problem(say("build.nothing_to_send", model=_named(target, project),
+                          reason=plain_reason(reasons[str(silent[0].get("id"))])))
+    return out, [say("left_out.device", device=f"'{device.get('label')}'",
+                     model=_named(target, project),
+                     reason=plain_reason(reasons[str(device.get("id"))]))
+                 for device in silent] + [row["sentence"] for row in report]
 
 
 def _named(target, project) -> str:
