@@ -32,6 +32,9 @@ MH_MAGIC_64 = 0xFEEDFACF
 LC_VERSION_MIN_MACOSX = 0x24
 LC_BUILD_VERSION = 0x32
 PLATFORM_MACOS = 1
+# A Java class file (the Harmony 1000's scaffold holds some) begins with FAT_MAGIC too. The
+# number after it is its version there, 45 or more, and the slice count in a universal file.
+FIRST_JAVA_VERSION = 45
 CPU_NAMES = {7: "i386", 0x01000007: "x86_64", 0x0100000C: "arm64"}
 
 
@@ -66,6 +69,8 @@ def minimums(data: bytes) -> list[tuple[str, tuple[int, int, int]]]:
     magic = struct.unpack_from(">I", data)[0]
     if magic in (FAT_MAGIC, FAT_MAGIC_64):
         count = struct.unpack_from(">I", data, 4)[0]
+        if magic == FAT_MAGIC and count >= FIRST_JAVA_VERSION:
+            return []
         width = 32 if magic == FAT_MAGIC_64 else 20
         found = []
         for index in range(count):
