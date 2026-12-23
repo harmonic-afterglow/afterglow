@@ -76,7 +76,7 @@ msgstr "Любими:"
 #. An activity's Favorites list, which Media shows: its heading, from the left, when every favorite is a channel - the 659's own words; 84 pixels
 msgctxt "favorites.channels"
 msgid "Fav. Channels:"
-msgstr "Любими канали:"
+msgstr "Люб. канали:"
 
 #. A device's Sound page, under its name; 84 pixels
 msgctxt "page.sound-mode"

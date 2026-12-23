@@ -21,7 +21,8 @@ it lacks, or draws outside the eight rows, is drawn from Galmuri Afterglow 7 688
 of capitals alone still draws every translation.
 
 Both fonts in a configuration are drawn from the one face: font 1 as it is, and font 0,
-the bold, by drawing each glyph again one column to the right, as the remote's own bold is.
+the bold, with each stroke a column wider; a letter whose gaps that would close is made
+wider instead, as in the remote's own bold.
 See `fonts/README.md` for how the face was fitted to the remote's eight rows.
 
 `tools/harmony_688_extract_pictures.py` writes the logo again from a real configuration.

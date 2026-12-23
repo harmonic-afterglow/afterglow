@@ -121,10 +121,3 @@ def glyph_columns(glyph: dict) -> bytes:
             if on:
                 columns[glyph["x"] + x] |= 1 << (TOP_ROW - height)
     return bytes(columns)
-
-
-def emboldened(columns: bytes) -> bytes:
-    """Each column drawn again one to the right, as the bold of the 688's own fonts is."""
-    if not any(columns):
-        return columns
-    return bytes(a | b for a, b in zip(columns + b"\0", b"\0" + columns))

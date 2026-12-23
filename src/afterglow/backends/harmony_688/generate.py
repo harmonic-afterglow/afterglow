@@ -21,6 +21,7 @@ import functools
 import json
 
 from ... import activity_layouts, bdf, ir_protocol, paths, project_devices
+from ...bold import glyph as emboldened
 from ...limits import Limit
 from ...limits import check as check_counts
 from . import activities as activity_plans
@@ -245,6 +246,24 @@ def _cannot_show_in(text: str):
                        characters=", ".join(f"'{c}'" for c in bad) or "?"))
 
 
+def _columns(face: bdf.Bitmap, char: str, bold: bool) -> bytes | None:
+    """A character as the remote draws it, in bold (afterglow.bold) or as it is; None when the
+    face lacks it, ValueError when it draws it outside the remote's rows."""
+    glyph = face.glyph(char)
+    if glyph is None:
+        return None
+    columns = drawing.glyph_columns(glyph)
+    if not bold:
+        return columns
+
+    def regular(other: str) -> bytes | None:
+        try:
+            return _columns(face, other, False)
+        except (ValueError, IndexError):
+            return None
+    return emboldened(char, columns, regular)
+
+
 def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[bytes | None]:
     """A glyph for each byte a label can hold: its Latin-1 character, or the letter the
     build's code page gave it."""
@@ -252,21 +271,13 @@ def _font(face: bdf.Bitmap, bold: bool, page: CodePage | None = None) -> list[by
     glyphs: list[bytes | None] = []
     for code in range(bmbm.GLYPH_CODES):
         char = page.char(code)
-        glyph = face.glyph(char) if char is not None else None
-        if glyph is None and char in page.extra:
-            raise _cannot_show(char)
-        if glyph is None:
-            glyphs.append(None)
-            continue
         try:
-            columns = drawing.glyph_columns(glyph)
+            columns = _columns(face, char, bold) if char is not None else None
         except (ValueError, IndexError):
-            if char in page.extra:
-                raise _cannot_show(char) from None
-            glyphs.append(None)
-            continue
-        columns = drawing.emboldened(columns) if bold else columns
-        glyphs.append(bytes((len(columns),)) + columns)
+            columns = None
+        if columns is None and char in page.extra:
+            raise _cannot_show(char)
+        glyphs.append(None if columns is None else bytes((len(columns),)) + columns)
     return glyphs
 
 
@@ -293,8 +304,8 @@ SOFT_HYPHEN = "\u00ad"
 
 
 def _width(face: bdf.Bitmap, text: str, bold: bool) -> int:
-    widths = [len(drawing.glyph_columns(face.glyph(c))) + bold for c in text
-              if c != SOFT_HYPHEN and face.glyph(c)]
+    drawn = [_columns(face, char, bold) for char in text if char != SOFT_HYPHEN]
+    widths = [len(columns) for columns in drawn if columns is not None]
     return sum(widths) + len(widths) - 1 if widths else 0
 
 
@@ -368,11 +379,10 @@ def _picture(face: bdf.Bitmap, lines: list[tuple[int, int, str, bool]]) -> bytes
     pages = [[0] * drawing.WIDTH for _ in range(6)]
     for page, x, text, bold in lines:
         for char in text:
-            glyph = face.glyph(char)
-            if glyph is None:
+            columns = _columns(face, char, bold)
+            if columns is None:
                 continue
-            columns = drawing.glyph_columns(glyph)
-            for column in drawing.emboldened(columns) if bold else columns:
+            for column in columns:
                 if x < drawing.WIDTH:
                     pages[page][x] |= column
                 x += 1
@@ -1144,13 +1154,12 @@ def _question(face, segments, yes, no, screen_keys, text,
               words: catalogue.Words = catalogue.ENGLISH) -> tuple:
     """A type 9 screen: up to four lines of the question, then Yes and No. A word too
     wide for a line is cut onto the next, unless that takes a fifth line: then it runs
-    past the line's end."""
+    past the line's end, and so does whatever a fifth line would still hold."""
     lines = wrapped_lines(face, segments, bold=True)
     if len(lines) > 4:
         lines = wrapped_lines(face, segments, bold=True, cut=False)
-    if len(lines) > 4:
-        asked = " ".join(" ".join(segment) for segment in segments)
-        raise ValueError(f"{asked!r} does not fit a Harmony 688 question")
+    if len(lines) > 4:                               # a long name's: past the edge, but whole
+        lines = [*lines[:3], "".join(lines[3:])]
     lines += [""] * (4 - len(lines))
     items = [(op(0), text(line)) for line in lines] + [(yes, text(words("answer.yes"))),
                                                        (no, text(words("answer.no")))]

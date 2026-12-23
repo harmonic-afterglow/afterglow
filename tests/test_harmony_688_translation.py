@@ -8,6 +8,7 @@ from datetime import datetime
 import pytest
 
 from afterglow import po
+from afterglow.bold import smeared
 from afterglow.backends.harmony_688 import (backend, bmbm, drawing, catalogue, generate, importing,
                                             keys, reading)
 from test_harmony_688_generate import BUILT, receiver, television, watching
@@ -118,7 +119,7 @@ def test_a_question_breaks_as_logitech_breaks_it():
     assert generate.wrapped(face, ["Ist", "der", "Fernseher", "aus?"], True) == [
         "Ist der", " Fernseher aus?"]
     lines = asked("W" * 20)
-    assert lines == ["Now is the", " " + "W" * 11, "W" * 9, " off?"]
+    assert lines == ["Now is the", " " + "W" * 10, "W" * 10, " off?"]
     assert all(generate._width(face, line, True) <= 84 for line in lines)
 
 
@@ -245,3 +246,60 @@ def test_logitechs_english_configurations_are_read_as_english(name):
     found, notes = importing.read_project(payload(name), keys.SKINS[skin(name)])
     assert "locale" not in found["settings"]
     assert not [note for note in notes if "own words" in note]
+
+
+@pytest.mark.parametrize("language", ["en", *catalogue.translations()])
+def test_every_bold_word_of_the_remotes_own_fits_its_screen(language):
+    """Bold letters are up to three columns wider than the regular ones: a heading a
+    translation makes too wide would be drawn in English instead."""
+    face, words = generate.default_face(), catalogue.load(language)
+    for key in ("activities.title", "favorites.title", "favorites.channels",
+                "page.sound-mode", "page.picture-mode", "layout.sound", "layout.picture",
+                "keymap.button", "keymap.action", "keymap.exit"):
+        assert generate._width(face, words(key), True) <= drawing.WIDTH, key
+    for key in ("answer.yes", "answer.no"):
+        assert generate._width(face, words(key), True) <= 40, key
+    for key in ("help.is-off", "help.now-off", "help.is-on", "help.now-on", "help.is-input",
+                "help.now-input", "help.fixed", "tour.hide"):
+        fields = {name: value for name, value in (("device", "Kitchen TV"), ("input", "HDMI 1"))
+                  if f"{{{name}}}" in catalogue._ENGLISH[key].text}
+        lines = generate.wrapped_lines(face, words.tokens(key, **fields), bold=True)
+        assert len(lines) <= 4 and all(
+            generate._width(face, line, True) <= drawing.WIDTH for line in lines), key
+
+
+@pytest.mark.parametrize("keypad", keys.SKINS.values(), ids=lambda keypad: keypad.name)
+@pytest.mark.parametrize("language", ["en", *catalogue.translations()])
+def test_a_configuration_built_with_the_earlier_bold_reads_the_same(
+        keypad, language, monkeypatch):
+    """Builds before 24 December 2026 drew bold by doubling every column: their key maps,
+    whose "Button:" says a picture names a command, are still read, in Cyrillic too."""
+    def built():
+        return generate.platform(BUILT, [television(), receiver()], activities=[watching()],
+                                 keypad=keypad, words=catalogue.load(language))
+    now = built()
+    monkeypatch.setattr(generate, "emboldened", lambda _char, columns, _regular: smeared(columns))
+    before = built()
+    assert before != now
+    read, notes = importing.read_project(before, keypad)
+    assert (read, notes) == importing.read_project(now, keypad)
+    # every word of a key map, bold ones too, is one the fonts it is read with explain
+    for built in (before, now):
+        config = reading.read(built)
+        bold, regular = importing._reading_fonts(config, catalogue.every_language())
+        page = config.screens[importing.Importer(config, keypad).program.shown(next(
+            screen.keys[keypad.map] for screen in config.screens
+            if (screen.keys.get(keypad.map) or (0, 0))[0] == generate.SHOW))]
+        for item in page.items:
+            if item.bitmap:
+                said = [reading.text_in(item.bitmap, row, font)
+                        for row, font in ((0, bold), (1, regular), (2, bold), (3, regular))]
+                assert all(said) and "?" not in "".join(said), said
+
+
+def test_a_question_too_long_for_four_lines_is_built_and_read_back():
+    """It stopped the build. Wider bold letters would have made it stop for more names."""
+    tv = {**television(), "label": "Marantz Denon Bedroom Server and Player of the Kitchen"}
+    built = generate.platform(BUILT, [tv])
+    read, _notes = importing.read_project(built)
+    assert read["devices"][0]["label"] == tv["label"]

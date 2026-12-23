@@ -23,8 +23,14 @@ The blocks follow one another in this order in every configuration seen:
 
 ## Fonts
 
-Font 0 is bold and font 1 regular. Each bold glyph is the regular one drawn again one
-column to the right, a column wider; a blank glyph such as the space is the same in both.
+Font 0 is bold and font 1 regular. Each bold glyph is made from the regular one
+(`afterglow/bold.py`): every stroke is drawn a column wider, to the right, or to the left
+where that would close the gap after it, so most glyphs are a column wider. One with no
+room for that (`N`, `M`, `W`, `m`, `K`) is made two or three columns wider, as Logitech's
+are; a blank glyph such as the space is the same in both. A few letters the rule would draw
+alike (`U` and `Ü`) are drawn by hand there. Builds before 24 December 2026 drew every
+column again one to the right, which closed those gaps: "No Menu" read "Mo Menu". An import
+tells which of the two a configuration has by its own fonts, to read its pictures.
 A label's bytes are Latin-1 characters. The firmware draws a byte as its font's glyph for
 that code, whatever the code is, so a letter beyond Latin-1 is given a code no Latin-1
 label uses: `80`-`9F`, then `01`-`1F` and `7F`, in the order the build first meets such a
