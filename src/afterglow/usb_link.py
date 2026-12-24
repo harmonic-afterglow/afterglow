@@ -62,6 +62,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .i18n import tr
 from . import paths
 
 # Where `install_harmony_udev.sh` puts things. Duplicated here rather than parsed out of
@@ -371,15 +372,15 @@ def _as_root(script: Path, args: list[str]) -> list[str]:
 
 
 def _changed_helper(script) -> str:
-    return (f"The scripts in {script.parent} changed between Afterglow copying them "
-            "there and running them, so nothing was run. Something on this computer is "
-            "writing to that folder.")
+    return tr("The scripts in {folder} changed between Afterglow copying them there and running "
+              "them, so nothing was run. Something on this computer is writing to that folder.",
+              folder=script.parent)
 
 
 def _no_way_to_ask(action: str) -> str:
-    return ("Nothing on this system could ask for your password - there is no polkit "
-            "agent and no graphical password helper. Run this in a terminal instead, and "
-            f"leave it running:\n\n{manual_command(action)}")
+    return tr("Nothing on this system could ask for your password - there is no polkit "
+              "agent and no graphical password helper. Run this in a terminal instead, and "
+              "leave it running:") + f"\n\n{manual_command(action)}"
 
 
 def _run_installer(args: list[str], installed: str) -> tuple[bool, str]:
@@ -409,13 +410,13 @@ def _run_installer(args: list[str], installed: str) -> tuple[bool, str]:
             attempts.append(f"{name}: nothing available to show a prompt")
             continue
         if done.returncode in (126, 127):
-            return False, "Permission was declined, so nothing was changed."
+            return False, tr("Permission was declined, so nothing was changed.")
         detail = (done.stderr or done.stdout or "").strip()
         import logging
         logging.getLogger(__name__).warning("the USB link installer: %s",
                                             detail or f"exit {done.returncode}")
-        return False, ("The USB network link could not be set up, so nothing was changed. "
-                       "Help > Show log file has what the installer said.")
+        return False, tr("The USB network link could not be set up, so nothing was changed. "
+                         "Help > Show log file has what the installer said.")
     action = "direct" if args else "udev"
     if attempts:
         import logging
@@ -427,14 +428,14 @@ def _run_installer(args: list[str], installed: str) -> tuple[bool, str]:
 
 def install_rule() -> tuple[bool, str]:
     """Install the network link's udev rule and helper for good."""
-    return _run_installer([], "Installed. Unplug the remote and plug it back in - the link "
-                              "will come up on its own from now on, with no password.")
+    return _run_installer([], tr("Installed. Unplug the remote and plug it back in - the link "
+                                 "will come up on its own from now on, with no password."))
 
 
 def install_direct() -> tuple[bool, str]:
     """Install the direct-access rule, replacing the network link."""
-    return _run_installer(["direct"], "Direct access is on. Unplug the remote and plug it "
-                                      "back in; no password is needed from now on.")
+    return _run_installer(["direct"], tr("Direct access is on. Unplug the remote and plug it "
+                                         "back in; no password is needed from now on."))
 
 
 def start_helper() -> tuple[bool, str]:
@@ -446,11 +447,11 @@ def start_helper() -> tuple[bool, str]:
     in whether the remote answers.
     """
     if rule_state() == CURRENT:
-        return False, ("The network link is already installed and comes up by "
-                       "itself. Starting a second copy would fight the first.")
+        return False, tr("The network link is already installed and comes up by "
+                         "itself. Starting a second copy would fight the first.")
     if link_handled():
-        return False, ("Something is already bringing the network link up. Starting "
-                       "a second copy would break it.")
+        return False, tr("Something is already bringing the network link up. Starting "
+                         "a second copy would break it.")
     available = elevators()
     if not available:
         return False, _no_way_to_ask("session")
@@ -473,12 +474,12 @@ def start_helper() -> tuple[bool, str]:
     except (OSError, subprocess.SubprocessError) as exc:
         import logging
         logging.getLogger(__name__).warning("starting the USB link: %s", exc)
-        from .problems import REPORT
-        return False, ("The USB network link could not be started, so nothing was "
-                       "changed. Try again; if it happens again, "
-                       + REPORT[0].lower() + REPORT[1:])
-    return True, ("Starting the link. It stops when you close Afterglow, and you will "
-                  "be asked again next time unless you install the rule.")
+        return False, tr("The USB network link could not be started, so nothing was changed. "
+                         "Try again; if it happens again, please send us a problem report: "
+                         "Help > Save a Problem Report, then send that file on Discord or "
+                         "GitHub.")
+    return True, tr("Starting the link. It stops when you close Afterglow, and you will "
+                    "be asked again next time unless you install the rule.")
 
 
 def link_warning(choice: str) -> str | None:
@@ -499,18 +500,18 @@ def link_warning(choice: str) -> str | None:
     if applicable() and choice == "direct":
         if direct_state() == CURRENT:
             return None
-        return ("Warning: direct access is not set up, so Afterglow may not be able to "
-                "open the remote. Turn it on again from Settings > Remote connection.")
+        return tr("Warning: direct access is not set up, so Afterglow may not be able to "
+                  "open the remote. Turn it on again from Settings > Remote connection.")
     if not applicable() or choice not in ("udev", "session") or link_handled():
         return None
     if rule_state() == CURRENT:
         # udev starts the helper when the remote appears, so the rule being installed and
         # nothing running usually means the remote is not plugged in at all.
-        return ("Warning: the network link is not running. It is installed, so "
-                "plugging the remote in should start it - if it is already plugged in, "
-                "unplug it and plug it back in.")
-    return ("Warning: the network link is not running, so the remote may not get a "
-            "network address. Set it up again from Settings > Remote connection.")
+        return tr("Warning: the network link is not running. It is installed, so "
+                  "plugging the remote in should start it - if it is already plugged in, "
+                  "unplug it and plug it back in.")
+    return tr("Warning: the network link is not running, so the remote may not get a "
+              "network address. Set it up again from Settings > Remote connection.")
 
 
 def should_ask() -> bool:

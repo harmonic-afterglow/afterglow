@@ -20,6 +20,8 @@ from __future__ import annotations
 import sys
 import time
 
+from .i18n import tr
+
 KEEP_AWAKE, ALLOW_SLEEP = "keep-awake", "allow-sleep"
 ACTIONS = (KEEP_AWAKE, ALLOW_SLEEP)
 
@@ -82,8 +84,8 @@ def _present(idents) -> list[str]:
     handle = api.setupapi.SetupDiGetClassDevsW(
         None, "USB", None, windows_driver.DIGCF_PRESENT | windows_driver.DIGCF_ALLCLASSES)
     if not handle or handle == windows_driver.INVALID_HANDLE:
-        raise AwakeError(f"Windows could not list the USB devices "
-                         f"(error {ctypes.get_last_error()}).")
+        raise AwakeError(tr("Windows could not list the USB devices (error {code}).",
+                            code=ctypes.get_last_error()))
     found = []
     try:
         index = 0
@@ -160,8 +162,8 @@ def _restart(instance: str) -> None:
 
     handle = setupapi.SetupDiCreateDeviceInfoList(None, None)
     if not handle or handle == windows_driver.INVALID_HANDLE:
-        raise AwakeError(f"Windows could not restart the remote "
-                         f"(error {ctypes.get_last_error()}).")
+        raise AwakeError(tr("Windows could not restart the remote (error {code}).",
+                            code=ctypes.get_last_error()))
     try:
         dev = api.DEVINFO()
         dev.cbSize = ctypes.sizeof(dev)
@@ -177,8 +179,8 @@ def _restart(instance: str) -> None:
                     ctypes.sizeof(params))
                 and setupapi.SetupDiCallClassInstaller(dif_propertychange, handle,
                                                        ctypes.byref(dev))):
-            raise AwakeError(f"Windows could not restart the remote "
-                             f"(error {ctypes.get_last_error()}).")
+            raise AwakeError(tr("Windows could not restart the remote (error {code}).",
+                                code=ctypes.get_last_error()))
     finally:
         setupapi.SetupDiDestroyDeviceInfoList(handle)
 
@@ -207,7 +209,7 @@ def apply(action: str, library=None) -> str:
     """`keep-awake` or `allow-sleep` for each such remote plugged in. Needs an
     administrator. Returns what to tell the user."""
     if not applicable():
-        raise AwakeError("Only Windows puts a remote to sleep this way.")
+        raise AwakeError(tr("Only Windows puts a remote to sleep this way."))
     if action not in ACTIONS:
         raise AwakeError(f"unknown action {action!r}")
     idents = hardware_ids(library)
@@ -236,19 +238,19 @@ def apply(action: str, library=None) -> str:
         except AwakeError:
             not_restarted.append(instance)
     if not changed:
-        return ("Nothing needed changing." if _present(idents)
-                else "No remote that Windows puts to sleep is plugged in.")
+        return (tr("Nothing needed changing.") if _present(idents)
+                else tr("No remote that Windows puts to sleep is plugged in."))
     if not_restarted:
         # The value is written and Windows reads it when the device next starts.
-        return ("The setting is saved, but Windows could not restart the remote. It takes "
-                "effect the next time the remote is unplugged and plugged back in.")
+        return tr("The setting is saved, but Windows could not restart the remote. It takes "
+                  "effect the next time the remote is unplugged and plugged back in.")
     _settle(changed, idents)
     several = len(changed) > 1
     if action == KEEP_AWAKE:
-        return ("Windows now leaves the remotes awake while they are plugged in." if several
-                else "Windows now leaves the remote awake while it is plugged in.")
-    return ("Windows may put the remotes to sleep again." if several
-            else "Windows may put the remote to sleep again.")
+        return (tr("Windows now leaves the remotes awake while they are plugged in.") if several
+                else tr("Windows now leaves the remote awake while it is plugged in."))
+    return (tr("Windows may put the remotes to sleep again.") if several
+            else tr("Windows may put the remote to sleep again."))
 
 
 def _settle(instances, idents, seconds: float = 10.0) -> None:

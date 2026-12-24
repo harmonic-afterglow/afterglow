@@ -12,9 +12,11 @@ True for ours, False for any other, None when it cannot tell, which counts as no
 """
 from __future__ import annotations
 
+from .i18n import later
 from . import backends, ezhex, remotes
 
-CHOICES = (("First flash only", "first"), ("Every flash", "always"), ("Never", "never"))
+CHOICES = ((later("First flash only"), "first"), (later("Every flash"), "always"),
+           (later("Never"), "never"))
 DEFAULT = "first"
 
 

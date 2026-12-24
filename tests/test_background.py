@@ -93,7 +93,8 @@ def test_source_check_opens_off_thread_and_reports_on_gui_thread(qapp_or_skip, m
 
     monkeypatch.setattr(QMessageBox, "information", report)
     dialog = SourceSettingsDialog(SourcePreferences())
-    dialog._test_source(open_source, "repository", count_label="devices")
+    dialog._test_source(open_source, "Testing the repository...",
+                        lambda n: f"The repository contains {n} devices.")
     assert calls[0] != gui
     assert calls[1:] == [(gui, "Source Ready", "The repository contains 2 devices.")]
 
@@ -110,4 +111,5 @@ def test_cancel_source_check_has_no_result_popup(qapp_or_skip, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *args: pytest.fail("success popup"))
     monkeypatch.setattr(problem_box, "report", lambda *args: pytest.fail("error popup"))
     dialog = SourceSettingsDialog(SourcePreferences())
-    dialog._test_source(lambda: [], "repository", count_label="devices")
+    dialog._test_source(lambda: [], "Testing the repository...",
+                        lambda _n: pytest.fail("no count to say"))

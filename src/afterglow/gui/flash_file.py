@@ -7,50 +7,51 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..i18n import later, tr, translated, trc
 from ..qt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
                              QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                              QVBoxLayout)
 
-from .constants import EZHEX_OPEN_FILTER
+from .constants import EZHEX_OPEN_FILTER, EZHEX_PATTERNS
 from .remote_ops import run_with_progress
 
-TITLE = "Flash a configuration file"
+TITLE = later("Flash a configuration file")
 
 
 class FlashFileDialog(QDialog):
     def __init__(self, parent=None, start: Path | None = None):
         super().__init__(parent)
-        self.setWindowTitle(TITLE)
+        self.setWindowTitle(translated(TITLE))
         self._start = start or Path.home()
         layout = QVBoxLayout(self)
-        intro = QLabel("Writes a configuration file onto the remote exactly as it is - "
-                       "for example a backup, to put the remote back how it was. It "
-                       "replaces everything on the remote.")
+        intro = QLabel(tr("Writes a configuration file onto the remote exactly as it is - for "
+                          "example a backup, to put the remote back how it was. It replaces "
+                          "everything on the remote."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
         row = QHBoxLayout()
         self.path = QLineEdit()
-        self.path.setPlaceholderText("Choose a .ezhex file")
+        self.path.setPlaceholderText(tr("Choose a .ezhex file"))
         self.path.textChanged.connect(self._update)
-        browse = QPushButton("Choose...")
+        browse = QPushButton(tr("Choose..."))
         browse.clicked.connect(self._choose)
         row.addWidget(self.path, 1)
         row.addWidget(browse)
         layout.addLayout(row)
 
-        self.force = QCheckBox("Force - write it even if it was made for a different "
-                               "remote")
+        self.force = QCheckBox(tr("Force - write it even if it was made for a different remote"))
         layout.addWidget(self.force)
-        warning = QLabel("Only for files you know are right. A configuration for another "
-                         "model can leave the remote unable to start.")
+        warning = QLabel(tr("Only for files you know are right. A configuration for another model "
+                            "can leave the remote unable to start."))
         warning.setWordWrap(True)
         warning.setStyleSheet("color: gray;")
         layout.addWidget(warning)
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                         | QDialogButtonBox.StandardButton.Cancel)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Flash")
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(
+            trc("a button", "Flash"))
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
@@ -58,8 +59,8 @@ class FlashFileDialog(QDialog):
 
     def _choose(self):
         name, _ = QFileDialog.getOpenFileName(
-            self, "Choose a configuration file", str(self._start),
-            EZHEX_OPEN_FILTER)
+            self, tr("Choose a configuration file"), str(self._start),
+            translated(EZHEX_OPEN_FILTER, patterns=EZHEX_PATTERNS))
         if name:
             self.path.setText(name)
 
@@ -93,12 +94,13 @@ def flash_file_dialog(parent, start: Path | None = None, before_write=None) -> N
     path, force = dialog.chosen()
     if not _fits(parent, path):
         return
-    question = (f"Write {path.name} onto the remote? Everything on it now is replaced."
-                + ("\n\nForce is on: it is written even if it was made for a different "
-                   "remote." if force else "")
-                + "\n\nDo not unplug the remote until it has finished.")
+    question = (tr("Write {name} onto the remote? Everything on it now is replaced.",
+                   name=path.name)
+                + ("\n\n" + tr("Force is on: it is written even if it was made for a different "
+                               "remote.") if force else "")
+                + "\n\n" + tr("Do not unplug the remote until it has finished."))
     answer = QMessageBox.warning(
-        parent, TITLE, question,
+        parent, translated(TITLE), question,
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         QMessageBox.StandardButton.Cancel)
     if answer != QMessageBox.StandardButton.Yes:
@@ -106,10 +108,11 @@ def flash_file_dialog(parent, start: Path | None = None, before_write=None) -> N
     if before_write is not None and not before_write():
         return
     ok, message, _result = run_with_progress(
-        parent, "flash", TITLE, f"Writing {path.name}. Do not unplug the remote.",
+        parent, "flash", translated(TITLE),
+        tr("Writing {name}. Do not unplug the remote.", name=path.name),
         path=str(path), force=force)
     if ok:
-        QMessageBox.information(parent, TITLE, message)
+        QMessageBox.information(parent, translated(TITLE), message)
     else:
         from .problem_box import show_text
-        show_text(parent, TITLE, message)
+        show_text(parent, translated(TITLE), message)

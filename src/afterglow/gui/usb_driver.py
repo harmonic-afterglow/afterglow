@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from ..i18n import later, listed, tr, translated
 from ..qt.QtCore import QEventLoop, QSettings, Qt, QTimer
 from ..qt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox,
                              QProgressDialog, QPushButton, QVBoxLayout)
@@ -11,29 +12,27 @@ from ..qt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessa
 from .. import concord, windows_awake, windows_driver
 from .constants import KEEP_AWAKE_ASK_KEY, USB_DRIVER_ASK_KEY
 
-WHY_DIRECT = (
-    "With direct access Afterglow talks to the remote over USB itself, using a driver "
-    "that comes with Windows. It is faster and more reliable than Logitech's driver, "
-    "which is no longer maintained, makes the remote a network adapter, and is refused "
-    "by many current PCs.")
+WHY_DIRECT = later("With direct access Afterglow talks to the remote over USB itself, using a "
+                   "driver that comes with Windows. It is faster and more reliable than Logitech's "
+                   "driver, which is no longer maintained, makes the remote a network adapter, and "
+                   "is refused by many current PCs.")
 
 
-WINDOWS_7_NOTE = (
-    "On Windows 7, Windows then says it cannot verify the driver's publisher: choose "
-    "\"Install this driver software anyway\". The driver is Windows' own WinUSB; the "
-    "only part from Afterglow is the file that points the remote at it, and it is "
-    "not signed.")
+WINDOWS_7_NOTE = later("On Windows 7, Windows then says it cannot verify the driver's publisher: "
+                       "choose \"Install this driver software anyway\". The driver is Windows' own "
+                       "WinUSB; the only part from Afterglow is the file that points the remote at "
+                       "it, and it is not signed.")
 
 
-WHY_AWAKE = ("Keeping it awake changes one power setting of this remote on this USB "
-             "port. Either change asks for administrator permission.")
+WHY_AWAKE = later("Keeping it awake changes one power setting of this remote on this USB port. "
+                  "Either change asks for administrator permission.")
 # "Not now" holds until Afterglow is closed: asking before every Check, Read and Flash
 # would be nagging, and never asking again is what the checkbox is for.
 _not_now = []
 
 
 def _windows_7_note() -> str:
-    return f"\n\n{WINDOWS_7_NOTE}" if windows_driver.needs_own_inf() else ""
+    return f"\n\n{translated(WINDOWS_7_NOTE)}" if windows_driver.needs_own_inf() else ""
 
 
 def _relevant() -> bool:
@@ -74,8 +73,8 @@ def _switch(parent, action: str, owner=None) -> tuple[bool, str]:
 
 
 def _switch_held(parent, action: str) -> tuple[bool, str]:
-    dialog = QProgressDialog("Waiting for Windows to allow the change...", None, 0, 0, parent)
-    dialog.setWindowTitle("Remote connection")
+    dialog = QProgressDialog(tr("Waiting for Windows to allow the change..."), None, 0, 0, parent)
+    dialog.setWindowTitle(tr("Remote connection"))
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(0)
     dialog.setCancelButton(None)
@@ -104,16 +103,16 @@ def _switch_held(parent, action: str) -> tuple[bool, str]:
     # and the missing answer came out as "Unexpected error: KeyError: 'result'".
     thread.join(timeout=60)
     ok, message = outcome.get("result") or (
-        False, "Windows did not say whether the change was made. Unplug the remote, "
-               "plug it back in, and look at Settings > Remote connection again.")
+        False, tr("Windows did not say whether the change was made. Unplug the remote, plug it "
+                  "back in, and look at Settings > Remote connection again."))
     if message == windows_driver.CANCELLED:
-        QMessageBox.information(parent, "Remote connection",
-                                "Nothing was changed: Windows did not get permission.")
+        QMessageBox.information(parent, tr("Remote connection"),
+                                tr("Nothing was changed: Windows did not get permission."))
     elif ok:
-        QMessageBox.information(parent, "Remote connection", message)
+        QMessageBox.information(parent, tr("Remote connection"), message)
     else:
-        QMessageBox.warning(parent, "Remote connection",
-                            f"Nothing was changed.\n\n{message}")
+        QMessageBox.warning(parent, tr("Remote connection"),
+                            tr("Nothing was changed.") + f"\n\n{message}")
     return ok, message
 
 
@@ -131,23 +130,24 @@ def offer_before_operation(parent, owner=None) -> None:
     if settings.value(USB_DRIVER_ASK_KEY, False, type=bool):
         return
 
-    now = {windows_driver.describe(remote) for remote in found}
+    now = {windows_driver.connection(remote) for remote in found}
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle("Turn on direct access?")
-    if now == {"Logitech's driver"}:
-        box.setText("The remote is connected through Logitech's driver.")
+    box.setWindowTitle(tr("Turn on direct access?"))
+    if now == {windows_driver.LOGITECH}:
+        box.setText(tr("The remote is connected through Logitech's driver."))
     else:
-        box.setText("Windows has no working driver for the remote, so Afterglow cannot "
-                    "reach it until direct access is turned on.")
+        box.setText(tr("Windows has no working driver for the remote, so Afterglow cannot reach it "
+                       "until direct access is turned on."))
     box.setInformativeText(
-        f"{WHY_DIRECT}\n\nTurning it on asks for administrator permission once. "
-        "Settings > Remote connection switches back at any time. If the remote is "
-        "later plugged into a different USB port, Windows sees a new device and "
-        f"Afterglow asks again.{_windows_7_note()}")
-    switch = box.addButton("Turn on direct access", QMessageBox.ButtonRole.AcceptRole)
-    box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
-    never = QCheckBox("Don't ask again")
+        translated(WHY_DIRECT) + "\n\n" +
+        tr("Turning it on asks for administrator permission once. Settings > "
+           "Remote connection switches back at any time. If the remote is later plugged into a "
+           "different USB port, Windows sees a new device and Afterglow asks "
+           "again.") + _windows_7_note())
+    switch = box.addButton(tr("Turn on direct access"), QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(tr("Not now"), QMessageBox.ButtonRole.RejectRole)
+    never = QCheckBox(tr("Don't ask again"))
     box.setCheckBox(never)
     box.exec()
     if never.isChecked():
@@ -173,28 +173,27 @@ def offer_to_keep_awake(parent, owner=None) -> None:
     several = sum(1 for remote in found if not remote["awake"]) > 1
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle("Keep the remotes awake?" if several else "Keep the remote awake?")
+    box.setWindowTitle(tr("Keep the remotes awake?") if several else tr("Keep the remote awake?"))
     if several:
-        box.setText("Windows puts these remotes to sleep a few seconds after each use, "
-                    "and they answer again only after they are unplugged and plugged "
-                    "back in.")
+        box.setText(tr("Windows puts these remotes to sleep a few seconds after each use, and they "
+                       "answer again only after they are unplugged and plugged back in."))
         box.setInformativeText(
-            "Keep them awake changes one power setting of each of these remotes on its "
-            "USB port, after asking for administrator permission. Nothing else on the PC "
-            "changes.\n\nSettings > Remote connection puts it back. Without it, Afterglow "
-            "asks you to replug a remote whenever it stops answering.")
+            tr("Keep them awake changes one power setting of each of these remotes on its USB "
+               "port, after asking for administrator permission. Nothing else on the PC "
+               "changes.\n\nSettings > Remote connection puts it back. Without it, Afterglow asks "
+               "you to replug a remote whenever it stops answering."))
     else:
-        box.setText("Windows puts this remote to sleep a few seconds after each use, and "
-                    "it answers again only after it is unplugged and plugged back in.")
+        box.setText(tr("Windows puts this remote to sleep a few seconds after each use, and it "
+                       "answers again only after it is unplugged and plugged back in."))
         box.setInformativeText(
-            "Keep it awake changes one power setting of this remote on this USB port, "
-            "after asking for administrator permission. Nothing else on the PC changes."
-            "\n\nSettings > Remote connection puts it back. Without it, Afterglow asks "
-            "you to replug the remote whenever it stops answering.")
-    keep = box.addButton("Keep them awake" if several else "Keep it awake",
+            tr("Keep it awake changes one power setting of this remote on this USB port, after "
+               "asking for administrator permission. Nothing else on the PC changes.\n\nSettings > "
+               "Remote connection puts it back. Without it, Afterglow asks you to replug the "
+               "remote whenever it stops answering."))
+    keep = box.addButton(tr("Keep them awake") if several else tr("Keep it awake"),
                          QMessageBox.ButtonRole.AcceptRole)
-    box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
-    never = QCheckBox("Don't ask again")
+    box.addButton(tr("Not now"), QMessageBox.ButtonRole.RejectRole)
+    never = QCheckBox(tr("Don't ask again"))
     box.setCheckBox(never)
     box.exec()
     if never.isChecked():
@@ -209,30 +208,30 @@ def offer_to_keep_awake(parent, owner=None) -> None:
 def driver_dialog(parent) -> None:
     """Settings > Remote connection: how the remote is connected, and switching."""
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Remote connection")
+    dialog.setWindowTitle(tr("Remote connection"))
     layout = QVBoxLayout(dialog)
     state = QLabel()
     state.setWordWrap(True)
     layout.addWidget(state)
-    explain = QLabel(f"{WHY_DIRECT} Either change asks for administrator permission."
-                     f"{_windows_7_note()}")
+    explain = QLabel(translated(WHY_DIRECT) + " "
+                     + tr("Either change asks for administrator permission.") + _windows_7_note())
     explain.setWordWrap(True)
     explain.setStyleSheet("color: gray;")
     layout.addWidget(explain)
-    install = QPushButton("Use direct access (recommended)")
-    restore = QPushButton("Go back to Logitech's driver")
+    install = QPushButton(tr("Use direct access (recommended)"))
+    restore = QPushButton(tr("Go back to Logitech's driver"))
     layout.addWidget(install)
     layout.addWidget(restore)
     # The other thing Windows does to a remote: putting a HID one to sleep.
     asleep = QLabel()
     asleep.setWordWrap(True)
     layout.addWidget(asleep)
-    explain_awake = QLabel(WHY_AWAKE)
+    explain_awake = QLabel(translated(WHY_AWAKE))
     explain_awake.setWordWrap(True)
     explain_awake.setStyleSheet("color: gray;")
     layout.addWidget(explain_awake)
-    keep = QPushButton("Keep the remote awake")
-    sleep = QPushButton("Let Windows put it to sleep again")
+    keep = QPushButton(tr("Keep the remote awake"))
+    sleep = QPushButton(tr("Let Windows put it to sleep again"))
     layout.addWidget(keep)
     layout.addWidget(sleep)
     close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -242,11 +241,12 @@ def driver_dialog(parent) -> None:
     def refresh():
         found = _remotes()
         if not found:
-            state.setText("No Harmony 900, 1000 or 1100 is plugged in. Plug the remote in "
-                          "and wait for its screen to say it is connected.")
+            state.setText(tr("No Harmony 900, 1000 or 1100 is plugged in. Plug the remote in and "
+                             "wait for its screen to say it is connected."))
         else:
-            state.setText("The remote is connected through " + " and ".join(
-                sorted({windows_driver.describe(remote) for remote in found})) + ".")
+            # tr: {how} is "direct access", "Logitech's driver", "another driver", "no driver"
+            state.setText(tr("The remote is connected through {how}.", how=listed(
+                sorted({windows_driver.describe(remote) for remote in found}))))
         on_winusb = [r for r in found if r["service"].upper() == windows_driver.WINUSB]
         install.setEnabled(bool(found) and len(on_winusb) < len(found))
         restore.setEnabled(bool(on_winusb))
@@ -254,12 +254,12 @@ def driver_dialog(parent) -> None:
         for widget in (asleep, explain_awake, keep, sleep):
             widget.setVisible(windows_awake.applicable())
         if not sleepers:
-            asleep.setText("No remote that Windows puts to sleep is plugged in.")
+            asleep.setText(tr("No remote that Windows puts to sleep is plugged in."))
         elif windows_awake.needs_step(sleepers):
-            asleep.setText("Windows puts the remote to sleep when it is not being used. "
-                           "Afterglow asks you to plug it in again when that happens.")
+            asleep.setText(tr("Windows puts the remote to sleep when it is not being used. "
+                              "Afterglow asks you to plug it in again when that happens."))
         else:
-            asleep.setText("Windows leaves the remote awake while it is plugged in.")
+            asleep.setText(tr("Windows leaves the remote awake while it is plugged in."))
         keep.setEnabled(windows_awake.needs_step(sleepers))
         sleep.setEnabled(any(remote["awake"] for remote in sleepers))
 
