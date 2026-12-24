@@ -136,6 +136,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   device editor has a Sound and a Picture section: which buttons the page shows, in what
   order, under what text, and whether the device has the page. They were read and built
   back before, with no way to change them.
+- **Afterglow's window can be translated.** Its menus, pages, dialogs, tooltips, problem
+  texts and build notes are in one template, and a translation is one `.po` file made with
+  Poedit or any text editor; `src/afterglow/locale/README.md` says how. No translation comes
+  with this version. Put one of your own in `Documents/Afterglow/Translations` and Settings
+  gets Window Language..., which is apart from the remote's language on Remote Settings.
+  Project files are the same in every language, and the log and problem reports stay English.
 - **The project is kept before every write.** Flash puts the project on disk as it is on
   screen, saved or not, before the remote is written. If Afterglow then stops without
   closing, its next start offers the changes that were not saved. Your own file is never

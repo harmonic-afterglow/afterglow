@@ -22,8 +22,9 @@ Every failure Afterglow shows says, in this order:
    never Python repr; no "Error:" or "FAILED:" followed by a fragment. The visible part is at
    most three sentences plus the next step.
 7. **One message, one unit:** whole sentences with named fields (`{file}`, `{model}`), kept
-   in one place, never glued from fragments like `"{what}: {reason}"` - so the interface can
-   be translated later without taking a message apart.
+   in one place, never glued from fragments like `"{what}: {reason}"` - the window can be
+   translated (`afterglow/i18n.py`), and a translator needs the whole message. The log and
+   what is under Show Details for whoever helps stay English.
 
 ## Where it is done
 
