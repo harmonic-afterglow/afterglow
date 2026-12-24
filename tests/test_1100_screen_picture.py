@@ -178,7 +178,7 @@ def test_favourites_are_edited_moved_and_removed_on_the_sheet(page):
     assert favourites.does.full_text() == "Sends Guide"
     favourites._remove()
     assert len(favourites.get_buttons()) == 8 and sheet.current == 7
-    assert sheet.noun == "favourites" and sheet.gaps is False
+    assert sheet.holds_favourites and sheet.gaps is False
     assert sheet.in_view is None          # the screen tab's sheet sizes tiles its own way
 
 

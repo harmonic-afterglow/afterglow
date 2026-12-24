@@ -17,13 +17,15 @@ import ast
 from collections import Counter
 import io
 from pathlib import Path
+import re
 import sys
 import tokenize
 
 SOURCE = Path(__file__).resolve().parent.parent / "src"
 sys.path.insert(0, str(SOURCE))
 
-from afterglow import i18n, po, remotes  # noqa: E402
+from afterglow import (  # noqa: E402
+    i18n, po, preferences, properties, remotes, vocabulary)
 
 PACKAGE = SOURCE / "afterglow"
 # each marker, and how many of its first arguments are texts
@@ -73,17 +75,62 @@ def marked(source: str, name: str):
 
 
 def sources() -> list[Path]:
-    """The files that say something in the window; i18n.py only shows how."""
-    return [path for path in sorted(PACKAGE.rglob("*.py")) if path.name != "i18n.py"]
+    """The files that can say something in the window."""
+    return sorted(PACKAGE.rglob("*.py"))
+
+
+def _of_profile(profile):
+    """The words of one profile the window shows, as (context, text, note)."""
+    words = profile.vocabulary
+    for label in profile.device_types.values():
+        yield vocabulary.DEVICE_TYPE, label, ""
+    for label, _identifier in profile.activity_types:
+        yield vocabulary.ACTIVITY_TYPE, label, ""
+    for label in (*(words.get("hard_key_labels") or {}).values(),
+                  *(cell["label"] for cell in profile.hard_key_layout)):
+        yield remotes.KEY_LABEL, label, ""
+    for name, _code in profile.languages:
+        yield remotes.LANGUAGE, name, ""
+    yield None, profile.notes, f"about the {profile.model}, beside its name"
+    yield None, profile.write_off, f"why Afterglow does not write to the {profile.model}"
+    yield None, profile.not_answering, ""
+    for text in profile.write_stopped.values():
+        yield None, text, ""
+    settings = profile.preference_definitions or {}
+    yield None, settings.get("_note"), ""
+    for definition in preferences.definitions(profile).values():
+        yield None, definition["label"], "one of the remote's own settings"
+        for label, _value in preferences.choices(definition) or ():
+            yield None, label, "a choice of one of the remote's own settings"
+    favourites = profile.interface.get("favourites") or {}
+    if favourites.get("form"):
+        yield None, favourites["form"], "what a remote's favourites are"
+    for text in (favourites.get("notes") or {}).values():
+        yield None, text, ""
+    screens = profile.activity_screens or {}
+    for text in (screens.get("corners") or {}).values():
+        yield None, text, "a corner of the remote's screen"
+    for tab in screens.get("tabs") or ():
+        yield None, tab.get("required_note"), ""
+    for measure in (profile.space or {}).get("measures") or ():
+        yield None, measure.get("unit"), "what the space bar counts, after a number"
+        yield None, measure.get("reason"), "why a configuration may not take more space"
+    for scope in ("activity", "device"):
+        for entry in properties.catalog(profile)[scope].values():
+            for field in ("label", "description", "when_absent"):
+                # a plain "true" is what the remote does; a sentence says it with a colon
+                if entry.get(field) not in (None, "unknown"):
+                    yield properties.CONTEXT, entry[field], ""
 
 
 def from_profiles():
     """The words the remotes' profiles hold for the window, as `marked` gives them."""
-    seen = {}
+    seen: dict = {}
     for profile in remotes.load_all():
-        for label in profile.device_types.values():
-            seen[label] = ("a type of device", label, None, "")
-    return [seen[label] for label in sorted(seen)]
+        for context, text, note in _of_profile(profile):
+            if text and re.search("[A-Za-z]{2}", str(text)):
+                seen.setdefault((context or "", text), (context, text, None, note))
+    return [seen[key] for key in sorted(seen)]
 
 
 def messages() -> list[po.Message]:

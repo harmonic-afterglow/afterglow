@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
+import sys
 
 import pytest
 
 import projects
 import pseudo_language
 import window_pot
-from afterglow import i18n, paths, po, project_devices
+from afterglow import applog, i18n, migrate, paths, po, project_devices
 from afterglow.i18n import tr, translated, trc, trn
 
 
@@ -69,6 +71,36 @@ def test_a_language_with_three_forms_gets_the_right_one(words):
 def test_a_translation_with_the_wrong_placeholders_gives_the_english(words, wrong):
     words(HEAD + f'msgid "Remove {{device}}?"\nmsgstr "{wrong}"\n')
     assert tr("Remove {device}?", device="TV") == "Remove TV?"
+
+
+@pytest.mark.parametrize("wrong", ["{device:d} weg?", "{device!x} weg?", "{device:%Q!} weg?"])
+def test_a_translation_its_values_do_not_fit_gives_the_english(words, wrong):
+    words(HEAD + f'msgid "Remove {{device}}?"\nmsgstr "{wrong}"\n\n'
+                 f'msgid "{{n}} key(s) of {{device}}"\nmsgid_plural "{{n}} key(s) of {{device}}"\n'
+                 f'msgstr[0] "{{n}} {wrong}"\nmsgstr[1] "{{n}} {wrong}"\nmsgstr[2] "{wrong}"\n')
+    assert tr("Remove {device}?", device="TV") == "Remove TV?"
+    assert [trn("{n} key(s) of {device}", n, device="TV") for n in (1, 3, 5)] == \
+        ["1 key(s) of TV", "3 key(s) of TV", "5 key(s) of TV"]
+
+
+def test_the_log_stays_in_english_whatever_the_window_shows(words):
+    """What is shown is logged in many places, some through a signal or inside a longer
+    line or a traceback: the log's own formatter puts it back."""
+    words(HEAD + 'msgid "{file} was not saved."\nmsgstr "{file} ne beshe zapazen."\n\n'
+                 'msgid "the {thing} file"\nmsgstr "faylat {thing}"\n\n'
+                 'msgid "Saved"\nmsgstr "Zapazen"\n')
+    said = tr("{file} was not saved.", file=tr("the {thing} file", thing="TV"))
+    assert said == "faylat TV ne beshe zapazen."
+    line = applog.InEnglish("%(message)s")
+    try:
+        raise ValueError(said)
+    except ValueError:
+        shown = line.format(logging.LogRecord(
+            "afterglow", logging.ERROR, "", 0, "Export: %s\n%s", (said, tr("Saved")),
+            sys.exc_info()))
+    assert "Export: the TV file was not saved.\n" in shown
+    assert "ValueError: the TV file was not saved." in shown and "beshe" not in shown
+    assert "Zapazen" in shown            # one word may be a name: it is left
 
 
 def test_a_text_in_a_table_made_at_import_is_translated_when_it_is_shown(words):
@@ -214,6 +246,38 @@ def test_everything_on_the_devices_tab_is_translated(qapp_or_skip, words, remote
         assert not left
 
 
+def _strings(value) -> set:
+    if isinstance(value, dict):
+        return {text for key, item in value.items() for text in {key} | _strings(item)}
+    if isinstance(value, (list, tuple)):
+        return {text for item in value for text in _strings(item)}
+    return {value} if isinstance(value, str) else set()
+
+
+@pytest.mark.parametrize("remote", ["harmony-one", "harmony-900"])
+def test_everything_in_the_device_and_activity_editors_is_translated(qapp_or_skip, words,
+                                                                     remote):
+    """What stays is what the project holds, a key the remote has no word for, a setting's
+    own name and values, the model's name, and Qt's buttons."""
+    from afterglow import properties, remotes
+    from afterglow.gui.activity_wizard import ActivityEditor
+    from afterglow.gui.device_editor import DeviceEditor
+    project = projects.project_for(remote)
+    profile = remotes.get(remote)
+    settings = {name: entry.get("observed") for scope in properties.catalog(profile).values()
+                for name, entry in scope.items()}
+    known = _strings(project) | _strings(settings) | set(profile.hard_keys) | {
+        profile.model, "OK", "Cancel", "Save", " ms", "waveform"}
+    words("qpl")
+    for editor in (DeviceEditor([], existing=project["devices"][0], project=project),
+                   ActivityEditor(project["devices"], existing=project["activities"][0],
+                                  remote=profile)):
+        left = {text for text in _shown(editor) if "[" not in text
+                and re.search("[A-Za-z]{2}", text) and not re.fullmatch(r"\d+ ms", text)}
+        left -= known
+        assert not left
+
+
 def test_a_project_is_the_same_whatever_language_it_was_edited_in(
         qapp_or_skip, words, monkeypatch):
     from afterglow.gui import tabs
@@ -243,3 +307,27 @@ def test_a_project_is_the_same_whatever_language_it_was_edited_in(
         words(code)
         assert edited() == english
     assert len(set(asked)) == 3 and asked[1].startswith("[")
+
+
+def test_a_type_is_shown_translated_and_stored_as_logitech_names_it(qapp_or_skip, words):
+    from afterglow import vocabulary
+    from afterglow.gui.device_editor import DeviceEditor
+    project = projects.project_for("harmony-900")
+    device = project["devices"][0]
+    words("qpl")
+    editor = DeviceEditor([], existing=device, project=project)
+    combo = editor.page_identity.type_combo
+    assert combo.currentText().startswith("[") and combo.currentData() == device["type"]
+    assert {combo.itemData(at) for at in range(combo.count())} >= set(
+        vocabulary.device_types("harmony-900"))
+
+
+@pytest.mark.parametrize("reason", ["the protocol is unmodulated",
+                                    "the recording has no carrier frequency"])
+def test_why_a_command_is_lost_is_found_whatever_the_language(words, reason):
+    """The backend's reason is looked through for English words, and a reason can be a
+    text the window shows too."""
+    english = migrate.plain_reason(reason)
+    words("qpl")
+    said = migrate.plain_reason(tr(reason))
+    assert said.startswith("[") and i18n.in_english(said) == english
