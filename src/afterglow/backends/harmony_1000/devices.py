@@ -197,6 +197,13 @@ def playable(signal: dict, library=None) -> dict:
             "sections": {"intro_pulses": len(pulses), "repeat_pulses": len(last)}}
 
 
+def _protocols(spec: dict, library=None):
+    """The protocols a device is lowered with: whatever is installed, and the ones it
+    carries (`portable_protocol_definitions`), as a device read from another remote does."""
+    own = spec.get("portable_protocol_definitions")
+    return {**ir_protocol.catalog(library), **own} if own else library
+
+
 def lower(project: dict, *, library=None, counting=False) -> tuple[list[Device], list[str]]:
     """The project's devices, in order, and what could not be carried and why. With
     ``counting`` no sequence is rendered: what a device takes, and nothing to write."""
@@ -207,8 +214,9 @@ def lower(project: dict, *, library=None, counting=False) -> tuple[list[Device],
     switched |= set(project.get("power_off_all") or [])
     for index, spec in enumerate(project.get("devices") or []):
         label = spec.get("label") or f"Device {index + 1}"
-        device = Device(index, label, spec, library=library, counting=counting)
-        signals = {name: signal if counting else playable(signal, library)
+        known = _protocols(spec, library)
+        device = Device(index, label, spec, library=known, counting=counting)
+        signals = {name: signal if counting else playable(signal, known)
                    for name, signal in (spec.get("signals") or {}).items()}
         device.spec = spec = {**spec, "signals": signals}
         rows = [row for row in spec.get("commands") or [] if row]
@@ -223,7 +231,7 @@ def lower(project: dict, *, library=None, counting=False) -> tuple[list[Device],
                 _press, hold = ssir_sequence.for_signal(
                     signals[name], press_presilence=KEY_PRESILENCE,
                     hold_presilence=int(spec.get("hold_presilence", KEY_PRESILENCE)),
-                    library=library)
+                    library=known)
             except (LookupError, ValueError) as exc:
                 skipped.append(f"{label} / {name}: {exc}")
                 continue

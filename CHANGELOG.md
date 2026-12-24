@@ -10,9 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **New, experimental: the Harmony 1000.** Afterglow builds a whole configuration for it
   from a project, on Logitech's own platform, and reads one back into a project.
-  - Tried on a remote so far: one build, of 27 November, written with concordance from the
-    command line. The remote read back identical and started on it. The Flash tab has not
-    been used on a 1000, and nothing built since has been on one.
+  - Tried on remotes so far: one build of 27 November, written with concordance from the
+    command line, and one of 24 December, made from a 900's devices and written from the
+    Flash tab on Windows. Its owner reports that the devices work.
+  - A device moved from a 900 or another remote keeps the commands whose protocol came with
+    it.
   - Activities, devices and their pages, Off in the order chosen on the Devices tab, the
     Help flow and the Remote Assistant, in English or Portuguese. A command the 1000 cannot
     send is left out by name. Of the devices an activity switches on, the first can be
