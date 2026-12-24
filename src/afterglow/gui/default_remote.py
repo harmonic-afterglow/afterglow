@@ -6,6 +6,7 @@ default.
 """
 from __future__ import annotations
 
+from ..i18n import tr
 from ..qt.QtCore import QSettings
 from ..qt.QtWidgets import QCheckBox, QMessageBox
 
@@ -53,9 +54,10 @@ def choose_default_remote(parent, settings=None) -> str | None:
     """Ask which remote the user has. The chosen id, or None if they cancelled."""
     store = _settings(settings)
     dialog = ChooseRemoteDialog(
-        remote_profiles(), "Your remote",
-        "Which Harmony do you have? Each new project is made for this remote, unless "
-        "you choose another. Settings > Default Remote changes it later.", parent, selected=default_remote_id(store),
+        remote_profiles(), tr("Your remote"),
+        tr("Which Harmony do you have? Each new project is made for this remote, unless you choose "
+           "another. Settings > Default Remote changes it later."), parent,
+        selected=default_remote_id(store),
         selected_skin=default_remote_skin(store))
     chosen = dialog.chosen() if dialog.exec() else None
     if chosen:
@@ -84,16 +86,16 @@ def offer_after_change(parent, profile, settings=None, skin=None) -> bool:
         return False
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle("Default remote")
+    box.setWindowTitle(tr("Default remote"))
     name = remotes.model_name(profile, skin)
     # said as part of the move just saved: asked on its own, after a save, it read as a
     # question from nowhere
-    box.setText(f"The project is saved for the {name}. Make the {name} your default "
-                "remote as well?")
-    box.setInformativeText("New projects are then made for it. Settings > Default Remote "
-                           "changes it later.")
+    box.setText(tr("The project is saved for the {model}. Make the {model} your default remote as "
+                   "well?", model=name))
+    box.setInformativeText(tr("New projects are then made for it. Settings > Default Remote "
+                              "changes it later."))
     box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-    never = QCheckBox("Don't ask again")
+    never = QCheckBox(tr("Don't ask again"))
     box.setCheckBox(never)
     answer = box.exec()
     if never.isChecked():

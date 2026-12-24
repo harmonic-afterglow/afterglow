@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from ..i18n import later, tr, translated
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QListWidget, QDialog, QDialogButtonBox, QLineEdit,
     QCheckBox
@@ -32,7 +33,7 @@ def load_repo_templates(database=None):
         # devices directory was personal data and is deliberately no longer shipped.
         return []
     if not devices.is_dir():
-        raise ValueError(f"Afterglow database needs a devices/ directory: {root}")
+        raise ValueError(tr("Afterglow database needs a devices/ directory: {folder}", folder=root))
     templates = []
     for spec in TemplateRepository(devices).load():
         try:
@@ -101,12 +102,13 @@ class _SuggestBox(QWidget):
     each keystroke after the box has already filtered the old ones - do open it.
 
     `none_found` is said under the box when what is typed matches nothing, with the
-    typed text in place of ``{}``. Enter takes the one suggestion, or the one that
+    typed text in place of ``{text}``: a text marked with `later`. Enter takes the one suggestion, or the one that
     is exactly what was typed.
     """
     item_chosen = pyqtSignal(str)
 
-    def __init__(self, placeholder="", parent=None, *, none_found="Nothing matches \"{}\"."):
+    def __init__(self, placeholder="", parent=None, *,
+                 none_found=later("Nothing matches \"{text}\".")):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -166,7 +168,7 @@ class _SuggestBox(QWidget):
             self.list.addItem(m)
         self.list.setVisible(open_it and bool(matches))
         # one letter is a catalogue still being asked, not a search that found nothing
-        self.note.setText(self.none_found.format(text.strip()))
+        self.note.setText(translated(self.none_found, text=text.strip()))
         self.note.setVisible(open_it and not matches and len(q) >= 2)
 
     def _on_enter(self):
@@ -213,7 +215,8 @@ class RemotePickerDialog(QDialog):
         from .. import vocabulary
         from .keys_view import ASSIGNED, CHANGED, FREE, RemoteKeys, legend
 
-        self.setWindowTitle(f"Key for {command}" if command else "Choose a key")
+        self.setWindowTitle(tr("Key for {command}", command=command) if command
+                            else tr("Choose a key"))
         self.setModal(True)
         own = ([slot for slot in current_slot if slot]
                if isinstance(current_slot, (list, tuple)) else
@@ -225,8 +228,8 @@ class RemotePickerDialog(QDialog):
                 else {slot: None for slot in used_slots or ()})
 
         outer = QVBoxLayout(self)
-        intro = QLabel("Click the key to put it on. A key another command is on moves "
-                       "to this one.")
+        intro = QLabel(tr("Click the key to put it on. A key another command is on moves to this "
+                          "one."))
         intro.setWordWrap(True)
         outer.addWidget(intro)
         self.keys = RemoteKeys(vocabulary.for_remote(remote))
@@ -234,26 +237,26 @@ class RemotePickerDialog(QDialog):
         states = {}
         for key in self.keys.keys():
             if key in own:
-                states[key] = (ASSIGNED, f"{label(key)}: {command or 'this command'}")
+                states[key] = (ASSIGNED, f"{label(key)}: {command or tr('this command')}")
             elif key in used:
-                states[key] = (CHANGED, f"{label(key)}: " + (used[key] or "another command"))
+                states[key] = (CHANGED, f"{label(key)}: " + (used[key] or tr("another command")))
             else:
-                states[key] = (FREE, f"{label(key)}: free")
+                states[key] = (FREE, tr("{key}: free", key=label(key)))
         self.keys.set_states(states)
         self.keys.select(current_slot)
         self.keys.key_clicked.connect(self._pick)
         self.keys.setMinimumSize(self.keys.sizeHint() * 1.2)
         outer.addWidget(self.keys, 1)
         outer.addSpacing(6)
-        outer.addWidget(legend([(ASSIGNED, "This command"), (CHANGED, "Another command"),
-                                (FREE, "Free")]))
-        self.keep = QCheckBox("Keep its other keys: put it on the key clicked as well")
-        self.keep.setToolTip("Leave this unticked to move the command to the key clicked.")
+        outer.addWidget(legend([(ASSIGNED, tr("This command")), (CHANGED, tr("Another command")),
+                                (FREE, tr("Free"))]))
+        self.keep = QCheckBox(tr("Keep its other keys: put it on the key clicked as well"))
+        self.keep.setToolTip(tr("Leave this unticked to move the command to the key clicked."))
         self.keep.setVisible(bool(also and own))
         outer.addWidget(self.keep)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        clear = buttons.addButton("No key", QDialogButtonBox.ButtonRole.ResetRole)
+        clear = buttons.addButton(tr("No key"), QDialogButtonBox.ButtonRole.ResetRole)
         clear.clicked.connect(lambda: self._pick(None))
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)

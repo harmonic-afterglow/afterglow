@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import sys
 
+from ..i18n import later, translated
 from ..qt.QtCore import Qt
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                              QListWidget, QListWidgetItem, QScrollArea, QStackedWidget,
                              QVBoxLayout, QWidget, QWizard, QWizardPage)
 
 ROLE = Qt.ItemDataRole.UserRole
-SELDOM = "Usually left as they are"
+SELDOM = later("Usually left as they are")
 
 
 class SectionDialog(QDialog):
@@ -71,7 +72,7 @@ class SectionDialog(QDialog):
     def add_section(self, name: str, label: str, widget: QWidget, *, seldom=False):
         """Add a section. `seldom` lists it under "Usually left as they are"."""
         if seldom and self._seldom_heading is None:
-            self._seldom_heading = QListWidgetItem(SELDOM)
+            self._seldom_heading = QListWidgetItem(translated(SELDOM))
             self._seldom_heading.setFlags(Qt.ItemFlag.NoItemFlags)
             font = self._seldom_heading.font()
             font.setPointSizeF(font.pointSizeF() * 0.9)

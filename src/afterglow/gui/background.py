@@ -7,6 +7,7 @@ nested event loop so the caller still reads as a straight line.
 """
 from __future__ import annotations
 
+from ..i18n import tr
 from ..qt.QtCore import QEventLoop, QThread, Qt, QTimer, pyqtSignal
 from .garbage import collect_on_gui_thread
 
@@ -55,14 +56,14 @@ class _Worker(QThread):
 _ABANDONED: set = set()
 
 
-def call(parent, message: str, work, *, title: str = "Please wait", delay_ms: int = 400):
+def call(parent, message: str, work, *, title: str = "", delay_ms: int = 400):
     """``work()`` on a thread; its result, or its exception raised here. Cancel raises
     `Cancelled`. A dialog appears only if the work takes longer than ``delay_ms``."""
     from ..qt.QtWidgets import QProgressDialog
 
     collect_on_gui_thread()             # a collection on the worker deletes widgets there
-    dialog = QProgressDialog(message, "Cancel", 0, 0, parent)
-    dialog.setWindowTitle(title)
+    dialog = QProgressDialog(message, tr("Cancel"), 0, 0, parent)
+    dialog.setWindowTitle(title or tr("Please wait"))
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(delay_ms)
     dialog.setAutoClose(False)
@@ -115,7 +116,7 @@ class _Steps(QThread):
             self.finished_with.emit(None)
 
 
-def each(parent, items, work, message, *, title: str = "Please wait",
+def each(parent, items, work, message, *, title: str = "",
          delay_ms: int = 400) -> list:
     """``work(item)`` for each of ``items`` in turn on a thread, behind a progress dialog
     that says ``message(index, item)``. Their results, in order; Cancel stops before the
@@ -124,9 +125,9 @@ def each(parent, items, work, message, *, title: str = "Please wait",
 
     items = list(items)
     collect_on_gui_thread()
-    dialog = QProgressDialog(message(0, items[0]) if items else "", "Cancel", 0,
+    dialog = QProgressDialog(message(0, items[0]) if items else "", tr("Cancel"), 0,
                              len(items), parent)
-    dialog.setWindowTitle(title)
+    dialog.setWindowTitle(title or tr("Please wait"))
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(delay_ms)
     dialog.setAutoClose(False)
@@ -146,7 +147,7 @@ def each(parent, items, work, message, *, title: str = "Please wait",
 
     def cancel():
         worker.stop = True
-        dialog.setLabelText("Stopping after this one...")
+        dialog.setLabelText(tr("Stopping after this one..."))
         # a progress dialog hides itself on Cancel, which unlocked the window while
         # the worker finished its item: it stays up, without a button, until then
         dialog.setCancelButton(None)

@@ -7,12 +7,13 @@ Every box has Show Details when there is a line to show.
 """
 from __future__ import annotations
 
+from ..i18n import later, translated
 from ..qt.QtWidgets import QMessageBox
 
 from .. import problems
 from ..applog import LOG
 
-REPORT_BUTTON = "Save a Problem Report..."
+REPORT_BUTTON = later("Save a Problem Report...")
 
 
 def _save_report(parent):
@@ -36,7 +37,7 @@ def show(parent, title: str, said: problems.Said, *, modal: bool = True,
         box.setDetailedText(said.details)
     report = None
     if said.fault:
-        report = box.addButton(REPORT_BUTTON, QMessageBox.ButtonRole.ActionRole)
+        report = box.addButton(translated(REPORT_BUTTON), QMessageBox.ButtonRole.ActionRole)
     box.setDefaultButton(QMessageBox.StandardButton.Close)
 
     def clicked(button):

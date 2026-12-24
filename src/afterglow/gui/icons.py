@@ -20,6 +20,7 @@ knows or cares where the images came from.
 """
 from pathlib import Path
 
+from ..i18n import later
 from ..qt.QtCore import QSize, Qt
 from ..qt.QtGui import QIcon, QPixmap
 
@@ -28,8 +29,8 @@ from .. import paths
 ARTWORK = paths.icons()
 FOLDERS = ("devices", "activities", "buttons")
 
-EXTRACT_HINT = ("Extract them from a firmware image:\n"
-                "    python3 tools/export_icons.py path/to/61.hfw")
+EXTRACT_HINT = later("Extract them from a firmware image:\n    python3 tools/export_icons.py "
+                     "path/to/61.hfw")
 
 _paths: dict[tuple[str, str], Path | None] = {}
 _pixmaps: dict[tuple[str, int], QPixmap] = {}

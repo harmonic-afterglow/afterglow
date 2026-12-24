@@ -28,7 +28,7 @@ from .widgets import bold, sep
 from .sections import _scrolled
 from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
-from .. import project_devices
+from .. import project_devices, vocabulary
 from ..i18n import tr, translated, trn
 from ..project_devices import ROLE_NAMES
 
@@ -114,7 +114,7 @@ class DeviceCard(_RowCard):
         info = QVBoxLayout()
         name_lbl = bold(spec.get("label","?"))
         kind = labels.get(spec.get("type", ""), spec.get("type", "")) if labels else ""
-        kind = translated(kind, "a type of device")
+        kind = translated(kind, vocabulary.DEVICE_TYPE)
         # Where its codes go out, only where there is a choice: a remote without RF
         # blasters says "Remote (front IR)" of every device.
         route = rf_label(project or {}, spec.get("id")) if profile.can("rf_blaster") else ""
@@ -460,13 +460,14 @@ class ActivityCard(_RowCard):
         info = QVBoxLayout()
         info.setSpacing(natural)
         info.addWidget(bold(spec.get("label","?")))
-        shown = type_names.get(atype, atype) if typed else ""
+        shown = translated(type_names.get(atype, atype),
+                           vocabulary.ACTIVITY_TYPE) if typed else ""
         # A role the activity does not fill is left out, not shown as "?".
         sub = QLabel("  -  ".join(part for part in (
             # named as the activity's Devices page asks for them
-            shown, disp_lbl and f"{ROLE_NAMES['display']}: {disp_lbl}",
-            vol_lbl and f"{ROLE_NAMES['volume']}: {vol_lbl}",
-            ctrl_lbl and f"{ROLE_NAMES['control']}: {ctrl_lbl}")
+            shown, disp_lbl and f"{translated(ROLE_NAMES['display'])}: {disp_lbl}",
+            vol_lbl and f"{translated(ROLE_NAMES['volume'])}: {vol_lbl}",
+            ctrl_lbl and f"{translated(ROLE_NAMES['control'])}: {ctrl_lbl}")
             if part))
         sub.setStyleSheet("color: gray;")
         info.addWidget(sub)
@@ -494,7 +495,7 @@ class ActivityCard(_RowCard):
             row = QHBoxLayout()
             row.setContentsMargins(indent - _Branch.STEM, 2 if n == 0 else 0, 0, 0)
             row.addWidget(_Branch(n == len(layouts) - 1))
-            name = QLabel(activity_layouts.TITLES[kind])
+            name = QLabel(translated(activity_layouts.TITLES[kind]))
             name.setFixedWidth(64)
             what = QLabel(text)
             what.setStyleSheet("color: gray;")
@@ -504,11 +505,13 @@ class ActivityCard(_RowCard):
                 name.setStyleSheet("color: gray;")
             # a pencil, or a plus where there is none yet, under the activity's own
             # pencil and smaller: a part of it, not one beside it
-            word = "Edit" if has else "Add"
             button = icon_button(
                 symbol("edit" if has else "add"),
-                f"{word} what {activity_layouts.TITLES[kind]} does in this activity: the "
-                f"device, the keys it takes over and its screen buttons", word,
+                (tr("Edit what {layout} does in this activity: the device, the keys it takes over "
+                    "and its screen buttons", layout=name.text()) if has else
+                 tr("Add what {layout} does in this activity: the device, the keys it takes over "
+                    "and its screen buttons", layout=name.text())),
+                tr("Edit") if has else tr("Add"),
                 size=(self.edit.maximumWidth(), max(20, self.fontMetrics().height() + 6)),
                 small=True)
             if on_layout is not None:
@@ -531,16 +534,16 @@ class ActivitiesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        _add_heading(top, "Activities")
+        _add_heading(top, tr("Activities"))
         top.addStretch()
-        add_btn = QPushButton(symbol("add"), "Add Activity")
+        add_btn = QPushButton(symbol("add"), tr("Add Activity"))
         add_btn.clicked.connect(self.add_activity)
         top.addWidget(add_btn)
         layout.addLayout(top)
         layout.addWidget(sep())
 
-        hint = QLabel("Activities group devices into one-touch tasks (e.g. 'Watch TV'). "
-                       "Add your devices first, then create activities here.")
+        hint = QLabel(tr("Activities group devices into one-touch tasks (e.g. 'Watch TV'). Add "
+                         "your devices first, then create activities here."))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         layout.addWidget(hint)
@@ -563,7 +566,6 @@ class ActivitiesTab(QWidget):
     def refresh(self):
         by_id = self._by_id()
         try:
-            from .. import vocabulary
             remote = project_remote(self.project)
             names = {identifier: label for label, identifier
                      in vocabulary.activity_types(remote)}
@@ -579,13 +581,13 @@ class ActivitiesTab(QWidget):
                          on_layout = lambda kind, idx=i: self.edit_layout(idx, kind),
                          on_duplicate = lambda _, idx=i: self.duplicate_activity(idx))
             for i, spec in enumerate(self.project["activities"])],
-            "No activities yet. Click Add Activity to create one.")
+            tr("No activities yet. Click Add Activity to create one."))
 
     def add_activity(self):
         devs = self.project["devices"]
         if not devs:
-            QMessageBox.information(self, "No Devices",
-                                    "Add at least one device before creating an activity.")
+            QMessageBox.information(self, tr("No Devices"),
+                                    tr("Add at least one device before creating an activity."))
             return
         know_project_pictures(self.project.get("assets"))
         know_project_settings(self.project.get("settings"))
@@ -686,7 +688,7 @@ class ActivitiesTab(QWidget):
         know_project_settings(self.project.get("settings"))
         editor = ActivityEditor(self.project["devices"], self, existing=copy,
                                 remote=project_remote(self.project), activities=activities)
-        editor.setWindowTitle("Duplicate Activity")
+        editor.setWindowTitle(tr("Duplicate Activity"))
         if editor.exec() and editor.result_spec:
             at = next((i for i, a in enumerate(activities) if a is original), idx)
             activities.insert(at + 1, editor.result_spec)
@@ -712,10 +714,10 @@ class ActivitiesTab(QWidget):
         dialog.deleteLater()
 
     def delete_activity(self, idx):
-        lbl = self.project["activities"][idx].get("label","activity")
+        lbl = self.project["activities"][idx].get("label", tr("activity"))
         if QMessageBox.question(
-            self, "Delete Activity",
-            f"Remove '{lbl}'?",
+            self, tr("Delete Activity"),
+            tr("Remove '{activity}'?", activity=lbl),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         ) == QMessageBox.StandardButton.Yes:
             del self.project["activities"][idx]
@@ -743,7 +745,7 @@ class SettingsTab(QWidget):
         self.project = project
         self._loading = False
         outer = QVBoxLayout(self)
-        if _add_heading(outer, "Remote Settings"):
+        if _add_heading(outer, tr("Remote Settings")):
             outer.addWidget(sep())
         # The form scrolls under the heading rather than setting the window's height: a
         # remote's own settings and a wrapped note under them (made whole when first
@@ -766,50 +768,50 @@ class SettingsTab(QWidget):
         self.out_file   = QLineEdit(s.get("out_file", ""))
         self.first_name = QLineEdit(s.get("first_name", ""))
         self.last_name  = QLineEdit(s.get("last_name", ""))
-        for field, hint in ((self.out_file, "optional - named after the remote if empty"),
-                            (self.first_name, "optional - Harmony if empty"),
-                            (self.last_name, "optional - User if empty")):
+        for field, hint in ((self.out_file, tr("optional - named after the remote if empty")),
+                            (self.first_name, tr("optional - Harmony if empty")),
+                            (self.last_name, tr("optional - User if empty"))):
             field.setPlaceholderText(hint)
         self.locale = QComboBox()
 
-        form.addRow("Output .ezhex file:", self.out_file)
-        form.addRow("First Name:", self.first_name)
-        form.addRow("Last Name:", self.last_name)
-        form.addRow("Language:", self.locale)
+        form.addRow(tr("Output .ezhex file:"), self.out_file)
+        form.addRow(tr("First Name:"), self.first_name)
+        form.addRow(tr("Last Name:"), self.last_name)
+        form.addRow(tr("Language:"), self.locale)
 
         # A theme is a folder in Documents/Afterglow/Themes/<remote>, laid out like the
         # remote's scaffold: its pictures, fonts and colours (themes.py). The Example
         # there is a copy of the default to start one from, so it is not offered.
         theme_row = QHBoxLayout()
         self.theme = QComboBox()
-        self.theme.setToolTip("Themes are the folders in Documents/Afterglow/Themes for this "
-                              "remote. Copy the Example folder there and change its pictures, "
-                              "fonts and colours to make one.")
+        self.theme.setToolTip(tr("Themes are the folders in Documents/Afterglow/Themes for this "
+                                 "remote. Copy the Example folder there and change its pictures, "
+                                 "fonts and colours to make one."))
         theme_row.addWidget(self.theme, 1)
-        open_themes = QPushButton("Open folder")
-        open_themes.setToolTip("Show this remote's themes folder")
+        open_themes = QPushButton(tr("Open folder"))
+        open_themes.setToolTip(tr("Show this remote's themes folder"))
         open_themes.clicked.connect(self._open_themes)
         theme_row.addWidget(open_themes)
         self.theme_row = theme_row
-        form.addRow("Theme:", theme_row)
+        form.addRow(tr("Theme:"), theme_row)
 
         # Pictures of the owner's own for the whole remote (the Harmony 1000)
         from .remote_pictures import BackgroundPicture, SlideshowPictures
         self.background = BackgroundPicture()
         self.background.changed.connect(self._picture_changed)
-        form.addRow("Background picture:", self.background)
+        form.addRow(tr("Background picture:"), self.background)
         self.slideshow = SlideshowPictures()
         self.slideshow.changed.connect(self._picture_changed)
-        form.addRow("Slideshow:", self.slideshow)
+        form.addRow(tr("Slideshow:"), self.slideshow)
 
         # The Remote Assistant's notes after an activity starts and after Off. Every
         # write starts them again from the welcome, which someone flashing often tires of.
-        self.assistant = QCheckBox("Show the Remote Assistant's notes after an activity "
-                                   "starts and after Off")
+        self.assistant = QCheckBox(tr("Show the Remote Assistant's notes after an activity starts "
+                                      "and after Off"))
         self.assistant.setChecked(True)
         self.assistant.toggled.connect(
             lambda _on: None if self._loading else self.changed.emit())
-        form.addRow("Remote Assistant:", self.assistant)
+        form.addRow(tr("Remote Assistant:"), self.assistant)
 
         # The welcome a remote shows once after a write - the 650's tour, the One's
         # Tutorial, the 900's first-time setup - on its first Afterglow configuration only,
@@ -817,12 +819,12 @@ class SettingsTab(QWidget):
         from .. import welcome
         self.welcome = QComboBox()
         for label, value in welcome.CHOICES:
-            self.welcome.addItem(label, value)
-        self.welcome.setToolTip("When the remote shows its welcome after a flash. First "
-                                "flash only shows it when the remote does not already hold "
-                                "a configuration made with Afterglow.")
+            self.welcome.addItem(translated(label), value)
+        self.welcome.setToolTip(tr("When the remote shows its welcome after a flash. First flash "
+                                   "only shows it when the remote does not already hold a "
+                                   "configuration made with Afterglow."))
         self.welcome.activated.connect(self.changed)
-        form.addRow("Welcome after flashing:", self.welcome)
+        form.addRow(tr("Welcome after flashing:"), self.welcome)
 
         # Blasters are paired with the remote, not with a device, so this lives here
         # rather than on a device's Edit page: pairing must not require a device first.
@@ -830,13 +832,13 @@ class SettingsTab(QWidget):
         self.blaster_label = QLabel()
         self.blaster_label.setWordWrap(True)
         blaster_row.addWidget(self.blaster_label, 1)
-        self.add_blaster_btn = QPushButton("Add blaster...")
+        self.add_blaster_btn = QPushButton(tr("Add blaster..."))
         self.add_blaster_btn.setToolTip(
-            "Pair a wireless blaster base with the remote, then read its address back")
+            tr("Pair a wireless blaster base with the remote, then read its address back"))
         self.add_blaster_btn.clicked.connect(self._add_blaster)
         blaster_row.addWidget(self.add_blaster_btn)
         self.blaster_row = blaster_row
-        form.addRow("RF blasters:", blaster_row)
+        form.addRow(tr("RF blasters:"), blaster_row)
         self._refresh_blasters()
 
         # The remote's own preferences (platformconfig/system_*.dat), rebuilt from the
@@ -882,12 +884,12 @@ class SettingsTab(QWidget):
             self.slideshow.size_ = profile.picture_size("slideshow")
             self.slideshow.most = profile.pictures_most("slideshow")
             self.slideshow.offer_seconds(profile.picture_seconds("slideshow"))
+        from .. import backends, remotes
         self.locale.clear()
         for name, code in profile.languages:
-            self.locale.addItem(name, code)
+            self.locale.addItem(translated(name, remotes.LANGUAGE), code)
         # and every translation of a remote whose words Afterglow writes, as its files
         # say, each named in its own language
-        from .. import backends
         from ..qt.QtCore import QLocale
         listed = {code for _name, code in profile.languages}
         for code in backends.translations(profile):
@@ -905,12 +907,12 @@ class SettingsTab(QWidget):
         if not definitions:
             return
         self.prefs_form.addRow(sep())
-        self.prefs_form.addRow(bold("Remote's own settings"))
+        self.prefs_form.addRow(bold(tr("Remote's own settings")))
         # a remote with no Options of its own says so in its profile (`_note`)
-        note = QLabel((profile.preference_definitions or {}).get("_note") or (
-            "These are applied when you flash. The remote keeps its own copy, so a "
-            "setting you change on the device under Options stays until the next flash "
-            "overwrites it."))
+        own = (profile.preference_definitions or {}).get("_note")
+        note = QLabel(translated(own) if own else tr(
+            "These are applied when you flash. The remote keeps its own copy, so a setting you "
+            "change on the device under Options stays until the next flash overwrites it."))
         note.setWordWrap(True)
         note.setStyleSheet("color: gray;")
         self.prefs_form.addRow(note)
@@ -919,16 +921,16 @@ class SettingsTab(QWidget):
             if choices:
                 widget = QComboBox()
                 for label, value in choices:
-                    widget.addItem(label, value)
+                    widget.addItem(translated(label), value)
                 widget.activated.connect(self.changed)
             else:
                 widget = QSpinBox()          # numeric, so it cannot be given a non-number
                 widget.setRange(*prefs.bounds(definition))
                 widget.valueChanged.connect(
                     lambda _value: None if self._loading else self.changed.emit())
-            widget.setToolTip("Applied to the remote when you flash this configuration.")
+            widget.setToolTip(tr("Applied to the remote when you flash this configuration."))
             self.prefs[key] = widget
-            self.prefs_form.addRow(QLabel(definition["label"] + ":"), widget)
+            self.prefs_form.addRow(QLabel(translated(definition["label"]) + ":"), widget)
 
     def _picture_changed(self):
         if not self._loading:
@@ -939,12 +941,12 @@ class SettingsTab(QWidget):
         there any more stays listed, so saving does not silently drop it."""
         from .. import themes
         self.theme.clear()
-        self.theme.addItem("Default", "")
+        self.theme.addItem(tr("Default"), "")
         names = themes.names(profile.id) if profile else []
         for name in names:
             self.theme.addItem(name, name)
         if chosen and chosen not in names:
-            self.theme.addItem(f"{chosen} (missing)", chosen)
+            self.theme.addItem(tr("{name} (missing)", name=chosen), chosen)
         self.theme.setCurrentIndex(max(0, self.theme.findData(chosen)))
         self._show_theme_pictures()
 
@@ -973,11 +975,12 @@ class SettingsTab(QWidget):
         receivers = rf_receivers(self.project)
         if receivers:
             self.blaster_label.setText(", ".join(
-                f"Base {r.get('label')} ({r.get('mac')})" for r in receivers))
+                tr("Base {name} ({address})", name=r.get("label"),
+                   address=r.get("mac")) for r in receivers))
             self.blaster_label.setStyleSheet("")
         else:
-            self.blaster_label.setText("None paired - devices can only use the "
-                                       "remote's own front emitter.")
+            self.blaster_label.setText(tr("None paired - devices can only use the remote's own "
+                                          "front emitter."))
             self.blaster_label.setStyleSheet("color: gray;")
 
     def _add_blaster(self):
@@ -1119,7 +1122,7 @@ def text_keeps_bar_whole(bar) -> bool:
     option.rect = QRect(0, 0, 600, max(bar.sizeHint().height(), 1))
     option.textVisible = True
     option.minimum, option.maximum, option.progress = 0, 100, 100
-    option.text = "Writing configuration - 100%"
+    option.text = tr("Writing configuration - 100%")
     groove = bar.style().subElementRect(QStyle.SubElement.SE_ProgressBarGroove, option, bar)
     return groove.width() >= option.rect.width()
 
@@ -1132,7 +1135,7 @@ def _select_keeping(combo, stored, default) -> None:
     value = default if stored is None else stored
     at = combo.findData(value)
     if at < 0 and stored is not None:
-        combo.addItem(f"{stored} - as the project has it", stored)
+        combo.addItem(tr("{value} - as the project has it", value=stored), stored)
         at = combo.count() - 1
     combo.setCurrentIndex(at if at >= 0 else 0)
 
@@ -1153,26 +1156,26 @@ class UpdateTab(QWidget):
         self._built_new_device_ids = ()
         layout = QVBoxLayout(self)
 
-        if _add_heading(layout, "Flash"):
+        if _add_heading(layout, tr("Flash")):
             layout.addWidget(sep())
 
         info = QLabel(
-            "Flash to Remote builds this project and writes it to the remote. Read from "
-            "Remote saves what is on the remote now - do that once before you change "
-            "anything, and keep the file. To keep a built .ezhex without writing it, use "
-            "File > Export .ezhex."
+            tr("Flash to Remote builds this project and writes it to the remote. Read from Remote "
+               "saves what is on the remote now - do that once before you change anything, and "
+               "keep the file. To keep a built .ezhex without writing it, use File > Export "
+               ".ezhex.")
         )
         info.setWordWrap(True)
         layout.addWidget(info)
         layout.addWidget(sep())
 
         btn_row = QHBoxLayout()
-        self.flash_btn = QPushButton("Flash to Remote")
-        self.read_btn = QPushButton("Read from Remote")
-        self.check_btn = QPushButton("Check Connection")
+        self.flash_btn = QPushButton(tr("Flash to Remote"))
+        self.read_btn = QPushButton(tr("Read from Remote"))
+        self.check_btn = QPushButton(tr("Check Connection"))
         # Stops the wait for a remote that has not answered. Shown only while connecting:
         # from the moment the remote has said who it is, a read or a write runs to its end.
-        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn = QPushButton(tr("Cancel"))
         self.cancel_btn.setVisible(False)
         self.cancel_btn.clicked.connect(self._cancel_remote)
         self.flash_btn.clicked.connect(self.flash)
@@ -1197,12 +1200,11 @@ class UpdateTab(QWidget):
         if not self._reachable:
             for button in (self.flash_btn, self.read_btn, self.check_btn):
                 button.setEnabled(False)
-                button.setToolTip("The remote cannot be reached: libconcord was not "
-                                  "found.")
-            note = QLabel("libconcord was not found, so the remote cannot be reached. "
-                          "Building configurations still works. Download Afterglow again "
-                          "to get it back; running from source, install libconcord or "
-                          "point AFTERGLOW_LIBCONCORD at Afterglow's own build.")
+                button.setToolTip(tr("The remote cannot be reached: libconcord was not found."))
+            note = QLabel(tr("libconcord was not found, so the remote cannot be reached. Building "
+                             "configurations still works. Download Afterglow again to get it back; "
+                             "running from source, install libconcord or point "
+                             "AFTERGLOW_LIBCONCORD at Afterglow's own build."))
             note.setWordWrap(True)
             note.setStyleSheet("color: #b26a00;")
             layout.addWidget(note)
@@ -1217,8 +1219,8 @@ class UpdateTab(QWidget):
         # report this project wants.
         status, explanation = concord.link_support()
         if status != "tested":
-            warning = QLabel(f"Reaching the remote is untested on this system. "
-                             f"{explanation}")
+            warning = QLabel(tr("Reaching the remote is untested on this system.") + " "
+                             + explanation)
             warning.setWordWrap(True)
             warning.setStyleSheet("color: #b26a00;")
             layout.addWidget(warning)
@@ -1271,15 +1273,15 @@ class UpdateTab(QWidget):
         except LookupError:          # no remote chosen yet: asked once the window is up
             verified, off = True, ""
         self.write_off.setText(
-            f"Flash is off for the {profile.model}. {off} File > Export .ezhex still builds "
-            "the file." if off else "")
+            tr("Flash is off for the {model}. {reason} File > Export .ezhex still builds the file.",
+               model=profile.model, reason=translated(off)) if off else "")
         self.write_off.setVisible(bool(off))
         if self._reachable and self.progress.isHidden():
             self.flash_btn.setEnabled(not off)
         self.flash_btn.setToolTip(
             self.write_off.text() if off else
-            "" if verified else "This remote's support is experimental: what is on it is "
-            "saved to the Dumps folder before anything is written")
+            "" if verified else tr("This remote's support is experimental: what is on it is saved "
+                                   "to the Dumps folder before anything is written"))
 
     def refresh(self):
         """The project's remote changed; the next Flash builds for the new one."""
@@ -1303,7 +1305,7 @@ class UpdateTab(QWidget):
         if self._profile().buildable:
             return True
         from ..problems import say
-        QMessageBox.information(self, "Not possible yet",
+        QMessageBox.information(self, tr("Not possible yet"),
                                 say("build.read_only", model=self._remote_name()))
         return False
 
@@ -1315,8 +1317,8 @@ class UpdateTab(QWidget):
         missing = self.settings.missing()
         if missing:
             QMessageBox.warning(
-                self, "Missing settings",
-                "Fill these in on the Remote Settings tab first:\n\n  • "
+                self, tr("Missing settings"),
+                tr("Fill these in on the Remote Settings tab first:") + "\n\n  • "
                 + "\n  • ".join(missing))
             return False
         return True
@@ -1369,13 +1371,18 @@ class UpdateTab(QWidget):
                                         skin) if self._judge else space_dialogs.GO
         if verdict != space_dialogs.GO:
             self._built_path.unlink(missing_ok=True)
-            done = "written" if flashing else "saved"
             if verdict == space_dialogs.REFUSED:
-                self._say(f"\nThe configuration was not {done}: it does not fit on the "
-                          f"remote.", log_style.FAILED)
+                self._say("\n" + (
+                    tr("The configuration was not written: it does not fit on the remote.")
+                    if flashing else
+                    tr("The configuration was not saved: it does not fit on the remote.")),
+                    log_style.FAILED)
             else:                              # the person's own choice, not a failure
-                self._say(f"\nThe configuration was not {done}: it is over the remote's "
-                          f"safe size, and you chose not to go on.")
+                self._say("\n" + (
+                    tr("The configuration was not written: it is over the remote's safe size, and "
+                       "you chose not to go on.") if flashing else
+                    tr("The configuration was not saved: it is over the remote's safe size, and "
+                       "you chose not to go on.")))
             if flashing:
                 busy.give(self)
             return
@@ -1420,9 +1427,9 @@ class UpdateTab(QWidget):
         # whole sentences, no "FAILED:" before them: the first says what did not happen
         self._say(f"\n{problems.say('doing.build')}\n{said.text}", log_style.FAILED)
         if said.details and said.fault:
-            self._say(f"Details: {said.details}", log_style.ERROR)
+            self._say(tr("Details: {details}", details=said.details), log_style.ERROR)
         if said.fault:
-            problem_box.show(self, "Build", said)
+            problem_box.show(self, tr("Build"), said)
 
     def export_to(self, path: Path) -> None:
         """Build the project to a file of the user's choosing, writing nothing. Built
@@ -1436,7 +1443,7 @@ class UpdateTab(QWidget):
 
         def keep():
             shutil.move(str(staged), str(path))
-            self._say(f"\nSUCCESS: Saved {path}.", log_style.DONE)
+            self._say("\n" + tr("SUCCESS: Saved {file}.", file=path), log_style.DONE)
         self._build(staged, keep)
 
     def _place_progress_text(self):
@@ -1517,41 +1524,38 @@ class UpdateTab(QWidget):
         box.setIcon(QMessageBox.Icon.Critical if other else QMessageBox.Icon.Warning)
         listed = "\n".join(f"- {line}" for line in cautions)
         if kind == "skin":
-            box.setWindowTitle("Unknown skin")
-            box.setText(f"The attached remote reports a skin Afterglow has no profile "
-                        f"for:\n\n{listed}")
+            box.setWindowTitle(tr("Unknown skin"))
+            box.setText(tr("The attached remote reports a skin Afterglow has no profile for:")
+                        + "\n\n" + listed)
             box.setInformativeText(
-                "Logitech sold some remotes under several skin numbers, so it may well "
-                "work the same as one Afterglow knows - but Afterglow cannot tell. "
-                "If you have not saved its current configuration, cancel and use Read "
-                "from Remote first.\n\n"
-                "Write it anyway? If it works, tell us the skin number (Discord or "
-                "GitHub) so Afterglow knows it.")
-            yes = box.addButton("Write anyway", QMessageBox.ButtonRole.AcceptRole)
+                tr("Logitech sold some remotes under several skin numbers, so it may well work the "
+                   "same as one Afterglow knows - but Afterglow cannot tell. If you have not saved "
+                   "its current configuration, cancel and use Read from Remote first.\n\nWrite it "
+                   "anyway? If it works, tell us the skin number (Discord or GitHub) so Afterglow "
+                   "knows it."))
+            yes = box.addButton(tr("Write anyway"), QMessageBox.ButtonRole.AcceptRole)
             no = box.addButton(QMessageBox.StandardButton.Cancel)
         elif other:
-            box.setWindowTitle("Different remote")
-            box.setText(f"The attached remote does not look like the {profile.model} this "
-                        f"configuration was made for:\n\n{listed}")
+            box.setWindowTitle(tr("Different remote"))
+            box.setText(tr("The attached remote does not look like the {model} this configuration "
+                           "was made for:", model=profile.model) + "\n\n" + listed)
             box.setInformativeText(
-                "Writing a configuration made for another remote can leave this one "
-                "unable to start. Go ahead only if you are sure the remote is right and "
-                "Afterglow's records are wrong, and you have saved its current "
-                "configuration with Read from Remote.\n\n"
-                "Write it anyway, at your own risk?")
-            yes = box.addButton("Write anyway", QMessageBox.ButtonRole.DestructiveRole)
+                tr("Writing a configuration made for another remote can leave this one unable to "
+                   "start. Go ahead only if you are sure the remote is right and Afterglow's "
+                   "records are wrong, and you have saved its current configuration with Read from "
+                   "Remote.\n\nWrite it anyway, at your own risk?"))
+            yes = box.addButton(tr("Write anyway"), QMessageBox.ButtonRole.DestructiveRole)
             no = box.addButton(QMessageBox.StandardButton.Cancel)
         else:
-            box.setWindowTitle("Unconfirmed remote")
-            box.setText(f"This {profile.model} differs from the ones Afterglow has been "
-                        f"confirmed on:\n\n{listed}")
+            box.setWindowTitle(tr("Unconfirmed remote"))
+            box.setText(tr("This {model} differs from the ones Afterglow has been confirmed "
+                           "on:", model=profile.model) + "\n\n" + listed)
             box.setInformativeText(
-                "It is most likely a revision of the same remote - others like it have "
-                "been written and worked - but nobody has confirmed it yet. If you have "
-                "not saved its current configuration, cancel and use Read from Remote "
-                "first.\n\n"
-                "Write it anyway? Telling us how it went (Discord or GitHub) is what "
-                "makes it confirmed.")
+                tr("It is most likely a revision of the same remote - others like it have been "
+                   "written and worked - but nobody has confirmed it yet. If you have not saved "
+                   "its current configuration, cancel and use Read from Remote first.\n\nWrite it "
+                   "anyway? Telling us how it went (Discord or GitHub) is what makes it "
+                   "confirmed."))
             yes = box.addButton(QMessageBox.StandardButton.Yes)
             no = box.addButton(QMessageBox.StandardButton.No)
         box.setDefaultButton(no)
@@ -1621,13 +1625,13 @@ class UpdateTab(QWidget):
         stopped = getattr(getattr(self, "_worker", None), "stopped", None)
         kind = (log_style.DONE if ok else None if stopped == "cancelled" else
                 log_style.WARNING if stopped == "asked" else log_style.FAILED)
-        self._say(("\nSUCCESS: " if ok else "\n") + message, kind)
+        self._say("\n" + (tr("SUCCESS: {done}", done=message) if ok else message), kind)
         said = getattr(getattr(self, "_worker", None), "said", None)
         if not ok and said is not None and said.fault:
             from . import problem_box
             if said.details:
-                self._say(f"Details: {said.details}", log_style.ERROR)
-            problem_box.show(self, "Flash", said)
+                self._say(tr("Details: {details}", details=said.details), log_style.ERROR)
+            problem_box.show(self, tr("Flash"), said)
         if ok and operation == "write":
             self.flash_succeeded.emit(self._built_new_device_ids)
 
@@ -1641,8 +1645,8 @@ class UpdateTab(QWidget):
     def read_from_remote(self):
         """Save the configuration currently on the remote. This is the way back."""
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the remote's current configuration",
-            str(user_folder("dumps") / "my-remote.ezhex"), "Harmony config (*.ezhex)")
+            self, tr("Save the remote's current configuration"),
+            str(user_folder("dumps") / "my-remote.ezhex"), tr("Harmony config (*.ezhex)"))
         if not path:
             return
         self.log_box.clear()
@@ -1664,9 +1668,9 @@ class UpdateTab(QWidget):
             profile = remotes.identify(header)
         except remotes.UnknownRemote:
             self._say(
-                "\nAfterglow does not support this remote yet. The file you just saved is "
-                "what adding it starts from - please share it with the project (GitHub or "
-                "Discord) if you are happy to.")
+                "\n" + tr("Afterglow does not support this remote yet. The file you just saved is "
+                          "what adding it starts from - please share it with the project (GitHub "
+                          "or Discord) if you are happy to."))
             return
         except (OSError, ValueError):
             return
@@ -1676,11 +1680,13 @@ class UpdateTab(QWidget):
         current = self.project.get("settings", {}).get("remote")
         if not profile.buildable or profile.id == current and read == self._remote_name():
             return
-        ours = f", and this project is for the {self._remote_name()}" if current else ""
         answer = QMessageBox.question(
-            self, "Different remote",
-            f"That was a {read}{ours}. Move this project to the {read}? You will see "
-            "what changes first.")
+            self, tr("Different remote"),
+            tr("That was a {read}, and this project is for the {model}. Move this project to the "
+               "{read}? You will see what changes first.", read=read, model=self._remote_name())
+            if current else
+            tr("That was a {read}. Move this project to the {read}? You will see what changes "
+               "first.", read=read))
         if answer == QMessageBox.StandardButton.Yes:
             self.migrate_requested.emit(profile.id, skin)
 
@@ -1690,15 +1696,15 @@ class UpdateTab(QWidget):
             return
         profile = self._profile()
         if profile.write_off:
-            QMessageBox.information(self, "Flash to Remote", self.write_off.text())
+            QMessageBox.information(self, tr("Flash to Remote"), self.write_off.text())
             return
         if profile.verified:
             answer = QMessageBox.question(
-                self, "Flash to Remote",
-                f"Build this project and write it to the {profile.model}?\n\n"
-                "This replaces everything on it. If you have not saved the remote's "
-                "current configuration, cancel and use Read from Remote first - "
-                "there is no way to get it back afterwards.",
+                self, tr("Flash to Remote"),
+                tr("Build this project and write it to the {model}?\n\nThis replaces everything on "
+                   "it. If you have not saved the remote's current configuration, cancel and use "
+                   "Read from Remote first - there is no way to get it back afterwards.",
+                   model=profile.model),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:
@@ -1757,25 +1763,27 @@ class UpdateTab(QWidget):
         backup = user_folder("dumps") / f"{profile.id}-before-write-{stamp}.ezhex"
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Flash to Remote")
-        box.setText(f"Build this project and write it to the {profile.model}?")
-        tried = (f"no configuration built for it has run on a real {profile.model} yet, "
-                 "only in an emulator. It may not start, or something may not work."
+        box.setWindowTitle(tr("Flash to Remote"))
+        box.setText(tr("Build this project and write it to the {model}?", model=profile.model))
+        tried = (tr("Support for the {model} is experimental: no configuration built for it has "
+                    "run on a real {model} yet, only in an emulator. It may not start, or "
+                    "something may not work.", model=profile.model)
                  if profile.tried == remotes.EMULATOR else
-                 f"no configuration built for it has run on a real {profile.model} yet, nor "
-                 "in an emulator. It may not start, or something may not work."
+                 tr("Support for the {model} is experimental: no configuration built for it has "
+                    "run on a real {model} yet, nor in an emulator. It may not start, or "
+                    "something may not work.", model=profile.model)
                  if profile.tried else
-                 "configurations built for it have been tried on only a few remotes, so "
-                 "something may not work.")
+                 tr("Support for the {model} is experimental: configurations built for it have "
+                    "been tried on only a few remotes, so something may not work.",
+                    model=profile.model))
         box.setInformativeText(
-            f"Support for the {profile.model} is experimental: {tried}\n\n"
-            "Before writing, Afterglow saves what is on the remote now to\n"
-            f"{backup}\n\n"
-            "If the remote does not work afterwards, put that file back with Settings > "
-            "Flash a Configuration File, and please send us a problem report "
-            "(Help > Save a Problem Report)."
-            + (f"\n\n{profile.not_answering}" if profile.not_answering else ""))
-        write = box.addButton("Back up and write", QMessageBox.ButtonRole.AcceptRole)
+            tried + "\n\n"
+            + tr("Before writing, Afterglow saves what is on the remote now to\n{file}\n\nIf the "
+                 "remote does not work afterwards, put that file back with Settings > Flash a "
+                 "Configuration File, and please send us a problem report (Help > Save a Problem "
+                 "Report).", file=backup)
+            + (f"\n\n{translated(profile.not_answering)}" if profile.not_answering else ""))
+        write = box.addButton(tr("Back up and write"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         box.exec()
         return backup if box.clickedButton() is write else None

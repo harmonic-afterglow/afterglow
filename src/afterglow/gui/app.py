@@ -16,11 +16,12 @@ from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
 from ..qt.QtSvg import QSvgRenderer
 
 from . import problem_box
-from ..i18n import tr
+from .language import month_name
+from ..i18n import tr, translated, trn
 from .project import new_project as empty_project
 
-from .constants import (EZHEX_OPEN_FILTER, USB_LINK_ASK_KEY, USB_LINK_CHOICE_KEY,
-                        USB_LINK_UPDATE_SEEN_KEY, user_files, user_folder)
+from .constants import (EZHEX_OPEN_FILTER, EZHEX_PATTERNS, USB_LINK_ASK_KEY,
+                        USB_LINK_CHOICE_KEY, USB_LINK_UPDATE_SEEN_KEY, user_files, user_folder)
 from .project import drop_retired_fields, retire_new_devices
 from .rf_routing import rf_receivers
 from .source_settings import SourcePreferences, SourceSettingsDialog
@@ -37,13 +38,13 @@ def start_summary(adopted: dict) -> str:
     library = adopted.get("library") or []
     themes = adopted.get("themes") or []
     if library:
-        return "Library brought over from an earlier version - Help > Show log file lists it"
+        return tr("Library brought over from an earlier version - Help > Show log file lists it")
     if any(note.startswith("could not") for note in themes):
-        return "An example theme could not be copied - Help > Show log file says why"
+        return tr("An example theme could not be copied - Help > Show log file says why")
     if any(note.startswith("updated") for note in themes):
-        return "Example themes updated"
+        return tr("Example themes updated")
     if themes:
-        return "Example themes copied"
+        return tr("Example themes copied")
     return ""
 
 
@@ -115,10 +116,10 @@ class MainWindow(QMainWindow):
         self.settings_tab = SettingsTab(self.project)
         self.update_tab   = UpdateTab(self.project, self.settings_tab)
 
-        self.tabs.addTab(self.devices_tab,    "Devices")
-        self.tabs.addTab(self.activities_tab, "Activities")
-        self.tabs.addTab(self.settings_tab,   "Remote Settings")
-        self.tabs.addTab(self.update_tab,     "Flash")
+        self.tabs.addTab(self.devices_tab,    tr("Devices"))
+        self.tabs.addTab(self.activities_tab, tr("Activities"))
+        self.tabs.addTab(self.settings_tab,   tr("Remote Settings"))
+        self.tabs.addTab(self.update_tab,     tr("Flash"))
 
         self.devices_tab.changed.connect(self.activities_tab.refresh)
         self.devices_tab.changed.connect(self._mark_dirty)
@@ -171,10 +172,12 @@ class MainWindow(QMainWindow):
     def _setup_menu(self):
         mb = self.menuBar()
 
-        file_menu = mb.addMenu("File")
+        file_menu = mb.addMenu(tr("File"))
 
-        def _act(text, slot, shortcut=None):
+        def _act(text, slot, shortcut=None, role=QAction.MenuRole.NoRole):
             a = QAction(text, self)
+            # said rather than left to Qt, which on macOS goes by the entry's words
+            a.setMenuRole(role)
             a.triggered.connect(slot)
             if shortcut:
                 a.setShortcut(shortcut)
@@ -183,48 +186,50 @@ class MainWindow(QMainWindow):
         # Written out rather than QKeySequence.StandardKey, which is empty for some keys
         # on some platforms (Quit, on several Linux desktops). Qt shows Ctrl as Cmd on
         # macOS, so these are the usual keys there too.
-        file_menu.addAction(_act("New Project",       self.new_project,     "Ctrl+N"))
-        file_menu.addAction(_act("Open Project...",     self.open_project,    "Ctrl+O"))
-        file_menu.addAction(_act("Import .ezhex...",    self.import_ezhex,    "Ctrl+I"))
-        file_menu.addAction(_act("Save Project",      self.save_project,    "Ctrl+S"))
-        file_menu.addAction(_act("Save Project As...",  self.save_project_as, "Ctrl+Shift+S"))
-        file_menu.addAction(_act("Export Shareable Project...", self.export_bundle,
+        file_menu.addAction(_act(tr("New Project"),       self.new_project,     "Ctrl+N"))
+        file_menu.addAction(_act(tr("Open Project..."),     self.open_project,    "Ctrl+O"))
+        file_menu.addAction(_act(tr("Import .ezhex..."),    self.import_ezhex,    "Ctrl+I"))
+        file_menu.addAction(_act(tr("Save Project"),      self.save_project,    "Ctrl+S"))
+        file_menu.addAction(_act(tr("Save Project As..."),  self.save_project_as, "Ctrl+Shift+S"))
+        file_menu.addAction(_act(tr("Export Shareable Project..."), self.export_bundle,
                                  "Ctrl+Shift+E"))
-        file_menu.addAction(_act("Export .ezhex...", self.export_ezhex, "Ctrl+E"))
-        file_menu.addAction(_act("Show Earlier Versions...", self.show_backups))
+        file_menu.addAction(_act(tr("Export .ezhex..."), self.export_ezhex, "Ctrl+E"))
+        file_menu.addAction(_act(tr("Show Earlier Versions..."), self.show_backups))
         file_menu.addSeparator()
         # It was reached only by clicking the remote's name in the status bar.
-        file_menu.addAction(_act("Change Remote...", lambda: self.change_remote()))
+        file_menu.addAction(_act(tr("Change Remote..."), lambda: self.change_remote()))
         file_menu.addSeparator()
-        file_menu.addAction(_act("Exit", self.close, "Ctrl+Q"))
+        file_menu.addAction(_act(tr("Exit"), self.close, "Ctrl+Q",
+                                 QAction.MenuRole.QuitRole))
 
-        settings_menu = mb.addMenu("Settings")
-        settings_menu.addAction(_act("Device Sources...", self.configure_sources))
+        settings_menu = mb.addMenu(tr("Settings"))
+        settings_menu.addAction(_act(tr("Device Sources..."), self.configure_sources))
         # Only where there is a link to set up. The startup offer stops asking after a
         # failure or a "don't ask again", and without a way back that would be a
         # one-way door - somebody who dismissed the password prompt once could never
         # reach it again.
         from .. import usb_link
         if usb_link.applicable():
-            settings_menu.addAction(_act("Remote connection...", self.setup_usb_link))
+            settings_menu.addAction(_act(tr("Remote connection..."), self.setup_usb_link))
         from .. import windows_driver
         if windows_driver.applicable():
-            settings_menu.addAction(_act("Remote connection...", self.usb_driver))
-        settings_menu.addAction(_act("Flash a Configuration File...", self.flash_file))
+            settings_menu.addAction(_act(tr("Remote connection..."), self.usb_driver))
+        settings_menu.addAction(_act(tr("Flash a Configuration File..."), self.flash_file))
         if len(remote_profiles()) > 1:
-            settings_menu.addAction(_act("Default Remote...", self.choose_default_remote))
+            settings_menu.addAction(_act(tr("Default Remote..."), self.choose_default_remote))
         # only once there is a second language; the remote's is on Remote Settings
         from . import language
         if language.offered():
             settings_menu.addAction(_act(tr("Window Language..."),
                                          lambda: language.language_dialog(self)))
 
-        help_menu = mb.addMenu("Help")
-        help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
-        help_menu.addAction(_act("Show log file", self._show_log))
-        help_menu.addAction(_act("Save a Problem Report...", self._save_problem_report))
-        help_menu.addAction(_act("Check for Updates...", self.check_for_updates))
-        help_menu.addAction(_act("About", self._about))
+        help_menu = mb.addMenu(tr("Help"))
+        help_menu.addAction(_act(tr("Connecting a Remote..."), lambda: connection_help(self)))
+        help_menu.addAction(_act(tr("Show log file"), self._show_log))
+        help_menu.addAction(_act(tr("Save a Problem Report..."), self._save_problem_report))
+        help_menu.addAction(_act(tr("Check for Updates..."), self.check_for_updates))
+        help_menu.addAction(_act(tr("About"), self._about,
+                                 role=QAction.MenuRole.AboutRole))
 
     def check_for_updates(self):
         """Ask GitHub now, whatever the automatic setting, and say the answer."""
@@ -272,10 +277,10 @@ class MainWindow(QMainWindow):
     def _show_state(self):
         """The title and the status bar, from the project, its file and whether it is
         saved. Qt shows `[*]` as an asterisk while the window is marked modified."""
-        name = Path(self._project_path).name if self._project_path else "Untitled"
+        name = Path(self._project_path).name if self._project_path else tr("Untitled")
         if name == "project.json":
             name = Path(self._project_path).parent.name
-        self.setWindowTitle(f"{name}[*] - Afterglow")
+        self.setWindowTitle(tr("{name}[*] - Afterglow", name=name))
         self.setWindowModified(self._dirty)
         self.status.show_project(self.project, self._project_path, self._profile(),
                                  self._dirty)
@@ -394,14 +399,15 @@ class MainWindow(QMainWindow):
             return False
         # the build before a write is part of the write: the file it makes is what goes
         if operation in ("write", "build", "flash"):
-            text = ("Afterglow is writing to the remote. Stopping part-way would leave "
-                    "it without a working configuration until it is written again.\n\n"
-                    "Wait for the write to finish; the Flash tab shows how far it has got.")
+            text = tr("Afterglow is writing to the remote. Stopping part-way would leave it "
+                      "without a working configuration until it is written again.\n\nWait for the "
+                      "write to finish; the Flash tab shows how far it has got.")
         else:
-            from .busy import describe
-            text = (f"Afterglow is {describe(operation)}. Wait for it to finish; the "
-                    "Flash tab or its own window shows how far it has got.")
-        QMessageBox.information(self, "The remote is busy", text)
+            from .busy import doing
+            text = doing(operation) + " " + tr(
+                "Wait for it to finish; the Flash tab or its own window shows how far it has "
+                "got.")
+        QMessageBox.information(self, tr("The remote is busy"), text)
         return True
 
     def _keep_or_discard_changes(self) -> bool:
@@ -411,8 +417,8 @@ class MainWindow(QMainWindow):
         if not self._dirty:
             return True
         answer = QMessageBox.question(
-            self, "Unsaved Changes",
-            "This project has unsaved changes. Save them first?",
+            self, tr("Unsaved Changes"),
+            tr("This project has unsaved changes. Save them first?"),
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Save:
@@ -434,10 +440,10 @@ class MainWindow(QMainWindow):
                                                 exc, exc_info=True)
             why = (problems.why_not_written(exc) if isinstance(exc, OSError)
                    else problems.sentence_start(str(exc)))
-            box = QMessageBox(QMessageBox.Icon.Warning, "Flash to Remote", problems.say(
+            box = QMessageBox(QMessageBox.Icon.Warning, tr("Flash to Remote"), problems.say(
                 "write.project_not_kept", why=why,
                 folder=str(project_backups.folder_for(owner))), parent=self)
-            write = box.addButton("Write anyway", QMessageBox.ButtonRole.AcceptRole)
+            write = box.addButton(tr("Write anyway"), QMessageBox.ButtonRole.AcceptRole)
             cancel = box.addButton(QMessageBox.StandardButton.Cancel)
             box.setDefaultButton(cancel)
             box.exec()
@@ -505,7 +511,7 @@ class MainWindow(QMainWindow):
             choices = [p for p in choices if p.id != exclude[0]]
         if not choices:
             QMessageBox.information(
-                self, title, "There is no other remote Afterglow can build for yet.")
+                self, title, tr("There is no other remote Afterglow can build for yet."))
             return None
         dialog = ChooseRemoteDialog(choices, title, intro, self,
                                     selected=default_remote_id(),
@@ -526,13 +532,14 @@ class MainWindow(QMainWindow):
         if not target_id:
             # which remote it is for now, as the list leaves that one out; and nothing
             # chosen for you - it highlighted the default remote
-            now = (f"This project is for the {remotes.model_name(source, source_skin)}. "
+            now = (tr("This project is for the {model}.",
+                      model=remotes.model_name(source, source_skin)) + " "
                    if source else "")
             chosen = self._choose_remote(
-                "Change remote",
-                now + "Move it to another remote. Devices, activities and settings "
-                "are checked against what that remote can do; you see every change "
-                "before anything is saved, and this project is left as it is.",
+                tr("Change remote"),
+                now + tr("Move it to another remote. Devices, activities and settings are checked "
+                         "against what that remote can do; you see every change before anything is "
+                         "saved, and this project is left as it is."),
                 exclude=(source.id, source_skin) if source else None, preselect=False)
             if not chosen:
                 return
@@ -542,7 +549,7 @@ class MainWindow(QMainWindow):
         try:
             migrated, report = migrate.migrate(self.project, target, target_skin)
         except Exception as exc:
-            problem_box.report(self, "Change Remote", exc, "change_remote")
+            problem_box.report(self, tr("Change Remote"), exc, "change_remote")
             return
         if target_skin in target.skins:
             migrated.setdefault("settings", {})["skin"] = target_skin
@@ -552,8 +559,8 @@ class MainWindow(QMainWindow):
         # named after the remote it is for now, as a new project is: the old name with
         # each remote added grew to "ora-900-harmony-525-harmony-650.json"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save the moved project", str(self._suggested_project_path(migrated)),
-            "JSON Project (*.json);;All (*)")
+            self, tr("Save the moved project"), str(self._suggested_project_path(migrated)),
+            tr("JSON Project (*.json);;All (*)"))
         if not path:
             return
         migrated.get("settings", {}).pop("out_file", None)   # its build is not this one's
@@ -594,7 +601,7 @@ class MainWindow(QMainWindow):
         # Asked only when there is a choice to make; with one remote, it is that one.
         if len(remote_profiles()) > 1:
             chosen = self._choose_remote(
-                "New project", "Which remote is this project for?")
+                tr("New project"), tr("Which remote is this project for?"))
             if not chosen:
                 return
             project = empty_project(*chosen)
@@ -608,9 +615,9 @@ class MainWindow(QMainWindow):
     def open_project(self):
         from .. import project_bundle
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open Project", str(user_folder("projects")),
-            f"Projects (*.json *{project_bundle.SUFFIX});;"
-            f"Shareable project (*{project_bundle.SUFFIX});;JSON Project (*.json);;All (*)")
+            self, tr("Open Project"), str(user_folder("projects")),
+            tr("Projects (*.json *{suffix});;Shareable project (*{suffix});;JSON Project "
+               "(*.json);;All (*)", suffix=project_bundle.SUFFIX))
         if not path or not self._keep_or_discard_changes():
             return
         if path.lower().endswith(project_bundle.SUFFIX):
@@ -619,7 +626,7 @@ class MainWindow(QMainWindow):
         try:
             self._load_project_file(path)
         except Exception as e:
-            problem_box.report(self, "Open Project", e, "open", path)
+            problem_box.report(self, tr("Open Project"), e, "open", path)
 
     def _load_project_file(self, path, rewrite: bool = True):
         """Show the project saved at `path`. Raises if it cannot be read; on failure the
@@ -685,22 +692,23 @@ class MainWindow(QMainWindow):
             if typed > 0:
                 LOG.info("opening %s: read %d typed address or command value(s) as the "
                          "hexadecimal the editor shows", path, typed)
-            kinds = [(converted, "Converted"), (repaired, "Repaired"), (typed, "Read")]
-            counted = [(count, verb) for count, verb in kinds if count > 0]
-            count, verb = counted[0] if len(counted) == 1 else (
-                converted + repaired + typed, "Updated")
-            updates.insert(0, f"{verb} {count} command(s)")
+            total = converted + repaired + typed
+            updates.insert(0, trn("Converted {n} command(s)", total) if total == converted else
+                           trn("Repaired {n} command(s)", total) if total == repaired else
+                           trn("Read {n} command(s)", total) if total == typed else
+                           trn("Updated {n} command(s)", total))
         elif changes and rewrite:
             self._mark_dirty()
         if changes:
             from ..applog import LOG
             LOG.info("opening %s: %s", path, ", ".join(updates))
             self.status.showMessage(
-                "On open, project settings changed - save to keep them or see Help > Show log file",
+                tr("On open, project settings changed - save to keep them or see Help > Show log "
+                   "file"),
                 15000)
         elif updates:
-            action = ("save to keep changes" if self._dirty or not rewrite else
-                      "saved the previous version in Backups")
+            action = (tr("save to keep changes") if self._dirty or not rewrite else
+                      tr("saved the previous version in Backups"))
             self.status.showMessage(updates[0] + " - " + action, 15000)
 
     def _say_dangling(self):
@@ -714,7 +722,7 @@ class MainWindow(QMainWindow):
             return
         from ..applog import LOG
         LOG.info("opened project names what it does not have:\n%s", said)
-        box = QMessageBox(QMessageBox.Icon.Information, "Missing commands or devices",
+        box = QMessageBox(QMessageBox.Icon.Information, tr("Missing commands or devices"),
                           said, QMessageBox.StandardButton.Ok, self)
         box.setModal(False)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -732,7 +740,7 @@ class MainWindow(QMainWindow):
             from ..applog import LOG
             LOG.info("the last project, %s, is not there any more", path)
             self.status.showMessage(
-                f"The last project, {Path(path).name}, is not there any more", 15000)
+                tr("The last project, {name}, is not there any more", name=Path(path).name), 15000)
             return False
         try:
             self._load_project_file(path)
@@ -741,11 +749,11 @@ class MainWindow(QMainWindow):
             LOG.warning("could not reopen %s: %s", path, exc, exc_info=True)
             # no guess at why here: File > Open Project says it in full
             self.status.showMessage(
-                f"Could not reopen {Path(path).name} - File > Open Project says why",
+                tr("Could not reopen {name} - File > Open Project says why", name=Path(path).name),
                 15000)
             return False
         if not self.status.currentMessage():     # what opening it said comes first
-            self.status.showMessage(f"Reopened {Path(path).name}", 5000)
+            self.status.showMessage(tr("Reopened {name}", name=Path(path).name), 5000)
         return True
 
     def show_backups(self):
@@ -754,26 +762,25 @@ class MainWindow(QMainWindow):
         owner = self._project_path or self._kept_from
         if not owner and not project_backups.history(None):
             QMessageBox.information(
-                self, "Earlier versions",
-                "Earlier versions are kept each time a project is saved. Save this one "
-                "first.")
+                self, tr("Earlier versions"),
+                tr("Earlier versions are kept each time a project is saved. Save this one first."))
             return
         folder = project_backups.folder_for(owner)
         if not project_backups.history(owner):
             QMessageBox.information(
-                self, "Earlier versions",
-                f"No earlier version of this project yet. Each time it is saved, the "
-                f"version it replaces is kept in\n{folder}")
+                self, tr("Earlier versions"),
+                tr("No earlier version of this project yet. Each time it is saved, the version it "
+                   "replaces is kept in\n{folder}", folder=folder))
             return
         current = self._project_path
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open an earlier version", str(folder), "JSON Project (*.json)")
+            self, tr("Open an earlier version"), str(folder), tr("JSON Project (*.json)"))
         if not path or not self._keep_or_discard_changes():
             return
         try:
             self._load_project_file(path, rewrite=False)
         except Exception as e:
-            problem_box.report(self, "Open an Earlier Version", e, "open", path)
+            problem_box.report(self, tr("Open an Earlier Version"), e, "open", path)
             return
         # The earlier version is this project's, unsaved: Save puts it back in place of
         # the current one (which is kept as a backup in turn), not into Backups. One kept
@@ -784,7 +791,7 @@ class MainWindow(QMainWindow):
         self._kept_from = owner
         self._mark_dirty()
         self.status.showMessage(
-            f"Opened the version saved in {Path(path).name} - save to keep it", 15000)
+            tr("Opened the version saved in {name} - save to keep it", name=Path(path).name), 15000)
 
     def offer_unsaved_project(self) -> bool:
         """After an Afterglow that ended without closing: the project it kept before a
@@ -802,7 +809,7 @@ class MainWindow(QMainWindow):
             try:
                 self._load_project_file(left.copy, rewrite=False)
             except Exception as exc:                 # noqa: BLE001 - start-up must go on
-                problem_box.report(self, "Unsaved Project", exc, "open", left.copy)
+                problem_box.report(self, tr("Unsaved Project"), exc, "open", left.copy)
                 left.drop()
                 continue
             opened = True
@@ -812,29 +819,32 @@ class MainWindow(QMainWindow):
             left.drop()
             self._mark_dirty()
             self.status.showMessage(
-                "Opened the project kept before the last write - save to keep it", 15000)
+                tr("Opened the project kept before the last write - save to keep it"), 15000)
         return opened
 
     def _wants_unsaved(self, left) -> bool:
         when = left.kept_at
-        when = f"{when.day} {when:%B %Y} at {when:%H:%M}"
+        # tr: a day and a time of day; {month} is the month's name
+        when = tr("{day} {month} {year} at {time}", day=when.day, month=month_name(when.month),
+                  year=when.year, time=f"{when:%H:%M}")
         from .. import project_backups
-        what = (f"It is '{project_backups.name_of(left.project_path)}' as it was on {when}, "
-                "with changes that had not been saved. It opens as an unsaved project, and "
-                f"your own file stays as it is:\n{left.project_path}"
+        what = (tr("It is '{project}' as it was on {when}, with changes that had not been saved. "
+                   "It opens as an unsaved project, and your own file stays as it is:\n{file}",
+                   project=project_backups.name_of(left.project_path), when=when,
+                   file=left.project_path)
                 if left.project_path else
-                f"It is a project that had never been saved, as it was on {when}. It opens "
-                "as an unsaved project.")
+                tr("It is a project that had never been saved, as it was on {when}. It opens as an "
+                   "unsaved project.", when=when))
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Unsaved project")
-        box.setText("Afterglow did not close normally. Open the project it kept just "
-                    "before writing to the remote?")
+        box.setWindowTitle(tr("Unsaved project"))
+        box.setText(tr("Afterglow did not close normally. Open the project it kept just before "
+                       "writing to the remote?"))
         box.setInformativeText(
-            f"{what}\n\nIf you do not open it, it stays with the earlier versions (File > "
-            f"Show Earlier Versions...) in\n{left.copy.parent}")
-        yes = box.addButton("Open", QMessageBox.ButtonRole.AcceptRole)
-        no = box.addButton("Do not open", QMessageBox.ButtonRole.RejectRole)
+            what + "\n\n" + tr("If you do not open it, it stays with the earlier versions (File > "
+                               "Show Earlier Versions...) in\n{folder}", folder=left.copy.parent))
+        yes = box.addButton(tr("Open"), QMessageBox.ButtonRole.AcceptRole)
+        no = box.addButton(tr("Do not open"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(yes)
         box.setEscapeButton(no)
         box.exec()
@@ -852,7 +862,7 @@ class MainWindow(QMainWindow):
             from .. import recording_repair
             repaired = recording_repair.repair(data)
         except Exception as exc:
-            problem_box.report(self, "Open Project", exc, "open", path)
+            problem_box.report(self, tr("Open Project"), exc, "open", path)
             return
         self.project.clear()
         self.project.update(drop_retired_fields(data))
@@ -863,11 +873,11 @@ class MainWindow(QMainWindow):
             self._mark_dirty()          # only in the window; the failure was said
             return
         QMessageBox.information(
-            self, "Shareable project",
-            f"Opened {Path(path).name}. It is saved as its own project in\n{folder}\n"
-            "so the file you were sent is left as it was."
-            + (f"\n\n{repaired} command(s) recorded from an older Afterglow build were "
-               "repaired; they are protocols again." if repaired else ""))
+            self, tr("Shareable project"),
+            tr("Opened {name}. It is saved as its own project in\n{folder}\nso the file you were "
+               "sent is left as it was.", name=Path(path).name, folder=folder)
+            + ("\n\n" + trn("{n} command(s) recorded from an older Afterglow build were "
+                            "repaired; they are protocols again.", repaired) if repaired else ""))
 
     def export_bundle(self):
         """One file holding the project and everything it needs to build anywhere."""
@@ -878,8 +888,8 @@ class MainWindow(QMainWindow):
             stem = Path(self._project_path).parent.name
         suggested = user_folder("projects") / f"{stem}{project_bundle.SUFFIX}"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Shareable Project", str(suggested),
-            f"Shareable project (*{project_bundle.SUFFIX})")
+            self, tr("Export Shareable Project"), str(suggested),
+            tr("Shareable project (*{suffix})", suffix=project_bundle.SUFFIX))
         if not path:
             return
         if not path.lower().endswith(project_bundle.SUFFIX):
@@ -888,14 +898,14 @@ class MainWindow(QMainWindow):
         try:
             notes = project_bundle.export(self.project, path, base_dir=base)
         except Exception as exc:
-            problem_box.report(self, "Export Shareable Project", exc, "export_bundle")
+            problem_box.report(self, tr("Export Shareable Project"), exc, "export_bundle")
             return
         QMessageBox.information(
-            self, "Export Shareable Project",
-            f"Saved {Path(path).name}. It holds the project, its pictures and every "
-            "protocol its devices use, so it builds on any computer with Afterglow."
-            + (f"\n\n{len(notes)} thing(s) were added or left out to make that so." if notes
-               else ""))
+            self, tr("Export Shareable Project"),
+            tr("Saved {name}. It holds the project, its pictures and every protocol its devices "
+               "use, so it builds on any computer with Afterglow.", name=Path(path).name)
+            + ("\n\n" + trn("{n} thing(s) were added or left out to make that so.", len(notes))
+               if notes else ""))
 
     def export_ezhex(self):
         """Build the project to a file of the user's choosing, without writing it.
@@ -907,7 +917,7 @@ class MainWindow(QMainWindow):
         self.settings_tab.save()
         suggested = self.update_tab.out_path()
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export .ezhex", str(suggested), "Harmony Config (*.ezhex)")
+            self, tr("Export .ezhex"), str(suggested), tr("Harmony Config (*.ezhex)"))
         if not path:
             return
         if not path.lower().endswith(".ezhex"):
@@ -920,8 +930,8 @@ class MainWindow(QMainWindow):
         them its RF blasters (so devices can be routed to a known base station), as an
         editable project. Nothing is left beside the file (importer.import_file)."""
         path, _ = QFileDialog.getOpenFileName(
-            self, "Import .ezhex", str(user_folder("dumps")),
-            EZHEX_OPEN_FILTER)
+            self, tr("Import .ezhex"), str(user_folder("dumps")),
+            translated(EZHEX_OPEN_FILTER, patterns=EZHEX_PATTERNS))
         if not path or not self._keep_or_discard_changes():
             return
         try:
@@ -954,36 +964,38 @@ class MainWindow(QMainWindow):
             try:
                 from ..library import learn, summarise
                 report = learn(self.project, path)
-                learned = "\n\nLearned into the library:\n" + summarise(report)
+                learned = tr("Learned into the library:") + "\n" + summarise(report)
                 from .. import paths
                 self.templates[:] = load_repo_templates(paths.user_library())
             except Exception:                              # never block an import
                 logging.getLogger(__name__).exception("adding %s to the library", path)
                 from .. import problems
-                learned = "\n\n" + problems.say("import.library_not_updated")
+                learned = problems.say("import.library_not_updated")
             n_rec = len(rf_receivers(self.project))
-            parts = [f"Imported {len(self.project['devices'])} device(s) and "
-                     f"{len(self.project['activities'])} activity/ies from {Path(path).name}."]
+            parts = [tr("Imported {devices} and {activities} from {file}.",
+                        devices=trn("{n} device(s)", len(self.project["devices"])),
+                        activities=trn("{n} activity/ies", len(self.project["activities"])),
+                        file=Path(path).name)]
             # Blasters only mean something on a remote that has them.
             if "rf_blasters" in project_remote(self.project).settings_fields:
                 parts.append(
-                    f"Found {n_rec} RF blaster base station(s) - each device's 'IR output' "
-                    "picker now lists them." if n_rec else
-                    "No RF blaster base was configured; all devices emit from the remote's "
-                    "front IR.")
+                    trn("Found {n} RF blaster base station(s) - each device's 'IR output' "
+                        "picker now lists them.", n_rec) if n_rec else
+                    tr("No RF blaster base was configured; all devices emit from the remote's "
+                       "front IR."))
             if repaired:
-                parts.append(f"Repaired {repaired} command(s) an older Afterglow build had "
-                             "recorded into this remote; they are protocols again.")
+                parts.append(trn("Repaired {n} command(s) an older Afterglow build had recorded "
+                                 "into this remote; they are protocols again.", repaired))
             if learned:
-                parts.append(learned.strip())
+                parts.append(learned)
             # what could not be carried over, as the backend said it
             if imported.warnings:
-                parts.append("Not carried over:\n" + "\n".join(
+                parts.append(tr("Not carried over:") + "\n" + "\n".join(
                     f"- {note}" for note in imported.warnings))
             _log_import(path, parts, report, imported.warnings)
-            QMessageBox.information(self, "Import Complete", "\n\n".join(parts))
+            QMessageBox.information(self, tr("Import Complete"), "\n\n".join(parts))
         except Exception as e:
-            problem_box.report(self, "Import .ezhex", e, "import", path)
+            problem_box.report(self, tr("Import .ezhex"), e, "import", path)
             return
         # a remote that keeps no maker or model: what its devices are, if wanted
         try:
@@ -1025,8 +1037,8 @@ class MainWindow(QMainWindow):
 
     def save_project_as(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save Project As", str(self._suggested_project_path()),
-            "JSON Project (*.json);;All (*)")
+            self, tr("Save Project As"), str(self._suggested_project_path()),
+            tr("JSON Project (*.json);;All (*)"))
         if path:
             # a name typed without its extension is still a project the Open dialog lists
             if not Path(path).suffix:
@@ -1056,13 +1068,13 @@ class MainWindow(QMainWindow):
             logging.getLogger(__name__).warning("saving %s: %s", target, exc, exc_info=True)
             why = problems.why_not_written(exc)
             QMessageBox.warning(
-                self, "Save Project",
+                self, tr("Save Project"),
                 problems.say("save.failed", folder=str(target.parent), why=why))
             return False
         self._mark_clean()
         self._unsaved.drop()
         _remember_project(str(path))
-        self.status.showMessage(f"Saved {Path(path).name}", 5000)
+        self.status.showMessage(tr("Saved {name}", name=Path(path).name), 5000)
         return True
 
     def _save_problem_report(self):
@@ -1079,13 +1091,15 @@ class MainWindow(QMainWindow):
         from .. import applog
         log = applog.path()
         if not log.exists():
-            QMessageBox.information(self, "Log file",
-                                    f"Nothing has been logged yet. It will be at:\n{log}")
+            QMessageBox.information(self, tr("Log file"),
+                                    tr("Nothing has been logged yet. It will be at:\n{file}",
+                                       file=log))
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(log.parent)))
         QMessageBox.information(
-            self, "Log file", f"The log is {log.name} in the folder that opened:\n{log}"
-            "\n\nAttach it when you report a problem.")
+            self, tr("Log file"),
+            tr("The log is {name} in the folder that opened:\n{file}\n\nAttach it when you "
+               "report a problem.", name=log.name, file=log))
 
     def _about(self):
         # Deliberately no list of supported remotes. It is in the README, and the
@@ -1094,21 +1108,19 @@ class MainWindow(QMainWindow):
         from ..qt.QtCore import QSize
 
         box = QMessageBox(self)
-        box.setWindowTitle("About")
+        box.setWindowTitle(tr("About"))
         box.setIconPixmap(_about_icon().pixmap(QSize(72, 72)))
         from .. import __version__
 
         box.setText(
-            f"<b>Afterglow</b> {__version__}<br><br>"
-            "Sets up universal remote controls whose manufacturer's service has shut "
-            "down. Builds and projects stay on this computer. Optional online device "
-            "sources fetch only catalogue records you choose to search or import, and "
-            "once a day Afterglow asks github.com for its newest release (Help > Check "
-            "for Updates turns that off)."
-            "<br><br>"
-            "Free software, GPL-3.0-or-later. Some artwork and data files are "
-            "Logitech's and are not covered by that licence - see the NOTICE.md in the "
-            "icons, scaffolds and library/remotes folders.")
+            tr("<b>Afterglow</b> {version}<br><br>Sets up universal remote controls whose "
+               "manufacturer's service has shut down. Builds and projects stay on this computer. "
+               "Optional online device sources fetch only catalogue records you choose to search "
+               "or import, and once a day Afterglow asks github.com for its newest release (Help > "
+               "Check for Updates turns that off).<br><br>Free software, GPL-3.0-or-later. Some "
+               "artwork and data files are Logitech's and are not covered by that licence - see "
+               "the NOTICE.md in the icons, scaffolds and library/remotes folders.",
+               version=__version__))
         box.exec()
 
     def closeEvent(self, event):
@@ -1150,21 +1162,20 @@ def _folder_access_check(parent) -> None:
     while folder is not None:
         box = QMessageBox(parent)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Afterglow cannot save its files")
-        box.setText(f"Windows is not letting Afterglow save in\n{folder}")
+        box.setWindowTitle(tr("Afterglow cannot save its files"))
+        box.setText(tr("Windows is not letting Afterglow save in\n{folder}", folder=folder))
         box.setInformativeText(
-            "This is usually Windows Security's ransomware protection (Controlled "
-            "folder access), which guards Documents from programs it does not know. "
-            "Until Afterglow is allowed, saving a project, a backup or a built "
-            "configuration there fails - sometimes as \"File not found\".\n\n"
-            "To allow it: Open Windows Security, choose \"Allow an app through "
-            "Controlled folder access\", then Add an allowed app and pick "
-            f"{Path(sys.executable).name} in\n{Path(sys.executable).parent}\n\n"
-            "Or click Allow on the Windows Security notice when it appears. Then press "
-            "Try again.")
+            tr("This is usually Windows Security's ransomware protection (Controlled folder "
+               "access), which guards Documents from programs it does not know. Until Afterglow is "
+               "allowed, saving a project, a backup or a built configuration there fails - "
+               "sometimes as \"File not found\".\n\nTo allow it: Open Windows Security, choose "
+               "\"Allow an app through Controlled folder access\", then Add an allowed app and "
+               "pick {program} in\n{folder}\n\nOr click Allow on the Windows Security notice when "
+               "it appears. Then press Try again.", program=Path(sys.executable).name,
+               folder=Path(sys.executable).parent))
         open_settings = box.addButton(
-            "Open Windows Security", QMessageBox.ButtonRole.ActionRole)
-        retry = box.addButton("Try again", QMessageBox.ButtonRole.AcceptRole)
+            tr("Open Windows Security"), QMessageBox.ButtonRole.ActionRole)
+        retry = box.addButton(tr("Try again"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Close)
         box.exec()
         if box.clickedButton() is open_settings:
@@ -1233,34 +1244,34 @@ def connection_help(parent) -> None:
     logitech = concord.needs_driver() and sys.platform == "win32"
     if logitech:
         steps.append(
-            "Install Logitech Harmony Remote Software 7.8. Afterglow only needs its USB "
-            "driver - you never have to open it, and it cannot sign in any more.")
+            tr("Install Logitech Harmony Remote Software 7.8. Afterglow only needs its USB driver "
+               "- you never have to open it, and it cannot sign in any more."))
     elif concord.needs_driver() and sys.platform == "darwin":
         steps.append(
-            "This copy of Afterglow has no libconcord of its own, which it needs to reach "
-            "a remote on a Mac: use the macOS download from the Releases page (from "
-            "source, point AFTERGLOW_LIBCONCORD at Afterglow's libconcord). Logitech's "
-            "driver is not needed, and it crashes on macOS 13 and later.")
+            tr("This copy of Afterglow has no libconcord of its own, which it needs to reach a "
+               "remote on a Mac: use the macOS download from the Releases page (from source, point "
+               "AFTERGLOW_LIBCONCORD at Afterglow's libconcord). Logitech's driver is not needed, "
+               "and it crashes on macOS 13 and later."))
     steps += [
-        "Plug the remote in and wait until its screen says it is connected over USB.",
-        "In Afterglow, open the Flash tab and press Check Connection.",
+        tr("Plug the remote in and wait until its screen says it is connected over USB."),
+        tr("In Afterglow, open the Flash tab and press Check Connection."),
     ]
     if sys.platform == "win32" and not concord.needs_driver():
         steps.append(
-            "The first time, Afterglow offers to turn on direct access. Accept, and "
-            "allow the change when Windows asks; Logitech's software is not needed.")
+            tr("The first time, Afterglow offers to turn on direct access. Accept, and allow the "
+               "change when Windows asks; Logitech's software is not needed."))
     steps += [
-        "Press Read from Remote to save what is on it now. Keep that file: it is how "
-        "you get back to where you started.",
+        tr("Press Read from Remote to save what is on it now. Keep that file: it is how you get "
+           "back to where you started."),
     ]
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Information)
-    box.setWindowTitle("Connecting a remote")
+    box.setWindowTitle(tr("Connecting a remote"))
     # Numbered plain lines: an HTML list took Qt's list margins and indent, so the steps
     # sat low and far right of the icon with empty bands above and below them.
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setText("\n\n".join(f"{n}. {step}" for n, step in enumerate(steps, 1)))
-    download = (box.addButton("Get the driver software", QMessageBox.ButtonRole.ActionRole)
+    download = (box.addButton(tr("Get the driver software"), QMessageBox.ButtonRole.ActionRole)
                 if logitech else None)
     ok = box.addButton(QMessageBox.StandardButton.Ok)
     box.setEscapeButton(ok)              # the title bar's close works too (it was greyed)
@@ -1305,44 +1316,43 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
             return
 
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Remote connection")
+    dialog.setWindowTitle(tr("Remote connection"))
     layout = QVBoxLayout(dialog)
     direct_possible = usb_link.direct_possible()
     if outdated == "direct":
-        headline = ("Direct access was set up by an earlier version of Afterglow, and its "
-                    "rule has changed since. Without the update Afterglow may not be able "
-                    "to open your remote. Updating asks for your password once.")
+        headline = tr("Direct access was set up by an earlier version of Afterglow, and its rule "
+                      "has changed since. Without the update Afterglow may not be able to open "
+                      "your remote. Updating asks for your password once.")
     elif direct_possible and usb_link.direct_state() == usb_link.CURRENT:
-        headline = ("Direct access is already on. You can set it up again if the remote "
-                    "is not found.")
+        headline = tr("Direct access is already on. You can set it up again if the remote is not "
+                      "found.")
     elif direct_possible:
-        headline = ("Afterglow can talk to the remote over USB itself - direct access. "
-                    "It is faster and more reliable than the old network link, which "
-                    "needs a DHCP helper running and can be disturbed by the network "
-                    "manager. Turning it on asks for your password once.")
+        headline = tr("Afterglow can talk to the remote over USB itself - direct access. It is "
+                      "faster and more reliable than the old network link, which needs a DHCP "
+                      "helper running and can be disturbed by the network manager. Turning it on "
+                      "asks for your password once.")
     elif usb_link.rule_state() == usb_link.CURRENT:
-        headline = ("The network link is already installed. You can reinstall it if "
-                    "something is not working.")
+        headline = tr("The network link is already installed. You can reinstall it if something is "
+                      "not working.")
     elif usb_link.rule_state() == usb_link.STALE:
-        headline = "An older version of the network link is installed and needs replacing."
+        headline = tr("An older version of the network link is installed and needs replacing.")
     else:
-        headline = ("A Harmony waits for this computer to give it a network address, "
-                    "which needs one privileged helper. Without it, flashing will not "
-                    "work.")
+        headline = tr("A Harmony waits for this computer to give it a network address, which needs "
+                      "one privileged helper. Without it, flashing will not work.")
     label = QLabel(headline)
     label.setWordWrap(True)
     layout.addWidget(label)
 
-    direct = QRadioButton("Direct access (recommended, asks for your password once)")
-    permanent = QRadioButton("The network link, the old way (asks for your password once)")
-    session = QRadioButton("The network link for this session only (asks each time)")
-    decline = QRadioButton("Neither - Afterglow may not reach the remote")
+    direct = QRadioButton(tr("Direct access (recommended, asks for your password once)"))
+    permanent = QRadioButton(tr("The network link, the old way (asks for your password once)"))
+    session = QRadioButton(tr("The network link for this session only (asks each time)"))
+    decline = QRadioButton(tr("Neither - Afterglow may not reach the remote"))
     choices = ([direct] if direct_possible else []) + [permanent, session, decline]
     choices[0].setChecked(True)
     for button in choices:
         layout.addWidget(button)
 
-    never = QCheckBox("Don't ask again")
+    never = QCheckBox(tr("Don't ask again"))
     layout.addWidget(never)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
     buttons.accepted.connect(dialog.accept)
@@ -1380,11 +1390,11 @@ def _usb_link_offer(parent, forced: bool = False) -> None:
         settings.setValue(USB_LINK_ASK_KEY, True)
         settings.sync()
         QMessageBox.warning(
-            parent, "The connection was not set up",
-            f"{message}\n\nAfterglow will not ask again at startup. You can try again "
-            f"from Settings > Remote connection.")
+            parent, tr("The connection was not set up"),
+            message + "\n\n" + tr("Afterglow will not ask again at startup. You can try again "
+                                  "from Settings > Remote connection."))
         return
-    QMessageBox.information(parent, "Remote connection", message)
+    QMessageBox.information(parent, tr("Remote connection"), message)
 
 
 # Which drawing to use, by the pixel size actually being drawn. Below 32px these are
@@ -1672,7 +1682,7 @@ def _error_notice(window):
         from .problem_box import show
         said = problems.Said(problems.say("fault"), str(error), fault=True,
                              headline=problems.say("doing.other"))
-        shown[:] = [show(window, "Something went wrong", said, modal=False)]
+        shown[:] = [show(window, tr("Something went wrong"), said, modal=False)]
     return notice
 
 
