@@ -17,6 +17,7 @@ from collections import Counter
 from copy import deepcopy
 
 from . import ir_signal
+from .i18n import later, tr, translated, trn
 
 SCHEMA = "afterglow-project-device/1"
 NATIVE_FIELDS = frozenset({
@@ -539,9 +540,14 @@ def activity_copy(activities: list, activity: dict, new_id: str) -> dict:
     return copy
 
 
-# An activity's roles as its Devices page asks for them, and as its row names them.
-ROLE_QUESTIONS = {"display": "you watch on", "volume": "volume goes to",
-                  "control": "play, channels and menus go to"}
+# What an activity loses with the device in a role: in the words its Devices page asks
+# for the role in, where another is chosen.
+ROLE_LOST = {
+    "display": later("the device you watch on (choose another on its Devices page)"),
+    "control": later("the device play, channels and menus go to (choose another on its "
+                     "Devices page)"),
+    "volume": later("the device volume goes to (choose another on its Devices page)")}
+# An activity's roles as its row names them.
 ROLE_NAMES = {"display": "Watch on", "volume": "Volume", "control": "Play and menus"}
 
 
@@ -589,33 +595,34 @@ def remove_device(project: dict, device_id) -> list[str]:
             return [ref for ref in mine if ref.container == container
                     and (kind is None or ref.kind == kind)]
         roles = {ref.part for ref in where("roles")}
-        for role in ("display", "control", "volume"):
-            if role in roles:
-                # in the words its Devices page asks it in, where another is chosen
-                what.append(f"the device {ROLE_QUESTIONS[role]} (choose another on its "
-                            f"Devices page)")
-        what += [f"its {ref.part.lower()} role" for ref in where("extra roles")]
+        # tr: what follows is a list after an activity's name, of what it loses when a
+        # device is deleted: "Watch TV: its input, 2 screen button(s)"
+        what += [translated(lost) for role, lost in ROLE_LOST.items() if role in roles]
+        what += [tr("its {role} role", role=ref.part.lower())
+                 for ref in where("extra roles")]
         if where("input", refs.DEVICE):
-            what.append("its input")
+            what.append(tr("its input"))
         steps = len({id(ref._drop) for ref in where("enter", refs.DEVICE)}
                     | {id(ref._drop) for ref in where("leave", refs.DEVICE)})
         if steps:
-            what.append(f"{steps} starting or ending step(s)")
+            what.append(trn("{n} starting or ending step(s)", steps))
         keys = len({ref.part for ref in where("hard_macros")})
         if keys:
-            what.append(f"steps on {keys} key(s)")
+            what.append(trn("steps on {n} key(s)", keys))
         buttons = len({ref.where for ref in where("soft_buttons") + where("screen_groups")})
         if buttons:
-            what.append(f"{buttons} screen button(s)")
+            what.append(trn("{n} screen button(s)", buttons))
         lost = favourites.get(id(activity), 0) - len(activity.get("image_buttons") or [])
         if lost:
-            what.append(f"{lost} favourite(s)")
+            what.append(trn("{n} favourite(s)", lost))
         for ref in where("layouts", refs.DEVICE):
-            what.append(f"its {ref.part.capitalize()} layout (back to the default)")
+            what.append(tr("its Sound layout (back to the default)")
+                        if ref.part == "sound" else
+                        tr("its Picture layout (back to the default)"))
         if where("channel_confirm", refs.DEVICE):
-            what.append("the key pressed after a favourite's number")
+            what.append(tr("the key pressed after a favourite's number"))
         if what:
-            lines.append(f"{activity.get('label') or 'Activity'}: " + ", ".join(what))
+            lines.append(f"{activity.get('label') or tr('Activity')}: " + ", ".join(what))
     return lines
 
 

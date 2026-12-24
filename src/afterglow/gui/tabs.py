@@ -29,6 +29,7 @@ from .sections import _scrolled
 from .ui_helpers import icon_button, keep_sheet_live
 from .symbols import icon as symbol
 from .. import project_devices
+from ..i18n import tr, translated, trn
 from ..project_devices import ROLE_NAMES
 
 
@@ -113,14 +114,17 @@ class DeviceCard(_RowCard):
         info = QVBoxLayout()
         name_lbl = bold(spec.get("label","?"))
         kind = labels.get(spec.get("type", ""), spec.get("type", "")) if labels else ""
+        kind = translated(kind, "a type of device")
         # Where its codes go out, only where there is a choice: a remote without RF
         # blasters says "Remote (front IR)" of every device.
         route = rf_label(project or {}, spec.get("id")) if profile.can("rf_blaster") else ""
         # Only what is known: a device imported from a configuration has no make or
         # model, and the line started with a lone dot.
         make = project_devices.make_and_model(spec.get("mfr"), spec.get("model"))
+        commands = len(spec.get("commands", []))
         sub = "  -  ".join(part for part in (
-            make, kind, f"{len(spec.get('commands', []))} commands", route) if part)
+            # tr: in a device's row: how many commands it has
+            make, kind, trn("{n} commands", commands), route) if part)
         sub_lbl  = QLabel(sub)
         sub_lbl.setStyleSheet("color: gray;")
         info.addWidget(name_lbl)
@@ -132,39 +136,40 @@ class DeviceCard(_RowCard):
         # a device read off a remote that keeps no make or model - a Harmony One's -
         # can be looked up by what it sends (device_match)
         if on_find is not None and not make:
-            actions.append(("Find model...", on_find,
-                            "Look this device up in the Logitech database by the codes "
-                            "it sends and its name, and pick the model it is."))
+            actions.append(("search", tr("Find model..."), on_find,
+                            tr("Look this device up in the Logitech database by the codes "
+                               "it sends and its name, and pick the model it is.")))
         if on_duplicate is not None:
-            actions.append(("Duplicate", on_duplicate,
-                            "A copy of this device with its commands and settings, to "
-                            "change what differs - a second TV of the same kind."))
-        actions.append(("Delete", on_delete, None))
+            actions.append(("content_copy", tr("Duplicate"), on_duplicate,
+                            tr("A copy of this device with its commands and settings, to "
+                               "change what differs - a second TV of the same kind.")))
+        actions.append(("delete", tr("Delete"), on_delete, None))
         self.menu = _row_buttons(self, layout, on_edit, actions)
-
-_ROW_ICONS = {"Delete": "delete", "Find model...": "search", "Duplicate": "content_copy"}
 
 
 def _row_buttons(card: QWidget, layout, on_edit, actions) -> QMenu:
     """A row's Edit, and a menu of the rest - Delete and what else the row can do -
-    behind a button and on a right-click: one button a row, not four."""
+    behind a button and on a right-click: one button a row, not four. ``actions``:
+    (icon name or None, text, call, tooltip or None)."""
     # a pencil, beside the menu button and the same size as it: the word made the
     # row's one action look like a form's button
     side = max(QPushButton().sizeHint().height(), 26)
-    edit = icon_button(symbol("edit"), "Edit", "Edit", size=(side, side))
+    edit = icon_button(symbol("edit"), tr("Edit"), tr("Edit"), size=(side, side))
     edit.clicked.connect(on_edit)
     menu = QMenu(card)
-    for text, call, tip in actions:
+    for icon, text, call, tip in actions:
         action = menu.addAction(text)
-        if text in _ROW_ICONS:
-            action.setIcon(symbol(_ROW_ICONS[text]))
+        if icon:
+            action.setIcon(symbol(icon))
         if tip:
             action.setToolTip(tip)
         action.triggered.connect(call)
     menu.setToolTipsVisible(True)
     more = icon_button(symbol("menu"),
-                       "More: " + ", ".join(text.rstrip(".") for text, _c, _t in actions),
-                       "More", menu=menu, size=(side, side))
+                       # tr: over a row's menu button; {actions} is what the menu holds
+                       tr("More: {actions}", actions=", ".join(
+                           text.rstrip(".") for _i, text, _c, _t in actions)),
+                       tr("More"), menu=menu, size=(side, side))
     card.edit = edit
     card.more = more
     layout.addWidget(edit)
@@ -179,7 +184,7 @@ def _grip():
     from .drag_rows import Grip
     grip = Grip(18)                 # drawn from the palette: it follows a dark theme
     grip.setFixedWidth(20)
-    grip.setToolTip("Drag to move it: the remote lists them in this order.")
+    grip.setToolTip(tr("Drag to move it: the remote lists them in this order."))
     return grip
 
 
@@ -231,16 +236,16 @@ class DevicesTab(QWidget):
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        _add_heading(top, "Devices")
+        _add_heading(top, tr("Devices"))
         top.addStretch()
         # The remote's Off button is one for the whole remote, not an activity's: it
         # switches off every device that is on. Only its order is chosen, so it sits
         # with the devices it orders.
-        off_btn = QPushButton("Power-off order...")
-        off_btn.setToolTip("The order the remote's Off button switches devices off")
+        off_btn = QPushButton(tr("Power-off order..."))
+        off_btn.setToolTip(tr("The order the remote's Off button switches devices off"))
         off_btn.clicked.connect(self.edit_off_order)
         top.addWidget(off_btn)
-        add_btn = QPushButton(symbol("add"), "Add Device")
+        add_btn = QPushButton(symbol("add"), tr("Add Device"))
         add_btn.clicked.connect(self.add_device)
         top.addWidget(add_btn)
         layout.addLayout(top)
@@ -260,7 +265,7 @@ class DevicesTab(QWidget):
                        on_find   = lambda _, idx=i: self.find_model(idx),
                        on_duplicate = lambda _, idx=i: self.duplicate_device(idx))
             for i, spec in enumerate(self.project["devices"])],
-            "No devices yet. Click Add Device to get started.")
+            tr("No devices yet. Click Add Device to get started."))
 
     def _moved(self, from_row, to_row):
         """In the order the remote lists them."""
@@ -351,7 +356,7 @@ class DevicesTab(QWidget):
         wiz = DeviceEditor(
             self.templates, self, existing=copy, project=self.project,
             source_preferences=self.source_preferences)
-        wiz.setWindowTitle("Duplicate Device")
+        wiz.setWindowTitle(tr("Duplicate Device"))
         # it goes out where the original does, until told otherwise
         rf = wiz.page_identity.rf_combo
         found = rf.findData(rf_get(self.project, original.get("id")))
@@ -379,15 +384,15 @@ class DevicesTab(QWidget):
         import copy
         from .. import project_devices
         device = self.project["devices"][idx]
-        lbl = device.get("label", "device")
+        lbl = device.get("label", tr("device"))
         # what the activities would lose with it, said before anything is taken
         uses = project_devices.remove_device(copy.deepcopy(self.project), device.get("id"))
-        text = f"Remove '{lbl}'?"
+        text = tr("Remove '{device}'?", device=lbl)
         if uses:
-            text += ("\n\nThese activities use it, and lose what does:\n"
+            text += ("\n\n" + tr("These activities use it, and lose what does:") + "\n"
                      + "\n".join(f"- {line}" for line in uses))
         if QMessageBox.question(
-            self, "Delete Device", text,
+            self, tr("Delete Device"), text,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         ) == QMessageBox.StandardButton.Yes:
             if device.get("id") is None:
@@ -469,10 +474,10 @@ class ActivityCard(_RowCard):
         layout.addLayout(info, stretch=1)
         actions = []
         if on_duplicate is not None:
-            actions.append(("Duplicate", on_duplicate,
-                            "A copy of this activity - its devices, steps, keys and "
-                            "screens - to change what differs, such as one input."))
-        actions.append(("Delete", on_delete, None))
+            actions.append(("content_copy", tr("Duplicate"), on_duplicate,
+                            tr("A copy of this activity - its devices, steps, keys and "
+                               "screens - to change what differs, such as one input.")))
+        actions.append(("delete", tr("Delete"), on_delete, None))
         self.menu = _row_buttons(self, layout, on_edit, actions)
 
         # Its Sound and Picture layouts, on a remote with those keys: each edited in a

@@ -1,0 +1,461 @@
+# Translations for afterglow.
+msgid ""
+msgstr ""
+"Project-Id-Version: afterglow\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: gui/app.py
+msgid "Window Language..."
+msgstr ""
+
+#: gui/language.py
+msgid "Window Language"
+msgstr ""
+
+#: gui/language.py
+msgid "The language of Afterglow's own window. The language a remote shows is chosen for each project, on Remote Settings."
+msgstr ""
+
+#: gui/language.py
+#, python-brace-format
+msgid "The system's ({language})"
+msgstr ""
+
+#: gui/language.py
+msgid "Language:"
+msgstr ""
+
+#: gui/language.py
+#, python-brace-format
+msgid "Afterglow's window will be in {language} the next time you open it."
+msgstr ""
+
+#: gui/off_order.py
+msgid "Power-off order"
+msgstr ""
+
+#: gui/off_order.py
+msgid "The remote's Off button switches off every device that is on, whatever the activity, from the top of this list down. Put first a device another one switches off with it - a soundbar the TV turns off over HDMI-CEC. A device marked Always on (in its Timing) is never switched off, and is not listed. What an activity switches off when it ends is on its own Power page."
+msgstr ""
+
+#: gui/off_order.py
+msgid "Move up"
+msgstr ""
+
+#: gui/off_order.py
+msgid "Move down"
+msgstr ""
+
+#: gui/off_order.py
+msgid "As in the Devices list"
+msgstr ""
+
+#: gui/off_order.py
+msgid "Off goes in the order of the Devices tab, as it does until an order is chosen here."
+msgstr ""
+
+#: gui/off_order.py
+msgid "No device has a power command."
+msgstr ""
+
+#: gui/rf_routing.py
+msgid "Remote (front IR)"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "Base {number} - all ports"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "Base {number} - port A"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "Base {number} - port B"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "Base {number} - base blaster"
+msgstr ""
+
+#: gui/rf_routing.py
+msgid "RF blasters"
+msgstr ""
+
+#: gui/rf_routing.py
+msgid "This remote has no RF blasters to pair."
+msgstr ""
+
+#: gui/rf_routing.py
+msgid "Some devices lost their blaster"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "{n} device(s) were routed through a blaster that is no longer paired, so they are back on the remote's front emitter.\n\nSet their IR output again on each device's Edit page."
+msgid_plural "{n} device(s) were routed through a blaster that is no longer paired, so they are back on the remote's front emitter.\n\nSet their IR output again on each device's Edit page."
+msgstr[0] ""
+msgstr[1] ""
+
+#: gui/rf_routing.py
+msgid "Routing kept"
+msgstr ""
+
+#: gui/rf_routing.py
+#, python-brace-format
+msgid "{n} device routing(s) were carried over, matched by blaster address rather than by number - so they still point at the same physical base even if it came back as a different one."
+msgid_plural "{n} device routing(s) were carried over, matched by blaster address rather than by number - so they still point at the same physical base even if it came back as a different one."
+msgstr[0] ""
+msgstr[1] ""
+
+#. in a device's row: how many commands it has
+#: gui/tabs.py
+#, python-brace-format
+msgid "{n} commands"
+msgid_plural "{n} commands"
+msgstr[0] ""
+msgstr[1] ""
+
+#: gui/tabs.py
+msgid "Find model..."
+msgstr ""
+
+#: gui/tabs.py
+msgid "Look this device up in the Logitech database by the codes it sends and its name, and pick the model it is."
+msgstr ""
+
+#: gui/tabs.py
+msgid "Duplicate"
+msgstr ""
+
+#: gui/tabs.py
+msgid "A copy of this device with its commands and settings, to change what differs - a second TV of the same kind."
+msgstr ""
+
+#: gui/tabs.py
+msgid "Delete"
+msgstr ""
+
+#: gui/tabs.py
+msgid "Edit"
+msgstr ""
+
+#. over a row's menu button; {actions} is what the menu holds
+#: gui/tabs.py
+#, python-brace-format
+msgid "More: {actions}"
+msgstr ""
+
+#: gui/tabs.py
+msgid "More"
+msgstr ""
+
+#: gui/tabs.py
+msgid "Drag to move it: the remote lists them in this order."
+msgstr ""
+
+#: gui/tabs.py
+msgid "Devices"
+msgstr ""
+
+#: gui/tabs.py
+msgid "Power-off order..."
+msgstr ""
+
+#: gui/tabs.py
+msgid "The order the remote's Off button switches devices off"
+msgstr ""
+
+#: gui/tabs.py
+msgid "Add Device"
+msgstr ""
+
+#: gui/tabs.py
+msgid "No devices yet. Click Add Device to get started."
+msgstr ""
+
+#: gui/tabs.py
+msgid "Duplicate Device"
+msgstr ""
+
+#: gui/tabs.py
+msgid "device"
+msgstr ""
+
+#: gui/tabs.py
+#, python-brace-format
+msgid "Remove '{device}'?"
+msgstr ""
+
+#: gui/tabs.py
+msgid "These activities use it, and lose what does:"
+msgstr ""
+
+#: gui/tabs.py
+msgid "Delete Device"
+msgstr ""
+
+#: gui/tabs.py
+msgid "A copy of this activity - its devices, steps, keys and screens - to change what differs, such as one input."
+msgstr ""
+
+#: project_devices.py
+msgid "the device you watch on (choose another on its Devices page)"
+msgstr ""
+
+#: project_devices.py
+msgid "the device play, channels and menus go to (choose another on its Devices page)"
+msgstr ""
+
+#: project_devices.py
+msgid "the device volume goes to (choose another on its Devices page)"
+msgstr ""
+
+#: project_devices.py
+#, python-brace-format
+msgid "its {role} role"
+msgstr ""
+
+#: project_devices.py
+msgid "its input"
+msgstr ""
+
+#: project_devices.py
+#, python-brace-format
+msgid "{n} starting or ending step(s)"
+msgid_plural "{n} starting or ending step(s)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: project_devices.py
+#, python-brace-format
+msgid "steps on {n} key(s)"
+msgid_plural "steps on {n} key(s)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: project_devices.py
+#, python-brace-format
+msgid "{n} screen button(s)"
+msgid_plural "{n} screen button(s)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: project_devices.py
+#, python-brace-format
+msgid "{n} favourite(s)"
+msgid_plural "{n} favourite(s)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: project_devices.py
+msgid "its Sound layout (back to the default)"
+msgstr ""
+
+#: project_devices.py
+msgid "its Picture layout (back to the default)"
+msgstr ""
+
+#: project_devices.py
+msgid "the key pressed after a favourite's number"
+msgstr ""
+
+#: project_devices.py
+msgid "Activity"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "A/V switch"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "AV receiver"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Amplifier"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "CD jukebox"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "CD player"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Cable box"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Cassette deck"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Climate control"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Computer"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DAT deck"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD / CD / radio"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD / CD player"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD / VCR combo"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD / VCR receiver"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD / games console"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD recorder"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "DVD recorder / VCR"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Games console"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Home appliance"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Laptop"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "LaserDisc player"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Lighting"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Media centre PC"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "MiniDisc deck"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Monitor"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Music server"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Projector"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Radio / CD / cassette"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Radio tuner"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Recorder (PVR)"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Satellite receiver"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Set-top box"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "TV / DVD / VCR combo"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "TV / DVD combo"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "TV / VCR combo"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "TV / hard-disc recorder"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "Television"
+msgstr ""
+
+#: library/remotes
+msgctxt "a type of device"
+msgid "VCR"
+msgstr ""

@@ -16,6 +16,7 @@ from ..qt.QtGui import (QAction, QDesktopServices, QIcon, QIconEngine,
 from ..qt.QtSvg import QSvgRenderer
 
 from . import problem_box
+from ..i18n import tr
 from .project import new_project as empty_project
 
 from .constants import (EZHEX_OPEN_FILTER, USB_LINK_ASK_KEY, USB_LINK_CHOICE_KEY,
@@ -212,6 +213,11 @@ class MainWindow(QMainWindow):
         settings_menu.addAction(_act("Flash a Configuration File...", self.flash_file))
         if len(remote_profiles()) > 1:
             settings_menu.addAction(_act("Default Remote...", self.choose_default_remote))
+        # only once there is a second language; the remote's is on Remote Settings
+        from . import language
+        if language.offered():
+            settings_menu.addAction(_act(tr("Window Language..."),
+                                         lambda: language.language_dialog(self)))
 
         help_menu = mb.addMenu("Help")
         help_menu.addAction(_act("Connecting a Remote...", lambda: connection_help(self)))
@@ -1681,6 +1687,8 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Afterglow")
     app.setOrganizationName("Afterglow")
+    from . import language
+    language.apply(app)                  # before anything says a word
     # before any worker thread starts: a cycle collected on one deletes widgets there
     from .garbage import collect_on_gui_thread
     collect_on_gui_thread()

@@ -15,6 +15,7 @@ from ..qt.QtWidgets import (
 )
 
 from .. import project_devices
+from ..i18n import tr
 
 
 def switched_off(project: dict) -> list[dict]:
@@ -35,26 +36,26 @@ class OffOrderDialog(QDialog):
 
     def __init__(self, project: dict, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Power-off order")
+        self.setWindowTitle(tr("Power-off order"))
         self.project = project
         outer = QVBoxLayout(self)
-        intro = QLabel("The remote's Off button switches off every device that is on, "
-                       "whatever the activity, from the top of this list down. Put first a "
-                       "device another one switches off with it - a soundbar the TV turns "
-                       "off over HDMI-CEC. A device marked Always on (in its Timing) is "
-                       "never switched off, and is not listed. What an activity switches "
-                       "off when it ends is on its own Power page.")
+        intro = QLabel(tr(
+            "The remote's Off button switches off every device that is on, whatever the "
+            "activity, from the top of this list down. Put first a device another one "
+            "switches off with it - a soundbar the TV turns off over HDMI-CEC. A device "
+            "marked Always on (in its Timing) is never switched off, and is not listed. "
+            "What an activity switches off when it ends is on its own Power page."))
         intro.setWordWrap(True)
         outer.addWidget(intro)
         self.list = QListWidget()
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         outer.addWidget(self.list, 1)
         moves = QHBoxLayout()
-        self.up = QPushButton("Move up")
-        self.down = QPushButton("Move down")
-        self.reset = QPushButton("As in the Devices list")
-        self.reset.setToolTip("Off goes in the order of the Devices tab, as it does "
-                              "until an order is chosen here.")
+        self.up = QPushButton(tr("Move up"))
+        self.down = QPushButton(tr("Move down"))
+        self.reset = QPushButton(tr("As in the Devices list"))
+        self.reset.setToolTip(tr("Off goes in the order of the Devices tab, as it does "
+                                 "until an order is chosen here."))
         for button in (self.up, self.down):
             moves.addWidget(button)
         moves.addStretch()
@@ -77,7 +78,7 @@ class OffOrderDialog(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, device.get("id"))
             self.list.addItem(item)
         if not devices:
-            self.list.addItem(QListWidgetItem("No device has a power command."))
+            self.list.addItem(QListWidgetItem(tr("No device has a power command.")))
             self.list.setEnabled(False)
 
     def _move(self, step: int) -> None:
