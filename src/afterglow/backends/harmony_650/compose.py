@@ -29,6 +29,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ...i18n import tr
 from . import activities, activity_index, catalogue, drawing, keys, platform_text, scaffold, \
     structures
 from ... import limits, project_devices
@@ -357,6 +358,27 @@ def chain_in_place(bodies: list) -> None:
         bodies[index] = object_body(calls)        # looked at again: it may be long too
 
 
+def place_said(place: tuple) -> str:
+    """One of `Numbers.place`, in words: its kind, then the names of what it is part of."""
+    kind, *names = place
+    if kind == "remote":
+        return tr("The remote's own screens")
+    if kind == "device":
+        return tr('device "{name}"', name=names[0])
+    if kind == "states":
+        return tr('The power and inputs of device "{name}"', name=names[0])
+    if kind == "favourite":
+        return tr('Button "{button}" on the favourites of activity "{name}"', name=names[0],
+                  button=names[1])
+    if kind == "button":
+        return tr('Button "{button}" on activity "{name}"', name=names[0], button=names[1])
+    if kind == "start":
+        return tr('The start of activity "{name}"', name=names[0])
+    if kind == "end":
+        return tr('The end of activity "{name}"', name=names[0])
+    return tr('A key of activity "{name}"', name=names[0])
+
+
 @dataclass
 class Numbers:
     """Every number the image hands out, in the order it hands them out."""
@@ -366,9 +388,10 @@ class Numbers:
     contexts: list = field(default_factory=list)         # context records
     narrow: list = field(default_factory=list)           # (name, record)
     wide: list = field(default_factory=list)
-    # whose objects are being made - 'activity "Watch TV"', 'button "Movie" on ...' -
-    # and the most atoms one of its objects has (limits: an object counts them in a byte)
-    place: str = "The remote's own screens"
+    # whose objects are being made - ("start", "Watch TV"), ("button", "Watch TV", "Movie"),
+    # see `place_said` - and the most atoms one of its objects has (limits: an object
+    # counts them in a byte)
+    place: tuple = ("remote",)
     atoms: dict = field(default_factory=dict)
 
     def object(self, atoms) -> int:
@@ -503,9 +526,10 @@ class Image:
             tenths = min(INTER_DEVICE_CASES - 1, round((500 if delay is None else delay) / 100))
             if delay is not None and delay > (INTER_DEVICE_CASES - 1) * 100:
                 self.plan["skipped"].append(
-                    f"{spec.get('label') or device['index']!r}: waits "
-                    f"{(INTER_DEVICE_CASES - 1) / 10:g} s before the next device, the most "
-                    f"this remote can, not the {delay / 1000:g} s asked")
+                    tr("{device}: waits {most} s before the next device, the most this remote "
+                       "can, not the {asked} s asked",
+                       device=f"{spec.get('label') or device['index']!r}",
+                       most=f"{(INTER_DEVICE_CASES - 1) / 10:g}", asked=f"{delay / 1000:g}"))
             record = {"initial": tenths, "limit": 0xFEFD}
             self.n.wide.append((f"InterDeviceDelay_{device['index'] + 1}_65278", record))
             self.inter_device.append(record)
@@ -736,41 +760,45 @@ class Image:
         self.place_devices()
         self.place_hub()
         self.place_activities()
-        self.n.place = "The remote's own screens"
+        self.n.place = ("remote",)
 
     def limits(self) -> list:
         """What the composed image counts in a byte, against the byte (limits.py)."""
         Limit = limits.Limit
         rows = []
         for place, used in self.n.atoms.items():
-            rows.append(Limit(
-                "steps_per_sequence", "steps in one sequence (each wait and each power or "
-                "input change counts as one)", used, MOST_ATOMS, place,
-                "Split it into two buttons, or remove steps or waits."))
+            rows.append(Limit("steps_per_sequence",
+                              tr("steps in one sequence (each wait and each power or input "
+                                 "change counts as one)"), used, MOST_ATOMS, place_said(place),
+                              tr("Split it into two buttons, or remove steps or waits.")))
         platform = len(self.n.contexts) - len(self.acts)
         # the send queue tells devices apart by the low 4 bits of its tag (Danny Bloe's
         # reading of the 650 and 700 firmware, checked against ours): a 17th device's
         # codes are never sent
-        rows.append(Limit("devices", "devices", len(self.devices), MOST_DEVICES,
-                          "The project", "Remove devices. The remote tells only 16 devices "
-                          "apart; Logitech's software allowed 15."))
-        rows.append(Limit("activities", "activities", len(self.acts),
-                          MOST_CONTEXTS - platform, "The project",
-                          "Remove activities."))
-        rows.append(Limit("switch_tables", "power, input and delay tables (about four a "
-                          "device and one an activity)", len(self.n.groups), MOST_GROUPS,
-                          "The project", "Use fewer devices or activities."))
-        rows.append(Limit("state_variables", "state variables (each device has two: its "
-                          "power and its input)", self.firmware_count + len(self.n.narrow),
-                          0x80, "The project", "Use fewer devices."))
-        rows.append(Limit("byte_variables", "variables in all (the devices' power, inputs "
-                          "and delays)", self.firmware_count + len(self.n.narrow)
-                          + len(self.n.wide), 0x100, "The project", "Use fewer devices."))
+        rows.append(Limit("devices", tr("devices"), len(self.devices), MOST_DEVICES,
+                          tr("The project"),
+                          tr("Remove devices. The remote tells only 16 devices apart; "
+                             "Logitech's software allowed 15.")))
+        rows.append(Limit("activities", tr("activities"), len(self.acts),
+                          MOST_CONTEXTS - platform, tr("The project"), tr("Remove activities.")))
+        rows.append(Limit("switch_tables",
+                          tr("power, input and delay tables (about four a device and one an "
+                             "activity)"), len(self.n.groups), MOST_GROUPS, tr("The project"),
+                          tr("Use fewer devices or activities.")))
+        rows.append(Limit("state_variables",
+                          tr("state variables (each device has two: its power and its input)"),
+                          self.firmware_count + len(self.n.narrow), 0x80, tr("The project"),
+                          tr("Use fewer devices.")))
+        rows.append(Limit("byte_variables",
+                          tr("variables in all (the devices' power, inputs and delays)"),
+                          self.firmware_count + len(self.n.narrow)
+                          + len(self.n.wide), 0x100,
+                          tr("The project"), tr("Use fewer devices.")))
         for attribute, font in enumerate(self.fonts.records):
-            rows.append(Limit(
-                "characters_per_font", "different characters in its names", max(font["glyphs"]),
-                0xFF, f"Font {attribute + 1}",
-                "Use fewer different letters: another alphabet in a few names adds many."))
+            rows.append(Limit("characters_per_font", tr("different characters in its names"),
+                              max(font["glyphs"]), 0xFF, tr("Font {number}", number=attribute + 1),
+                              tr("Use fewer different letters: another alphabet in a few names"
+                                 " adds many.")))
         return rows
 
     # -- devices
@@ -781,7 +809,7 @@ class Image:
         self.device_screen = {}
         self.command_gate = {}          # each device's wait before its next, which every send
         for device, record in zip(self.devices, self.inter_device):
-            self.n.place = f'device "{device["label"]}"'
+            self.n.place = ("device", device["label"])
             group = len(self.n.groups)
             self.n.groups.append([(value, [(0x100 | value, WAIT_TENTHS)])
                                   for value in range(INTER_DEVICE_CASES)])
@@ -814,7 +842,7 @@ class Image:
         # power and inputs: the One's transitions, which arch 14 runs the same - a send is
         # the command's object, a wait `7C` in tenths (devices.device_state_records)
         for device, slots in zip(self.devices, self.state_records):
-            self.n.place = f'The power and inputs of device "{device["label"]}"'
+            self.n.place = ("states", device["label"])
             online = self.var(slots["online"]) if "online" in slots else None
             states = {kind.split(":", 1)[1]: self.var(record) for kind, record in slots.items()
                       if kind.startswith("state:")}
@@ -1317,7 +1345,7 @@ class Image:
         actions = self.actions
 
         def button_pages(title: str, buttons: list, tag: str,
-                         owner: str = "") -> list[tuple[list, str]]:
+                         owner: tuple = ()) -> list[tuple[list, str]]:
             # four buttons a page; a button whose steps are a screen's number opens it
             chunks = [buttons[at:at + CORNERS]
                       for at in range(0, len(buttons), CORNERS)] or [[]]
@@ -1328,7 +1356,7 @@ class Image:
                     if isinstance(steps, int):
                         rows.append((corner_keys[corner], steps, ENTER_MODE))
                         continue
-                    self.n.place = f'Button "{label}" on {owner}'
+                    self.n.place = (*owner, label)
                     rows.append((corner_keys[corner], actions.key_target(steps), OBJECT_ATOM))
                 # a button that opens a screen (Favorite Channels) is drawn as Logitech's;
                 # it is read back by what it opens, not by its name
@@ -1355,10 +1383,10 @@ class Image:
             if index in self.favourite_screens:
                 buttons.insert(0, (self.words("activity.favourites"),
                                    self.favourite_screens[index]))
-            owner = f'activity "{act["label"]}"'
             self.screen([(centre, to_devices, OBJECT_ATOM)],
-                        button_pages(title, buttons, f"activity:{index}", owner))
-            self.n.place = f"The start of {owner}"
+                        button_pages(title, buttons, f"activity:{index}",
+                                     ("button", act["label"])))
+            self.n.place = ("start", act["label"])
             shown = (screen, ENTER_MODE)
             # as Logitech's enter lists: the start-up screen, the devices' writes, the
             # activity's number, its steps, and once their codes have gone its own screen
@@ -1382,9 +1410,9 @@ class Image:
                 rows.append((HELP, self.help_chains[index]["attempt"], ENTER_MODE))
             rows += self.held_help()
             if act["leave"]:
-                self.n.place = f"The end of {owner}"
+                self.n.place = ("end", act["label"])
                 rows.append((activity_index.LEAVE, self.n.object(actions.atoms(act["leave"]))))
-            self.n.place = f"A key of {owner}"
+            self.n.place = ("key", act["label"])
             rows += [(code, actions.key_target(steps)) for code, steps in act["keys"].items()]
             self.n.contexts.append(self.context(rows))
         # each activity's own Devices list, whose softkey goes back to the activity
@@ -1415,7 +1443,7 @@ class Image:
                 titles[index],
                 [(self.words("favourites.commands"), self.activity_screens[index])]
                 + favourites,
-                f"favourites:{index}", f'the favourites of activity "{self.acts[index]["label"]}"'))
+                f"favourites:{index}", ("favourite", self.acts[index]["label"])))
         for index, ordinal in self.assistant_screens.items():
             if len(self.screens) != ordinal:
                 raise ValueError("an activity's Remote Assistant is not where its start goes")

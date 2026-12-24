@@ -16,6 +16,7 @@ opens this page as the screen's middle.
 """
 from __future__ import annotations
 
+from ..i18n import later, tr, translated, trn
 from ..qt.QtCore import QEvent, Qt, QTimer
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
@@ -23,7 +24,7 @@ from ..qt.QtWidgets import (QAbstractItemView, QApplication, QFrame, QGridLayout
                              QTreeWidgetItem, QVBoxLayout, QWidget, QWizardPage)
 
 from .. import activity_layouts, backends
-from .activity_buttons import ScreenButtonDialog
+from .activity_buttons import ScreenButtonDialog, screen_buttons_subtitle
 from .device_screen import (LIST_WIDTH, PAGE_ROLE, WholeRows, _PageMark, count_note, natural,
                             same_name)
 from .screen_sheet import (Elided, OwnDrag, Quiet, ScreenSheet, modifier, press_kinds,
@@ -51,7 +52,7 @@ def sends(entry: dict) -> str:
     one-step macro too, saved as a macro and shown as one."""
     macro = entry.get("macro")
     if macro:
-        return f"{len(macro)} step{'s' if len(macro) != 1 else ''}"
+        return trn("{n} step", "{n} steps", len(macro))
     return str(entry.get("command") or "")
 
 
@@ -64,7 +65,7 @@ class ActivityScreenPage(QWizardPage):
         super().__init__(parent)
         self.devices = list(devices or [])
         self.layouts, self.kind = layout if layout else (None, None)
-        kind = activity_layouts.TITLES.get(self.kind)
+        kind = translated(activity_layouts.TITLES.get(self.kind, ""))
         self.icons = remote is None or remote.screen_icons
         self.remote = remote
         self._cuts: dict = {}             # text: its lines, where the build cuts it
@@ -73,14 +74,8 @@ class ActivityScreenPage(QWizardPage):
         self._measure_timer.setSingleShot(True)
         self._measure_timer.setInterval(250)
         self._measure_timer.timeout.connect(self._measure)
-        self.setTitle(f"{kind} screen buttons" if kind else "Screen buttons")
-        self.setSubTitle(
-            f"The buttons on the screen while {kind} is pressed in this activity. "
-            f"Logitech's left them empty, or put the {kind} device's own "
-            f"{kind.lower()} settings there." if kind else
-            "The buttons on this activity's page of the remote's screen. Each sends "
-            "one command or runs a macro"
-            + (", and can carry one of the remote's own icons." if self.icons else "."))
+        self.setTitle(tr("{layout} screen buttons", layout=kind) if kind else tr("Screen buttons"))
+        self.setSubTitle(screen_buttons_subtitle(self.kind, self.icons))
         grid = remote.screen_grid("activity") if remote is not None else None
         gaps = remote is None or backends.screen_gaps(remote)
         self._participating = None
@@ -97,9 +92,9 @@ class ActivityScreenPage(QWizardPage):
         self.side.setFixedWidth(LIST_WIDTH)
         side = QVBoxLayout(self.side)
         side.setContentsMargins(0, 0, 0, 0)
-        side.addWidget(QLabel("<b>Commands</b>"))
+        side.addWidget(QLabel("<b>" + tr("Commands") + "</b>"))
         self.find = QLineEdit()
-        self.find.setPlaceholderText("Find a command")
+        self.find.setPlaceholderText(tr("Find a command"))
         self.find.addAction(symbol("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter)
@@ -113,9 +108,8 @@ class ActivityScreenPage(QWizardPage):
         self.commands.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.commands.setItemDelegate(_PageMark(self.commands))
         self.commands.setDragEnabled(True)
-        self.commands.setToolTip("Drag a command to the place on the screen it should go - "
-                                 "or double-click it, or pick it and press Add to the "
-                                 "screen.")
+        self.commands.setToolTip(tr("Drag a command to the place on the screen it should go - or "
+                                    "double-click it, or pick it and press Add to the screen."))
         self.commands.itemDoubleClicked.connect(
             lambda item, _column: self._add() if item.data(0, COMMAND_ROLE) else None)
         self.commands.installEventFilter(self)
@@ -126,17 +120,17 @@ class ActivityScreenPage(QWizardPage):
         self.count.hide()
         side.addWidget(self.count)
         self.rows.resized = self._count
-        self.add_btn = QPushButton(symbol("add"), "Add to the screen")
+        self.add_btn = QPushButton(symbol("add"), tr("Add to the screen"))
         self.add_btn.clicked.connect(self._add)
         side.addWidget(self.add_btn)
-        self.button_btn = QPushButton(symbol("add"), "Add a button...")
-        self.button_btn.setToolTip("A button that runs a macro, or with an icon of the "
-                                   "remote's own.")
+        self.button_btn = QPushButton(symbol("add"), tr("Add a button..."))
+        self.button_btn.setToolTip(tr("A button that runs a macro, or with an icon of the remote's "
+                                      "own."))
         self.button_btn.clicked.connect(self._add_button)
         side.addWidget(self.button_btn)
-        self.gap_btn = QPushButton("Add empty place")
-        self.gap_btn.setToolTip("A place where the remote shows nothing, after the picked "
-                                "button.")
+        self.gap_btn = QPushButton(tr("Add empty place"))
+        self.gap_btn.setToolTip(tr("A place where the remote shows nothing, after the picked "
+                                   "button."))
         self.gap_btn.setVisible(gaps)
         self.gap_btn.clicked.connect(self._add_gap)
         side.addWidget(self.gap_btn)
@@ -147,9 +141,9 @@ class ActivityScreenPage(QWizardPage):
         self.summary = QLabel()
         roomy(self.summary)
         head.addWidget(self.summary, 1)
-        self.more_btn = QPushButton(symbol("menu"), "More")
+        self.more_btn = QPushButton(symbol("menu"), tr("More"))
         more = QMenu(self.more_btn)
-        self.clear_action = more.addAction("Remove all buttons")
+        self.clear_action = more.addAction(tr("Remove all buttons"))
         self.clear_action.triggered.connect(self._clear)
         self.more_btn.setMenu(more)
         head.addWidget(self.more_btn)
@@ -196,24 +190,25 @@ class ActivityScreenPage(QWizardPage):
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()
-        moves.addWidget(QLabel("Move"))
+        moves.addWidget(QLabel(tr("Move")))
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_back"))
-        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
-        self.earlier_btn.setAccessibleName("Move earlier")
+        self.earlier_btn.setToolTip(tr("Move it a place earlier ({key}+Left)",
+                                       key=modifier("ctrl")))
+        self.earlier_btn.setAccessibleName(tr("Move earlier"))
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         moves.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
         self.later_btn.setIcon(symbol("arrow_forward"))
-        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
-        self.later_btn.setAccessibleName("Move later")
+        self.later_btn.setToolTip(tr("Move it a place later ({key}+Right)", key=modifier("ctrl")))
+        self.later_btn.setAccessibleName(tr("Move later"))
         self.later_btn.clicked.connect(lambda: self._step(1))
         moves.addWidget(self.later_btn)
-        self.remove_btn = QPushButton(symbol("delete"), "Remove")
+        self.remove_btn = QPushButton(symbol("delete"), tr("Remove"))
         self.remove_btn.clicked.connect(self._remove)
         moves.addWidget(self.remove_btn)
         grid.addLayout(moves, 0, 2, 1, 2)
-        self.text_label = QLabel("Button text:")
+        self.text_label = QLabel(tr("Button text:"))
         grid.addWidget(self.text_label, 1, 0)
         self.text = QLineEdit()
         self.text.textEdited.connect(self._text_edited)
@@ -221,8 +216,9 @@ class ActivityScreenPage(QWizardPage):
         grid.addWidget(self.text, 1, 1)
         self.does = Elided(quiet=True)
         grid.addWidget(self.does, 1, 2)
-        self.change_btn = QPushButton(symbol("edit"), "Change...")
-        self.change_btn.setToolTip("What it does" + (", and its icon" if self.icons else ""))
+        self.change_btn = QPushButton(symbol("edit"), tr("Change..."))
+        self.change_btn.setToolTip(tr("What it does, and its icon") if self.icons
+                                   else tr("What it does"))
         self.change_btn.clicked.connect(self._edit)
         grid.addWidget(self.change_btn, 1, 3)
         grid.setColumnStretch(1, 3)
@@ -307,8 +303,9 @@ class ActivityScreenPage(QWizardPage):
                 item = parent.child(row)
                 device, name = item.data(0, COMMAND_ROLE)
                 pages = where.get((str(device), name))
-                item.setData(0, PAGE_ROLE, ("page " if len(pages) == 1 else "pages ")
-                             + ", ".join(str(page) for page in pages) if pages else None)
+                item.setData(0, PAGE_ROLE, trn("page {pages}", "pages {pages}", len(pages),
+                                                pages=", ".join(str(page) for page in pages))
+                             if pages else None)
 
     def _filter(self, text: str):
         text = text.strip().casefold()
@@ -332,7 +329,7 @@ class ActivityScreenPage(QWizardPage):
             shown += 1 + (sum(not parent.child(row).isHidden()
                               for row in range(parent.childCount()))
                           if parent.isExpanded() else 0)
-        count_note(self.count, self.rows, shown, "rows")
+        count_note(self.count, self.rows, shown, later("{room} of {shown} rows in view"))
 
     def _show(self, current: int | None = None):
         """Draw the page; a layout's buttons go to the shared Layouts."""
@@ -343,9 +340,9 @@ class ActivityScreenPage(QWizardPage):
         self.sheet.set_entries(shown, None if current is None else current + self._offset())
         buttons = sum(1 for entry in self._entries if entry is not None)
         pages = self.sheet.pages()
-        self.summary.setText(f"<b>On the screen</b> - {buttons} button"
-                             f"{'s' if buttons != 1 else ''}, {pages} page"
-                             f"{'s' if pages != 1 else ''}")
+        self.summary.setText("<b>" + tr("On the screen") + "</b> - "
+                             + trn("{n} button", "{n} buttons", buttons) + ", "
+                             + trn("{n} page", "{n} pages", pages))
         self._mark_used()
         self._picked(self.sheet.current)
         self._measure_timer.start()
@@ -363,15 +360,17 @@ class ActivityScreenPage(QWizardPage):
         entry = self._entries[index] if here else None
         if here:
             page, place = self.sheet.place_of(index + self._offset())
-            what = "Empty place" if entry is None else "Button"
+            what = tr("Empty place") if entry is None else tr("Button")
             cut = self._cuts.get(str(entry.get("label") or "")) if entry else None
-            shown = (" - the remote shows \"%s\"" % " ".join(cut)) if cut else ""
-            self.place.setText(f"<b>{what}</b> - page {page}, place {place}{shown}")
+            self.place.setText(
+                f"<b>{what}</b> - " + tr("page {page}, place {place}", page=page, place=place)
+                + (" - " + tr("the remote shows \"{text}\"", text=" ".join(cut)) if cut else ""))
         elif self._lead and index == (len(self._entries) if self._lead_last else -1):
-            self.place.setText("<b>Favourites' button</b> - the remote puts it "
-                               + ("last" if self._lead_last else "first"))
+            self.place.setText("<b>" + tr("Favourites' button") + "</b> - "
+                               + (tr("the remote puts it last") if self._lead_last
+                                  else tr("the remote puts it first")))
         else:
-            self.place.setText("<b>No button picked</b>")
+            self.place.setText("<b>" + tr("No button picked") + "</b>")
         for widget in (self.text, self.text_label, self.change_btn):
             widget.setEnabled(entry is not None)
         self.remove_btn.setEnabled(here)
@@ -386,13 +385,14 @@ class ActivityScreenPage(QWizardPage):
             macro = entry["macro"]
             one = macro[0] if len(macro) == 1 and macro[0][0] == "command" and \
                 len(macro[0]) >= 3 else None
-            self.does.setText(f"Macro, 1 step - {self._device_name(one[1])} - {one[2]}"
-                              if one else f"Macro, {sends(entry)}")
+            self.does.setText(tr("Macro, 1 step - {device} - {command}",
+                                 device=self._device_name(one[1]), command=one[2])
+                              if one else trn("Macro, {n} step", "Macro, {n} steps", len(macro)))
         else:
             self.does.setText(f"{self._device_name(entry.get('device'))} - "
                               f"{entry.get('command')}")
         gap = here and entry is None
-        self.add_btn.setText("Put in the empty place" if gap else "Add to the screen")
+        self.add_btn.setText(tr("Put in the empty place") if gap else tr("Add to the screen"))
 
     # - Changes ---------------------------------------------------------------------
     def _picked_commands(self) -> list:

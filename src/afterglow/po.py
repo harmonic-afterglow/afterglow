@@ -129,12 +129,14 @@ def parse(text: str) -> Catalogue:
 
 @dataclass
 class Message:
-    """One message of a template."""
-    context: str
+    """One message of a template. ``context`` may be None, and ``files`` are the sources
+    the text is in, where they help the translator."""
+    context: str | None
     text: str
     comment: str = ""
     plural: str | None = None
     brace_format: bool = False
+    files: tuple = ()
 
 
 def template(messages: list[Message], project: str, answers=None,
@@ -157,9 +159,12 @@ def template(messages: list[Message], project: str, answers=None,
     for message in messages:
         for line in message.comment.splitlines():
             lines.append(f"#. {line}".rstrip())
+        for file in message.files:
+            lines.append(f"#: {file}")
         if message.brace_format:
             lines.append("#, python-brace-format")
-        lines.append(f"msgctxt {_quote(message.context)}")
+        if message.context is not None:
+            lines.append(f"msgctxt {_quote(message.context)}")
         lines.append(f"msgid {_quote(message.text)}")
         forms = answers(message) if answers else None
         if message.plural is not None:

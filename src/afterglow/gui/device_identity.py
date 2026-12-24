@@ -1,6 +1,7 @@
 """The Device page of the wizard and the editor: a device's name, type, maker and model,
 and which output its codes are sent from.
 """
+from ..i18n import later, tr, translated, trn
 from ..qt.QtWidgets import QComboBox, QFormLayout, QLabel, QLineEdit, QWizardPage
 
 from .. import ir_signal, remotes, vocabulary
@@ -10,7 +11,7 @@ from .rf_routing import rf_get, rf_options, rf_receivers
 from .widgets import sep
 
 # what the Type box shows for a device that has none
-NOT_CHOSEN = "(not chosen)"
+NOT_CHOSEN = later("(not chosen)")
 
 
 class IdentityPage(QWizardPage):
@@ -23,18 +24,18 @@ class IdentityPage(QWizardPage):
         self.project = project
         profile = remotes.for_project(project or {})
         self._types = profile.device_types
-        self.setTitle("Device")
+        self.setTitle(tr("Device"))
         # A remote with no device types (a 5xx) draws no icon and has no type to choose;
         # one with types but no pictures of them (the 650, the 700) has a type, no icon.
-        self._subtitle = ("The name the remote shows for this device"
-                          + (", and its icon." if self._types and profile.draws_type_icons
-                             else "."))
+        self._subtitle = (tr("The name the remote shows for this device, and its icon.")
+                          if self._types and profile.draws_type_icons else
+                          tr("The name the remote shows for this device."))
         self.setSubTitle(self._subtitle)
         form = QFormLayout(self)
         self._form = form
 
         self.label_edit = QLineEdit(existing.get("label", ""))
-        form.addRow("Name:", self.label_edit)
+        form.addRow(tr("Name:"), self.label_edit)
 
         self.type_combo = QComboBox()
         # Editable, and the device's own type is always present: a type never
@@ -44,7 +45,9 @@ class IdentityPage(QWizardPage):
         types = vocabulary.device_type_choices(profile)
         if existing_type and existing_type not in types:
             types.insert(0, existing_type)
-        populate_types(self.type_combo, types, labels=self._types, remote=profile)
+        populate_types(self.type_combo, types, remote=profile, labels={
+            kind: translated(label, vocabulary.DEVICE_TYPE)
+            for kind, label in self._types.items()})
         if existing.get("type") in self._types:
             index = self.type_combo.findData(existing["type"])
             if index >= 0:
@@ -54,24 +57,24 @@ class IdentityPage(QWizardPage):
             # family) - shows none chosen, and keeps none until one is picked: the first
             # entry ("A/V switch") was shown, and saved without anyone choosing it.
             self.type_combo.setCurrentIndex(-1)
-            self.type_combo.lineEdit().setPlaceholderText(NOT_CHOSEN)
-        form.addRow("Type:", self.type_combo)
+            self.type_combo.lineEdit().setPlaceholderText(translated(NOT_CHOSEN))
+        form.addRow(tr("Type:"), self.type_combo)
         # kept, not shown: a device's own type stays in the combo and is saved as it was
         form.setRowVisible(self.type_combo, bool(self._types))
 
         self.mfr_edit   = QLineEdit(existing.get("mfr", ""))
         self.model_edit = QLineEdit(existing.get("model", ""))
-        form.addRow("Manufacturer:", self.mfr_edit)
-        form.addRow("Model:",        self.model_edit)
+        form.addRow(tr("Manufacturer:"), self.mfr_edit)
+        form.addRow(tr("Model:"),        self.model_edit)
 
         self.id_edit = QLineEdit(existing.get("id", ""))
         self.id_edit.setReadOnly(True)
-        self.id_edit.setPlaceholderText("assigned automatically")
+        self.id_edit.setPlaceholderText(tr("assigned automatically"))
         self.id_edit.setStyleSheet("color: gray;")
         self._existing_id = existing.get("id")
         # Internal identity: activities and devices reference each other by id, and
         # editing one silently breaks every reference to it. Shown, never editable.
-        form.addRow("Device ID:", self.id_edit)
+        form.addRow(tr("Device ID:"), self.id_edit)
         form.setRowVisible(self.id_edit, False)      # nobody needs to see it
 
         # Where this device's commands are transmitted from: the remote's own front IR
@@ -81,7 +84,7 @@ class IdentityPage(QWizardPage):
         # lives on the Remote Settings tab, so this page is never a prerequisite for it.
         self.rf_combo = QComboBox()
         self._refresh_rf_options()
-        form.addRow("IR output:", self.rf_combo)
+        form.addRow(tr("IR output:"), self.rf_combo)
         # Only a remote that drives RF blasters has more than one output to pick.
         form.setRowVisible(self.rf_combo, profile.can("rf_blaster"))
 
@@ -94,7 +97,7 @@ class IdentityPage(QWizardPage):
         self.proto_label = QLabel(self._protocol_text())
         self.proto_label.setWordWrap(True)
         self.proto_label.setStyleSheet("color: gray;")
-        form.addRow("Codes:", self.proto_label)
+        form.addRow(tr("Codes:"), self.proto_label)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         form.addRow(self.summary)
@@ -116,13 +119,18 @@ class IdentityPage(QWizardPage):
                      for signal in signals.values()) - extender
         parts = protocols
         if waveforms:
-            parts.append(f"{waveforms} recorded waveform(s)")
+            parts.append(trn("{n} recorded waveform", "{n} recorded waveforms", waveforms))
         if opaque:
-            parts.append(f"{opaque} command(s) in a Harmony 900 or 1100's own code")
+            parts.append(trn("{n} command in a Harmony 900 or 1100's own code",
+                             "{n} commands in a Harmony 900 or 1100's own code",
+                             opaque))
         if extender:
-            parts.append(f"{extender} command(s) through the wireless extender, which "
-                         "Afterglow cannot send yet")
-        return ", ".join(parts) if parts else "Choose a device or learn a command."
+            parts.append(trn("{n} command through the wireless extender, which Afterglow cannot "
+                             "send yet",
+                             "{n} commands through the wireless extender, which Afterglow cannot "
+                             "send yet",
+                             extender))
+        return ", ".join(parts) if parts else tr("Choose a device or learn a command.")
 
 
     def for_adding(self):
@@ -151,8 +159,8 @@ class IdentityPage(QWizardPage):
         self.rf_combo.setCurrentIndex(index if index >= 0 else 0)
         if not rf_receivers(self.project or {}):
             self.rf_combo.setToolTip(
-                "No blaster is paired. Pair one on the Remote Settings tab, or import "
-                "a configuration that already has one.")
+                tr("No blaster is paired. Pair one on the Remote Settings tab, or import a "
+                   "configuration that already has one."))
 
     def chosen_type(self) -> str:
         """The device's type: as chosen, on a remote that has types. A remote with none

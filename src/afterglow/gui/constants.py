@@ -7,8 +7,8 @@ its keypad - is not here. It belongs to the remote the project is for, so window
 
 from pathlib import Path
 
-
 from .. import paths                                            # noqa: E402
+from ..i18n import later                                        # noqa: E402
 
 HERE = Path(__file__).parent
 
@@ -52,4 +52,5 @@ REPO_DIR = paths.library("devices")
 # macOS, so a backup saved by Logitech's software did not show at all; every spelling
 # met so far is listed, and an open dialog always offers All files as well.
 EZHEX_PATTERNS = "*.ezhex *.EZHex *.EZHEX *.Ezhex *.EzHex"
-EZHEX_OPEN_FILTER = f"Harmony configuration ({EZHEX_PATTERNS});;All files (*)"
+# tr: the kinds of file an open dialog offers; keep the brackets, the ;; and the *
+EZHEX_OPEN_FILTER = later("Harmony configuration ({patterns});;All files (*)")

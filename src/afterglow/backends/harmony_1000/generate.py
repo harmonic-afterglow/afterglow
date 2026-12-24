@@ -27,7 +27,8 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 
-from ... import project_devices
+from ...i18n import tr, trn
+from ... import backend_notes, project_devices
 from . import activities as activity_plan
 from . import activity_screens, catalogue, config, jser, pictures, ssir_sequence, theming
 from . import devices as device_lowering
@@ -172,8 +173,7 @@ class Builder:
             project, self.devices, profile)
         self.skipped += skipped + self.look.notes
         if catalogue.fell_back(project):
-            self.skipped.append("the remote's own words are in English: there is no "
-                                "translation for the project's language yet")
+            self.skipped.append(backend_notes.words_in_english())
         # The devices in the order of their numbers in SsIr.bin, which is Off's order. The
         # firmware keeps a queue for each device: it sends the first one's code, then goes
         # round the others by number, whatever order they were asked in.
@@ -355,7 +355,8 @@ class Builder:
 
     def look_for_boxes(self, words: str) -> None:
         missing = self.metrics.missing(words)
-        said = f"{words!r}: the remote's font has no {''.join(sorted(missing))!r}; it draws a box"
+        said = tr("{text}: the remote's font has no {letters}; it draws a box", text=repr(words),
+                  letters=repr("".join(sorted(missing))))
         if missing and said not in self.skipped:       # once, however many screens show it
             self.skipped.append(said)
 
@@ -390,7 +391,8 @@ class Builder:
 
     def logo(self, name, where: str) -> str | None:
         """A favourite's picture as the configuration carries it, or None and a note."""
-        return self.picture(name, f"favourite {where!r}", activity_screens.LOGO_SIZE)
+        return self.picture(name, tr("favourite {name}", name=repr(where)),
+                            activity_screens.LOGO_SIZE)
 
     def picture(self, name, where: str, size: tuple[int, int]) -> str | None:
         """One of the owner's pictures, put in the configuration (pictures.py): its name
@@ -398,7 +400,8 @@ class Builder:
         try:
             stored, data = pictures.prepared(name, size, self.project.get("assets"))
         except (OSError, ValueError) as exc:
-            self.skipped.append(f"{where}: {exc}; it is shown without its picture")
+            self.skipped.append(tr("{place}: {reason}; it is shown without its picture",
+                                   place=where, reason=exc))
             return None
         self.pictures[stored] = data
         return stored
@@ -824,7 +827,7 @@ class Builder:
         """The owner's picture behind every screen the theme's default is behind: how
         Logitech's server put one there."""
         name = (self.project.get("settings") or {}).get("background_picture")
-        stored = self.picture(name, "the background", SCREEN) if name else None
+        stored = self.picture(name, tr("the background"), SCREEN) if name else None
         if stored is None:
             return
         default, own = self.image_index(BACKGROUND), self.image_index(stored)
@@ -839,10 +842,10 @@ class Builder:
         a round, as the theme's own three do."""
         chosen = (self.project.get("settings") or {}).get("slideshow_pictures") or []
         stored = [found for name in chosen[:SLIDES]
-                  if (found := self.picture(name, "the slideshow", SCREEN))]
+                  if (found := self.picture(name, tr("the slideshow"), SCREEN))]
         if len(chosen) > SLIDES:
-            self.skipped.append(f"the slideshow has {len(chosen)} pictures and the remote "
-                                f"shows {SLIDES}; the rest are left out")
+            self.skipped.append(trn("the slideshow has {n} pictures and the remote shows {most}; "
+                                    "the rest are left out", len(chosen), most=SLIDES))
         if not stored:
             return
         for place in ("Docked", "Settings"):

@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from ..i18n import later, tr, translated, trn
 from ..qt.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from ..qt.QtGui import QFontMetrics, QPainter, QPalette, QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame,
@@ -38,6 +39,7 @@ from .symbols import icon as symbol
 
 PAGE_ROLE = Qt.ItemDataRole.UserRole + 1      # "page 2": where a command has its button
 LIST_WIDTH = 196
+NOTE_WIDTH = 370                 # the least the pages' column gives the note above them
 
 
 def natural(text: str) -> list:
@@ -181,15 +183,23 @@ class WholeRows(QWidget):
     resized = None                   # called after each resize: the owner's count note
 
 
-def count_note(label: QLabel, holder: WholeRows, shown: int, what: str = "commands"):
+def wrap_if_needed(label: QLabel, width: int) -> None:
+    """A second line where a language needs it; a label that may wrap is laid out
+    otherwise even when it does not, so where one line is enough it stays one."""
+    label.setWordWrap(label.fontMetrics().horizontalAdvance(label.text()) > width)
+
+
+def count_note(label: QLabel, holder: WholeRows, shown: int,
+               tip: str = later("{room} of {shown} commands in view")):
     """Under a list too long for its room, how much of it is in view: macOS hides its
     scroll bars until one scrolls, and a user saw no sign that there was more."""
     # whole rows in view now, measured each time: kept from the last resize it once read
     # 12 and then 13 of the same rows
     room = holder.whole_rows()
     label.setVisible(bool(room) and shown > room)
-    label.setText(f"{room} of {shown} - scroll for more")
-    label.setToolTip(f"{room} of {shown} {what} in view")
+    label.setText(tr("{room} of {shown} - scroll for more", room=room, shown=shown))
+    wrap_if_needed(label, LIST_WIDTH)
+    label.setToolTip(translated(tip, room=room, shown=shown))
 
 
 class _Commands(OwnDrag, QListWidget):
@@ -214,10 +224,10 @@ class DeviceScreenPage(QWizardPage):
         self._entries: list = []
         self._unfolded = False
         self._filling = False
-        self.setTitle("Screen")
+        self.setTitle(tr("Screen"))
         self.setSubTitle(
-            "The buttons on this device's own page of the remote's screen. A command left "
-            "off still works on its key and in activities.")
+            tr("The buttons on this device's own page of the remote's screen. A command left off "
+               "still works on its key and in activities."))
         grid = remote.screen_grid("device") if remote is not None else None
         gaps = remote is None or backends.screen_gaps(remote)
 
@@ -233,9 +243,9 @@ class DeviceScreenPage(QWizardPage):
         self.side.setFixedWidth(LIST_WIDTH)
         side = QVBoxLayout(self.side)
         side.setContentsMargins(0, 0, 0, 0)
-        side.addWidget(QLabel("<b>Commands</b>"))
+        side.addWidget(QLabel(f"<b>{tr('Commands')}</b>"))
         self.find = QLineEdit()
-        self.find.setPlaceholderText("Find a command")
+        self.find.setPlaceholderText(tr("Find a command"))
         self.find.addAction(symbol("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter)
@@ -248,10 +258,9 @@ class DeviceScreenPage(QWizardPage):
         # let go, so several can be dragged at once; the drag itself is ours (_list_drag)
         self.commands.setDragEnabled(True)
         self.commands.setItemDelegate(_PageMark(self.commands))
-        self.commands.setToolTip("Drag a command to the place on the screen it should go - "
-                                 "or double-click it, or pick it and press Add to the "
-                                 "screen. A command already on the screen shows the page "
-                                 "it is on.")
+        self.commands.setToolTip(tr("Drag a command to the place on the screen it should go - or "
+                                    "double-click it, or pick it and press Add to the screen. A "
+                                    "command already on the screen shows the page it is on."))
         self.commands.itemDoubleClicked.connect(lambda _item: self._add())
         self.commands.installEventFilter(self)
         self.commands.viewport().installEventFilter(self)
@@ -262,11 +271,11 @@ class DeviceScreenPage(QWizardPage):
         self.count.hide()
         side.addWidget(self.count)
         self.rows.resized = self._count
-        self.add_btn = QPushButton(symbol("add"), "Add to the screen")
+        self.add_btn = QPushButton(symbol("add"), tr("Add to the screen"))
         side.addWidget(self.add_btn)
-        self.gap_btn = QPushButton("Add empty place")
-        self.gap_btn.setToolTip("A place where the remote shows nothing, after the picked "
-                                "button.")
+        self.gap_btn = QPushButton(tr("Add empty place"))
+        self.gap_btn.setToolTip(tr("A place where the remote shows nothing, after the picked "
+                                   "button."))
         self.gap_btn.setVisible(gaps)
         side.addWidget(self.gap_btn)
         layout.addWidget(self.side)
@@ -281,13 +290,13 @@ class DeviceScreenPage(QWizardPage):
         self.fold_btn.setCheckable(True)
         self.fold_btn.toggled.connect(self._unfold)
         head.addWidget(self.fold_btn)
-        self.more_btn = QPushButton(symbol("menu"), "More")
+        self.more_btn = QPushButton(symbol("menu"), tr("More"))
         more = QMenu(self.more_btn)
-        self.rest_action = more.addAction("Add the missing commands")
-        self.rest_action.setToolTip("A button for each command that has none yet and is "
-                                    "on no key, at the end.")
+        self.rest_action = more.addAction(tr("Add the missing commands"))
+        self.rest_action.setToolTip(tr("A button for each command that has none yet and is on no "
+                                       "key, at the end."))
         self.rest_action.triggered.connect(self._rest)
-        self.clear_action = more.addAction("Remove all buttons")
+        self.clear_action = more.addAction(tr("Remove all buttons"))
         self.clear_action.triggered.connect(self._clear)
         more.setToolTipsVisible(True)
         self.more_btn.setMenu(more)
@@ -336,30 +345,31 @@ class DeviceScreenPage(QWizardPage):
         grid.addWidget(self.place, 0, 0, 1, 2)
         moves = QHBoxLayout()
         moves.addStretch()
-        moves.addWidget(QLabel("Move"))
+        moves.addWidget(QLabel(tr("Move")))
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_back"))
-        self.earlier_btn.setToolTip(f"Move it a place earlier ({modifier('ctrl')}+Left)")
-        self.earlier_btn.setAccessibleName("Move earlier")
+        self.earlier_btn.setToolTip(tr("Move it a place earlier ({ctrl}+Left)",
+                                       ctrl=modifier('ctrl')))
+        self.earlier_btn.setAccessibleName(tr("Move earlier"))
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         moves.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
         self.later_btn.setIcon(symbol("arrow_forward"))
-        self.later_btn.setToolTip(f"Move it a place later ({modifier('ctrl')}+Right)")
-        self.later_btn.setAccessibleName("Move later")
+        self.later_btn.setToolTip(tr("Move it a place later ({ctrl}+Right)", ctrl=modifier('ctrl')))
+        self.later_btn.setAccessibleName(tr("Move later"))
         self.later_btn.clicked.connect(lambda: self._step(1))
         moves.addWidget(self.later_btn)
-        self.remove_btn = QPushButton(symbol("delete"), "Remove")
+        self.remove_btn = QPushButton(symbol("delete"), tr("Remove"))
         self.remove_btn.clicked.connect(self._remove)
         moves.addWidget(self.remove_btn)
         grid.addLayout(moves, 0, 2, 1, 2)
-        self.text_label = QLabel("Button text:")
+        self.text_label = QLabel(tr("Button text:"))
         grid.addWidget(self.text_label, 1, 0)
         self.text = QLineEdit()
         self.text.textEdited.connect(self._text_edited)
         self.text.installEventFilter(self)
         grid.addWidget(self.text, 1, 1)
-        self.sends_label = QLabel("Sends:")
+        self.sends_label = QLabel(tr("Sends:"))
         grid.addWidget(self.sends_label, 1, 2)
         self.sends = QComboBox()
         self.sends.activated.connect(self._sends_chosen)
@@ -438,9 +448,9 @@ class DeviceScreenPage(QWizardPage):
         self._rest_state()
         buttons = sum(1 for entry in self._entries if entry is not None)
         pages = self.sheet.pages()
-        self.summary.setText(f"<b>On the screen</b> - {buttons} button"
-                             f"{'s' if buttons != 1 else ''}, {pages} page"
-                             f"{'s' if pages != 1 else ''}")
+        self.summary.setText(f"<b>{tr('On the screen')}</b> - "
+                             + trn("{n} button", "{n} buttons", buttons) + ", "
+                             + trn("{n} page", "{n} pages", pages))
         self._fold()
         self._picked(self.sheet.current)
         self._filter(self.find.text())
@@ -454,8 +464,8 @@ class DeviceScreenPage(QWizardPage):
         for index in range(self.commands.count()):
             item = self.commands.item(index)
             page = where.get(item.text())
-            item.setData(PAGE_ROLE, f"page {page}" if page else None)
-            item.setToolTip(f"On the screen already, page {page}" if page else "")
+            item.setData(PAGE_ROLE, tr("page {page}", page=page) if page else None)
+            item.setToolTip(tr("On the screen already, page {page}", page=page) if page else "")
 
     def _filter(self, text: str):
         text = text.strip().casefold()
@@ -477,15 +487,16 @@ class DeviceScreenPage(QWizardPage):
                      for index in range(total))
         self.fold_btn.setVisible(all_on)
         self.note.setVisible(all_on and not self._unfolded)
-        self.note.setText(f"All {total} command{'s' if total != 1 else ''} "
-                          f"{'are' if total != 1 else 'is'} on the screen, so the list is "
-                          "folded away." if total else "This device has no commands yet.")
+        self.note.setText(trn("All {n} command is on the screen, so the list is folded away.",
+                              "All {n} commands are on the screen, so the list is folded away.",
+                              total) if total else tr("This device has no commands yet."))
+        wrap_if_needed(self.note, NOTE_WIDTH)
         self.side.setVisible(not all_on or self._unfolded)
         self.fold_btn.blockSignals(True)
         self.fold_btn.setChecked(self._unfolded)
         self.fold_btn.blockSignals(False)
-        self.fold_btn.setText("Hide the commands" if self._unfolded else
-                              f"Show the {total} command{'s' if total != 1 else ''}")
+        self.fold_btn.setText(tr("Hide the commands") if self._unfolded else
+                              trn("Show the {n} command", "Show the {n} commands", total))
 
     def _unfold(self, on: bool):
         self._unfolded = on
@@ -497,10 +508,11 @@ class DeviceScreenPage(QWizardPage):
         here = 0 <= index < len(self._entries)
         if here:
             page, place = self.sheet.place_of(index)
-            what = "Empty place" if entry is None else "Button"
-            self.place.setText(f"<b>{what}</b> - page {page}, place {place}")
+            what = tr("Empty place") if entry is None else tr("Button")
+            self.place.setText(f"<b>{what}</b> - "
+                               + tr("page {page}, place {place}", page=page, place=place))
         else:
-            self.place.setText("<b>No button picked</b>")
+            self.place.setText(f"<b>{tr('No button picked')}</b>")
         for widget in (self.text, self.sends, self.text_label, self.sends_label):
             widget.setEnabled(entry is not None)
         self.remove_btn.setEnabled(here)
@@ -508,17 +520,17 @@ class DeviceScreenPage(QWizardPage):
         self.later_btn.setEnabled(here and index < len(self._entries) - 1)
         self._filling = True
         self.text.setText("" if entry is None else str(entry[1]))
-        self.text.setPlaceholderText("The remote leaves this place blank" if here and
+        self.text.setPlaceholderText(tr("The remote leaves this place blank") if here and
                                      entry is None else "")
         found = self.sends.findText(str(entry[0])) if entry is not None else -1
         self.sends.setCurrentIndex(found)
         self._filling = False
         gap = here and entry is None
-        self.add_btn.setText("Put in the empty place" if gap else "Add to the screen")
+        self.add_btn.setText(tr("Put in the empty place") if gap else tr("Add to the screen"))
         self.add_btn.setToolTip(
-            "The picked command goes in the picked empty place; nothing moves." if gap
-            else "A button for each picked command, after the picked button - or at the "
-                 "end when none is picked.")
+            tr("The picked command goes in the picked empty place; nothing moves.") if gap
+            else tr("A button for each picked command, after the picked button - or at the end "
+                    "when none is picked."))
 
     def entries(self) -> list:
         """The page as `screen_buttons`: `[command, text(, icon)]`, or None for a gap."""
@@ -611,12 +623,12 @@ class DeviceScreenPage(QWizardPage):
         900 TV every other command is on a key, and the entry added nothing, silently."""
         missing = len(self._missing())
         self.rest_action.setEnabled(bool(missing))
-        self.rest_action.setText(f"Add the {missing} missing command"
-                                 f"{'s' if missing != 1 else ''}" if missing else
-                                 "Add the missing commands")
+        self.rest_action.setText(trn("Add the {n} missing command", "Add the {n} missing commands",
+                                     missing) if missing else
+                                 tr("Add the missing commands"))
         self.rest_action.setToolTip(
-            "A button for each command that has none yet and is on no key, at the end."
-            if missing else "Nothing to add: every command has a button or a key.")
+            tr("A button for each command that has none yet and is on no key, at the end.")
+            if missing else tr("Nothing to add: every command has a button or a key."))
 
     def _clear(self):
         self._entries = []

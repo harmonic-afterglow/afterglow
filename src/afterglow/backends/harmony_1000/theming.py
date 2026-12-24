@@ -16,7 +16,8 @@ import functools
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ... import imaging, themes
+from ...i18n import tr
+from ... import backend_notes, imaging, themes
 from . import jser
 from . import model as M
 
@@ -27,7 +28,6 @@ START = "launch.png"
 # The shape of the pause button's touch area, black on white: not a picture anyone sees.
 NOT_LOOK = frozenset({FOLDER + "activities/transport/pause_mask (84x84).png"})
 SIZES = range(9, 25)             # the widths of the remote's typeface are known at these
-COLOUR_IS = "red, green and blue, 0 to 255 each, as [255, 255, 255]"
 # (size, bold, colour, shadow) of a label in the scaffold: what it is, by what it is on
 LOOKS = {
     (14, True, 0xFFFFFF, 0x797979): {None: "title"},
@@ -137,8 +137,8 @@ def look(directory: Path, theme: Path | None) -> Look:
     directory, theme = Path(directory), Path(theme)
     own, plain = themes.manifest_of(theme), themes.manifest_of(directory)
     if own.get("schema", SCHEMA) != SCHEMA:
-        themes.refuse(theme, [f"{themes.MANIFEST} is for another kind of remote "
-                              f"({own.get('schema')!r})"])
+        themes.refuse(theme, [backend_notes.for_another_kind(themes.MANIFEST,
+                                                             own.get("schema"))])
     files, used, wrong = themes.files(theme), set(), []
     for name in pictures(directory):
         stands = (directory / JAR / name).read_bytes()
@@ -151,8 +151,9 @@ def look(directory: Path, theme: Path | None) -> Look:
             used.add(JAR + new)
             path = files.get((JAR + new).casefold())
             if path is None and changed:
-                wrong.append(f"{name.rpartition('/')[2]} has been changed: save a slide of "
-                             "your own as a PNG, under the same name but for .png")
+                wrong.append(tr("{file} has been changed: save a slide of your own as a PNG, "
+                                "under the same name but for .png",
+                                file=name.rpartition("/")[2]))
             if path is None:
                 continue
             out.renamed[name] = name = new
@@ -164,8 +165,7 @@ def look(directory: Path, theme: Path | None) -> Look:
             out.files[name] = _stored(str(path), path.stat().st_mtime_ns)
     out.text = _texts(own.get("text"), plain["text"], wrong)
     themes.refuse(theme, wrong)
-    out.notes = [f"the theme's {name} is not one of the files this remote is drawn with"
-                 for name in themes.unused(theme, used)]
+    out.notes = backend_notes.not_drawn_with(themes.unused(theme, used))
     return out
 
 
@@ -194,29 +194,29 @@ def _texts(own, plain: dict, wrong: list[str]) -> dict[str, dict]:
     def colour(value):
         return isinstance(value, list) and len(value) == 3 and all(
             type(part) is int and 0 <= part <= 255 for part in value)
-    holds = {"colour": (colour, COLOUR_IS), "disabled": (colour, COLOUR_IS),
-             "shadow": (lambda v: v is None or colour(v), f"{COLOUR_IS}, or null for none"),
+    is_colour = backend_notes.a_colour()
+    holds = {"colour": (colour, is_colour), "disabled": (colour, is_colour),
+             "shadow": (lambda v: v is None or colour(v), backend_notes.or_none(is_colour)),
              "size": (lambda v: type(v) is int and v in SIZES,
-                      f"a number of pixels, {SIZES[0]} to {SIZES[-1]}"),
-             "bold": (lambda v: type(v) is bool, "true or false")}
+                      backend_notes.pixels(SIZES[0], SIZES[-1])),
+             "bold": (lambda v: type(v) is bool, backend_notes.true_or_false())}
     if own is None:
         return {}
     if not isinstance(own, dict):
-        wrong.append(f"{themes.MANIFEST}: 'text' has to be {{...}}")
+        wrong.append(backend_notes.has_to_be(themes.MANIFEST, "'text'", "{...}"))
         return {}
     out: dict[str, dict] = {}
     for role, entry in own.items():
         if role not in plain or not isinstance(entry, dict):
-            wrong.append(f"{themes.MANIFEST}: there is no text {role!r}; there are "
-                         + ", ".join(plain))
+            wrong.append(tr("{file}: there is no text {text}; there are {texts}",
+                            file=themes.MANIFEST, text=repr(role), texts=", ".join(plain)))
             continue
         for key, value in entry.items():
             if key not in plain[role] or key not in holds:
                 continue                         # what is said about it, not a value
             fits, said = holds[key]
             if not fits(value):
-                wrong.append(f"{themes.MANIFEST}: the {key} of the text {role!r} has to be "
-                             f"{said}")
+                wrong.append(backend_notes.text_has_to_be(themes.MANIFEST, key, role, said))
             elif value != plain[role][key]:
                 out.setdefault(role, {})[key] = value
     return out

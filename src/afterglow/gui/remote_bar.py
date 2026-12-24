@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import re
 import textwrap
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 
+from ..i18n import later, tr, translated, trn
 from .. import remotes
 from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtWidgets import (
@@ -23,36 +24,44 @@ STATUS_COLOURS = {"verified": "#2e7d32", "experimental": "#b26a00"}
 # What "verified", "experimental" and "read-only" after a remote's name mean, wherever it
 # is shown: the words alone said nothing to somebody choosing their remote.
 STATUS_MEANING = {
-    "verified": "Verified: configurations built for it have been written to real remotes "
-                "of this model and worked.",
-    "experimental": "Experimental: Afterglow builds for it, but it has been tried on few "
-                    "remotes so far, or on none. Writing saves what is on the remote "
-                    "first, so it can be put back.",
-    "read-only": "Read-only: Afterglow opens its configurations, but cannot build or write "
-                 "one for it yet.",
+    "verified": later("Verified: configurations built for it have been written to real remotes of "
+                      "this model and worked."),
+    "experimental": later("Experimental: Afterglow builds for it, but it has been tried on few "
+                          "remotes so far, or on none. Writing saves what is on the remote first, "
+                          "so it can be put back."),
+    "read-only": later("Read-only: Afterglow opens its configurations, but cannot build or write "
+                       "one for it yet."),
 }
 
 
 # the same, for one whose builds have run on no real remote (the profile's `tried`)
-ONLY_EMULATED = ("Experimental: Afterglow builds for it, but no build has run on a real {} "
-                 "yet, only in an emulator. Writing saves what is on the remote first, so it "
-                 "can be put back.")
+ONLY_EMULATED = later("Experimental: Afterglow builds for it, but no build has run on a real "
+                      "{model} yet, only in an emulator. Writing saves what is on the remote first, so it "
+                      "can be put back.")
 
 
 # and for one whose builds nothing has run, the emulator included
-NEVER_RUN = ("Experimental: Afterglow builds for it, but no build has run on a real {} yet, "
-             "nor in an emulator.{}")
-_WRITING = " Writing saves what is on the remote first, so it can be put back."
-_WRITING_OFF = " Writing to it is off: a build can be exported, not flashed."
+NEVER_RUN = later("Experimental: Afterglow builds for it, but no build has run on a real {model} yet, "
+                  "nor in an emulator.")
+_WRITING = later("Writing saves what is on the remote first, so it can be put back.")
+_WRITING_OFF = later("Writing to it is off: a build can be exported, not flashed.")
+
+# a profile's status as its rows and the status bar say it, after the model's name
+STATUS_NAMES = {"verified": later("verified"), "experimental": later("experimental"),
+                "read-only": later("read-only")}
+
+
+def status_name(profile) -> str:
+    return translated(STATUS_NAMES.get(profile.status, profile.status))
 
 
 def status_meaning(profile) -> str:
     if profile.tried == remotes.EMULATOR:
-        return ONLY_EMULATED.format(profile.model)
+        return translated(ONLY_EMULATED, model=profile.model)
     if profile.tried:
-        return NEVER_RUN.format(profile.model,
-                                _WRITING_OFF if profile.write_off else _WRITING)
-    return STATUS_MEANING.get(profile.status, "")
+        return translated(NEVER_RUN, model=profile.model) + " " + translated(
+            _WRITING_OFF if profile.write_off else _WRITING)
+    return translated(STATUS_MEANING.get(profile.status, ""))
 
 
 class RemoteBar(QFrame):
@@ -65,7 +74,7 @@ class RemoteBar(QFrame):
         self.setFrameShape(QFrame.Shape.StyledPanel)
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 6, 10, 6)
-        row.addWidget(QLabel("Remote:"))
+        row.addWidget(QLabel(tr("Remote:")))
         self.name = QLabel()
         self.status = QLabel()
         self.note = QLabel()
@@ -73,34 +82,33 @@ class RemoteBar(QFrame):
         row.addWidget(self.name)
         row.addWidget(self.status)
         row.addWidget(self.note, 1)
-        self.change = QPushButton("Change remote...")
+        self.change = QPushButton(tr("Change remote..."))
         self.change.setToolTip(
-            "Move this project to another remote. You see what changes before anything "
-            "is saved, and the result is a new project file.")
+            tr("Move this project to another remote. You see what changes before anything is "
+               "saved, and the result is a new project file."))
         self.change.clicked.connect(self.change_requested)
         row.addWidget(self.change)
 
     def set_profile(self, profile) -> None:
         if profile is None:
-            self.name.setText("<b>none chosen</b>")
+            self.name.setText("<b>" + tr("none chosen") + "</b>")
             self.status.setText("")
-            self.note.setText("Choose the remote this project is for.")
+            self.note.setText(tr("Choose the remote this project is for."))
             return
         self.name.setText(f"<b>{profile.model}</b>")
         colour = STATUS_COLOURS.get(profile.status, "gray")
-        self.status.setText(f"<span style='color:{colour}'>- {profile.status}</span>")
+        self.status.setText(f"<span style='color:{colour}'>- {status_name(profile)}</span>")
         self.status.setToolTip(status_meaning(profile))
         self.note.setText(
             "" if profile.verified else
             status_meaning(profile) if not profile.buildable else
-            "Experimental: no build has run anywhere yet, and writing to the remote is off."
+            tr("Experimental: no build has run anywhere yet, and writing to the remote is off.")
             if profile.write_off else
-            "Experimental: no build has run anywhere yet."
+            tr("Experimental: no build has run anywhere yet.")
             if profile.tried == remotes.NOWHERE else
-            "Experimental: no build has run on a real one yet, only in an emulator."
+            tr("Experimental: no build has run on a real one yet, only in an emulator.")
             if profile.tried else
-            "Experimental: writing saves what is on the remote first, so it can be put "
-            "back.")
+            tr("Experimental: writing saves what is on the remote first, so it can be put back."))
 
 
 class ChooseRemoteDialog(QDialog):
@@ -120,7 +128,7 @@ class ChooseRemoteDialog(QDialog):
         text.setWordWrap(True)
         layout.addWidget(text)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search remotes")
+        self.search.setPlaceholderText(tr("Search remotes"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
@@ -134,22 +142,22 @@ class ChooseRemoteDialog(QDialog):
             supported = [entry for entry in supported
                          if not (entry[1].id == exclude[0] and entry[0] == mine)]
         for name, profile, skin in supported:
-            item = QListWidgetItem(f"{name} - {profile.status}")
+            item = QListWidgetItem(f"{name} - {status_name(profile)}")
             item.setData(256, profile.id)
             item.setData(257, skin)
             item.setToolTip("\n\n".join(part for part in (
-                profile.notes, status_meaning(profile)) if part))
+                translated(profile.notes or ""), status_meaning(profile)) if part))
             self.list.addItem(item)
         self._header, opened = None, _only_opened()
         if others:
-            self._header = QListWidgetItem("Not supported yet")
+            self._header = QListWidgetItem(tr("Not supported yet"))
             self._header.setFlags(Qt.ItemFlag.NoItemFlags)
             font = self._header.font()
             font.setBold(True)
             self._header.setFont(font)
             self.list.addItem(self._header)
             for name in others:
-                item = QListWidgetItem(f"{name} - {opened[name].status}" if name in opened
+                item = QListWidgetItem(f"{name} - {status_name(opened[name])}" if name in opened
                                        else name)
                 if name in opened:
                     item.setToolTip(status_meaning(opened[name]))
@@ -162,7 +170,8 @@ class ChooseRemoteDialog(QDialog):
         layout.addWidget(self.list, 1)
         listed = {profile.status for _n, profile, _s in supported}
         listed |= {opened[name].status for name in others if name in opened}
-        statuses = [meaning for status, meaning in STATUS_MEANING.items() if status in listed]
+        statuses = [translated(meaning) for status, meaning in STATUS_MEANING.items()
+                    if status in listed]
         if statuses:
             meaning = QLabel("\n".join(statuses))
             meaning.setWordWrap(True)
@@ -266,8 +275,9 @@ def _natural(name: str) -> list:
 class MigrationDialog(QDialog):
     """What moving the project changes, grouped by what it changes it in."""
 
-    WORDS = {"renamed": "Renamed", "substituted": "Changed", "removed": "Removed",
-             "hidden": "Not shown", "todo": "To do"}
+    WORDS = {"renamed": later("Renamed"), "substituted": later("Changed"),
+             "removed": later("Removed"),
+             "hidden": later("Not shown"), "todo": later("To do")}
 
     def __init__(self, source, target, report, parent=None, source_skin=None,
                  target_skin=None):
@@ -275,23 +285,28 @@ class MigrationDialog(QDialog):
         from .. import remotes
         # by the models chosen - "Harmony 650" - not the profile's "600 / 650 / 665"
         to = remotes.model_name(target, target_skin)
-        self.setWindowTitle(f"Move to {to}")
+        self.setWindowTitle(tr("Move to {to}", to=to))
         self.resize(760, 460)
         layout = QVBoxLayout(self)
-        counts = {word: sum(row["change"] == key for row in report)
-                  for key, word in self.WORDS.items()}
-        start = remotes.model_name(source, source_skin) if source else "its remote"
-        summary = f"Moving this project from {start} to {to}. "
-        summary += ("Everything carries over unchanged." if not report else
-                    ", ".join(f"{n} {word.lower()}" for word, n in counts.items() if n)
-                    + ". Review the list, then save the result as a new project; this "
-                    "one stays as it is.")
+        counts = Counter(row["change"] for row in report)
+        # tr: "3 renamed, 1 removed. Review the list...": how many of each
+        counted = [said for n, said in (
+            (counts["renamed"], trn("{n} renamed", counts["renamed"])),
+            (counts["substituted"], trn("{n} changed", counts["substituted"])),
+            (counts["removed"], trn("{n} removed", counts["removed"])),
+            (counts["hidden"], trn("{n} not shown", counts["hidden"])),
+            (counts["todo"], trn("{n} to do", counts["todo"]))) if n]
+        start = remotes.model_name(source, source_skin) if source else tr("its remote")
+        summary = tr("Moving this project from {start} to {to}.", start=start, to=to) + " "
+        summary += (tr("Everything carries over unchanged.") if not report else
+                    tr("{changes}. Review the list, then save the result as a new project; this "
+                       "one stays as it is.", changes=", ".join(counted)))
         text = QLabel(summary)
         text.setWordWrap(True)
         layout.addWidget(text)
 
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["", "What"])
+        self.tree.setHeaderLabels(["", tr("What")])
         # a long list of settings or keys wraps rather than running off the edge
         self.tree.setWordWrap(True)
         self.tree.setUniformRowHeights(False)
@@ -300,11 +315,11 @@ class MigrationDialog(QDialog):
         for row in report:
             groups.setdefault(row["subject"], []).append(row)
         for subject, rows in groups.items():
-            parent_item = QTreeWidgetItem([subject, f"{len(rows)} change(s)"])
+            parent_item = QTreeWidgetItem([subject, trn("{n} change", "{n} changes", len(rows))])
             for row in rows:
                 # broken into lines here: a tree's own word wrap left a long list of
                 # settings cut off at the edge, to be read only in a tooltip
-                child = QTreeWidgetItem([self.WORDS.get(row["change"], row["change"]),
+                child = QTreeWidgetItem([translated(self.WORDS.get(row["change"], row["change"])),
                                          textwrap.fill(row["detail"], 70)])
                 child.setToolTip(1, row["detail"])     # long lists of keys run off the edge
                 parent_item.addChild(child)
@@ -315,7 +330,7 @@ class MigrationDialog(QDialog):
         layout.addWidget(self.tree, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self.save = buttons.addButton("Save as new project...",
+        self.save = buttons.addButton(tr("Save as new project..."),
                                       QDialogButtonBox.ButtonRole.AcceptRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

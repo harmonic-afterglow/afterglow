@@ -5,6 +5,7 @@ from ..qt.QtWidgets import (
     QMessageBox
 )
 
+from ..i18n import tr, trn
 
 
 def rf_receivers(project):
@@ -12,13 +13,13 @@ def rf_receivers(project):
     return rf.get("receivers", []) if isinstance(rf, dict) else []
 def rf_options(project):
     """[(display, token)] for the per-device IR-output combo, given known receivers."""
-    opts = [("Remote (front IR)", "remote")]
+    opts = [(tr("Remote (front IR)"), "remote")]
     for rec in rf_receivers(project):
         lbl = rec["label"]
-        opts += [(f"Base {lbl} - all ports", f"{lbl}"),
-                 (f"Base {lbl} - port A", f"{lbl}-A"),
-                 (f"Base {lbl} - port B", f"{lbl}-B"),
-                 (f"Base {lbl} - base blaster", f"{lbl}-base")]
+        opts += [(tr("Base {number} - all ports", number=lbl), f"{lbl}"),
+                 (tr("Base {number} - port A", number=lbl), f"{lbl}-A"),
+                 (tr("Base {number} - port B", number=lbl), f"{lbl}-B"),
+                 (tr("Base {number} - base blaster", number=lbl), f"{lbl}-base")]
     return opts
 def rf_get(project, device_id):
     rf = project.get("settings", {}).get("rf")
@@ -75,8 +76,8 @@ def add_receiver(project, parent=None) -> bool:
 
     link = backends.rf_link(remotes.for_project(project))
     if link is None:
-        QMessageBox.information(parent, "RF blasters",
-                                "This remote has no RF blasters to pair.")
+        QMessageBox.information(parent, tr("RF blasters"),
+                                tr("This remote has no RF blasters to pair."))
         return False
     settings = project.setdefault("settings", {})
     existing = settings.get("rf") if isinstance(settings.get("rf"), dict) else {}
@@ -103,16 +104,24 @@ def add_receiver(project, parent=None) -> bool:
     restored = len(assign)
     if orphaned:
         QMessageBox.warning(
-            parent, "Some devices lost their blaster",
-            f"{len(orphaned)} device(s) were routed through a blaster that is no "
-            "longer paired, so they are back on the remote's front emitter.\n\n"
-            "Set their IR output again on each device's Edit page.")
+            parent, tr("Some devices lost their blaster"),
+            trn("{n} device was routed through a blaster that is no longer paired, so it is back "
+                "on the remote's front emitter.\n\nSet its IR output again on the device's Edit "
+                "page.",
+                "{n} devices were routed through a blaster that is no longer paired, so they are "
+                "back on the remote's front emitter.\n\nSet their IR output again on each "
+                "device's Edit page.",
+                len(orphaned)))
     elif restored:
         QMessageBox.information(
-            parent, "Routing kept",
-            f"{restored} device routing(s) were carried over, matched by blaster "
-            "address rather than by number - so they still point at the same "
-            "physical base even if it came back as a different one.")
+            parent, tr("Routing kept"),
+            trn("{n} device routing was carried over, matched by blaster address rather than by "
+                "number - so it still points at the same physical base even if it came back as a "
+                "different one.",
+                "{n} device routings were carried over, matched by blaster address rather than "
+                "by number - so they still point at the same physical base even if it came back "
+                "as a different one.",
+                restored))
     return True
 
 
@@ -122,7 +131,7 @@ def rf_label(project, device_id):
     for display, value in rf_options(project):
         if value == token:
             return display
-    return token or "Remote (front IR)"
+    return token or tr("Remote (front IR)")
 
 
 def rf_set(project, device_id, token):

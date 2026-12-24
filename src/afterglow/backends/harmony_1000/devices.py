@@ -17,7 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ... import ir_protocol, ir_recognise, project_devices
+from ...i18n import tr
+from ... import backend_notes, ir_protocol, ir_recognise, project_devices
 from . import ssir_sequence
 
 POWER_DELAY_DEFAULT = 1500         # ms after switching on, as the device editor shows
@@ -74,8 +75,8 @@ class Device:
 
     def send(self, name: str, where: str) -> tuple:
         if name not in self.commands:
-            raise ValueError(f"{where} sends {name!r} to {self.label!r}, which has no such "
-                             "command")
+            raise ValueError(tr("{place} sends {command} to {device}, which has no such command",
+                                place=where, command=repr(name), device=repr(self.label)))
         return ("send", self.index, self.commands[name])
 
     def digit(self, digit: str) -> str | None:
@@ -259,7 +260,8 @@ def steps_of(device: Device, steps, where: str) -> list:
                     if step.get("hold_ms") else device.once(step["command"], where))
             out += [sent, device.wait(TENTHS)]
         else:
-            raise ValueError(f"{where}: {step!r} is not a step this remote can take")
+            raise ValueError(tr("{place}: {step} is not a step this remote can take",
+                                place=where, step=repr(step)))
     return out
 
 
@@ -274,7 +276,7 @@ def _power(device: Device, skipped, switched) -> None:
             device.power = {"on": [device.wait(wait)] if wait else [], "off": [],
                             "on_toggle": False, "off_toggle": False}
         return
-    where = f"{device.label}'s power"
+    where = tr("{device}'s power", device=device.label)
     try:
         delay = POWER_DELAY_DEFAULT if spec.get("power_delay") is None else spec["power_delay"]
         steps_off = spec.get("power_off_steps") or [off or toggle]
@@ -289,7 +291,7 @@ def _power(device: Device, skipped, switched) -> None:
 
 def _inputs(device: Device, skipped) -> None:
     spec = device.spec
-    where = f"{device.label}'s inputs"
+    where = tr("{device}'s inputs", device=device.label)
     settle = int(spec.get("input_delay") or 0)
     try:
         if spec.get("inputs"):
@@ -325,5 +327,5 @@ def input_value(device: Device, name, where: str, skipped) -> int | None:
     folded = [str(value).casefold() for value in values]
     if str(name).casefold() in folded:
         return folded.index(str(name).casefold())
-    skipped.append(f"{where}: {device.label!r} has no input {name!r}")
+    skipped.append(backend_notes.no_input(where, device.label, name))
     return None

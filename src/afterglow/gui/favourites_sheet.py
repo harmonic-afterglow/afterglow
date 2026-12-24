@@ -25,6 +25,7 @@ import re
 from html import escape
 from pathlib import Path
 
+from ..i18n import tr, translated, trn
 from ..qt.QtCore import QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import QFont, QFontMetrics, QIcon, QPixmap
 from ..qt.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
@@ -141,19 +142,21 @@ class FavouritesSheet(QWizardPage):
         layout = Column(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self.add_btn = QPushButton(symbol("add"), "Add favourite...")
+        self.add_btn = QPushButton(symbol("add"), tr("Add favourite..."))
         self.add_btn.setToolTip(
-            ("A logo" if self.logos else "A name") + " that tunes to a channel, sends a "
-            "command or runs a macro - after the picked one.")
+            tr("A logo that tunes to a channel, sends a command or runs a macro - after the "
+               "picked one.") if self.logos else
+            tr("A name that tunes to a channel, sends a command or runs a macro - after the "
+               "picked one."))
         self.add_btn.clicked.connect(self._add)
         self.summary = QLabel()
         if page:
-            self.setTitle("Favourites")
+            self.setTitle(tr("Favourites"))
             self.setSubTitle(
-                "Channel logos for the screen. Each one tunes to a channel, sends a "
-                "command, or runs a macro." if self.logos else
-                "Favourite channels, by name. Each one tunes to a channel, sends a "
-                "command, or runs a macro.")
+                tr("Channel logos for the screen. Each one tunes to a channel, sends a command, or "
+                   "runs a macro.") if self.logos else
+                tr("Favourite channels, by name. Each one tunes to a channel, sends a command, or "
+                   "runs a macro."))
             head = QHBoxLayout()
             head.addWidget(self.summary, 1)
             head.addWidget(self.add_btn)
@@ -161,13 +164,13 @@ class FavouritesSheet(QWizardPage):
 
         self.sheet = ScreenSheet(grid, self.describe)
         self.sheet.gaps = False           # the remote fills its pages with no gaps
-        self.sheet.noun = "favourites"
+        self.sheet.holds_favourites = True
         # two pages in view where the section has the room; inside the 1100's screen
         # tab that flattened the tiles to strips with tiny logos, so there the sheet's
         # own rule sizes them
         self.sheet.in_view = IN_VIEW if page else None
         self.sheet.scrolls = bool(remote is not None and remote.favourites_scroll)
-        self.sheet.setAccessibleName("Favourites pages")
+        self.sheet.setAccessibleName(tr("Favourites pages"))
         self.sheet.current_changed.connect(lambda index: self._picked(index - self._offset()))
         self.sheet.moved.connect(lambda one, other: self._moved(one - self._offset(),
                                                                 other - self._offset()))
@@ -207,7 +210,7 @@ class FavouritesSheet(QWizardPage):
         # what this model of the remote does with them, where one profile covers models
         # that differ (the 670 has no Media key: they follow the activity's buttons)
         note = remote.favourites_note(PROJECT_SETTINGS.get("skin")) if remote else None
-        self.note = Elided(note or "", quiet=True)
+        self.note = Elided(translated(note or ""), quiet=True)
         self.note.setVisible(bool(note))
         layout.add(self.note)
         layout.add(self.untested)
@@ -215,11 +218,11 @@ class FavouritesSheet(QWizardPage):
         # Many receivers need the channel number confirmed with OK. Without this the
         # favourite types the digits and sits there.
         confirm_row = QHBoxLayout()
-        confirm_row.addWidget(QLabel("Press after the digits:"))
+        confirm_row.addWidget(QLabel(tr("Press after the digits:")))
         self.confirm = FilterCombo()
         self.confirm.setToolTip(
-            "The key that confirms a channel number on the control device - often "
-            "Select or OK. Leave blank if it tunes as soon as the digits are entered.")
+            tr("The key that confirms a channel number on the control device - often Select or OK. "
+               "Leave blank if it tunes as soon as the digits are entered."))
         confirm_row.addWidget(self.confirm, 1)
         layout.add(confirm_row)
         self._control = existing.get("control")
@@ -235,17 +238,17 @@ class FavouritesSheet(QWizardPage):
         # a button of its own beside it with an icon at the size of the others: the
         # style's own menu arrow was a tiny mark in the corner on Windows and the Mac
         self.logo_menu = QMenu(self)
-        self.choose_logo = self.logo_menu.addAction("Choose a picture...")
+        self.choose_logo = self.logo_menu.addAction(tr("Choose a picture..."))
         self.choose_logo.triggered.connect(self._edit)
-        self.no_logo = self.logo_menu.addAction("No logo - show the label")
+        self.no_logo = self.logo_menu.addAction(tr("No logo - show the label"))
         self.no_logo.triggered.connect(self._drop_logo)
         self.logo = QToolButton()
         self.logo.setIconSize(QSize(*LOGO_SHOWN))
         self.logo.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.logo.setAutoRaise(False)
         self.logo.clicked.connect(self._logo_menu)
-        self.logo.setToolTip("Its logo: choose another picture, or none")
-        self.logo.setAccessibleName("Logo")
+        self.logo.setToolTip(tr("Its logo: choose another picture, or none"))
+        self.logo.setAccessibleName(tr("Logo"))
         self.logo.setFixedSize(self.logo.sizeHint().expandedTo(
             QSize(LOGO_SHOWN[0] + 8, LOGO_SHOWN[1] + 8)))
         self.logo_arrow = QToolButton()
@@ -253,8 +256,8 @@ class FavouritesSheet(QWizardPage):
         self.logo_arrow.setAutoRaise(False)
         self.logo_arrow.setFixedHeight(self.logo.height())
         self.logo_arrow.clicked.connect(self._logo_menu)
-        self.logo_arrow.setToolTip("Its logo: choose another picture, or none")
-        self.logo_arrow.setAccessibleName("Logo menu")
+        self.logo_arrow.setToolTip(tr("Its logo: choose another picture, or none"))
+        self.logo_arrow.setAccessibleName(tr("Logo menu"))
         pair = QHBoxLayout()
         pair.setSpacing(0)
         pair.addWidget(self.logo)
@@ -262,22 +265,22 @@ class FavouritesSheet(QWizardPage):
         row.addLayout(pair)
         self.change_btn = QToolButton()
         self.change_btn.setIcon(symbol("edit"))
-        self.change_btn.setToolTip("Change its logo and what it does (Enter)"
-                                   if self.logos else "Change what it does (Enter)")
-        self.change_btn.setAccessibleName("Change")
+        self.change_btn.setToolTip(tr("Change its logo and what it does (Enter)")
+                                   if self.logos else tr("Change what it does (Enter)"))
+        self.change_btn.setAccessibleName(tr("Change"))
         self.change_btn.clicked.connect(self._edit)
         row.addWidget(self.change_btn)
-        self.label_label = QLabel("Label:")
+        self.label_label = QLabel(tr("Label:"))
         row.addWidget(self.label_label)
         self.label = QLineEdit()
         self.label.textEdited.connect(self._label_edited)
         self.label.returnPressed.connect(self.sheet.setFocus)
         row.addWidget(self.label, 3)
-        self.tunes_label = QLabel("Tunes to:")
+        self.tunes_label = QLabel(tr("Tunes to:"))
         row.addWidget(self.tunes_label)
         self.tunes = QLineEdit()
         self.tunes.setMaximumWidth(self.tunes.fontMetrics().horizontalAdvance("0000000") + 16)
-        self.tunes.setToolTip("The channel's number, in digits - 101, for example.")
+        self.tunes.setToolTip(tr("The channel's number, in digits - 101, for example."))
         self.tunes.textEdited.connect(self._number_edited)
         self.tunes.editingFinished.connect(self._number_done)
         self.tunes.returnPressed.connect(self.sheet.setFocus)
@@ -291,23 +294,23 @@ class FavouritesSheet(QWizardPage):
         self.earlier_btn = QToolButton()
         self.earlier_btn.setIcon(symbol("arrow_upward" if down else "arrow_back"))
         self.earlier_btn.setToolTip(
-            f"Move it up ({modifier('ctrl')}+Up)" if down else
-            f"Move it a place earlier ({modifier('ctrl')}+Left)")
-        self.earlier_btn.setAccessibleName("Move up" if down else "Move earlier")
+            tr("Move it up ({ctrl}+Up)", ctrl=modifier('ctrl')) if down else
+            tr("Move it a place earlier ({ctrl}+Left)", ctrl=modifier('ctrl')))
+        self.earlier_btn.setAccessibleName(tr("Move up") if down else tr("Move earlier"))
         self.earlier_btn.clicked.connect(lambda: self._step(-1))
         row.addWidget(self.earlier_btn)
         self.later_btn = QToolButton()
         self.later_btn.setIcon(symbol("arrow_downward" if down else "arrow_forward"))
         self.later_btn.setToolTip(
-            f"Move it down ({modifier('ctrl')}+Down)" if down else
-            f"Move it a place later ({modifier('ctrl')}+Right)")
-        self.later_btn.setAccessibleName("Move down" if down else "Move later")
+            tr("Move it down ({ctrl}+Down)", ctrl=modifier('ctrl')) if down else
+            tr("Move it a place later ({ctrl}+Right)", ctrl=modifier('ctrl')))
+        self.later_btn.setAccessibleName(tr("Move down") if down else tr("Move later"))
         self.later_btn.clicked.connect(lambda: self._step(1))
         row.addWidget(self.later_btn)
         self.remove_btn = QToolButton()
         self.remove_btn.setIcon(symbol("delete"))
-        self.remove_btn.setToolTip("Remove it (Delete)")
-        self.remove_btn.setAccessibleName("Remove")
+        self.remove_btn.setToolTip(tr("Remove it (Delete)"))
+        self.remove_btn.setAccessibleName(tr("Remove"))
         self.remove_btn.clicked.connect(self._remove)
         row.addWidget(self.remove_btn)
         return box
@@ -331,9 +334,14 @@ class FavouritesSheet(QWizardPage):
         other = self.duplicate_of(entry)
         if other is not None:
             page, place = self.sheet.place_of(other + self._offset())
-            does += f" - also {place}" if self.sheet.scrolls else f" - also p{page}"
+            # tr: under a favourite's tile: where else the same channel is
+            does += " - " + (tr("also {place}", place=place) if self.sheet.scrolls
+                             # tr: p is short for page; the room is narrow
+                             else tr("also p{page}", page=page))
         if self.cut(entry):
-            does = f"cut - {does}"        # first, so the caption's own cut never hides it
+            # first, so the caption's own cut never hides it
+            # tr: under a favourite's tile: its label is too long and the remote cuts it
+            does = tr("cut - {does}", does=does)
         return str(label), does, self.picture(image)
 
     def cut(self, entry) -> list | None:
@@ -393,9 +401,10 @@ class FavouritesSheet(QWizardPage):
         self._untested(count)
         self.add_btn.setEnabled(not self._limit or count < self._limit)
         name = f"<b>{self._name}</b> - " if self._name else ""
-        paged = "" if self.sheet.scrolls else f", {pages} page{'s' * (pages != 1)}"
-        self.summary.setText(f"{name}{count} favourite{'s' * (count != 1)}{paged}"
-                             if count else f"{name}no favourites yet")
+        held = [trn("{n} favourite", "{n} favourites", count)]
+        if not self.sheet.scrolls:
+            held.append(trn("{n} page", "{n} pages", pages))
+        self.summary.setText(name + (", ".join(held) if count else tr("no favourites yet")))
 
     def _untested(self, count: int):
         """One quiet line, never a block, past what is known: more favourite channels
@@ -405,17 +414,19 @@ class FavouritesSheet(QWizardPage):
         if self._limit and count >= self._limit:
             # the remote's own limit, a measured fact: Add stops there
             over = count - self._limit
-            text = (f"The remote holds at most {self._limit} favourites on an activity"
-                    + (f" - remove {over}." if over else "."))
+            text = (tr("The remote holds at most {limit} favourites on an activity - remove "
+                       "{over}.", limit=self._limit, over=over) if over else
+                    tr("The remote holds at most {limit} favourites on an activity.",
+                       limit=self._limit))
         elif self._logitech and channels > self._logitech:
-            text = (f"More favourite channels than Logitech's software allowed on this "
-                    f"remote ({self._logitech}) - not tested on the remote.")
+            text = tr("More favourite channels than Logitech's software allowed on this remote "
+                      "({most}) - not tested on the remote.", most=self._logitech)
         elif self._seen == 0 and count:
-            text = ("No Logitech file we have seen for this remote has favourites - not "
-                    "tested on the remote.")
+            text = tr("No Logitech file we have seen for this remote has favourites - not tested "
+                      "on the remote.")
         elif self._seen and count > self._seen:
-            text = ("More favourites than any Logitech file we have seen for this remote "
-                    "- not tested on the remote.")
+            text = tr("More favourites than any Logitech file we have seen for this remote - not "
+                      "tested on the remote.")
         else:
             text = ""
         self.untested.setText(text)
@@ -425,8 +436,8 @@ class FavouritesSheet(QWizardPage):
         """The line under the row for the button the build puts first, where it does."""
         if not self._offset():
             return ""
-        return (f"<b>{escape(str(self._lead))}</b> - the remote puts it first, back to "
-                "the activity's buttons; it cannot move")
+        return f"<b>{escape(str(self._lead))}</b> - " + tr(
+            "the remote puts it first, back to the activity's buttons; it cannot move")
 
     def _said(self, index: int) -> str:
         """The line under the fields row for favourite ``index`` (of the list): its
@@ -438,12 +449,13 @@ class FavouritesSheet(QWizardPage):
         notes = []
         other = self.duplicate_of(entry)
         if other is not None:
-            notes.append("%s also tunes to %s, %s." % (
-                escape(str(self.entries[other][0])), escape(str(payload)),
-                self.sheet.where(other + self._offset())))
+            notes.append(tr("{favourite} also tunes to {channel}, {place}.",
+                            favourite=escape(str(self.entries[other][0])),
+                            channel=escape(str(payload)),
+                            place=self.sheet.where(other + self._offset())))
         cut = self.cut(entry)
         if cut:
-            notes.append("The remote shows \"%s\"." % escape(" ".join(cut)))
+            notes.append(tr("The remote shows \"{label}\".", label=escape(" ".join(cut))))
         where = self.sheet.where(index + self._offset())
         return " - ".join([where[:1].upper() + where[1:], " ".join(notes)] if notes
                           else [where[:1].upper() + where[1:]])
@@ -501,7 +513,7 @@ class FavouritesSheet(QWizardPage):
             picture = self.picture(image)
             self.logo.setIcon(QIcon(picture) if picture is not None else QIcon())
             self.logo.setText("" if picture is not None else
-                              (Path(str(image)).stem[:8] if image else "No logo"))
+                              (Path(str(image)).stem[:8] if image else tr("No logo")))
             self.logo.setToolButtonStyle(
                 Qt.ToolButtonStyle.ToolButtonIconOnly if picture is not None
                 else Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -638,9 +650,9 @@ class FavouritesSheet(QWizardPage):
         names = {c[0] for d in devices for c in d.get("commands", [])}
         likely = [n for n in ("Select", "OK", "Enter", "NumberEnter") if n in names]
         rest = sorted(names - set(likely))
-        missing = [(f"{current} (not on the control device)", current)] if (
+        missing = [(tr("{command} (not on the control device)", command=current), current)] if (
             current and control and current not in names) else []
-        self.confirm.set_items([("(none)", None)] + [(n, n) for n in likely + rest]
+        self.confirm.set_items([(tr("(none)"), None)] + [(n, n) for n in likely + rest]
                                + missing)
         if current:
             self.confirm.select_data(current)

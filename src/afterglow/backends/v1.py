@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
+from ..i18n import tr, trn
+from .. import backend_notes
 from .contracts import BuildResult, ImportResult
 from ..problems import Problem, say
 
@@ -74,12 +76,13 @@ class Backend:
         from .. import ezhex, ir_protocol, paths, project_devices
 
         settings = project["settings"]
-        context.log(f"Building for {profile.model} (payload: {profile.payload})")
+        context.log(tr("Building for {model} (payload: {payload})", model=profile.model,
+                       payload=profile.payload))
         # a relative file name is the build folder's (context.root); the working folder
         # is left alone - a build runs in the space bar's thread while the window runs
         output = str(Path(context.root) / settings.get("out_file", "home.ezhex"))
         if not project.get("devices"):
-            raise ValueError("No devices configured.")
+            raise ValueError(tr("No devices configured."))
 
         from .. import cancel
         portable_devices = []
@@ -92,8 +95,10 @@ class Backend:
                 portable_devices.append(self.module.migrate_legacy_device(source))
 
         context.log(
-            f"Building {len(portable_devices)} device(s), "
-            f"{len(project.get('activities', []))} activity/ies...")
+            tr("Building {devices}, {activities}...",
+               devices=trn("{n} device", "{n} devices", len(portable_devices)),
+               activities=trn("{n} activity", "{n} activities",
+                              len(project.get("activities", [])))))
         work = tempfile.mkdtemp(prefix="harmony_build_")
         try:
             scaffold = context.find_scaffold(profile.id, context.root)
@@ -114,10 +119,11 @@ class Backend:
             for spec in portable_devices:
                 if getattr(self.module, "cycle_without_values", lambda _s: False)(spec):
                     context.log(
-                        f"WARNING: {spec.get('label')} can only cycle its inputs, but its "
-                        "input names were lost when it was added, so input switching is "
-                        "left out for it. Delete it and add it again from the catalogue "
-                        "to get input switching back.")
+                        backend_notes.warning(tr(
+                        "{device} can only cycle its inputs, but its input names were lost "
+                        "when it was added, so input switching is left out for it. Delete it "
+                        "and add it again from the catalogue to get input switching back.",
+                        device=spec.get("label"))))
             specs = self.module.lower_devices(
                 portable_devices, profile, library=portable_protocols)
             self.module.build_tree(
@@ -132,17 +138,19 @@ class Backend:
                 source = context.root / asset["source"]
                 name = paths.plain_file_name(asset["name"])
                 if name != asset["name"]:
-                    raise ValueError(f"The picture name {asset['name']!r} is not a plain "
-                                     "file name, so the configuration was not built.")
+                    raise ValueError(tr("The picture name {name} is not a plain file name, "
+                                        "so the configuration was not built.",
+                                        name=repr(asset["name"])))
                 target = Path(work) / "userconfig" / "image" / name
                 if not source.is_file():
-                    raise FileNotFoundError(f"Project image asset missing: {source}")
+                    raise FileNotFoundError(tr("Project image asset missing: {file}",
+                                               file=source))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
             if (Path(work) / "userconfig" / "IrProto.bin").is_file():   # not on the 1100
-                context.log("Re-hashing IrProto.bin...")
+                context.log(tr("Re-hashing IrProto.bin..."))
             ezhex.rehash(work)
-            context.log(f"Packing -> {output}...")
+            context.log(tr("Packing -> {file}...", file=output))
             ezhex.pack_standalone(work, output, profile=self._as_sold(profile, settings))
         finally:
             shutil.rmtree(work, ignore_errors=True)

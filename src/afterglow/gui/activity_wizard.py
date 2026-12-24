@@ -2,6 +2,7 @@
 
 import copy
 
+from ..i18n import either, later, tr, translated, trn
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QComboBox,
     QTableWidget, QTableWidgetItem, QListWidget, QListWidgetItem,
@@ -25,7 +26,8 @@ from .sections import SectionDialog, StepWizard
 from .widgets import _new_act_id
 
 
-DEFAULT_KEY = "Default"
+DEFAULT_KEY = later("Default")
+KEY_NAME = Qt.ItemDataRole.UserRole + 1   # the Button list: a key's own name
 
 
 def _does(macro, devices) -> str:
@@ -33,13 +35,13 @@ def _does(macro, devices) -> str:
     command says which - it is an ordinary assignment, and calling it a one-step macro
     left people asking what a step was."""
     if not macro:
-        return DEFAULT_KEY
+        return translated(DEFAULT_KEY)
     names = {str(d["id"]): d.get("label", "?") for d in devices or []}
     if len(macro) == 1 and macro[0][0] == "command" and len(macro[0]) >= 3:
         step = macro[0]
-        held = f"  (held {step[4]} ms)" if len(step) > 4 and step[4] else ""
+        held = "  " + tr("(held {time} ms)", time=step[4]) if len(step) > 4 and step[4] else ""
         return f"{names.get(str(step[1]), step[1])} - {step[2]}{held}"
-    return f"{len(macro)} steps"
+    return trn("{n} step", "{n} steps", len(macro))
 
 
 def screen_page(devices, existing, profile):
@@ -83,7 +85,7 @@ def link_activity_type(identity, screen, advanced, profile):
 class ActivityWizard(StepWizard):
     def __init__(self, devices, parent=None, existing=None, taken_ids=None, remote=None,
                  activities=None):
-        super().__init__("Add Activity" if not existing else "Edit Activity", parent)
+        super().__init__(tr("Add Activity") if not existing else tr("Edit Activity"), parent)
         profile = vocabulary.for_remote(remote)
         self._taken_ids = list(taken_ids or [])
         self.devices = devices
@@ -107,8 +109,8 @@ class ActivityWizard(StepWizard):
         # and buttons and favourites are for Edit once the activity works. The other
         # pages are still built, from the activity as it is, so collecting from them
         # hands back what was there.
-        pages = {"identity": ("Name it", self.identity), "roles": ("Its devices", self.roles),
-                 "startup": ("Inputs", self.startup)}
+        pages = {"identity": (tr("Name it"), self.identity), "roles": (tr("Its devices"), self.roles),
+                 "startup": (tr("Inputs"), self.startup)}
         for name in profile.activity_pages:
             if name in pages:
                 self.add_step(*pages[name])
@@ -185,11 +187,6 @@ class ActivityWizard(StepWizard):
         return spec
 
 
-def _listed(names: list[str]) -> str:
-    """'A, B or C'."""
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
-
-
 def link_activity_key(identity: "ActivityIdentityPage",
                       buttons: "ActivityHardButtonsPage") -> None:
     """The identity page's Button and the activity key lit in the physical buttons'
@@ -215,7 +212,7 @@ def link_favourites_button(favourites, screen, profile) -> None:
 
 def button_holders(activities, editing=None) -> dict:
     """{activity key: label} of the activities other than ``editing`` that have one."""
-    return {act["activity_button"]: act.get("label") or "another activity"
+    return {act["activity_button"]: act.get("label") or tr("another activity")
             for act in activities or []
             if act is not editing and act.get("activity_button")}
 
@@ -245,35 +242,35 @@ class ActivityIdentityPage(QWizardPage):
         super().__init__(parent)
         # {activity key: the label of the other activity it starts now}
         self.holders = dict(holders or {})
-        self.setTitle("Activity")
+        self.setTitle(tr("Activity"))
         typed = bool(list(vocabulary.activity_types(remote)))
         # A remote with no activity types (a 5xx) draws no icon and has no type to choose;
         # one with types but no pictures of them (the 650, the 700) has a type, no icon.
         pictured = typed and vocabulary.for_remote(remote).draws_type_icons
-        self.setSubTitle("The name the remote shows for this activity"
-                         + (", and its icon." if pictured else "."))
+        self.setSubTitle(tr("The name the remote shows for this activity, and its icon.")
+                         if pictured else tr("The name the remote shows for this activity."))
         layout = QFormLayout(self)
 
         self.label_edit = QLineEdit(existing.get("label",""))
-        self.label_edit.setPlaceholderText("e.g. Watch TV")
-        layout.addRow("Name:", self.label_edit)
+        self.label_edit.setPlaceholderText(tr("e.g. Watch TV"))
+        layout.addRow(tr("Name:"), self.label_edit)
 
         self.type_combo = QComboBox()
         self.type_combo.setIconSize(QSize(20, 20))
         types = vocabulary.activity_type_choices(remote)
         current = (existing.get("type") or "").strip()
         if current and current not in {t for _l, t in types}:
-            types.insert(0, (f"{current} (from the imported config)", current))
+            types.insert(0, (tr("{type} (from the imported config)", type=current), current))
         for label, atype in types:
             self.type_combo.addItem(type_icon(atype, 20, vocabulary.for_remote(remote)),
-                                    label, atype)
+                                    translated(label, vocabulary.ACTIVITY_TYPE), atype)
         # An activity without a type opens as "Custom / Other", never as whatever the
         # list happens to start with - saving it for any other reason would set that.
         wanted = existing.get("type") or GENERIC_TYPE
         for i in range(self.type_combo.count()):
             if self.type_combo.itemData(i) == wanted:
                 self.type_combo.setCurrentIndex(i); break
-        layout.addRow("Type:", self.type_combo)
+        layout.addRow(tr("Type:"), self.type_combo)
         # A new activity takes the type its name says ("Watch TV", "Movie night") until
         # the type is chosen by hand.
         self._type_chosen = bool(existing.get("type"))
@@ -290,11 +287,14 @@ class ActivityIdentityPage(QWizardPage):
         buttons = vocabulary.for_remote(remote).activity_buttons
         if buttons:
             self.button_combo = QComboBox()
-            self.button_combo.addItem("None", None)
+            self.button_combo.addItem(tr("None"), None)
             for label, value in buttons:
                 holder = self.holders.get(value)
                 self.button_combo.addItem(
-                    f'{label} (now starts "{holder}")' if holder else label, value)
+                    tr("{key} (now starts \"{activity}\")", key=label,
+                       activity=holder) if holder else label, value)
+                # its own name, without what it starts now
+                self.button_combo.setItemData(self.button_combo.count() - 1, label, KEY_NAME)
             chosen = existing.get("activity_button")
             if not existing.get("id") and "activity_button" not in existing:
                 # a new activity takes the first key no activity has, as the remote's own
@@ -304,9 +304,9 @@ class ActivityIdentityPage(QWizardPage):
             at = self.button_combo.findData(chosen)
             self.button_combo.setCurrentIndex(max(at, 0))
             self.button_combo.setToolTip(
-                "The button above the screen that starts this activity. Each button "
-                "starts one activity; choosing one another activity uses moves it here.")
-            layout.addRow("Button:", self.button_combo)
+                tr("The button above the screen that starts this activity. Each button starts one "
+                   "activity; choosing one another activity uses moves it here."))
+            layout.addRow(tr("Button:"), self.button_combo)
             # a key another activity has can still be chosen: saving takes it from that one
             self.button_warning = QLabel()
             self.button_warning.setWordWrap(True)
@@ -317,11 +317,11 @@ class ActivityIdentityPage(QWizardPage):
 
         self.id_edit = QLineEdit(existing.get("id", ""))
         self.id_edit.setReadOnly(True)
-        self.id_edit.setPlaceholderText("assigned automatically")
+        self.id_edit.setPlaceholderText(tr("assigned automatically"))
         self.id_edit.setStyleSheet("color: gray;")
         # Internal identity: activities and devices reference each other by id, and
         # editing one silently breaks every reference to it. Shown, never editable.
-        layout.addRow("Activity ID:", self.id_edit)
+        layout.addRow(tr("Activity ID:"), self.id_edit)
         layout.setRowVisible(self.id_edit, False)    # nobody needs to see it
 
     def _type_picked(self, *_args):
@@ -339,10 +339,10 @@ class ActivityIdentityPage(QWizardPage):
         """Say so when the chosen key starts another activity now."""
         value = self.button_combo.currentData()
         holder = self.holders.get(value)
-        label = self.button_combo.currentText().split(" (now starts")[0]
+        label = self.button_combo.currentData(KEY_NAME)
         self.button_warning.setText(
-            f'{label} starts "{holder}" now. Saving moves it to this '
-            f'activity, and "{holder}" will have no button.' if holder else "")
+            tr("{key} starts \"{activity}\" now. Saving moves it to this activity, and "
+               "\"{activity}\" will have no button.", key=label, activity=holder) if holder else "")
         self.button_warning.setVisible(bool(holder))
 
 
@@ -376,10 +376,10 @@ PASSTHROUGH = "PASSTHROUGH"
 class ActivityRolesPage(QWizardPage):
     def __init__(self, devices, existing, parent=None):
         super().__init__(parent)
-        self.setTitle("Devices")
-        self.setSubTitle("Which device shows the picture, which one the volume keys "
-                         "turn, and which one the play, channel and menu keys drive. "
-                         "These decide what the remote's keys do in this activity.")
+        self.setTitle(tr("Devices"))
+        self.setSubTitle(tr("Which device shows the picture, which one the volume keys turn, and "
+                            "which one the play, channel and menu keys drive. These decide what "
+                            "the remote's keys do in this activity."))
         layout = QFormLayout(self)
         dev_ids = [d["id"] for d in devices]
 
@@ -399,7 +399,7 @@ class ActivityRolesPage(QWizardPage):
             # configurations leave Display out of a radio activity, and one has only
             # passthrough devices. Without it the first device was shown instead, and
             # saving the editor quietly gave the activity that device as its screen.
-            combo.set_items([("(none)", None)]
+            combo.set_items([(tr("(none)"), None)]
                             + [(d.get("label", "?"), d["id"]) for d in likely + unlikely])
             # A real separator, so it cannot be chosen. The first version was an
             # ordinary entry carrying no device, which was selectable and would have
@@ -414,19 +414,19 @@ class ActivityRolesPage(QWizardPage):
         self.ctrl_combo = make_combo("control", suits_control)
         self.vol_combo  = make_combo("volume", suits_volume)
 
-        layout.addRow("You watch on:", self.disp_combo)
-        layout.addRow("Volume goes to:", self.vol_combo)
-        layout.addRow("Play, channels and menus go to:", self.ctrl_combo)
-        self.vol_combo.setToolTip("Left at (none), the volume keys go to the device "
-                                  "you watch on.")
+        layout.addRow(tr("You watch on:"), self.disp_combo)
+        layout.addRow(tr("Volume goes to:"), self.vol_combo)
+        layout.addRow(tr("Play, channels and menus go to:"), self.ctrl_combo)
+        self.vol_combo.setToolTip(tr("Left at (none), the volume keys go to the device you watch "
+                                     "on."))
         
         layout.addRow(QLabel(""))
-        layout.addRow(QLabel("<b>Other devices this activity uses</b>"))
+        layout.addRow(QLabel("<b>" + tr("Other devices this activity uses") + "</b>"))
         explain = QLabel(
-            "Devices the activity uses besides these three, such as an amplifier the "
-            "sound passes through: one listed here is switched on with the activity, "
-            "unless its Power page says otherwise. A screen button or a key can send to "
-            "any device, listed here or not.")
+            tr("Devices the activity uses besides these three, such as an amplifier the sound "
+               "passes through: one listed here is switched on with the activity, unless its Power "
+               "page says otherwise. A screen button or a key can send to any device, listed here "
+               "or not."))
         explain.setWordWrap(True)
         explain.setStyleSheet("color: gray;")
         layout.addRow(explain)
@@ -448,13 +448,13 @@ class ActivityRolesPage(QWizardPage):
             dev_combo.setEditable(False)
             # Rebuilt from `devices`, not from a pair of parallel lists that no longer
             # exist - this crashed the moment the button was pressed.
-            dev_combo.set_items([("(none)", None)]
+            dev_combo.set_items([(tr("(none)"), None)]
                                 + [(d.get("label", "?"), d["id"]) for d in devices])
             if r_dev:
                 dev_combo.select_data(r_dev)
 
-            del_btn = icon_button(symbol("delete"), "Take this device out of the activity",
-                                  "Remove", size=(30, 0), push=True)
+            del_btn = icon_button(symbol("delete"), tr("Take this device out of the activity"),
+                                  tr("Remove"), size=(30, 0), push=True)
 
             row.addWidget(name_label)
             row.addWidget(dev_combo, 1)          # the picker gets the spare width
@@ -473,10 +473,10 @@ class ActivityRolesPage(QWizardPage):
         for r_name, r_dev in extra_roles.items():
             add_extra_role_row(r_name, r_dev)
 
-        self.add_role_btn = QPushButton(symbol("add"), "Add a device")
+        self.add_role_btn = QPushButton(symbol("add"), tr("Add a device"))
         self.add_role_btn.setToolTip(
-            "A device the activity also uses - an amplifier or a switch the signal "
-            "passes through - that must be on, but is not its screen, volume or control.")
+            tr("A device the activity also uses - an amplifier or a switch the signal passes "
+               "through - that must be on, but is not its screen, volume or control."))
         self.add_role_btn.clicked.connect(lambda: add_extra_role_row())
 
         buttons = QHBoxLayout()
@@ -494,8 +494,8 @@ class ActivityRolesPage(QWizardPage):
         by_id = {d["id"]: d.get("label", "?") for d in devices}
         also = [by_id[did] for did in existing.get("power_on_devices") or []
                 if did in by_id and did not in listed]
-        self.also_on = QLabel("Also switched on when it starts (see its Power page): "
-                              + ", ".join(also))
+        self.also_on = QLabel(tr("Also switched on when it starts (see its Power page): {devices}",
+                                 devices=", ".join(also)))
         self.also_on.setWordWrap(True)
         self.also_on.setStyleSheet("color: gray;")
         self.also_on.setVisible(bool(also))
@@ -522,7 +522,7 @@ class ActivityRolesPage(QWizardPage):
 class HardButtonMacroDialog(QDialog):
     def __init__(self, devices, slot_name, existing_macro, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"What '{slot_name}' does")
+        self.setWindowTitle(tr("What '{key}' does", key=slot_name))
         self.resize(500, 400)
         layout = QVBoxLayout(self)
         self.macro_edit = MacroEditorWidget(devices, existing_macro, self)
@@ -536,22 +536,22 @@ class ActivityHardButtonsPage(QWizardPage):
     # when the one it had is clicked again; the identity page's Button follows it
     activity_key_chosen = pyqtSignal(object)
 
-    LAYOUT_SUBTITLE = ("What the keys do after {title} is pressed in this activity, "
-                       "until it is pressed again. {title} takes over the keys listed; "
-                       "every other key does what it does in the activity.")
+    LAYOUT_SUBTITLE = later("What the keys do after {layout} is pressed in this activity, until "
+                            "it is pressed again. {layout} takes over the keys listed; every other key "
+                            "does what it does in the activity.")
 
     def __init__(self, devices, existing, parent=None, remote=None, layout=None):
         super().__init__(parent)
         # (Layouts, "sound" or "picture"): the keys of that layout of the activity, in
         # its own window (activity_layouts_dialog), not the activity's own
         self.layouts, self.kind = layout if layout else (None, None)
-        title = activity_layouts.TITLES.get(self.kind)
-        self.setTitle(f"{title} keys" if title else "Physical buttons")
-        self.setSubTitle(self.LAYOUT_SUBTITLE.format(title=title) if title else
-                         "A key left at Default does what the activity's devices "
-                         "suggest: volume and mute go to the volume device, the rest "
-                         "to the one that plays and changes channels. Give a key "
-                         "something else to do only when that is wrong.")
+        title = translated(activity_layouts.TITLES.get(self.kind, ""))
+        self.setTitle(tr("{layout} keys", layout=title) if title else tr("Physical buttons"))
+        self.setSubTitle(translated(self.LAYOUT_SUBTITLE, layout=title) if title else
+                         tr("A key left at Default does what the activity's devices suggest: "
+                            "volume and mute go to the volume device, the rest to the one that "
+                            "plays and changes channels. Give a key something else to do only when "
+                            "that is wrong."))
         self.devices = devices
         layout = QVBoxLayout(self)
 
@@ -575,31 +575,32 @@ class ActivityHardButtonsPage(QWizardPage):
         self.keys_view.fixed_clicked.connect(self._activity_key_clicked)
         picture.addWidget(self.keys_view, 3)
         side = QVBoxLayout()
-        side.addWidget(QLabel(f"<b>Taken over by {title}</b>" if title
-                              else "<b>Changed in this activity</b>"))
+        side.addWidget(QLabel("<b>" + (tr("Taken over by {layout}", layout=title) if title
+                                       else tr("Changed in this activity")) + "</b>"))
         self.changed_list = QListWidget()
         self.changed_list.itemDoubleClicked.connect(
             lambda item: self._edit_slot(item.data(Qt.ItemDataRole.UserRole)))
         side.addWidget(self.changed_list, 1)
-        back = QPushButton("Leave to the activity" if title else "Back to default")
+        back = QPushButton(tr("Leave to the activity") if title else tr("Back to default"))
         back.clicked.connect(self._reset_listed)
         side.addWidget(back)
-        hint = QLabel("Click a key to change what it does. Hover over a key to see "
-                      "what it sends."
-                      + (" Click " + _listed(list(self._activity_keys)) + " to start "
-                         "this activity with it." if self._activity_keys else ""))
+        hint = QLabel(tr("Click a key to change what it does. Hover over a key to see what it "
+                         "sends.")
+                      + (" " + tr("Click {keys} to start this activity with it.",
+                                  keys=either(list(self._activity_keys)))
+                         if self._activity_keys else ""))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         side.addWidget(hint)
-        side.addWidget(legend([(CHANGED, f"{title}'s" if title else "Its own action"),
-                               (FREE, "The activity's" if title else "Default")]
-                              + ([(ASSIGNED, "Starts this activity")]
+        side.addWidget(legend([(CHANGED, tr("{layout}'s", layout=title) if title else tr("Its own action")),
+                               (FREE, tr("The activity's") if title else tr("Default"))]
+                              + ([(ASSIGNED, tr("Starts this activity"))]
                                  if self._activity_keys else [])))
         picture.addLayout(side, 2)
         layout.addWidget(self.picture, 1)
 
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Button", "Does"])
+        self.table.setHorizontalHeaderLabels([tr("Button"), tr("Does")])
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -633,9 +634,9 @@ class ActivityHardButtonsPage(QWizardPage):
             
         self.table.itemDoubleClicked.connect(self._edit_macro)
         
-        edit_btn = QPushButton("Change...")
+        edit_btn = QPushButton(tr("Change..."))
         edit_btn.clicked.connect(self._edit_btn_clicked)
-        clear_btn = QPushButton("Leave to the activity" if title else "Back to default")
+        clear_btn = QPushButton(tr("Leave to the activity") if title else tr("Back to default"))
         clear_btn.clicked.connect(self._clear_btn_clicked)
         
         self.table_buttons = QWidget()
@@ -701,9 +702,9 @@ class ActivityHardButtonsPage(QWizardPage):
         devices route it to, or plain Default when they route it nowhere."""
         target = self.defaults.get(slot)
         if not target:
-            return DEFAULT_KEY
+            return translated(DEFAULT_KEY)
         names = {str(d["id"]): d.get("label", "?") for d in self.devices or []}
-        return f"{DEFAULT_KEY}: {names.get(target[0], target[0])} - {target[1]}"
+        return f"{translated(DEFAULT_KEY)}: {names.get(target[0], target[0])} - {target[1]}"
 
     def _says(self, slot) -> str:
         macro = self.macros.get(slot)
@@ -713,8 +714,8 @@ class ActivityHardButtonsPage(QWizardPage):
             return self._default(slot)
         # a key the layout leaves alone does what it does in the activity
         own = self._own.get(slot)
-        return "The activity's: " + (_does(own, self.devices) if own
-                                     else self._default(slot))
+        return tr("The activity's: {does}", does=_does(own, self.devices) if own
+                  else self._default(slot))
 
     def set_roles(self, display, volume, control):
         """The activity's devices, as its Devices page has them now: what each key left
@@ -761,11 +762,13 @@ class ActivityHardButtonsPage(QWizardPage):
         def says(name):
             if name == label:
                 holder = holders.get(value)
-                return (f'{name}: starts this activity (saving takes it from '
-                        f'"{holder}")' if holder else f"{name}: starts this activity")
+                return (tr("{key}: starts this activity (saving takes it from \"{activity}\")",
+                           key=name, activity=holder) if holder else
+                        tr("{key}: starts this activity", key=name))
             holder = holders.get(self._activity_keys[name])
-            return (f'{name}: starts "{holder}" - click to move it to this activity'
-                    if holder else f"{name}: click to start this activity with it")
+            return (tr("{key}: starts \"{activity}\" - click to move it to this activity",
+                       key=name, activity=holder)
+                    if holder else tr("{key}: click to start this activity with it", key=name))
         self.keys_view.set_choices({name: says(name) for name in self._activity_keys}, label)
 
     def _activity_key_clicked(self, label):
@@ -830,18 +833,18 @@ class ActivityHardButtonsPage(QWizardPage):
 class ActivityMacrosPage(QWizardPage):
     def __init__(self, devices, existing, parent=None):
         super().__init__(parent)
-        self.setTitle("Inputs, startup and shutdown")
+        self.setTitle(tr("Inputs, startup and shutdown"))
         self.setSubTitle(
-            "Which input each device switches to when the activity starts - usually "
-            "all it needs. Switch to Advanced to add commands, waits or a channel, "
-            "or to do something when the activity ends.")
+            tr("Which input each device switches to when the activity starts - usually all it "
+               "needs. Switch to Advanced to add commands, waits or a channel, or to do something "
+               "when the activity ends."))
         
         layout = QVBoxLayout(self)
         splitter = QSplitter(Qt.Orientation.Vertical)
         
         enter_w = QWidget()
         el = QVBoxLayout(enter_w)
-        el.addWidget(QLabel("<b>On Activity Start:</b>"))
+        el.addWidget(QLabel("<b>" + tr("On Activity Start:") + "</b>"))
         # The whole startup sequence, in order, including the input switches. They used
         # to be hidden here and edited on a page of their own, which is why an activity
         # whose only startup step was a switch showed an empty box and looked wiped.
@@ -859,7 +862,7 @@ class ActivityMacrosPage(QWizardPage):
         
         leave_w = self.leave_box = QWidget()
         ll = QVBoxLayout(leave_w)
-        ll.addWidget(QLabel("<b>On Activity Leave:</b>"))
+        ll.addWidget(QLabel("<b>" + tr("On Activity Leave:") + "</b>"))
         self.leave_macro = StartupEditor(devices, existing.get("leave", []))
         ll.addWidget(self.leave_macro)
         splitter.addWidget(leave_w)
@@ -869,10 +872,10 @@ class ActivityMacrosPage(QWizardPage):
     def for_adding(self):
         """Only the start: which input each device switches to."""
         self.leave_box.setVisible(False)
-        self.setTitle("Inputs")
-        self.setSubTitle("Which input each device switches to when the activity "
-                         "starts. Commands, waits, a channel and what happens when it "
-                         "ends can be added later with Edit.")
+        self.setTitle(tr("Inputs"))
+        self.setSubTitle(tr("Which input each device switches to when the activity starts. "
+                            "Commands, waits, a channel and what happens when it ends can be added "
+                            "later with Edit."))
 
     def set_participating(self, ids):
         """Both macro editors offer this activity's own devices first."""
@@ -947,15 +950,15 @@ def as_loaded(spec: dict, loaded: dict) -> dict:
 # The editor's sections, in the order they are listed, by the names a profile's
 # `interface.activity_pages` uses; the last ones follow the devices unless changed.
 ACTIVITY_SECTIONS = (
-    ("identity", "Activity", False), ("roles", "Devices", False),
-    ("startup", "Inputs & startup", False), ("screen_buttons", "Screen buttons", False),
-    ("favourites", "Favourites", False), ("hard_buttons", "Physical buttons", True),
-    ("power", "Power", True), ("advanced", "Advanced", True))
+    ("identity", later("Activity"), False), ("roles", later("Devices"), False),
+    ("startup", later("Inputs & startup"), False), ("screen_buttons", later("Screen buttons"), False),
+    ("favourites", later("Favourites"), False), ("hard_buttons", later("Physical buttons"), True),
+    ("power", later("Power"), True), ("advanced", later("Advanced"), True))
 
 
 class ActivityEditor(SectionDialog):
     def __init__(self, devices, parent=None, existing=None, remote=None, activities=None):
-        super().__init__("Edit Activity", parent)
+        super().__init__(tr("Edit Activity"), parent)
         profile = vocabulary.for_remote(remote)
         self.result_spec  = None
         # the editor's own copy: no page edits the project's activity in place, so Cancel
@@ -979,7 +982,7 @@ class ActivityEditor(SectionDialog):
                  "startup": self.p5, "power": self.power, "advanced": self.p6}
         for name, label, seldom in ACTIVITY_SECTIONS:
             if name in profile.activity_pages:
-                self.add_section(name, label, pages[name], seldom=seldom)
+                self.add_section(name, translated(label), pages[name], seldom=seldom)
         link_activity_type(self.p0, self.p3b, self.p6, profile)
         link_activity_key(self.p0, self.p4)
         link_favourites_button(self.p3, self.p3b, profile)

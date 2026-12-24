@@ -20,6 +20,7 @@ import logging
 import re
 from pathlib import Path
 
+from ..i18n import tr, translated, trn
 from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QPixmap
 from ..qt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
@@ -53,7 +54,7 @@ class _Preview(QLabel):
 
     def clear_preview(self):
         self.setPixmap(QPixmap())
-        self.setText("none")
+        self.setText(tr("none"))
 
     def show_file(self, path):
         pixmap = QPixmap(str(path))
@@ -143,9 +144,9 @@ class _ActionEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         self.kind = FilterCombo()
-        kinds = [("Send a command", "command"), ("Run a macro", "macro")]
+        kinds = [(tr("Send a command"), "command"), (tr("Run a macro"), "macro")]
         if with_channel:
-            kinds.insert(0, ("Tune to a channel", "channel"))
+            kinds.insert(0, (tr("Tune to a channel"), "channel"))
         self.kind.set_items(kinds)
         self.kind.setEditable(False)
         layout.addWidget(self.kind)
@@ -154,7 +155,7 @@ class _ActionEditor(QWidget):
         layout.addWidget(self.stack)
 
         self.channel = QLineEdit()
-        self.channel.setPlaceholderText("channel number, e.g. 101")
+        self.channel.setPlaceholderText(tr("channel number, e.g. 101"))
         if with_channel:
             self.stack.addWidget(self.channel)
 
@@ -168,8 +169,8 @@ class _ActionEditor(QWidget):
         if split:
             self.device.insertSeparator(split)
         self.command = FilterCombo()
-        form.addRow("Device:", self.device)
-        form.addRow("Command:", self.command)
+        form.addRow(tr("Device:"), self.device)
+        form.addRow(tr("Command:"), self.command)
         self.stack.addWidget(command)
 
         self.macro = MacroEditorWidget(devices, participating=participating)
@@ -210,11 +211,13 @@ class _ActionEditor(QWidget):
             # A device or command deleted or renamed since is kept in view, as missing,
             # rather than left to the list's first entry: OK would then quietly send that.
             if not self.device.select_data(payload[0]):
-                self.device.insertItem(0, f"(missing) {payload[0]}", _Missing(payload[0]))
+                self.device.insertItem(0, tr("(missing) {name}",
+                                             name=payload[0]), _Missing(payload[0]))
                 self.device.setCurrentIndex(0)
             self._device_changed()
             if not self.command.select_data(payload[1]):
-                self.command.insertItem(0, f"(missing) {payload[1]}", _Missing(payload[1]))
+                self.command.insertItem(0, tr("(missing) {name}",
+                                              name=payload[1]), _Missing(payload[1]))
                 self.command.setCurrentIndex(0)
         elif kind == "macro":
             self.macro.load(payload or [])
@@ -228,18 +231,18 @@ class _ActionEditor(QWidget):
         """What is missing for this to send anything, said for a message box."""
         kind, payload = self.value()
         if kind == "channel" and not re.fullmatch(r"\d+([.-]\d+)?", payload):
-            return "Give the channel's number, in digits - 101, for example."
+            return tr("Give the channel's number, in digits - 101, for example.")
         if kind == "command" and isinstance(payload[0], _Missing):
-            return (f"The device this sent, {payload[0].name}, is not in the project any "
-                    "more. Choose a device and one of its commands.")
+            return tr("The device this sent, {name}, is not in the project any more. Choose a "
+                      "device and one of its commands.", name=payload[0].name)
         if kind == "command" and isinstance(payload[1], _Missing):
-            return (f"The command this sent, {payload[1].name}, is not on the device any "
-                    "more. Choose one of its commands.")
+            return tr("The command this sent, {name}, is not on the device any more. Choose one of "
+                      "its commands.", name=payload[1].name)
         if kind == "command" and (payload[0] is None or not payload[1]):
-            return ("Choose a device and one of its commands. A device with no "
-                    "commands has nothing to send: learn or add one first.")
+            return tr("Choose a device and one of its commands. A device with no commands has "
+                      "nothing to send: learn or add one first.")
         if kind == "macro" and not payload:
-            return "Give the sequence at least one step."
+            return tr("Give the sequence at least one step.")
         return None
 
     def value(self):
@@ -257,7 +260,7 @@ class FavouriteDialog(QDialog):
     def __init__(self, devices, parent=None, existing=None, participating=None,
                  logos=True, logo_size=None):
         super().__init__(parent)
-        self.setWindowTitle("Favourite")
+        self.setWindowTitle(tr("Favourite"))
         self.logos = logos
         self.logo_size = logo_size
         self.setMinimumWidth(520)
@@ -270,13 +273,13 @@ class FavouriteDialog(QDialog):
 
         layout = QFormLayout(self)
         self.label_edit = QLineEdit((existing or {}).get("label", ""))
-        self.label_edit.setPlaceholderText("e.g. BBC One")
-        layout.addRow("Label:", self.label_edit)
+        self.label_edit.setPlaceholderText(tr("e.g. BBC One"))
+        layout.addRow(tr("Label:"), self.label_edit)
 
         self.action = _ActionEditor(devices, with_channel=True,
                                     participating=participating,
                                     existing=existing)
-        layout.addRow("Does:", self.action)
+        layout.addRow(tr("Does:"), self.action)
 
         row = QHBoxLayout()
         self.preview = _Preview()
@@ -284,9 +287,9 @@ class FavouriteDialog(QDialog):
         cell = logo_cell(logo_size)
         self.preview.setFixedSize(max(PREVIEW, cell[0] * LOGO_ZOOM + 4),
                                   max(PREVIEW, cell[1] * LOGO_ZOOM + 4))
-        browse = QPushButton("Choose image...")
+        browse = QPushButton(tr("Choose image..."))
         browse.clicked.connect(self._browse)
-        self.image_name = QLabel("none")
+        self.image_name = QLabel(tr("none"))
         self.image_name.setStyleSheet("color: gray;")
         row.addWidget(self.preview)
         row.addWidget(browse)
@@ -303,19 +306,19 @@ class FavouriteDialog(QDialog):
         room_row = QHBoxLayout()
         room_row.addWidget(self.room, 1)
         room_row.addWidget(self.room_value)
-        self.room_hint = QLabel("Hatched: the background round the logo - the logo's own "
-                                "colour on the remote, or the button where it is clear.")
+        self.room_hint = QLabel(tr("Hatched: the background round the logo - the logo's own colour "
+                                   "on the remote, or the button where it is clear."))
         self.room_hint.setWordWrap(True)
         self.room_hint.setStyleSheet("color: gray;")
         self.room.setToolTip(
-            "Space left round the logo inside its button. 0 fills the button, as "
-            f"Logitech's own logos do: a picture already {cell[0]}x{cell[1]} starts at 0, "
-            f"any other at {DEFAULT_ROOM} %.")
+            tr("Space left round the logo inside its button. 0 fills the button, as Logitech's own "
+               "logos do: a picture already {width}x{height} starts at 0, any other at "
+               "{percent} %.", width=cell[0], height=cell[1], percent=DEFAULT_ROOM))
         self.room.setEnabled(False)
         self.room.valueChanged.connect(self._refit)
         if logos:
-            layout.addRow("Logo:", row)
-            layout.addRow("Breathing room:", room_row)
+            layout.addRow(tr("Logo:"), row)
+            layout.addRow(tr("Breathing room:"), room_row)
             layout.addRow("", self.room_hint)
         else:
             for widget in (self.preview, browse, self.image_name, self.room,
@@ -342,7 +345,8 @@ class FavouriteDialog(QDialog):
 
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Choose a logo", str(paths.logos_dir()), "Images (*.png *.jpg *.jpeg *.gif)")
+            self, tr("Choose a logo"), str(paths.logos_dir()),
+            tr("Images (*.png *.jpg *.jpeg *.gif)"))
         if not path:
             return
         self._take(path, picked=True)
@@ -359,10 +363,10 @@ class FavouriteDialog(QDialog):
             logging.getLogger(__name__).warning("picture %s: %s", path, exc, exc_info=True)
             if picked:
                 why = (f"\n\n{exc}" if isinstance(exc, problems.Problem) else
-                       "\n\nChoose a PNG, JPEG or GIF picture.")
-                QMessageBox.warning(self, "Not an image",
-                                    f"'{Path(path).name}' could not be read as a picture, "
-                                    f"so it was not used.{why}")
+                       "\n\n" + tr("Choose a PNG, JPEG or GIF picture."))
+                QMessageBox.warning(self, tr("Not an image"),
+                                    tr("'{name}' could not be read as a picture, so it was not "
+                                       "used.", name=Path(path).name) + why)
             return False
         self._source, self._picked = path, picked
         self._room_default = room
@@ -396,13 +400,14 @@ class FavouriteDialog(QDialog):
     def accept(self):
         label = self.label_edit.text().strip()
         if not label:
-            QMessageBox.warning(self, "A label is needed",
-                                "Give the favourite a name to show "
-                                + ("under its logo." if self.logos else "on the remote."))
+            QMessageBox.warning(self, tr("A label is needed"),
+                                tr("Give the favourite a name to show under its logo.")
+                                if self.logos
+                                else tr("Give the favourite a name to show on the remote."))
             return
         problem = self.action.problem()
         if problem:
-            QMessageBox.warning(self, "Nothing to send", problem)
+            QMessageBox.warning(self, tr("Nothing to send"), problem)
             return
         kind, payload = self.action.value()
         if self._changed_logo():
@@ -423,7 +428,7 @@ class ScreenButtonDialog(QDialog):
     def __init__(self, devices, parent=None, participating=None, existing=None,
                  shows=("label", "icon"), icons=None):
         super().__init__(parent)
-        self.setWindowTitle("Command")
+        self.setWindowTitle(tr("Command"))
         self.icons = icons              # the icons this place can draw, if not all
         self.setMinimumWidth(520)
         self.result_data = None
@@ -433,9 +438,9 @@ class ScreenButtonDialog(QDialog):
 
         layout = QFormLayout(self)
         self.label_edit = QLineEdit(existing.get("label", ""))
-        self.label_edit.setPlaceholderText("e.g. Guide")
+        self.label_edit.setPlaceholderText(tr("e.g. Guide"))
         if "label" in self.shows:
-            layout.addRow("Label:", self.label_edit)
+            layout.addRow(tr("Label:"), self.label_edit)
         else:
             self.label_edit.hide()
 
@@ -448,13 +453,13 @@ class ScreenButtonDialog(QDialog):
         self.action = _ActionEditor(devices, with_channel=False,
                                     participating=participating,
                                     existing=action_state)
-        layout.addRow("Does:", self.action)
+        layout.addRow(tr("Does:"), self.action)
 
         row = QHBoxLayout()
         self.preview = _Preview()
-        choose = QPushButton("Choose icon...")
+        choose = QPushButton(tr("Choose icon..."))
         choose.clicked.connect(self._choose_icon)
-        self.icon_label = QLabel("none")
+        self.icon_label = QLabel(tr("none"))
         self.icon_label.setStyleSheet("color: gray;")
         row.addWidget(self.preview)
         row.addWidget(choose)
@@ -462,10 +467,10 @@ class ScreenButtonDialog(QDialog):
         if self.icon_name:
             self.icon_label.setText(self.icon_name)
             self.preview.show_glyph(self.icon_name)
-        note = QLabel("Icons come from the remote's own set.")
+        note = QLabel(tr("Icons come from the remote's own set."))
         note.setStyleSheet("color: gray;")
         if "icon" in self.shows:
-            layout.addRow("Icon:", row)
+            layout.addRow(tr("Icon:"), row)
             layout.addRow("", note)
         else:
             for widget in (self.preview, choose, self.icon_label, note):
@@ -484,18 +489,18 @@ class ScreenButtonDialog(QDialog):
         if not ok:
             return
         self.icon_name = name or None
-        self.icon_label.setText(self.icon_name or "none")
+        self.icon_label.setText(self.icon_name or tr("none"))
         self.preview.show_glyph(self.icon_name)
 
     def accept(self):
         label = self.label_edit.text().strip() if "label" in self.shows else ""
         if not label and "label" in self.shows:
-            QMessageBox.warning(self, "A label is needed",
-                                "Give the button a name to show on screen.")
+            QMessageBox.warning(self, tr("A label is needed"),
+                                tr("Give the button a name to show on screen."))
             return
         problem = self.action.problem()
         if problem:
-            QMessageBox.warning(self, "Nothing to send", problem)
+            QMessageBox.warning(self, tr("Nothing to send"), problem)
             return
         kind, payload = self.action.value()
         entry = {"label": label}
@@ -535,6 +540,23 @@ class _ButtonTable(QTableWidget):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
 
 
+def screen_buttons_subtitle(kind: str | None, icons: bool) -> str:
+    """What a page of screen buttons is for: a layout's ("sound", "picture") or, with
+    None, the activity's own, which `icons` can be put on."""
+    if kind == "sound":
+        return tr("The buttons on the screen while Sound is pressed in this activity. Logitech's "
+                  "left them empty, or put the Sound device's own sound settings there.")
+    if kind == "picture":
+        return tr("The buttons on the screen while Picture is pressed in this activity. "
+                  "Logitech's left them empty, or put the Picture device's own picture settings "
+                  "there.")
+    if icons:
+        return tr("The buttons on this activity's page of the remote's screen. Each sends one "
+                  "command or runs a macro, and can carry one of the remote's own icons.")
+    return tr("The buttons on this activity's page of the remote's screen. Each sends one "
+              "command or runs a macro.")
+
+
 class ScreenButtonsPage(QWizardPage):
     """The labelled buttons the activity puts on the touchscreen, in order - a gap is a
     place the remote leaves empty - with the page drawn as the remote shows it.
@@ -549,22 +571,16 @@ class ScreenButtonsPage(QWizardPage):
         # (Layouts, "sound" or "picture"): the page that layout of the activity shows,
         # in its own window (activity_layouts_dialog), not the activity's own
         self.layouts, self.kind = layout if layout else (None, None)
-        kind = activity_layouts.TITLES.get(self.kind)
+        kind = translated(activity_layouts.TITLES.get(self.kind, ""))
         label = (existing or {}).get("label") or ""
         self._title = (f"{label} ({kind})" if label else kind) if kind else label
-        self.setTitle(f"{kind} screen buttons" if kind else "Screen buttons")
+        self.setTitle(tr("{layout} screen buttons", layout=kind) if kind else tr("Screen buttons"))
         # the remote's own icons, where its screen draws them beside a label
         self.icons = remote is None or remote.screen_icons
-        self.setSubTitle(
-            f"The buttons on the screen while {kind} is pressed in this activity. "
-            f"Logitech's left them empty, or put the {kind} device's own "
-            f"{kind.lower()} settings there." if kind else
-            "The buttons on this activity's page of the remote's screen. Each sends "
-            "one command or runs a macro"
-            + (", and can carry one of the remote's own icons." if self.icons else "."))
+        self.setSubTitle(screen_buttons_subtitle(self.kind, self.icons))
         layout = QVBoxLayout(self)
 
-        self.table = _ButtonTable(["Icon", "Label", "Does"], pictures=self.icons)
+        self.table = _ButtonTable([tr("Icon"), tr("Label"), tr("Does")], pictures=self.icons)
         body = QHBoxLayout()
         body.addWidget(self.table, 1)
         grid = remote.screen_grid("activity") if remote is not None else None
@@ -583,16 +599,16 @@ class ScreenButtonsPage(QWizardPage):
         self.dragger = RowDragger(self.table, self._moved)
 
         row = QHBoxLayout()
-        add = QPushButton("Add command...")
+        add = QPushButton(tr("Add command..."))
         add.clicked.connect(self._add)
-        gap = QPushButton("Add gap")
-        gap.setToolTip("An empty place between buttons, where the remote shows nothing.")
+        gap = QPushButton(tr("Add gap"))
+        gap.setToolTip(tr("An empty place between buttons, where the remote shows nothing."))
         gap.clicked.connect(self._add_gap)
         # Only where the remote can leave a place empty; the One closes a gap up.
         gap.setVisible(remote is None or backends.screen_gaps(remote))
-        edit = QPushButton("Edit...")
+        edit = QPushButton(tr("Edit..."))
         edit.clicked.connect(self._edit)
-        remove = QPushButton("Remove")
+        remove = QPushButton(tr("Remove"))
         remove.clicked.connect(self._remove)
         for button in (add, gap, edit, remove):
             row.addWidget(button)
@@ -674,7 +690,7 @@ class ScreenButtonsPage(QWizardPage):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self.table.setCellWidget(row, 0, QLabel(""))
-            item = QTableWidgetItem("(gap)")
+            item = QTableWidgetItem(tr("(gap)"))
             item.setForeground(Qt.GlobalColor.gray)
             item.setData(Qt.ItemDataRole.UserRole, None)
             self.table.setItem(row, 1, item)
@@ -693,9 +709,9 @@ class ScreenButtonsPage(QWizardPage):
         if macro and len(macro) == 1 and macro[0][0] == "command" and len(macro[0]) >= 3:
             held = macro[0][4] if len(macro[0]) > 4 else None
             does = (f"{self._device_name(macro[0][1])} - {macro[0][2]}"
-                    + (f"  (held {held} ms)" if held else ""))
+                    + ("  " + tr("(held {time} ms)", time=held) if held else ""))
         elif macro:
-            does = f"{len(macro)} steps"
+            does = trn("{n} step", "{n} steps", len(macro))
         else:
             does = f"{self._device_name(entry.get('device'))} - {entry.get('command')}"
         self.table.setItem(row, 2, QTableWidgetItem(does))
@@ -770,12 +786,13 @@ class ScreenButtonsPage(QWizardPage):
 
 def _describe(kind, payload):
     if kind == "channel":
-        return f"tunes to {payload}"
+        return tr("tunes to {channel}", channel=payload)
     if kind == "command":
-        return f"sends {payload[1]}" if isinstance(payload, (list, tuple)) else "sends"
+        return tr("sends {command}", command=payload[1]) \
+            if isinstance(payload, (list, tuple)) else tr("sends")
     if len(payload) == 1 and payload[0][0] == "command" and len(payload[0]) >= 3:
-        return f"sends {payload[0][2]}"
-    return f"{len(payload)} steps"
+        return tr("sends {command}", command=payload[0][2])
+    return trn("{n} step", "{n} steps", len(payload))
 
 
 # {picture name: file} of the project whose activities are being edited: an imported

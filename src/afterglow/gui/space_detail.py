@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 
+from ..i18n import later, listed, tr, translated, trn
 from ..qt.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from ..qt.QtGui import QColor, QFont, QFontMetrics, QPainter, QPalette, QPen
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel,
@@ -31,14 +32,15 @@ from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView,
 from .. import space, space_detail as sd
 from .space_meter import Stoppable
 
-TITLE = "What takes the space"
+TITLE = later("What takes the space")
 RESPLIT_MS = 800                  # after an edit, the window splits again once they pause
 PICTURE_MIN_WIDTH = 620           # below this the picture is hidden; the list stays
 FLAGGED = 3                       # over the safe size: the largest owners flagged
-FLAG = "largest - remove first"
+FLAG = later("largest - remove first")
 PART_ROLE = Qt.ItemDataRole.UserRole + 1
-TAB_NAMES = {"image": "Space on the remote", "memory": "Memory", "zip": "File size",
-             "unpacked": "Files on the remote"}
+TAB_NAMES = {"image": later("Space on the remote"), "memory": later("Memory"),
+             "zip": later("File size"),
+             "unpacked": later("Files on the remote")}
 
 
 # --- words ----------------------------------------------------------------------------
@@ -55,42 +57,47 @@ def amount(b: sd.Breakdown, n: int) -> str:
             return "99.9%"
         return f"{share:.1f}%"
     if n < 1000:
-        return f"{n:,} bytes"
+        return trn("{n:,} byte", "{n:,} bytes", n)
     if n < 10_000:
         return f"{n / 1000:.1f} KB"
     return space.size(n, limit=b.safe)
 
 
-HEADINGS = {"image": "Space on the {model}", "memory": "Memory the {model} needs to load it",
-            "zip": "Size of the file sent to the {model}",
-            "unpacked": "Space its files take on the {model}"}
+HEADINGS = {"image": later("Space on the {model}"),
+            "memory": later("Memory the {model} needs to load it"),
+            "zip": later("Size of the file sent to the {model}"),
+            "unpacked": later("Space its files take on the {model}")}
 
 
 def heading(b: sd.Breakdown, model: str) -> str:
     """The bar's own sentence for this measure."""
-    label = HEADINGS.get(b.measure, "{model}").format(model=model)
+    label = translated(HEADINGS.get(b.measure, "{model}"), model=model)
     reading = space.Reading(b.measure, b.used, b.safe, b.true)
     if b.counted:          # rounded as the bar and the Flash dialog round it
         share = space.share_shown(reading)
-        line = f"{label}: {share}% of what it is known to handle"
+        # tr: {label} is "Space on the ...", "Memory the ... needs to load it" and the like
+        line = tr("{label}: {share}% of what it is known to handle", label=label, share=share)
     else:
         # written as the bar writes it, so the two say the same number the same way
-        line = f"{label}: {space.of_safe(reading)} known to be safe"
+        line = tr("{label}: {of_safe} known to be safe", label=label,
+                  of_safe=space.of_safe(reading))
     if b.used > b.safe:
-        line += f" - over by {space.amount(reading, b.used - b.safe)}"
+        line += " - " + tr("over by {amount}", amount=space.amount(reading, b.used - b.safe))
     if b.true is not None and b.used > b.true:
         # one base: a count is said in % of the safe count throughout, so the limit is
         # given as such, never as a second difference beside "over by"
         # its own line: one long sentence ran to the window's edge (Windows, macOS)
         if b.counted:
-            line += (f"\nIt is past the remote's limit, about {space.percent(reading, b.true)}"
-                     "% of the same count, so it cannot be written until it is under that.")
+            line += "\n" + tr("It is past the remote's limit, about {percent}% of the same count, "
+                              "so it cannot be written until it is under that.",
+                              percent=space.percent(reading, b.true))
         else:
-            line += (f"\nIt is past the remote's limit of {amount(b, b.true)}, so it cannot "
-                     f"be written: remove at least {space.amount(reading, b.used - b.true)} "
-                     "to make it fit.")
+            line += "\n" + tr("It is past the remote's limit of {limit}, so it cannot be written: "
+                              "remove at least {amount} to make it fit.", limit=amount(b, b.true),
+                              amount=space.amount(reading, b.used - b.true))
     if b.counted and b.unit:            # the count itself, under the percentage
-        line += f"\n{b.used:,} of {b.safe:,} {b.unit}"
+        line += "\n" + tr("{used} of {safe} {unit}", used=f"{b.used:,}", safe=f"{b.safe:,}",
+                          unit=translated(b.unit))
     return line
 
 
@@ -98,14 +105,16 @@ def left_out(b: sd.Breakdown) -> str:
     """What the picture does not show, said in the header."""
     fixed = sum(p.size for p in b.parts if p.kind == sd.FIXED)
     other = sum(p.size for p in b.parts if p.kind == sd.OTHER)
+    # tr: put into "Not shown in the picture: ... and ..."
     said = []
     if fixed:
-        said.append(f"{amount(b, fixed)} every configuration carries")
+        said.append(tr("{amount} every configuration carries", amount=amount(b, fixed)))
     if other:
-        said.append(f"{amount(b, other)} that belongs to no one device or activity")
+        said.append(tr("{amount} that belongs to no one device or activity",
+                       amount=amount(b, other)))
     if not said:
         return ""
-    return "Not shown in the picture: " + " and ".join(said) + "."
+    return tr("Not shown in the picture: {parts}.", parts=listed(said))
 
 
 def tooltip(part: sd.Part, b: sd.Breakdown, owner: sd.Part | None = None) -> str:
@@ -113,35 +122,36 @@ def tooltip(part: sd.Part, b: sd.Breakdown, owner: sd.Part | None = None) -> str
     top-level part it is in."""
     lines = [part.name if owner is None or owner is part else f"{part.name} - {owner.name}"]
     if b.counted:
-        lines.append(f"{amount(b, part.size)} of the safe count ({part.size:,} of "
-                     f"{b.safe:,})")
+        lines.append(tr("{amount} of the safe count ({size} of {safe})",
+                        amount=amount(b, part.size), size=f'{part.size:,}', safe=f'{b.safe:,}'))
     else:
         share = 100 * part.size / b.safe
-        lines.append(f"{amount(b, part.size)} - "
-                     f"{'<0.1' if 0 < share < 0.1 else f'{share:.1f}'}% of the safe size")
+        lines.append(tr("{amount} - {share}% of the safe size", amount=amount(b, part.size),
+                        share='<0.1' if 0 < share < 0.1 else f'{share:.1f}'))
     if part.pictures and part.kind != sd.FREE:
         if b.counted:
-            lines.append(f"Its pictures' names: {amount(b, part.pictures)} of it. The "
-                         "pictures themselves count in the file sizes.")
+            lines.append(tr("Its pictures' names: {amount} of it. The pictures themselves count in "
+                            "the file sizes.", amount=amount(b, part.pictures)))
         elif part.pictures == part.size:
-            lines.append("A picture.")
+            lines.append(tr("A picture."))
         else:
-            lines.append(f"Pictures: {amount(b, part.pictures)} of it.")
+            lines.append(tr("Pictures: {amount} of it.", amount=amount(b, part.pictures)))
     if part.users:
-        lines.append("Used by " + ", ".join(part.users) + ".")
+        lines.append(tr("Used by {names}.", names=", ".join(part.users)))
     if part.also_shared:
         total = sum(n for n, _others in part.also_shared)
         others = sorted({o for _n, names in part.also_shared for o in names})
-        named = ", ".join(others[:3]) + (f" and {len(others) - 3} more"
-                                         if len(others) > 3 else "")
-        lines.append(f"Also uses {amount(b, total)} shared with {named}, counted in "
-                     "Shared, not here.")
+        named = ", ".join(others[:3])
+        if len(others) > 3:
+            named = trn("{names} and {n} more", len(others) - 3, names=named)
+        lines.append(tr("Also uses {amount} shared with {named}, counted in Shared, not here.",
+                        amount=amount(b, total), named=named))
     if part.note:
         lines.append(part.note)
     if part.kind in sd.OWNED:
-        lines.append("Click to see what it is made of. Double-click to edit it.")
+        lines.append(tr("Click to see what it is made of. Double-click to edit it."))
     elif owner is not None and owner.kind in sd.OWNED:
-        lines.append("Double-click to edit " + owner.name + ".")
+        lines.append(tr("Double-click to edit {name}.", name=owner.name))
     return "\n".join(lines)
 
 
@@ -497,9 +507,9 @@ class PartList(QTreeWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setColumnCount(4)
-        self.setHeaderLabels(["What", "Size", "Compared", ""])
-        self.headerItem().setToolTip(2, "Each bar against the largest beside it: the "
-                                        "largest is a full bar.")
+        self.setHeaderLabels([tr("What"), tr("Size"), tr("Compared"), ""])
+        self.headerItem().setToolTip(2, tr("Each bar against the largest beside it: the largest is "
+                                           "a full bar."))
         self.setMouseTracking(True)
         self.setUniformRowHeights(True)
         self.setAllColumnsShowFocus(True)
@@ -526,7 +536,7 @@ class PartList(QTreeWidget):
 
         def add(parent, part, top):
             item = QTreeWidgetItem(parent, [part.name, amount(b, part.size), "",
-                                            FLAG if id(part) in flags else ""])
+                                            translated(FLAG) if id(part) in flags else ""])
             item.setData(0, PART_ROLE, part)
             item.setTextAlignment(1, int(Qt.AlignmentFlag.AlignRight
                                          | Qt.AlignmentFlag.AlignVCenter))
@@ -631,7 +641,7 @@ class MeasureView(QWidget):
         # a push button on every platform: a tool button outside a toolbar is an old
         # square bevelled box on macOS (as the rows' buttons were, ui_helpers.icon_button)
         from .symbols import icon as symbol
-        self.back = QPushButton(symbol("arrow_back"), "Back")     # the app's own arrow
+        self.back = QPushButton(symbol("arrow_back"), tr("Back"))     # the app's own arrow
         self.back.setAutoDefault(False)          # Return in the dialog does not go back
         self.back.clicked.connect(self.go_back)
         self.crumb = QLabel()
@@ -671,16 +681,16 @@ class MeasureView(QWidget):
     def _show_level(self):
         if self.path:
             parts = self.path[-1].children
-            empty = f"{self.path[-1].name} has no parts to show."
+            empty = tr("{name} has no parts to show.", name=self.path[-1].name)
         else:
             parts = self.top_parts()
-            empty = "Nothing a device or activity made takes space here yet."
+            empty = tr("Nothing a device or activity made takes space here yet.")
         self.picture.show_parts(self.breakdown, parts,
                                 self.flags if not self.path else (), empty,
                                 kind=self.path[0].kind if self.path else None,
                                 depth=len(self.path),
                                 owner=self.path[0] if self.path else None)
-        names = ["All"] + [p.name for p in self.path]
+        names = [tr("All")] + [p.name for p in self.path]
         self.crumb.setText(" > ".join(names))
         self.back.setEnabled(bool(self.path))
         current = self.list.currentItem()
@@ -788,7 +798,7 @@ class _Split(Stoppable):
             self.done.emit(sd.breakdown(self.project, self.root,
                                         built_for(self.project)), "")
         except space.TooBig as refused:
-            self.done.emit(None, f"It is too big to build: {refused}")
+            self.done.emit(None, tr("It is too big to build: {reason}", reason=refused))
         except Exception as exc:          # noqa: BLE001 - said in the window
             if self._stop.is_set():
                 return                    # superseded: its result was not wanted anyway
@@ -809,7 +819,7 @@ class DetailDialog(QDialog):
 
     def __init__(self, parent, project: dict, root, model: str, numbers=None):
         super().__init__(parent)
-        self.setWindowTitle(TITLE)
+        self.setWindowTitle(translated(TITLE))
         self.setModal(False)
         self.setMinimumSize(460, 340)
         self.resize(980, 620)
@@ -826,7 +836,7 @@ class DetailDialog(QDialog):
         self._timer.timeout.connect(lambda: self.measure(self._next))
         self.views: list = []
         layout = QVBoxLayout(self)
-        self.status = QLabel("Measuring...")
+        self.status = QLabel(tr("Measuring..."))
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         # a moving bar while a breakdown builds, so the page is seen to be working
         self.busy = QProgressBar()
@@ -854,8 +864,8 @@ class DetailDialog(QDialog):
         self.pages.addWidget(self.single)
         layout.addWidget(self.pages, 1)
         foot = QHBoxLayout()
-        hint = QLabel("Hover a part to see what it is; click it to open it. Double-click a "
-                      "device or activity to edit it. Nothing here removes anything.")
+        hint = QLabel(tr("Hover a part to see what it is; click it to open it. Double-click a "
+                         "device or activity to edit it. Nothing here removes anything."))
         hint.setWordWrap(True)
         foot.addWidget(hint, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -905,7 +915,7 @@ class DetailDialog(QDialog):
             return
         self._seen, self._numbers = seen, None
         self._pending = copy.deepcopy(project)
-        self.status.setText("Measuring...")
+        self.status.setText(tr("Measuring..."))
         self.status.show()
         self.busy.show()
         if self.worker is not None:
@@ -956,7 +966,7 @@ class DetailDialog(QDialog):
         self.views = []
         self.busy.hide()
         if not breakdowns:
-            self.status.setText("This project could not be split: " + reason)
+            self.status.setText(tr("This project could not be split: {reason}", reason=reason))
             return
         self.status.setText("")                # read by nothing once it is hidden
         self.status.hide()
@@ -966,7 +976,7 @@ class DetailDialog(QDialog):
             view.open_owner.connect(self.open_owner)
             self.views.append(view)
             if len(breakdowns) > 1:
-                self.tabs.addTab(view, TAB_NAMES.get(b.measure, b.measure))
+                self.tabs.addTab(view, translated(TAB_NAMES.get(b.measure, b.measure)))
             else:
                 self.single.layout().addWidget(view)
         self.pages.setCurrentWidget(self.tabs if len(breakdowns) > 1 else self.single)

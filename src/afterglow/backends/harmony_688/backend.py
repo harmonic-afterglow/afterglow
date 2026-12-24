@@ -15,7 +15,8 @@ from pathlib import Path
 import dataclasses
 import hashlib
 
-from ... import ezhex, space
+from ...i18n import tr
+from ... import backend_notes, ezhex, space
 from ...limits import Limit
 from ..contracts import BuildResult, ImportResult
 from . import bmbm, catalogue, generate, importing, keys, logitech_glyphs
@@ -182,11 +183,11 @@ def build_project(project, profile, context) -> BuildResult:
     settings = project.get("settings") or {}
     keypad = keypad_for(profile, settings)
     skin = settings.get("skin")
-    context.log(f"Building for the Harmony {keypad.name}")
+    context.log(tr("Building for the Harmony {model}", model=keypad.name))
     from ... import themes
     directory = themes.build_folder(settings, profile.id, context)
     if directory is not None:
-        context.log(f"With the theme {settings['theme_folder']!r}")
+        context.log(backend_notes.with_theme(settings["theme_folder"]))
     skipped: list[str] = []
     payload = generate.platform(datetime.now().replace(microsecond=0),
                                 project.get("devices") or [],
@@ -206,8 +207,8 @@ def build_project(project, profile, context) -> BuildResult:
     output.write_bytes(ezhex.header_for_profile(wrapped, len(payload), ezhex.checksum(payload))
                        + payload)
     for note in skipped:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

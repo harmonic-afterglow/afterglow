@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import struct
 
+from ...i18n import tr
 from . import font_index, gspm, records
 
 
@@ -59,9 +60,9 @@ def count_devices(count: int) -> None:
     ours): a 17th device loses its delays and shares the first's, and from the 33rd on
     its codes are never sent."""
     from ... import limits
-    limits.count("devices", "devices", count, MOST_DEVICES, "The project",
-                 "Remove devices. The remote tells only 16 devices apart; Logitech's "
-                 "software allowed 15.")
+    limits.count("devices", tr("devices"), count, MOST_DEVICES, tr("The project"),
+                 tr("Remove devices. The remote tells only 16 devices apart; Logitech's "
+                    "software allowed 15."))
 
 
 def device_objects(
@@ -105,8 +106,8 @@ def key_register(entries: list[tuple[int, int, int]]) -> bytes:
     format.
     """
     from ... import limits
-    limits.count("keys_per_screen", "buttons and keys", len(entries), 0xFF,
-                 "A screen", "Put fewer buttons on one page.")
+    limits.count("keys_per_screen", tr("buttons and keys"), len(entries), 0xFF, tr("A screen"),
+                 tr("Put fewer buttons on one page."))
     if len({key for key, _object, _category in entries}) != len(entries):
         raise ValueError("a key register cannot repeat a key code")
     if not entries:
@@ -171,9 +172,10 @@ def _align_window(out: bytearray, size: int) -> int:
         raise ValueError("native allocation must be at least one byte")
     from ... import limits
     # read through one 64 KiB window: the tables that grow with the activities reach it
-    limits.count("table_bytes", "bytes in one of the remote's tables (they grow with "
-                 "the activities and their buttons)", size, ADDRESS_WINDOW, "The project",
-                 "Remove activities or screen buttons.")
+    limits.count("table_bytes",
+                 tr("bytes in one of the remote's tables (they grow with the activities and "
+                    "their buttons)"), size, ADDRESS_WINDOW, tr("The project"),
+                 tr("Remove activities or screen buttons."))
     if len(out) // ADDRESS_WINDOW != (len(out) + size - 1) // ADDRESS_WINDOW:
         out += bytes(ADDRESS_WINDOW - len(out) % ADDRESS_WINDOW)
     return len(out)

@@ -17,7 +17,8 @@ import struct
 import zlib
 from pathlib import Path
 
-from ... import bdf, imaging, paths, themes
+from ...i18n import tr
+from ... import backend_notes, bdf, imaging, paths, themes
 from . import bitmap
 from .linking import Node
 
@@ -26,7 +27,6 @@ SCHEMA = "afterglow-scaffold-assets/1"
 MODES = {"raw": bitmap.RAW, "runs": bitmap.RUNS}
 SOLID = 128                      # a pixel at least this covered is drawn
 TALLEST = 15                     # the highest of the scaffold's fonts
-COLOUR_IS = "red, green and blue, 0 to 255 each, as [255, 255, 255]"
 
 
 def source(directory) -> Path:
@@ -73,9 +73,8 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
     names = _read(folder)                    # as a theme's own files are called
     theme, own = Path(theme), themes.manifest_of(Path(theme))
     if own.get("schema", SCHEMA) != SCHEMA:
-        themes.refuse(theme, [f"{MANIFEST} is for another kind of remote "
-                              f"({own.get('schema')!r})"])
-    themes.refuse(theme, [f"{MANIFEST}: {kind!r} has to be {{...}}" for kind in found
+        themes.refuse(theme, [backend_notes.for_another_kind(MANIFEST, own.get("schema"))])
+    themes.refuse(theme, [backend_notes.has_to_be(MANIFEST, repr(kind), "{...}") for kind in found
                           if isinstance(found[kind], dict)
                           and not isinstance(own.get(kind, {}), dict)])
     wrong: list[str] = []
@@ -89,7 +88,8 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
         used.update((str(named), name))
         path = files.get(str(named).casefold())
         if path is None and named != name:
-            wrong.append(f"{named} is not there, and {MANIFEST} names it for {role!r}")
+            wrong.append(tr("{file} is not there, and {manifest} names it for {picture}",
+                            file=named, manifest=MANIFEST, picture=repr(role)))
         return str(path) if path else None
 
     for role, entry in found["pictures"].items():
@@ -110,10 +110,14 @@ def look(directory, theme=None) -> tuple[Path, dict, list[str]]:
         entry["look"].update(_text_look(own, role, wrong))
     _colours(found["layout"], own.get("layout"), "layout", wrong)
     themes.refuse(theme, wrong)
-    notes = [f"the theme's {name} is not one of the files this remote is drawn with"
-             for name in themes.unused(theme, used)]
-    notes += [f"the theme's {MANIFEST} names {kind[:-1]} {role!r}, which this remote does "
-              "not have" for kind in ("pictures", "fonts")
+    notes = backend_notes.not_drawn_with(themes.unused(theme, used))
+    notes += [said(role) for kind, said in (
+                  ("pictures", lambda role: tr(
+                      "the theme's {file} names picture {name}, which this remote does not have",
+                      file=MANIFEST, name=repr(role))),
+                  ("fonts", lambda role: tr(
+                      "the theme's {file} names font {name}, which this remote does not have",
+                      file=MANIFEST, name=repr(role))))
               for role in own.get(kind, {}) if role not in found[kind]]
     return folder, found, notes
 
@@ -135,9 +139,11 @@ def _typeface_problem(path: Path, theme: Path) -> list[str]:
             face.glyph(char)
         tall = max((glyph["height"] for glyph in map(face.glyph, "AMgj0") if glyph), default=0)
     except (OSError, EOFError, ValueError, IndexError, zlib.error) as exc:
-        return [f"{path.relative_to(theme).as_posix()} cannot be read as a BDF font: {exc}"]
-    return [f"{path.relative_to(theme).as_posix()} is {tall} pixels tall, and the tallest "
-            f"text here is {TALLEST}"] if tall > TALLEST else []
+        return [tr("{file} cannot be read as a BDF font: {problem}",
+                   file=path.relative_to(theme).as_posix(), problem=exc)]
+    return [tr("{file} is {height} pixels tall, and the tallest text here is {tallest}",
+               file=path.relative_to(theme).as_posix(), height=tall,
+               tallest=TALLEST)] if tall > TALLEST else []
 
 
 def _is_colour(value) -> bool:
@@ -150,15 +156,17 @@ def _text_look(own: dict, role: str, wrong: list[str]) -> dict:
     entry = own.get("fonts", {}).get(role)
     look = entry.get("look") if isinstance(entry, dict) else None
     out = {}
+    is_colour = backend_notes.a_colour()
     for key, holds, said in (
-            ("colour", _is_colour, COLOUR_IS), ("bold", lambda v: type(v) is bool, "true or false"),
-            ("shadow", lambda v: v is None or _is_colour(v), f"{COLOUR_IS}, or null for none"),
-            ("space", lambda v: type(v) is int and 1 <= v <= 16, "a number of pixels, 1 to 16")):
+            ("colour", _is_colour, is_colour),
+            ("bold", lambda v: type(v) is bool, backend_notes.true_or_false()),
+            ("shadow", lambda v: v is None or _is_colour(v), backend_notes.or_none(is_colour)),
+            ("space", lambda v: type(v) is int and 1 <= v <= 16, backend_notes.pixels(1, 16))):
         if isinstance(look, dict) and key in look:
             if holds(look[key]):
                 out[key] = look[key]
             else:
-                wrong.append(f"{MANIFEST}: the {key} of the text {role!r} has to be {said}")
+                wrong.append(backend_notes.text_has_to_be(MANIFEST, key, role, said))
     return out
 
 
@@ -172,7 +180,8 @@ def _colours(ours: dict, theirs, where: str, wrong: list[str]) -> None:
             if _is_colour(own):
                 ours[key] = own
             else:
-                wrong.append(f"{MANIFEST}: {where}.{key} has to be {COLOUR_IS}")
+                wrong.append(backend_notes.has_to_be(MANIFEST, f"{where}.{key}",
+                                                     backend_notes.a_colour()))
         elif isinstance(value, dict):
             _colours(value, own, f"{where}.{key}", wrong)
 

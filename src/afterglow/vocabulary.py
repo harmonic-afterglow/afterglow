@@ -20,6 +20,7 @@ from __future__ import annotations
 from functools import lru_cache
 import re
 
+from .i18n import translated
 from . import remotes
 
 
@@ -58,6 +59,10 @@ def hard_key_layout(remote=None) -> list[dict]:
 
 # The activity type an activity without one has: "Custom / Other".
 GENERIC_ACTIVITY = "VirtualGeneric"
+# what a label is, for its translation: shown by `i18n.translated(label, DEVICE_TYPE)`. The
+# label itself stays English, as a project, a name and a search have it.
+DEVICE_TYPE = "a type of device"
+ACTIVITY_TYPE = "a type of activity"
 
 
 def device_type_choices(remote=None) -> list[str]:
@@ -65,14 +70,15 @@ def device_type_choices(remote=None) -> list[str]:
     identifiers' order put "A/V switch" among the As by "AudioVideoSwitch" and a set-top
     box forty rows down."""
     labels = device_types(remote)
-    return sorted(labels, key=lambda name: labels[name].casefold())
+    return sorted(labels, key=lambda name: translated(labels[name], DEVICE_TYPE).casefold())
 
 
 def activity_type_choices(remote=None) -> list:
     """[(label, identifier)] as a list offers them: "Custom / Other" first, the rest by
     label, A to Z."""
     return sorted(activity_types(remote),
-                  key=lambda pair: (pair[1] != GENERIC_ACTIVITY, pair[0].casefold()))
+                  key=lambda pair: (pair[1] != GENERIC_ACTIVITY,
+                                    translated(pair[0], ACTIVITY_TYPE).casefold()))
 
 
 # Words in an activity's name that say its type, checked in this order: "Watch a movie on

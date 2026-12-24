@@ -12,6 +12,7 @@ import glob
 import html
 import re
 
+from ...i18n import tr, trn
 from ... import ir_signal
 from ...preferences import read as read_preferences
 from ..v1 import default_out_file
@@ -91,13 +92,13 @@ def parse_action(action_elem):
 
 
 
-def _heard(notes, line: str) -> None:
+def _heard(notes, note: str) -> None:
     """A problem the import met: printed, as it always was, and kept for Import
     Complete when the caller collects them (``notes``) - in a windowed application the
     printed line reached nobody (first sweep #21)."""
-    print(line)
+    print(f"Warning: {note}")
     if notes is not None:
-        notes.append(line.removeprefix("Warning: "))
+        notes.append(note)
 
 
 def protocol_table(extracted_dir, notes=None):
@@ -115,8 +116,8 @@ def protocol_table(extracted_dir, notes=None):
         payload = irproto.read_payload(path)
         blocks, starts = irproto.parse_proto(payload)
     except Exception as exc:
-        _heard(notes, f"Warning: the protocol table (IrProto.bin) could not be read, so "
-                      f"commands that use it stay this remote's own codes: {exc}")
+        _heard(notes, tr("the protocol table (IrProto.bin) could not be read, so commands that "
+                         "use it stay this remote's own codes: {reason}", reason=exc))
         return {}, {}
     generated = native_registry.catalog()
     found = {}
@@ -145,9 +146,9 @@ def protocol_table(extracted_dir, notes=None):
                 # Code, so they survive a round trip; the builder refuses them by name
                 # if someone later tries to rebuild that device.
                 block_id = hashlib.sha256(block).hexdigest()[:12]
-                _heard(notes, f"Warning: protocol block {index} ({block_id}) cannot be "
-                              f"made self-contained: {exc}. Its commands stay this "
-                              "remote's own codes.")
+                _heard(notes, tr("protocol block {number} ({name}) cannot be made self-contained: "
+                                 "{reason}. Its commands stay this remote's own codes.",
+                                 number=index, name=block_id, reason=exc))
                 unusable[block_id] = str(exc)
                 found[index] = block_id
                 continue
@@ -186,11 +187,12 @@ def _report_unpromotable(unpromotable: dict[str, tuple[str, int]], notes=None) -
         return
     commands = sum(count for _reason, count in unpromotable.values())
     if notes is not None:
-        notes.append(
-            f"{len(unpromotable)} protocol block(s) could not be converted to a portable "
-            f"protocol, affecting {commands} command(s): they still work on this remote "
-            "but cannot be moved to another one. This is a fault in Afterglow - please "
-            "report it with the file you imported.")
+        notes.append(tr(
+            "{blocks} could not be converted to a portable protocol, affecting {commands}: they "
+            "still work on this remote but cannot be moved to another one. This is a fault in "
+            "Afterglow - please report it with the file you imported.",
+            blocks=trn("{n} protocol block", "{n} protocol blocks", len(unpromotable)),
+            commands=trn("{n} command", "{n} commands", commands)))
     print()
     print("=" * 72)
     print(f"ERROR: {len(unpromotable)} protocol block(s) in this configuration could not "
@@ -272,12 +274,17 @@ def _warn_unrunnable_blocks(extracted_dir, payload, found, notes=None) -> None:
             except Exception:
                 failures += 1
         if failures == len(codes):
-            _heard(notes, f"Warning: protocol block {index} ({block_id}) is malformed - "
-                          f"none of its {failures} commands execute in the carrier VM, "
-                          "because the block asks for more data bits than its Codes "
-                          "carry. They are imported and rebuilt unchanged, so nothing is "
-                          "lost and nothing is made worse, but this device is unlikely to "
-                          "have ever worked on the remote.")
+            _heard(notes, trn("protocol block {number} ({name}) is malformed - its {n} command "
+                              "does not execute in the carrier VM, because the block asks for "
+                              "more data bits than its Code carries. It is imported and rebuilt "
+                              "unchanged, so nothing is lost and nothing is made worse, but this "
+                              "device is unlikely to have ever worked on the remote.",
+                              "protocol block {number} ({name}) is malformed - none of its {n} "
+                              "commands execute in the carrier VM, because the block asks for "
+                              "more data bits than its Codes carry. They are imported and "
+                              "rebuilt unchanged, so nothing is lost and nothing is made worse, "
+                              "but this device is unlikely to have ever worked on the remote.",
+                              failures, number=index, name=block_id))
 
 
 def protocol_map(extracted_dir):
@@ -303,8 +310,9 @@ def action_lists(extracted_dir, notes=None):
             root = ET.parse(path).getroot()
         except ET.ParseError as exc:
             if name == "ActionLists.xml":
-                _heard(notes, f"Warning: the macros (ActionLists.xml) could not be read, so "
-                              f"buttons and keys that run several steps are left out: {exc}")
+                _heard(notes, tr("the macros (ActionLists.xml) could not be read, so buttons and "
+                                 "keys that run several steps are left out: {reason}",
+                                 reason=exc))
             continue
         for lst in root.findall("ActionList"):
             key = lst.attrib.get("name")
@@ -377,8 +385,8 @@ class _HarmonyPkImport:
         try:
             self._raw_waveforms = ssir.read(ssir_path) if os.path.exists(ssir_path) else []
         except ValueError as exc:
-            _heard(self.heard, f"Warning: the recorded codes (SsIr.bin) could not be "
-                               f"read, so commands recorded there are left out: {exc}")
+            _heard(self.heard, tr("the recorded codes (SsIr.bin) could not be read, so commands "
+                                  "recorded there are left out: {reason}", reason=exc))
             self._raw_waveforms = []
 
     def project(self) -> dict:
@@ -435,14 +443,17 @@ class _HarmonyPkImport:
         said = []
         for ref in left:
             device = devices[ref.device].get("label") or ref.device
-            line = (f"{ref.where} sent '{ref.name}' to '{device}', which has no such "
-                    "command - left out")
+            what = {"place": ref.where, "command": ref.name, "device": device}
             if ref.container == "hard_macros":
-                kind, line = 2, line + "; the key does what the activity's keys usually do"
+                kind, line = 2, tr(
+                    "{place} sent '{command}' to '{device}', which has no such command - left "
+                    "out; the key does what the activity's keys usually do", **what)
             elif ref.container in ("soft_buttons", "screen_groups", "image_buttons"):
-                kind = 1
+                kind, line = 1, tr("{place} sent '{command}' to '{device}', which has no such "
+                                   "command - left out", **what)
             else:
-                kind, line = 0, "A step was left out: " + line
+                kind, line = 0, tr("A step was left out: {place} sent '{command}' to "
+                                   "'{device}', which has no such command - left out", **what)
             said.append((kind, line))
             LOG.warning("import: %s", line)
         before = refs.empties(project)      # a key set to do nothing stays so
@@ -455,7 +466,8 @@ class _HarmonyPkImport:
         """What this import left out, and why, for the person importing."""
         notes = list(getattr(self, "mended", []))        # first: they change what it does
         notes += list(getattr(self, "heard", [])) + list(self.skipped)
-        notes += [f"{name}: left out, its recorded sequence could not be read ({why})"
+        notes += [tr("{command}: left out, its recorded sequence could not be read ({reason})",
+                     command=name, reason=why)
                   for name, why in sorted(self.sequence_rejects.items())]
         return notes
 
@@ -479,12 +491,12 @@ class _HarmonyPkImport:
             try:
                 found[phase.lower()] = self._sequences[int(device)][int(index)]
             except (ValueError, IndexError):
-                self.sequence_rejects[f"{device_label} / {name}"] = (
-                    f"{phase} points at device {device}, sequence {index}, which "
-                    "SsIr.bin does not have")
+                self.sequence_rejects[f"{device_label} / {name}"] = tr(
+                    "{phase} points at device {device}, sequence {number}, which SsIr.bin does "
+                    "not have", phase=phase, device=device, number=index)
                 return None
         if "press" not in found:
-            self.sequence_rejects[f"{device_label} / {name}"] = "no Press sequence"
+            self.sequence_rejects[f"{device_label} / {name}"] = tr("no Press sequence")
             return None
         native = {"format": "device-sequence",
                   **{phase: sequence.to_native() for phase, sequence in found.items()}}
@@ -630,8 +642,8 @@ class _HarmonyPkImport:
             did = d.findtext('Id')
             if not did:
                 self.skipped.append(
-                    f"a device with no Id ({_unescaped(d, 'Presentation/Label') or 'unnamed'})"
-                    " was left out")
+                    tr("a device with no Id ({name}) was left out",
+                       name=_unescaped(d, "Presentation/Label") or tr("unnamed")))
                 continue
             dev = {
                 "id": did,
@@ -703,13 +715,15 @@ class _HarmonyPkImport:
                                 dev[timing[pname]] = int(p.text)
                             except (TypeError, ValueError):
                                 self.skipped.append(
-                                    f"{shown}: its {pname} ({p.text!r}) is not a number "
-                                    "and was left out")
+                                    tr("{device}: its {setting} ({value}) is not a number and "
+                                       "was left out", device=shown, setting=pname,
+                                       value=repr(p.text)))
             
                 for c in cmds.findall('Command'):
                     cname = c.findtext('Name')
                     if not cname:
-                        self.skipped.append(f"{shown}: a command with no name was left out")
+                        self.skipped.append(tr("{device}: a command with no name was left out",
+                                               device=shown))
                         continue
                     if self._sequences is not None:
                         signal = self._sequence_signal(c, dev["label"] or did)
@@ -727,8 +741,10 @@ class _HarmonyPkImport:
                         this_proto = None
                     if code is None or this_proto is None:
                         self.skipped.append(
-                            f"{shown}: {cname} has no "
-                            f"{'code' if code is None else 'protocol'} and was left out")
+                            tr("{device}: {command} has no code and was left out",
+                               device=shown, command=cname) if code is None else
+                            tr("{device}: {command} has no protocol and was left out",
+                               device=shown, command=cname))
                         continue
                     if this_proto >= 0:
                         command_protocol_indexes[cname] = this_proto
@@ -850,9 +866,9 @@ class _HarmonyPkImport:
                     # lost, but it can be sent by no build: renumbered, the index would
                     # play another command's recording (backend.capability says so).
                     self.skipped.append(
-                        f"{dev['label']}: {cmd_name} names recording {index}, which this "
-                        "configuration does not have; it is kept but cannot be sent - "
-                        "learn it again")
+                        tr("{device}: {command} names recording {number}, which this "
+                           "configuration does not have; it is kept but cannot be sent - learn "
+                           "it again", device=dev["label"], command=cmd_name, number=index))
                 native = {
                     "format": ("ssir-command" if index is not None else "command-code"),
                     "code": code,
@@ -929,8 +945,8 @@ class _HarmonyPkImport:
             aid = a.findtext('Id')
             if not aid:
                 self.skipped.append(
-                    f"an activity with no Id ({_unescaped(a, 'Presentation/Label') or 'unnamed'})"
-                    " was left out")
+                    tr("an activity with no Id ({name}) was left out",
+                       name=_unescaped(a, "Presentation/Label") or tr("unnamed")))
                 continue
             if aid == "-1":
                 # The "all off" pseudo-activity. Its list is the owner's, not something to
@@ -980,8 +996,10 @@ class _HarmonyPkImport:
                 rname, rdid = r.findtext('Name'), r.findtext('DeviceId')
                 if not (rname and rdid):
                     self.skipped.append(
-                        f"{act['label'] or aid}: a role with no "
-                        f"{'name' if not rname else 'device'} was left out")
+                        tr("{activity}: a role with no name was left out",
+                           activity=act["label"] or aid) if not rname else
+                        tr("{activity}: a role with no device was left out",
+                           activity=act["label"] or aid))
                     continue
                 if rname == 'DISPLAY': act['display'] = rdid
                 elif rname == 'VOLUME': act['volume'] = rdid

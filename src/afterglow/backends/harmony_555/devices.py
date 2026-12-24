@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+from ...i18n import tr
+from ... import backend_notes
 from . import ir_lowering, keys
 from .structures import OBJECT_ATOM
 
@@ -265,8 +267,8 @@ def lowered_devices(project: dict, keypad: keys.Keypad, *, library=None) -> list
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
         from ... import limits
-        limits.count("commands_per_device", "commands", len(signals), 0xFF,
-                     f'Device "{label}"', "Remove commands it does not need.")
+        limits.count("commands_per_device", tr("commands"), len(signals), 0xFF,
+                     limits.device(label), tr("Remove commands it does not need."))
         slots, unlabelled, labels, order = {}, set(), {}, []
         for entry in device.get("commands") or []:
             order.append(entry[0])
@@ -336,8 +338,7 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
         if name is None:
             return None
         if name not in ids:
-            raise ValueError(f"device {device.get('label')!r} names {name!r}, "
-                             "which is not one of its commands")
+            raise ValueError(backend_notes.not_a_command(device.get("label"), name))
         return ids[name]
 
     out = {}
@@ -366,9 +367,8 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
             elif "set" in step:
                 values = numbers.get(step["set"])
                 if values is None or step.get("to") not in values:
-                    raise ValueError(f"device {device.get('label')!r} sets "
-                                     f"{step['set']}={step.get('to')!r} in {where}, which "
-                                     "its states do not have")
+                    raise ValueError(backend_notes.no_state(
+                        device.get("label"), f"{step['set']}={step.get('to')!r}", where))
                 out_steps.append(("set", step["set"], values[step["to"]]))
         return out_steps
 

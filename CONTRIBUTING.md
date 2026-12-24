@@ -121,6 +121,15 @@ Nothing is listed centrally. Each kind of thing is found where it lives:
 3. The backend reads the payload into a project, as close to what the owner set up as the
    format allows.
 
+## Text in the window
+
+Every text a person reads in Afterglow's window is marked where it is written, so that it
+can be translated: `tr("Add Device")`, with whole sentences and named placeholders.
+`afterglow/i18n.py` says how, for plurals and for tables too. Run
+`python3 tools/window_pot.py` after changing one; a test names a text that is not marked.
+Names and keys that are stored, compared or logged are not marked. What a remote draws is
+its backend's catalogue, not this.
+
 ## Tools
 
 `tools/` holds one-off and maintenance scripts. Each script's docstring says what it does,

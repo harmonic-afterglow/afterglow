@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, wait
 
+from ..i18n import tr, trn
 from ..qt.QtCore import Qt, QTimer
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
                              QLabel, QListWidget, QListWidgetItem, QMessageBox,
@@ -72,7 +73,7 @@ class BlasterScanDialog(QDialog):
     def __init__(self, known_macs, link, parent=None, window: int = DEFAULT_WINDOW):
         """`link` is the remote's RF pairing, from `backends.rf_link(profile)`."""
         super().__init__(parent)
-        self.setWindowTitle("Add blasters")
+        self.setWindowTitle(tr("Add blasters"))
         self.resize(560, 420)
         self._link = link
         self._known = set(known_macs or ())
@@ -90,9 +91,9 @@ class BlasterScanDialog(QDialog):
 
         layout = QVBoxLayout(self)
         self._explain = QLabel(
-            "The remote will listen for blasters for one minute. Press the pairing "
-            "button on each blaster you want to add while it is listening - they will "
-            "appear below as they join.")
+            tr("The remote will listen for blasters for one minute. Press the pairing button on "
+               "each blaster you want to add while it is listening - they will appear below as "
+               "they join."))
         self._explain.setWordWrap(True)
         layout.addWidget(self._explain)
 
@@ -104,14 +105,14 @@ class BlasterScanDialog(QDialog):
         self._bar.setVisible(False)
         layout.addWidget(self._bar)
 
-        layout.addWidget(QLabel("Blasters the remote knows:"))
+        layout.addWidget(QLabel(tr("Blasters the remote knows:")))
         self._list = QListWidget()
         layout.addWidget(self._list, 1)
 
         row = QHBoxLayout()
-        self._start = QPushButton("Start listening")
+        self._start = QPushButton(tr("Start listening"))
         self._start.clicked.connect(self.start)
-        self._stop = QPushButton("Stop waiting")
+        self._stop = QPushButton(tr("Stop waiting"))
         self._stop.setEnabled(False)
         self._stop.clicked.connect(self.finish)
         row.addWidget(self._start)
@@ -135,17 +136,17 @@ class BlasterScanDialog(QDialog):
     def start(self):
         if not hao.probe().get(hao.HAO_PORT):
             QMessageBox.warning(
-                self, "The remote did not answer",
-                "The remote is not answering.\n\nCheck that the "
-                "remote is plugged in and awake, or pair on the remote itself: "
-                "Options > RF Receiver Settings > Advanced > Add.")
+                self, tr("The remote did not answer"),
+                tr("The remote is not answering.\n\nCheck that the remote is plugged in and awake, "
+                   "or pair on the remote itself: Options > RF Receiver Settings > Advanced > "
+                    "Add."))
             return
         try:
             self._before = {r.get("mac") for r in _receivers(self._link)}
             self._link.start_pairing()
             self._scanned = True
         except hao.NotReachable as exc:
-            QMessageBox.warning(self, "Could not start", str(exc))
+            QMessageBox.warning(self, tr("Could not start"), str(exc))
             return
 
         self._start.setEnabled(False)
@@ -163,8 +164,8 @@ class BlasterScanDialog(QDialog):
         runs on a thread of its own, one at a time, and the list shows what it last
         brought back.
         """
-        self._clock.setText(f"Listening - {self._left}s left. "
-                            "Press the pairing button on each blaster now.")
+        self._clock.setText(trn("Listening - {n}s left. Press the pairing button on each blaster "
+                                "now.", self._left))
         self._bar.setValue(self._window - self._left)
         reading = getattr(self, "_reading", None)
         if reading is not None and reading.done():
@@ -200,18 +201,22 @@ class BlasterScanDialog(QDialog):
                      if responding(r) and r.get("mac") not in self._known]
         silent = [r for r in receivers if not responding(r)]
         if offerable:
-            self._clock.setText(f"Finished - {len(offerable)} blaster(s) to add. "
-                                "Tick the ones you want.")
+            self._clock.setText(trn("Finished - {n} blaster to add. Tick it if you want it.",
+                                    "Finished - {n} blasters to add. Tick the ones you want.",
+                                    len(offerable)))
         elif silent:
             self._clock.setText(
-                f"Finished - nothing to add. {len(silent)} blaster(s) the remote "
-                "knows are not responding; check they are powered and in range.")
+                trn("Finished - nothing to add. {n} blaster the remote knows is not responding; "
+                    "check it is powered and in range.",
+                    "Finished - nothing to add. {n} blasters the remote knows are not "
+                    "responding; check they are powered and in range.",
+                    len(silent)))
         else:
             self._clock.setText(
-                "Finished - nothing new. Every blaster the remote can reach is "
-                "already in this project.")
+                tr("Finished - nothing new. Every blaster the remote can reach is already in this "
+                   "project."))
         self._start.setEnabled(True)
-        self._start.setText("Listen again")
+        self._start.setText(tr("Listen again"))
         self._buttons.button(
             QDialogButtonBox.StandardButton.Ok).setEnabled(bool(offerable))
 
@@ -241,20 +246,20 @@ class BlasterScanDialog(QDialog):
             already = mac in self._known
             live = responding(receiver)
             if not live:
-                note = " - not responding"
+                note = tr("not responding")
             elif already:
-                note = " - already in this project"
+                note = tr("already in this project")
             elif mac in self._before:
-                note = " - already paired, responding"
+                note = tr("already paired, responding")
             elif self._scanned:
-                note = " - newly paired"
+                note = tr("newly paired")
             else:
                 # Not seen when the dialog opened and no scan has run, so it appeared
                 # some other way (paired from the remote's own menu meanwhile).
-                note = " - responding"
+                note = tr("responding")
             item = QListWidgetItem(
-                f"Base {receiver.get('label')}   {mac}"
-                f"   firmware {receiver.get('firmware', '?')}{note}")
+                tr("Base {name}   {address}   firmware {version}", name=receiver.get("label"),
+                   address=mac, version=receiver.get("firmware", "?")) + " - " + note)
             item.setData(Qt.ItemDataRole.UserRole, receiver)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             # Only something reachable and not already here can be added.

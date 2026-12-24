@@ -25,6 +25,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 
+from ... import backend_notes
 from .. import help_inputs
 from . import (
     activity_index, bitmap, command_index, font_index, gspm, ir_lowering, keys, labels,
@@ -883,8 +884,7 @@ def project_devices(image: Image, native: list[dict], notes: list[str] | None = 
         missing = []
         project.update(_state_fields(state, names, missing))
         if missing and notes is not None:
-            notes.append(f"{project['label']}: {len(missing)} power or input step(s) send a "
-                         "command that could not be read, and were left out")
+            notes.append(backend_notes.unread_steps(project["label"], len(missing)))
         if naming is not None:
             naming.update({command: (project["id"], name) for command, name in names.items()})
             # a held step's own record is its twin held, which is how a project says it
@@ -1275,7 +1275,7 @@ class Activities:
                 # says another way, nor a favourite's channel, which dials as the
                 # favourite does
                 name = self.image.names.get(step[1]) or f"variable {step[1]}"
-                self.left_out[f"a write to {name}"] += 1
+                self.left_out[backend_notes.write_to(name)] += 1
             if step[0] == SEND and self.command(step[1]):
                 device, name, *held = self.command(step[1])
                 if not held and step[2] > 1:
@@ -1288,7 +1288,7 @@ class Activities:
                 else:
                     out.append(["delay", self.ids[step[1]], step[2]])
             elif step[0] in (SEND, WAIT):
-                self.left_out["a command or wait no device has"] += 1
+                self.left_out[backend_notes.step_of_nothing()] += 1
                 return None
         from ...pauses import one_step_per_pause
         return one_step_per_pause(out)
@@ -1321,8 +1321,7 @@ class Activities:
             if listed:
                 extra["power_off_all"] = listed
         if self.left_out:
-            self.notes.append("left out, because Afterglow cannot edit them yet: " + ", ".join(
-                f"{what} ({count})" for what, count in sorted(self.left_out.items())))
+            self.notes.append(backend_notes.cannot_edit(self.left_out))
         return activities, extra
 
     def activity(self, ordinal: int, label: str | None) -> dict:
@@ -1590,7 +1589,7 @@ class Activities:
             else:
                 out.append([name, "macro", macro, image])
         if lost:
-            self.notes.append(f"{lost} favourite(s) were imported without their logos")
+            self.notes.append(backend_notes.without_logos(lost))
         result = {"image_buttons": out}
         if confirm:
             result["channel_confirm"] = confirm

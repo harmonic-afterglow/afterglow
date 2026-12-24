@@ -18,6 +18,8 @@ from __future__ import annotations
 import struct
 import zlib
 
+from .i18n import tr
+
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -136,11 +138,11 @@ def decode(data: bytes) -> dict:
         raise ValueError("this PNG declares an empty image")
     if compression or filtering:
         from .problems import Problem
-        raise Problem("The file is damaged, or is not really a PNG.",
+        raise Problem(tr("The file is damaged, or is not really a PNG."),
                       details="a compression or filter method PNG never defined")
     if interlace:
         from .problems import Problem
-        raise Problem("It is saved interlaced - save it again without interlacing.",
+        raise Problem(tr("It is saved interlaced - save it again without interlacing."),
                       details="Adam7 interlaced PNG")
     if colour not in _CHANNELS:
         raise ValueError(f"this PNG declares unknown colour type {colour}")

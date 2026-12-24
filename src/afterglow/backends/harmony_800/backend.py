@@ -16,7 +16,7 @@ import hashlib
 import zipfile
 from pathlib import Path
 
-from ... import payloads
+from ... import backend_notes, payloads
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import gsgd, mark
@@ -179,7 +179,7 @@ def build_project(project, profile, context) -> BuildResult:
     profile.require_buildable()
     settings = project.get("settings") or {}
     directory = context.find_scaffold(profile.id, context.root)
-    context.log(f"Building for {profile.model}")
+    context.log(backend_notes.building(profile.model))
     # the 800 sold in Europe (skin 87) builds as one: its description and image say 87
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
@@ -193,8 +193,8 @@ def build_project(project, profile, context) -> BuildResult:
         output = Path(context.root) / output
     configuration_file(payload, output, profile.skin if skin is None else skin)
     for note in built["skipped"]:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

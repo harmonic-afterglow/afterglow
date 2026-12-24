@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 
+from ..i18n import later, tr, translated
 from ..qt.QtCore import QObject, QSettings, QUrl, pyqtSignal
 from ..qt.QtGui import QDesktopServices
 from ..qt.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QLabel, QMenu,
@@ -22,8 +23,8 @@ CHECKED_KEY = "updates/last_checked"
 SEEN_KEY = "updates/last_seen_tag"
 SKIPPED_KEY = "updates/skipped_tag"
 
-WHAT_IT_CONTACTS = ("Asks github.com for the newest Afterglow release, once a day. "
-                    "Nothing about you or your remote is sent.")
+WHAT_IT_CONTACTS = later("Asks github.com for the newest Afterglow release, once a day. Nothing "
+                         "about you or your remote is sent.")
 
 
 def _settings() -> QSettings:
@@ -64,13 +65,13 @@ class UpdateCheck(QObject):
         self.release = None
         # a field of the strip like the others, giving way in a narrow window
         from .status_bar import _field
-        self.field = _field("A newer Afterglow release")          # until one is shown
+        self.field = _field(tr("A newer Afterglow release"))          # until one is shown
         self.field.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.field.setStyleSheet("QToolButton::menu-indicator { image: none; }")
         menu = QMenu(self.field)
-        self.open_page = menu.addAction("Open the release page")
+        self.open_page = menu.addAction(tr("Open the release page"))
         self.open_page.triggered.connect(self._open)
-        self.skip = menu.addAction("Skip this version")
+        self.skip = menu.addAction(tr("Skip this version"))
         self.skip.triggered.connect(self._skip)
         self.field.setMenu(menu)
         self.field.hide()
@@ -110,9 +111,9 @@ class UpdateCheck(QObject):
 
     def show_release(self, release) -> None:
         self.release = release
-        self.field.setText(f"Afterglow {release.version} is available")
-        self.field.setToolTip(f"You have {_running()}. Click to open the release page "
-                              "or skip this version. Nothing is downloaded.")
+        self.field.setText(tr("Afterglow {version} is available", version=release.version))
+        self.field.setToolTip(tr("You have {running}. Click to open the release page or skip this "
+                                 "version. Nothing is downloaded.", running=_running()))
         self.field.show()
 
     def _open(self) -> None:
@@ -137,17 +138,18 @@ class CheckDialog(QDialog):
 
     def __init__(self, outcome: str, release=None, settings=None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Check for Updates")
+        self.setWindowTitle(tr("Check for Updates"))
         self._settings = settings or _settings()
         layout = QVBoxLayout(self)
         running = _running()
         if outcome == "newer":
-            text = f"Afterglow {release.version} is available. You have {running}."
+            text = tr("Afterglow {version} is available. You have {running}.",
+                      version=release.version, running=running)
         elif outcome == "latest":
-            text = f"You have the latest Afterglow ({running})."
+            text = tr("You have the latest Afterglow ({running}).", running=running)
         else:
-            text = ("Could not check for updates - GitHub did not answer. Check the "
-                    "internet connection and try again later.")
+            text = tr("Could not check for updates - GitHub did not answer. Check the internet "
+                      "connection and try again later.")
         self.answer = QLabel(text)
         self.answer.setWordWrap(True)
         layout.addWidget(self.answer)
@@ -155,15 +157,15 @@ class CheckDialog(QDialog):
         buttons.rejected.connect(self.reject)
         self.page = None
         if outcome == "newer":
-            self.page = QPushButton("Open the release page")
+            self.page = QPushButton(tr("Open the release page"))
             self.page.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(release.page)))
             buttons.addButton(self.page, QDialogButtonBox.ButtonRole.ActionRole)
-        self.automatic = QCheckBox("Check for updates automatically")
+        self.automatic = QCheckBox(tr("Check for updates automatically"))
         self.automatic.setChecked(automatic_on(self._settings))
         self.automatic.toggled.connect(lambda on: set_automatic(on, self._settings))
         layout.addSpacing(8)
         layout.addWidget(self.automatic)
-        note = QLabel(WHAT_IT_CONTACTS)
+        note = QLabel(translated(WHAT_IT_CONTACTS))
         note.setWordWrap(True)
         layout.addWidget(note)
         layout.addWidget(buttons)
@@ -177,8 +179,8 @@ def check_now(parent, fetch=updates.fetch, settings=None):
     running = _running()
     release = None
     try:
-        release = call(parent, "Asking GitHub for the newest release...",
-                       lambda: fetch(running), title="Check for Updates")
+        release = call(parent, tr("Asking GitHub for the newest release..."),
+                       lambda: fetch(running), title=tr("Check for Updates"))
     except Cancelled:
         return None
     except Exception:                               # noqa: BLE001 - said as "could not"

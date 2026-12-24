@@ -7,6 +7,7 @@ Flipper file or copied from another device of the project.
 """
 import copy
 
+from ..i18n import listed, tr, translated, trn
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFormLayout, QCheckBox,
     QTableWidget, QTableWidgetItem, QListWidget, QListWidgetItem, QMenu,
@@ -57,18 +58,18 @@ class CommandsPage(QWizardPage):
         self._copied_definitions: dict = {}
         self._definitions = dict((existing or {}).get("portable_protocol_definitions")
                                  or {})
-        self.setTitle("Commands")
+        self.setTitle(tr("Commands"))
         # Where the device's own page is arranged: its Screen page, or - on a remote
         # with none (the 600, 650, 665 and 700) - this list, whose labels it shows in
         # order. Both texts named a Screen page those remotes do not have.
         self._screen_page = remote is None or "screen" in remote.device_pages
         self.setSubTitle(
-            "What the device can be told to do. Put a command on one of the remote's "
-            "own keys in the picture, or in the Key column of the list. "
-            + ("Which commands get a button on the device's page of the screen, and in "
-               "what order, is on the Screen page." if self._screen_page else
-               "The device's page of the screen shows the commands that have an "
-               "on-screen label, in the order of the list."))
+            tr("What the device can be told to do. Put a command on one of the remote's own keys "
+               "in the picture, or in the Key column of the list.") + " "
+            + (tr("Which commands get a button on the device's page of the screen, and in what "
+                  "order, is on the Screen page.") if self._screen_page else
+               tr("The device's page of the screen shows the commands that have an on-screen "
+                  "label, in the order of the list.")))
         layout = QVBoxLayout(self)
 
         # - Power commands ----------------------------------------------
@@ -87,35 +88,35 @@ class CommandsPage(QWizardPage):
         self.pwr_on_combo = FilterCombo()
         self.pwr_off_combo = FilterCombo()
         self.pwr_combo = FilterCombo()               # the toggle
-        for label, combo in (("Power on:", self.pwr_on_combo),
-                             ("Power off:", self.pwr_off_combo),
-                             ("Power toggle:", self.pwr_combo)):
-            combo.addItem("(none)", None)
+        for label, combo in ((tr("Power on:"), self.pwr_on_combo),
+                             (tr("Power off:"), self.pwr_off_combo),
+                             (tr("Power toggle:"), self.pwr_combo)):
+            combo.addItem(tr("(none)"), None)
             combo.setMinimumWidth(220)
             pwr_form.addRow(label, combo)
         layout.addWidget(self.power_box)
 
         # - Toolbar ------------------------------------------------------
         btn_row = QHBoxLayout()
-        self.add_btn    = QPushButton("Add Command")
-        self.remove_btn = QPushButton("Remove")
-        self.learn_btn  = QPushButton("Learn from remote...")
+        self.add_btn    = QPushButton(tr("Add Command"))
+        self.remove_btn = QPushButton(tr("Remove"))
+        self.learn_btn  = QPushButton(tr("Learn from remote..."))
         self.learn_btn.setToolTip(
-            "Point the original remote at the Harmony and press a key. Needs "
-            "libconcord and a connected remote.")
-        self.copy_btn = QPushButton("Copy from...")   # the long name pushed Picture/List off the page
-        self.copy_btn.setToolTip("Bring in a command another device in this project has, "
-                                 "with its code")
+            tr("Point the original remote at the Harmony and press a key. Needs libconcord and a "
+               "connected remote."))
+        self.copy_btn = QPushButton(tr("Copy from..."))   # a longer name pushes Picture/List off
+        self.copy_btn.setToolTip(tr("Bring in a command another device in this project has, with "
+                                    "its code"))
         self.copy_btn.setVisible(bool(self._others))
         self.copy_btn.clicked.connect(self._copy_command)
         # A code written down, or a Flipper remote file: any device, any remote, no
         # remote to learn from needed.
-        self.code_btn = QPushButton("Add a code")
-        self.code_btn.setToolTip("Type a code in any protocol, or bring in the commands "
-                                 "of a Flipper .ir file")
+        self.code_btn = QPushButton(tr("Add a code"))
+        self.code_btn.setToolTip(tr("Type a code in any protocol, or bring in the commands of a "
+                                    "Flipper .ir file"))
         code_menu = QMenu(self.code_btn)
-        code_menu.addAction("Type a code...", self._type_code)
-        code_menu.addAction("From a Flipper .ir file...", self._flipper_file)
+        code_menu.addAction(tr("Type a code..."), self._type_code)
+        code_menu.addAction(tr("From a Flipper .ir file..."), self._flipper_file)
         self.code_btn.setMenu(code_menu)
         for b in (self.add_btn, self.copy_btn, self.remove_btn, self.learn_btn,
                   self.code_btn):
@@ -128,7 +129,7 @@ class CommandsPage(QWizardPage):
         # code by hand; for everyone else they were two columns of "captured".
         # Under the table it shows the columns of (see below): in the toolbar it pushed
         # Picture/List off the editor once Add a code joined it.
-        self.show_codes = QCheckBox("Show codes")
+        self.show_codes = QCheckBox(tr("Show codes"))
         self.show_codes.toggled.connect(self._show_code_columns)
         self.view_choice = KeysViewChoice()
         btn_row.addWidget(self.view_choice)
@@ -143,18 +144,17 @@ class CommandsPage(QWizardPage):
         self.keys_view.key_clicked.connect(self._key_clicked)
         picture.addWidget(self.keys_view, 3)
         side = QVBoxLayout()
-        side.addWidget(QLabel("<b>On no key</b>"))
+        side.addWidget(QLabel("<b>" + tr("On no key") + "</b>"))
         self.unplaced = QListWidget()
-        self.unplaced.setToolTip("Pick one, then click a key to put it there.")
+        self.unplaced.setToolTip(tr("Pick one, then click a key to put it there."))
         side.addWidget(self.unplaced, 1)
-        hint = QLabel("Pick a command here, then click a key to put it there. Click a "
-                      "key on its own to change or clear it. Hover over a key to see "
-                      "what it sends.")
+        hint = QLabel(tr("Pick a command here, then click a key to put it there. Click a key on "
+                         "its own to change or clear it. Hover over a key to see what it sends."))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         side.addWidget(hint)
-        side.addWidget(legend([(ASSIGNED, "Sends a command"), (FREE, "Nothing")]))
-        self.clash_legend = legend([(CHANGED, "More than one command")])
+        side.addWidget(legend([(ASSIGNED, tr("Sends a command")), (FREE, tr("Nothing"))]))
+        self.clash_legend = legend([(CHANGED, tr("More than one command"))])
         self.clash_legend.setVisible(False)
         side.addWidget(self.clash_legend)
         picture.addLayout(side, 2)
@@ -163,15 +163,15 @@ class CommandsPage(QWizardPage):
         # - Command table (col 4 = clickable hard-key button) --------------
         self.table = QTableWidget(0, 5)
         self.table.setHorizontalHeaderLabels(
-            ["Name", "On screen as", "Address (hex)", "Command (hex)", "Key"])
+            [tr("Name"), tr("On screen as"), tr("Address (hex)"), tr("Command (hex)"), tr("Key")])
         self.table.horizontalHeaderItem(1).setToolTip(
-            ("The text a button for the command shows on the remote's screen. Until the "
-             "device's page is arranged on the Screen page, a command left empty here "
-             "has no button; it still works on a key and in activities.")
+            tr("The text a button for the command shows on the remote's screen. Until the device's "
+               "page is arranged on the Screen page, a command left empty here has no button; it "
+               "still works on a key and in activities.")
             if self._screen_page else
-            ("The text a button for the command shows on the device's page of the "
-             "remote's screen, in the order of this list. A command left empty here has "
-             "no button; it still works on a key and in activities."))
+            tr("The text a button for the command shows on the device's page of the remote's "
+               "screen, in the order of this list. A command left empty here has no button; it "
+               "still works on a key and in activities."))
         hdr = self.table.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -254,11 +254,12 @@ class CommandsPage(QWizardPage):
         owners, clashes = self._key_owners(), self._clashes()
         label = self.keys_view.label
         self.keys_view.set_states({
-            key: ((CHANGED, f"{label(key)}: {_listed(clashes[key])}. "
-                            "No configuration can be built until it has one command.")
+            key: ((CHANGED, tr("{key}: {commands}. No configuration can be built until it has one "
+                               "command.", key=label(key), commands=listed(clashes[key])))
                   if key in clashes else
-                  (ASSIGNED, f"{label(key)}: sends {self._row_name(owners[key][0])}")
-                  if key in owners else (FREE, f"{label(key)}: nothing"))
+                  (ASSIGNED, tr("{key}: sends {command}", key=label(key),
+                                command=self._row_name(owners[key][0])))
+                  if key in owners else (FREE, tr("{key}: nothing", key=label(key))))
             for key in self.keys_view.keys()})
         self.clash_legend.setVisible(bool(clashes))
         self.unplaced.clear()
@@ -279,7 +280,7 @@ class CommandsPage(QWizardPage):
         owners = self._key_owners()
         menu = QMenu(self)
         menu.addSection(self.keys_view.label(key))
-        clear = menu.addAction("Nothing")
+        clear = menu.addAction(tr("Nothing"))
         clear.setEnabled(key in owners)
         menu.addSeparator()
         rows = {}
@@ -389,20 +390,19 @@ class CommandsPage(QWizardPage):
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 item.setForeground(Qt.GlobalColor.gray)
                 if col == 2:
-                    item.setText("captured")
-                    item.setToolTip("This command plays a captured code. Its address "
-                                    "and command bytes are not used.")
+                    item.setText(tr("captured"))
+                    item.setToolTip(tr("This command plays a captured code. Its address and "
+                                       "command bytes are not used."))
                 else:
                     kind = signal.get("kind", "captured")
                     item.setText(
-                        "extender" if ir_signal.through_extender(signal)
-                        else "900 code" if kind == "backend-opaque"
+                        tr("extender") if ir_signal.through_extender(signal)
+                        else tr("900 code") if kind == "backend-opaque"
                         else _protocol_name(signal.get("protocol"), {
                             "portable_protocol_definitions": self._definitions})
                         if fixed else kind)
                     item.setToolTip(cannot or
-                                    "This signal has no editable address/command "
-                                    "parameter.")
+                                    tr("This signal has no editable address/command parameter."))
             self.table.setItem(r, col, item)
         # Hard key column: a button showing the current mapping
         self._set_hard_key_btn(r, hardslot)
@@ -421,15 +421,14 @@ class CommandsPage(QWizardPage):
         if not lost:
             return ""
         if ir_signal.through_extender(signal):
-            return (f"Afterglow cannot send this command: "
-                    f"{migrate.plain_reason(lost[0][1][0][1])}. It is left out when the "
-                    "configuration is built. To send it straight from the remote, add the "
-                    "device again with Find model, or learn the command from the original "
-                    "remote.")
-        return (f"{self._remote.model} cannot send this command: it is a Harmony 900 "
-                "or 1100's own code, read from its configuration. It is left out when "
-                "the configuration is built. Delete the device and add it again with "
-                "Find model, or learn the command from the original remote.")
+            return tr("Afterglow cannot send this command: {reason}. It is left out when the "
+                      "configuration is built. To send it straight from the remote, add the device "
+                      "again with Find model, or learn the command from the original remote.",
+                      reason=migrate.plain_reason(lost[0][1][0][1]))
+        return tr("{model} cannot send this command: it is a Harmony 900 or 1100's own code, read "
+                  "from its configuration. It is left out when the configuration is built. Delete "
+                  "the device and add it again with Find model, or learn the command from the "
+                  "original remote.", model=self._remote.model)
 
     def _set_hard_key_btn(self, row, slot, keep_extra=True):
         """Place or replace the hard-key button in column 4 for the given row.
@@ -448,13 +447,13 @@ class CommandsPage(QWizardPage):
             if slots and len(previous) > 1:
                 slots = slots[:1] + [s for s in previous[1:] if s not in slots]
         primary = slots[0] if slots else None
-        label = self.keys_view.label(primary) if primary else "(none)"
+        label = self.keys_view.label(primary) if primary else tr("(none)")
         if len(slots) > 1:
             label += f"  +{len(slots) - 1}"
         btn = QPushButton(label)
         if len(slots) > 1:
-            btn.setToolTip("Also on: " + ", ".join(self.keys_view.label(s)
-                                                   for s in slots[1:]))
+            btn.setToolTip(tr("Also on: {keys}", keys=", ".join(
+                self.keys_view.label(s) for s in slots[1:])))
         btn.setProperty("hardslots", slots)
         btn.setProperty("hardslot", primary)
         btn.setFlat(False)
@@ -525,10 +524,11 @@ class CommandsPage(QWizardPage):
             button.setStyleSheet(log_style.text_colour("error", self) if clashing else "")
         label = self.keys_view.label
         self._dup_lbl.setText(
-            "No configuration can be built while a key has more than one command: "
-            + "; ".join(f"{label(key)} has {_listed(names)}"
-                        for key, names in clashes.items())
-            + ". Leave each key one command." if clashes else "")
+            tr("No configuration can be built while a key has more than one command: {keys}. "
+               "Leave each key one command.", keys="; ".join(
+                   # tr: one of a list: a key's name, and the commands it has
+                   tr("{key} has {commands}", key=label(key), commands=listed(names))
+                   for key, names in clashes.items())) if clashes else "")
         self._dup_lbl.setVisible(bool(clashes))
         self.refresh_picture()
 
@@ -562,7 +562,7 @@ class CommandsPage(QWizardPage):
                 previous = combo.currentData()
             combo.blockSignals(True)
             combo.clear()
-            combo.addItem("(none)", None)
+            combo.addItem(tr("(none)"), None)
             for row, name, _original in rows:
                 combo.addItem(name, row)
             index = combo.findData(previous) if previous is not None else -1
@@ -605,14 +605,14 @@ class CommandsPage(QWizardPage):
             except concord.NotAvailable as error:
                 reason = f"{error}\n\n"
             QMessageBox.information(
-                self, "Learning needs libconcord",
-                f"{reason}Once it is installed, Learn from remote adds the key to this "
-                "device as a recording of what the original remote sends.")
+                self, tr("Learning needs libconcord"),
+                reason + tr("Once it is installed, Learn from remote adds the key to this device "
+                            "as a recording of what the original remote sends."))
             return
 
         name, ok = QInputDialog.getText(
-            self, "Learn a command",
-            "What is this key called? (e.g. PowerOn, VolumeUp)")
+            self, tr("Learn a command"),
+            tr("What is this key called? (e.g. PowerOn, VolumeUp)"))
         name = (name or "").strip()
         if not ok or not name:
             return
@@ -624,10 +624,10 @@ class CommandsPage(QWizardPage):
         if row is not None:
             name = self.table.item(row, 0).text().strip()
             if QMessageBox.question(
-                    self, "Learn a command",
-                    f"This device already has '{name}'. Learning it replaces "
-                    "its code with what the original remote sends; its keys and the "
-                    "activities that use it stay as they are.\n\nLearn it again?",
+                    self, tr("Learn a command"),
+                    tr("This device already has '{name}'. Learning it replaces its code with what "
+                       "the original remote sends; its keys and the activities that use it stay as "
+                       "they are.\n\nLearn it again?", name=name),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             ) != QMessageBox.StandardButton.Yes:
                 return
@@ -636,24 +636,25 @@ class CommandsPage(QWizardPage):
         # comparing learned codes found them differ from press to press.
         while True:
             captures = []
-            for attempt in ("press", "press again"):
+            for ask in (tr("Point the original remote at the front of the Harmony and press "
+                           "'{key}' - briefly...", key=name),
+                        tr("Point the original remote at the front of the Harmony and press again "
+                           "'{key}' - briefly...", key=name)):
                 ok, message, capture = run_with_progress(
-                    self, "learn", "Learning",
-                    f"Point the original remote at the front of the Harmony and "
-                    f"{attempt} '{name}' - briefly...",
+                    self, "learn", tr("Learning"), ask,
                     name=name, identify=getattr(self._remote, "identify_to_learn",
                                                    False))
                 if not ok or not capture:
                     from .problem_box import show_text
-                    show_text(self, "Learning failed",
-                              message or concord.NOTHING_LEARNED)
+                    show_text(self, tr("Learning failed"),
+                              message or translated(concord.NOTHING_LEARNED))
                     return
                 captures.append(capture)
             capture = common_capture(*captures)
             if capture is not None:
                 break
             again = QMessageBox.question(
-                self, "The two presses differ",
+                self, tr("The two presses differ"),
                 problems.say("learn.differ", name=name),
                 QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Cancel)
             if again != QMessageBox.StandardButton.Retry:
@@ -661,11 +662,11 @@ class CommandsPage(QWizardPage):
 
         signal = learned_signal(capture)
         self._put_code(name, signal, "learned",
-                       "Learned from the original remote: it sends what was captured.")
+                       tr("Learned from the original remote: it sends what was captured."))
         # One word on how it is kept; the pairs and the carrier are in the log.
-        kind = "protocol" if signal.get("kind") == "protocol" else "waveform"
-        QMessageBox.information(self, "Learned",
-                                f"Learning was successful. Saved as {kind}.")
+        QMessageBox.information(self, tr("Learned"), (
+            tr("Learning was successful. Saved as protocol.") if signal.get("kind") == "protocol"
+            else tr("Learning was successful. Saved as waveform.")))
 
     def _row_of(self, name: str) -> int | None:
         """The row of a command by its name, whatever its case."""
@@ -708,15 +709,16 @@ class CommandsPage(QWizardPage):
         name, signal = dialog.result
         row = self._row_of(name)
         if row is not None and QMessageBox.question(
-                self, "Type a code",
-                f"This device already has '{self.table.item(row, 0).text().strip()}'. "
-                "The code typed replaces its code; its keys and the activities that use "
-                "it stay as they are.\n\nReplace it?",
+                self, tr("Type a code"),
+                tr("This device already has '{name}'. The code typed replaces its code; its keys "
+                   "and the activities that use it stay as they are.\n\nReplace it?",
+                   name=self.table.item(row, 0).text().strip()),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         ) != QMessageBox.StandardButton.Yes:
             return
-        self._put_code(name, signal, "typed", "Typed by hand: "
-                       + str((signal.get("provenance") or {}).get("protocol", "")))
+        self._put_code(name, signal, "typed", tr(
+            "Typed by hand: {protocol}",
+            protocol=str((signal.get("provenance") or {}).get("protocol", ""))))
 
     # - Flipper import ------------------------------------------------
     def _flipper_file(self):
@@ -726,7 +728,7 @@ class CommandsPage(QWizardPage):
         from .. import public_ir_sources
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "A Flipper .ir file", "", "Flipper IR files (*.ir);;All files (*)")
+            self, tr("A Flipper .ir file"), "", tr("Flipper IR files (*.ir);;All files (*)"))
         if not path:
             return
         try:
@@ -734,23 +736,27 @@ class CommandsPage(QWizardPage):
                 commands = public_ir_sources.flipper_file(handle.read())
         except OSError as error:
             from .problem_box import report
-            report(self, "A Flipper .ir file", error, "open", path)
+            report(self, tr("A Flipper .ir file"), error, "open", path)
             return
         usable = _distinct_names([entry for entry in commands if entry["signal"] is not None])
         left_out = [entry for entry in commands if entry["signal"] is None]
         if not usable:
-            QMessageBox.warning(self, "A Flipper .ir file",
-                                "It has no command Afterglow can send."
+            QMessageBox.warning(self, tr("A Flipper .ir file"),
+                                tr("It has no command Afterglow can send.")
                                 + _left_out_text(left_out))
             return
         clashes = [entry["name"] for entry in usable if self._row_of(entry["name"]) is not None]
         if clashes:
             answer = QMessageBox.question(
-                self, "A Flipper .ir file",
-                f"This device already has {len(clashes)} of its commands "
-                f"({', '.join(clashes[:5])}{', ...' if len(clashes) > 5 else ''}). Take "
-                "the file's codes for those too? Their keys and the activities that use "
-                "them stay as they are.\n\nNo keeps the device's own codes for them.",
+                self, tr("A Flipper .ir file"),
+                trn("This device already has {n} of its commands ({names}). Take the file's code "
+                    "for it too? Its keys and the activities that use it stay as they are.\n\nNo "
+                    "keeps the device's own code for it.",
+                    "This device already has {n} of its commands ({names}). Take the file's "
+                    "codes for those too? Their keys and the activities that use them stay as "
+                    "they are.\n\nNo keeps the device's own codes for them.",
+                    len(clashes),
+                    names=", ".join(clashes[:5]) + (", ..." if len(clashes) > 5 else "")),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 | QMessageBox.StandardButton.Cancel)
             if answer == QMessageBox.StandardButton.Cancel:
@@ -759,12 +765,13 @@ class CommandsPage(QWizardPage):
                 usable = [entry for entry in usable if entry["name"] not in clashes]
         for entry in usable:
             self._put_code(entry["name"], entry["signal"], "flipper",
-                           "From a Flipper .ir file", refresh=False)
+                           tr("From a Flipper .ir file"), refresh=False)
         self._refresh_pwr_combo()
         self._keys_changed()
         self.learned.emit()
-        QMessageBox.information(self, "A Flipper .ir file",
-                                f"{len(usable)} command(s) brought in."
+        QMessageBox.information(self, tr("A Flipper .ir file"),
+                                trn("{n} command brought in.", "{n} commands brought in.",
+                                    len(usable))
                                 + _left_out_text(left_out))
 
     def brought_in(self) -> list[str]:
@@ -817,7 +824,7 @@ class CommandsPage(QWizardPage):
         from ..qt.QtWidgets import QDialog, QDialogButtonBox, QTreeWidget, QTreeWidgetItem
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Copy commands from another device")
+        dialog.setWindowTitle(tr("Copy commands from another device"))
         layout = QVBoxLayout(dialog)
         tree = QTreeWidget()
         tree.setHeaderHidden(True)
@@ -837,7 +844,7 @@ class CommandsPage(QWizardPage):
                 parent.addChild(child)
             if parent.childCount():
                 tree.addTopLevelItem(parent)
-        layout.addWidget(QLabel("Pick the commands to copy into this device:"))
+        layout.addWidget(QLabel(tr("Pick the commands to copy into this device:")))
         layout.addWidget(tree)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
@@ -941,11 +948,6 @@ class CommandsPage(QWizardPage):
         return device_json.update_signal_fields(updated, rows)
 
 
-def _listed(names: list[str]) -> str:
-    """ "Alpha and Zeta", "Alpha, Zeta and Third"."""
-    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
-
-
 def _named(signal: dict, name: str, key: str) -> dict:
     """A row's code under the name the row has now: a copy, its own `name` (if it says
     one) made the row's; one kept under that very name is handed back as it was."""
@@ -975,5 +977,8 @@ def _left_out_text(left_out: list[dict]) -> str:
         return ""
     lines = [f"- {entry['name']}: {entry['reason']}" for entry in left_out[:6]]
     if len(left_out) > 6:
-        lines.append(f"- and {len(left_out) - 6} more")
-    return f"\n\nLeft out, as they cannot be sent ({len(left_out)}):\n" + "\n".join(lines)
+        lines.append("- " + trn("and {n} more", len(left_out) - 6))
+    return "\n\n" + trn("Left out, as it cannot be sent ({n}):",
+                        "Left out, as they cannot be sent ({n}):",
+                        len(left_out)) + "\n" + (
+        "\n".join(lines))

@@ -21,25 +21,28 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from ...i18n import later, tr, translated
 from ... import ezhex
 from ...space_detail import (ACTIVITY, DEVICE, FIXED, OTHER, PART, Part, owner_name,
                              shared_rows, tell_users)
 from . import ui_memory as U
 
 XML = "userconfig/UserConfiguration.xml"
-SUB_NAMES = {"ControlGroup": "Screen buttons", "ChannelList": "Favourites",
-             "Icon": "Its icon", "Label": "Its name", "Background": "Background",
-             "SlideShow": "Slide show", "ActionList": "Sequences", "Properties": "Settings",
-             "Power": "Power", "States": "Inputs and states", "Numeric": "Number keys",
-             "EnterActions": "Start sequence", "LeaveActions": "End sequence",
-             "Property": "Settings", "Commands": "Commands",
-             "Role": "Roles (which device does what)"}
-ITSELF = "Itself (name, type, ids, its place in the lists)"
-PLAYED = "What each command plays, pressed and held (its sequences)"
-OFF_STEP = "Its step in the Off activity (powering it off)"
-FILES = {"userconfig/ActionLists.xml": "All sequences (one file, ActionLists.xml)",
-         "userconfig/IrProto.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)",
-         "userconfig/SsIr.bin": "IR codes of all devices (IrProto.bin, SsIr.bin)"}
+SUB_NAMES = {
+    "ControlGroup": later("Screen buttons"), "ChannelList": later("Favourites"),
+    "Icon": later("Its icon"), "Label": later("Its name"), "Background": later("Background"),
+    "SlideShow": later("Slide show"), "ActionList": later("Sequences"),
+    "Properties": later("Settings"), "Power": later("Power"),
+    "States": later("Inputs and states"), "Numeric": later("Number keys"),
+    "EnterActions": later("Start sequence"), "LeaveActions": later("End sequence"),
+    "Property": later("Settings"), "Commands": later("Commands"),
+    "Role": later("Roles (which device does what)")}
+ITSELF = later("Itself (name, type, ids, its place in the lists)")
+PLAYED = later("What each command plays, pressed and held (its sequences)")
+OFF_STEP = later("Its step in the Off activity (powering it off)")
+FILES = {"userconfig/ActionLists.xml": later("All sequences (one file, ActionLists.xml)"),
+         "userconfig/IrProto.bin": later("IR codes of all devices (IrProto.bin, SsIr.bin)"),
+         "userconfig/SsIr.bin": later("IR codes of all devices (IrProto.bin, SsIr.bin)")}
 
 
 def space_breakdown(project: dict, profile, build):
@@ -228,7 +231,7 @@ def _bytes(element) -> int:
 def _memory(root, owners, model) -> list:
     rules = U.RULES_1100 if model == "1100" else U.RULES
     own = 1 + sum(1 for t in (root.text, *[c.tail for c in root]) if U._has_text(t))
-    fixed = [Part("The configuration's own lists", _value(model, own, 1, 1 + 2 * U.HASHMAP))]
+    fixed = [Part(tr("The configuration's own lists"), _value(model, own, 1, 1 + 2 * U.HASHMAP))]
     parts = []
     extras = _extras(root, owners)
     theirs = {id(x) for found in extras.values() for x in found}
@@ -239,24 +242,25 @@ def _memory(root, owners, model) -> list:
         if c in owners:
             key, name = owners[c]
             subs = _sub_parts(c, rules, model)
-            children = [Part(n, v) for n, v in subs.items()]
-            children.append(Part(ITSELF, value - sum(subs.values())))
+            children = [Part(translated(n), v) for n, v in subs.items()]
+            children.append(Part(translated(ITSELF), value - sum(subs.values())))
             for label, found in _extra_groups(extras.get(c, [])):
                 n = sum(_value(model, U._dom(x), 0, 0) for x in found)
-                children.append(Part(label, n))
+                children.append(Part(translated(label), n))
                 value += n
             pictures = _picture_names_cost(c, model)
             parts.append(Part(name, value, key[0], key=key, children=children,
                               pictures=pictures))
         elif c.tag in ("User", "Controller", "Properties"):
-            fixed.append(Part("The remote's and its owner's settings", value))
+            fixed.append(Part(tr("The remote's and its owner's settings"), value))
         elif c.tag == "Activity":
             inside = _inside(c)                # once per Off activity, not per step
             steps = sum(_value(model, U._dom(x), 0, 0) for found in extras.values()
                         for x in found if id(x) in inside)
-            fixed.append(Part("The Off activity every configuration has", value - steps))
+            fixed.append(Part(tr("The Off activity every configuration has"),
+                              value - steps))
         else:
-            fixed.append(Part(f"{c.tag} list", value))
+            fixed.append(Part(tr("{name} list", name=c.tag), value))
     return parts + [_fixed(fixed)]
 
 
@@ -264,9 +268,9 @@ def _fixed(children) -> Part:
     merged: dict = {}
     for c in children:
         merged[c.name] = merged.get(c.name, 0) + c.size
-    return Part("Fixed: every configuration carries it", sum(merged.values()), FIXED,
+    return Part(tr("Fixed: every configuration carries it"), sum(merged.values()), FIXED,
                 children=[Part(n, v) for n, v in merged.items() if v],
-                note="What any configuration for this remote takes, whatever it holds.")
+                note=tr("What any configuration for this remote takes, whatever it holds."))
 
 
 # --- zip and unpacked -------------------------------------------------------------------
@@ -301,11 +305,12 @@ def _files(archive, root, owners, measure, whole) -> list:
             n = cost(info)
             keys = frozenset(owners[e][0] for e in users)
             if not keys:
-                fixed.append(Part("Pictures no device or activity names", n, pictures=n))
+                fixed.append(Part(tr("Pictures no device or activity names"), n, pictures=n))
             elif len(keys) == 1:
                 (key,) = keys
                 owned.setdefault(key, []).append(Part(label, n, pictures=n,
-                                                      note=f"The picture file {base}."))
+                                                      note=tr("The picture file {file}.",
+                                                              file=base)))
             else:
                 shared[(label, keys)] = shared.get((label, keys), 0) + n
         elif name == XML:
@@ -313,7 +318,7 @@ def _files(archive, root, owners, measure, whole) -> list:
         elif name in FILES:
             other[FILES[name]] = other.get(FILES[name], 0) + cost(info)
         else:
-            fixed.append(Part("Files every configuration carries", cost(info)))
+            fixed.append(Part(tr("Files every configuration carries"), cost(info)))
     # the settings file: each owner's share of its bytes
     xml_info = archive.getinfo(XML)
     extras = _extras(root, owners)
@@ -324,25 +329,25 @@ def _files(archive, root, owners, measure, whole) -> list:
     parts = []
     for element, (key, title) in owners.items():
         pictures = owned.get(key, [])
-        xml_part = Part("What it adds to the settings file (UserConfiguration.xml)",
+        xml_part = Part(tr("What it adds to the settings file (UserConfiguration.xml)"),
                         shares[element])
         children = [xml_part] + pictures
         picture_bytes = sum(p.size for p in pictures)
         parts.append(Part(title, sum(c.size for c in children), key[0], key=key,
                           children=children, pictures=picture_bytes))
-    fixed.append(Part("The settings file's own part (the remote, its owner, the Off "
-                      "activity)", shares[None]))
+    fixed.append(Part(tr("The settings file's own part (the remote, its owner, the Off "
+                         "activity)"), shares[None]))
     rows = parts + [_fixed(fixed)]
-    rows += [Part(n, v, OTHER, note="Belongs to no one device or activity.")
+    rows += [Part(translated(n), v, OTHER, note=tr("Belongs to no one device or activity."))
              for n, v in other.items()]
     common = shared_rows(shared, names)
     if common is not None:
         rows.append(common)
         tell_users(parts, shared, names)
     if whole is not None:           # the archive's own directory end and header extras
-        rows.append(Part("The file's directory and headers", whole - sum(r.size
+        rows.append(Part(tr("The file's directory and headers"), whole - sum(r.size
                                                                          for r in rows),
-                         OTHER, note="The zip file's own bookkeeping."))
+                         OTHER, note=tr("The zip file's own bookkeeping.")))
     return rows
 
 
@@ -353,8 +358,8 @@ def _describe(users, base) -> str:
             if (channel.findtext("Image") or "").strip() == base:
                 station = (channel.findtext("Station") or "").strip()
                 if station:
-                    return f"{station} logo"
-    return f"Picture {base}"
+                    return tr("{station} logo", station=station)
+    return tr("Picture {name}", name=base)
 
 
 def _shares(total: int, weights: dict, whole: int) -> dict:

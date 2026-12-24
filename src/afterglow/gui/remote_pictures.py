@@ -7,6 +7,7 @@ Pillow and the remote scales nothing. The project keeps the picture's name there
 """
 from pathlib import Path
 
+from ..i18n import later, tr, translated
 from ..qt.QtCore import QSize, Qt, pyqtSignal
 from ..qt.QtGui import QIcon, QPixmap
 from ..qt.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
@@ -17,7 +18,7 @@ from .activity_buttons import _find_image as find_logo, save_logo
 
 SHOWN = QSize(96, 72)
 NAME_WIDTH = 240                 # a longer file name is cut in its middle
-FILES = "Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp)"
+FILES = later("Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp)")
 
 
 def fill(src_path, size):
@@ -40,17 +41,17 @@ def choose(parent, title: str, size, several: bool = False) -> list[str]:
     from .. import paths
     folder = str(paths.logos_dir())
     if several:
-        chosen, _filter = QFileDialog.getOpenFileNames(parent, title, folder, FILES)
+        chosen, _filter = QFileDialog.getOpenFileNames(parent, title, folder, translated(FILES))
     else:
-        one, _filter = QFileDialog.getOpenFileName(parent, title, folder, FILES)
+        one, _filter = QFileDialog.getOpenFileName(parent, title, folder, translated(FILES))
         chosen = [one] if one else []
     names = []
     for path in chosen:
         try:
             names.append(save_logo(fill(path, size), path).name)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(parent, title, f"{Path(path).name} could not be used as a "
-                                               f"picture.\n\n{exc}")
+            QMessageBox.warning(parent, title, tr("{name} could not be used as a picture.",
+                                                  name=Path(path).name) + f"\n\n{exc}")
     return names
 
 
@@ -76,8 +77,8 @@ class BackgroundPicture(QWidget):
         row.addWidget(self.shown)
         self.said = QLabel()
         row.addWidget(self.said)
-        self.choose_btn = QPushButton("Choose...")
-        self.choose_btn.setToolTip("Put a picture of your own behind every screen")
+        self.choose_btn = QPushButton(tr("Choose..."))
+        self.choose_btn.setToolTip(tr("Put a picture of your own behind every screen"))
         self.choose_btn.clicked.connect(self._choose)
         row.addWidget(self.choose_btn)
         self.reset_btn = QPushButton()
@@ -103,13 +104,13 @@ class BackgroundPicture(QWidget):
             Qt.TransformationMode.SmoothTransformation))
         self.shown.setVisible(picture is not None)
         if self.name:
-            text = self.name if picture is not None else f"{self.name} (missing)"
+            text = self.name if picture is not None else tr("{name} (missing)", name=self.name)
         else:
-            text = "The theme's picture" if self.theme else "The remote's own"
+            text = tr("The theme's picture") if self.theme else tr("The remote's own")
         self.said.setText(self.said.fontMetrics().elidedText(
             text, Qt.TextElideMode.ElideMiddle, NAME_WIDTH))
         self.said.setToolTip(self.name or "")
-        self.reset_btn.setText("Use the theme's" if self.theme else "Use the remote's own")
+        self.reset_btn.setText(tr("Use the theme's") if self.theme else tr("Use the remote's own"))
         self.reset_btn.setVisible(bool(self.name))
 
     def _set(self, name) -> None:
@@ -117,7 +118,7 @@ class BackgroundPicture(QWidget):
         self.changed.emit()
 
     def _choose(self) -> None:
-        names = choose(self, "Background picture", self.size_)
+        names = choose(self, tr("Background picture"), self.size_)
         if names:
             self._set(names[0])
 
@@ -130,7 +131,7 @@ class SlideshowPictures(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.size_, self.most = (320, 240), 8
-        self.standing = "the remote's own"
+        self.standing = "remote"
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.said = QLabel()
@@ -148,13 +149,13 @@ class SlideshowPictures(QWidget):
         self.list.itemSelectionChanged.connect(self._tell)
         layout.addWidget(self.list)
         row = QHBoxLayout()
-        self.add_btn = QPushButton("Add pictures...")
+        self.add_btn = QPushButton(tr("Add pictures..."))
         self.add_btn.clicked.connect(self._add)
-        self.earlier_btn = QPushButton("Earlier")
+        self.earlier_btn = QPushButton(tr("Earlier"))
         self.earlier_btn.clicked.connect(lambda: self._move(-1))
-        self.later_btn = QPushButton("Later")
+        self.later_btn = QPushButton(tr("Later"))
         self.later_btn.clicked.connect(lambda: self._move(1))
-        self.remove_btn = QPushButton("Remove")
+        self.remove_btn = QPushButton(tr("Remove"))
         self.remove_btn.clicked.connect(self._remove)
         for button in (self.add_btn, self.earlier_btn, self.later_btn, self.remove_btn):
             row.addWidget(button)
@@ -165,7 +166,7 @@ class SlideshowPictures(QWidget):
         self.speed = QWidget()
         speed = QHBoxLayout(self.speed)
         speed.setContentsMargins(0, 0, 0, 0)
-        speed.addWidget(QLabel("Show each picture for:"))
+        speed.addWidget(QLabel(tr("Show each picture for:")))
         self.spin = QSpinBox()
         self.spin.setSuffix(" s")
         self.spin.valueChanged.connect(lambda _n: self.changed.emit())
@@ -199,8 +200,7 @@ class SlideshowPictures(QWidget):
     def show_theme(self, slides) -> None:
         """Take the theme's own slides, None for each of the remote's it leaves."""
         own = [slide is not None for slide in slides]
-        self.standing = ("the remote's own" if not any(own) else "the theme's" if all(own)
-                         else "the theme's and the remote's own")
+        self.standing = "remote" if not any(own) else "theme" if all(own) else "both"
         self._tell()
 
     def names(self) -> list[str]:
@@ -212,7 +212,7 @@ class SlideshowPictures(QWidget):
         for name in names or []:
             picture = _pixmap(name)
             item = QListWidgetItem(Path(str(name)).stem if picture is not None
-                                   else f"{name} (missing)")
+                                   else tr("{name} (missing)", name=name))
             item.setIcon(QIcon(picture) if picture is not None else QIcon())
             item.setData(Qt.ItemDataRole.UserRole, name)
             item.setToolTip(str(name))
@@ -225,9 +225,15 @@ class SlideshowPictures(QWidget):
         count = self.list.count()
         self.list.setVisible(bool(count))
         self.said.setText(
-            f"{count} of at most {self.most} pictures. Remove them all to show {self.standing}."
-            if count else f"{self.standing[0].upper()}{self.standing[1:]} pictures. "
-                          f"Add up to {self.most} of yours to show them instead.")
+            tr("{count} of at most {most} pictures.", count=count, most=self.most) + " "
+            + {"remote": tr("Remove them all to show the remote's own."),
+               "theme": tr("Remove them all to show the theme's."),
+               "both": tr("Remove them all to show the theme's and the remote's own."),
+               }[self.standing]
+            if count else
+            {"remote": tr("The remote's own pictures."), "theme": tr("The theme's pictures."),
+             "both": tr("The theme's and the remote's own pictures.")}[self.standing] + " "
+            + tr("Add up to {most} of yours to show them instead.", most=self.most))
         at = self.list.currentRow() if self.list.selectedItems() else -1
         self.add_btn.setEnabled(count < self.most)
         self.earlier_btn.setEnabled(at > 0)
@@ -237,13 +243,13 @@ class SlideshowPictures(QWidget):
             button.setVisible(bool(count))
 
     def _add(self) -> None:
-        names = choose(self, "Slideshow pictures", self.size_, several=True)
+        names = choose(self, tr("Slideshow pictures"), self.size_, several=True)
         room = self.most - self.list.count()
         if len(names) > room:
             QMessageBox.information(
-                self, "Slideshow pictures",
-                f"The slideshow holds {self.most} pictures: the first {room} of the "
-                f"{len(names)} you chose were added.")
+                self, tr("Slideshow pictures"),
+                tr("The slideshow holds {most} pictures: the first {room} of the {count} you chose "
+                   "were added.", most=self.most, room=room, count=len(names)))
         if names[:room]:
             self.show_names(self.names() + names[:room], self.list.count())
             self.changed.emit()

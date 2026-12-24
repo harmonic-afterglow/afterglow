@@ -23,6 +23,7 @@ Three kinds of row, all editable and all written back:
 * addable - anything else, via "Add property", because the catalog is evidence of what
   real configurations use, not a limit on what they may use
 """
+from ..i18n import tr, translated
 from ..qt.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QInputDialog,
                              QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox,
                              QVBoxLayout, QWidget, QWizardPage)
@@ -52,13 +53,15 @@ def unset_text(scope, name, catalog):
     absent = entry.get("when_absent")
     if absent and absent != "unknown":
         # Either a plain value or a sentence explaining something less obvious.
-        return f"unset - {absent}" if ":" in absent else f"unset - behaves as {absent}"
+        said = translated(absent, props.CONTEXT)
+        return tr("unset - {what}", what=said) if ":" in absent else \
+            tr("unset - behaves as {what}", what=said)
     default = entry.get("default")
     if default is None:
-        return "unset"
+        return tr("unset")
     if str(entry.get("default_from", "")).startswith("inferred"):
-        return "unset - never seen in a real config, so nobody knows"
-    return f"unset - real configs use {default}"
+        return tr("unset - never seen in a real config, so nobody knows")
+    return tr("unset - real configs use {default}", default=default)
 
 
 class PropertiesEditor(QWidget):
@@ -78,10 +81,12 @@ class PropertiesEditor(QWidget):
 
         outer = QVBoxLayout(self)
         blurb = QLabel(
-            f"What this {scope} can carry. Anything already in the configuration is filled "
-            "in; a setting that is not shows what the remote does without it, greyed, and "
-            "is only written if you change it. Anything Afterglow does not recognise is "
-            "kept exactly as it was.")
+            (tr("What this activity can carry.") if scope == "activity" else
+             tr("What this device can carry.")) + " " +
+            tr("Anything already in the configuration is filled in; a "
+               "setting that is not shows what the remote does without it, greyed, and is only "
+               "written if you change it. Anything Afterglow does not recognise is kept exactly as "
+               "it was."))
         blurb.setWordWrap(True)
         blurb.setStyleSheet("color: gray;")
         outer.addWidget(blurb)
@@ -95,7 +100,7 @@ class PropertiesEditor(QWidget):
 
         row = QHBoxLayout()
         row.addStretch()
-        add = QPushButton("Add property...")
+        add = QPushButton(tr("Add property..."))
         add.clicked.connect(self._add_custom)
         row.addWidget(add)
         outer.addLayout(row)
@@ -172,7 +177,8 @@ class PropertiesEditor(QWidget):
         widget, getter = self._control(name, entry, value)
         self._rows[name] = getter
 
-        label = QLabel(entry["label"] + ("" if entry["known"] else "  (not recognised)"))
+        said = translated(entry["label"], props.CONTEXT)
+        label = QLabel(said if entry["known"] else f"{said}  {tr('(not recognised)')}")
         label.setToolTip(name)
         if not present:
             label.setStyleSheet("color: gray;")      # available, not currently set
@@ -182,7 +188,7 @@ class PropertiesEditor(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.addWidget(widget)
         if entry["description"]:
-            hint = QLabel(entry["description"])
+            hint = QLabel(translated(entry["description"], props.CONTEXT))
             hint.setWordWrap(True)
             hint.setStyleSheet("color: gray; font-size: 11px;")
             box.addWidget(hint)
@@ -218,7 +224,7 @@ class PropertiesEditor(QWidget):
             if shown is not None:
                 as_bool = props.parse_value(self.scope, name, shown, self.catalog)
             box.setChecked(bool(as_bool))
-            box.setText("" if not absent else "not in the configuration")
+            box.setText("" if not absent else tr("not in the configuration"))
             was = as_bool
 
             def get(box=box, name=name, value=value, was=was, force=force):
@@ -273,7 +279,7 @@ class PropertiesEditor(QWidget):
         return edit, get
 
     def _add_custom(self):
-        name, ok = QInputDialog.getText(self, "Add property", "Property name:")
+        name, ok = QInputDialog.getText(self, tr("Add property"), tr("Property name:"))
         name = name.strip()
         if ok and name and name not in self._rows:
             self._add_row(name, "")
@@ -296,10 +302,12 @@ class PropertiesPage(QWizardPage):
     def __init__(self, scope: str, values: dict | None = None, parent=None,
                  kind: str | None = None, remote=None):
         super().__init__(parent)
-        self.setTitle("Advanced")
+        self.setTitle(tr("Advanced"))
         self.setSubTitle(
-            f"What else this {scope} can specify. Optional: a setting not in the "
-            "configuration shows what the remote does without it.")
+            tr("What else this activity can specify. Optional: a setting not in the "
+               "configuration shows what the remote does without it.") if scope == "activity" else
+            tr("What else this device can specify. Optional: a setting not in the "
+               "configuration shows what the remote does without it."))
         self.editor = PropertiesEditor(scope, values, self, kind=kind,
                                        remote=remote)
         layout = QVBoxLayout(self)

@@ -1,4 +1,5 @@
 """The Timing page of the wizard and the editor: how long the remote waits for a device."""
+from ..i18n import later, tr, translated
 from ..qt.QtWidgets import QCheckBox, QFormLayout, QLabel, QSpinBox, QWizardPage
 
 from .. import project_devices
@@ -9,39 +10,38 @@ from .widgets import sep
 # rather than what the number is - that is the only reason to touch one. Each field's
 # name is project_devices.FIELD_NAMES's, the one the build's refusals use.
 TIMING_HELP = {
-    "power_delay": ("Raise it if the device misses its input or first command after "
-                    "switching on."),
-    "press_presilence": ("Raise it if the first command after another device's is "
-                         "missed."),
-    "press_interkey": ("Raise it if the device misses digits or repeated presses."),
-    "hold_presilence": ("Raise it if holding a key does nothing at first."),
-    "hold_interkey": ("Lower it for faster volume while a key is held; raise it if "
-                      "the device skips."),
-    "input_delay": ("Raise it if the command after an input switch is missed."),
-    "app_power_delay": ("For smart TVs: how long after switching on its apps, such as "
-                        "Netflix, answer. Used only for inputs marked App."),
-    "inter_device_delay": ("Raise it if the next device in an activity misses its "
-                           "command after this one's."),
+    "power_delay": later("Raise it if the device misses its input or first command after switching "
+                         "on."),
+    "press_presilence": later("Raise it if the first command after another device's is missed."),
+    "press_interkey": later("Raise it if the device misses digits or repeated presses."),
+    "hold_presilence": later("Raise it if holding a key does nothing at first."),
+    "hold_interkey": later("Lower it for faster volume while a key is held; raise it if the device "
+                           "skips."),
+    "input_delay": later("Raise it if the command after an input switch is missed."),
+    "app_power_delay": later("For smart TVs: how long after switching on its apps, such as "
+                             "Netflix, answer. Used only for inputs marked App."),
+    "inter_device_delay": later("Raise it if the next device in an activity misses its command "
+                                "after this one's."),
 }
 
 
 class TimingPage(QWizardPage):
     def __init__(self, existing, parent=None, fields=None, defaults=None):
         super().__init__(parent)
-        self.setTitle("Timing")
+        self.setTitle(tr("Timing"))
         # What is handed back: the fields this remote's builder uses, and whatever the
         # device had already. A save used to add every field at its default, which a
         # later move to another remote would take for the owner's own values.
         self._kept = None if fields is None else set(fields) | set(existing)
         self.setSubTitle(
-            "These come from the device database or your imported configuration and "
-            "are right for most devices. Change one only when the device misses "
-            "commands or is not ready in time.")
+            tr("These come from the device database or your imported configuration and are right "
+               "for most devices. Change one only when the device misses commands or is not ready "
+               "in time."))
         layout = QFormLayout(self)
         self._help = {}
 
         self.always_on = QCheckBox(
-            "Always on: activities never switch this device off")
+            tr("Always on: activities never switch this device off"))
         # None is an imported device with no AlwaysOn at all, which the remote treats
         # unlike false; it stays None unless the box is actually changed.
         self._always_on_absent = "always_on" in existing and existing["always_on"] is None
@@ -49,8 +49,8 @@ class TimingPage(QWizardPage):
         self.always_on.toggled.connect(lambda _on: setattr(self, "_always_on_absent", False))
         layout.addRow(self.always_on)
         self._help["always_on"] = self._explain(
-            layout, "For something that stays on, such as a receiver that is never "
-            "switched off at the wall.")
+            layout, tr("For something that stays on, such as a receiver that is never switched off "
+                       "at the wall."))
         layout.addRow(sep())
 
         def spin(key, top, step, value):
@@ -61,7 +61,8 @@ class TimingPage(QWizardPage):
             box.setSingleStep(step)
             box.setSuffix(" ms")
             box.setValue(value)
-            label, help_text = f"{project_devices.FIELD_NAMES[key]}:", TIMING_HELP[key]
+            label = translated(project_devices.FIELD_NAMES[key]) + ":"
+            help_text = translated(TIMING_HELP[key])
             layout.addRow(label, box)
             self._help[key] = self._explain(layout, help_text)
             return box

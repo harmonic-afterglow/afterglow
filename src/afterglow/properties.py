@@ -35,6 +35,8 @@ CATALOG_PATH = paths.library("properties.json")
 
 DEVICE = "device"
 ACTIVITY = "activity"
+# what a translator is told a property's label, description or absent value is
+CONTEXT = "a setting on the Advanced page"
 
 
 def definitions(path: Path | str = CATALOG_PATH) -> dict:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ... import backend_notes
 from .pages import MENU_FRAME_XY, MENU_ICON_XY, ROW_ICON_SIZE, START_ICON_SIZE, START_ICON_XY
 
 
@@ -106,7 +107,7 @@ def favourite_picture(directory, manifest, pictures, image, position, skipped,
     path = logo_file(image, project_assets)
     if path is None:
         if image:
-            skipped.append(f"{where}: no logo {image!r}; its name is drawn instead")
+            skipped.append(backend_notes.no_logo(where, image))
         return None
     frame = f"activity/button-frame/{position}"
     if frame not in manifest["pictures"]:
@@ -139,7 +140,7 @@ def button_picture(directory, manifest, pictures, icon, position, skipped,
     path = paths.icons("buttons", f"{icon}.png") if icon else None
     if path is None or not path.is_file():
         if icon:
-            skipped.append(f"{where}: no icon {icon!r}; the label is drawn alone")
+            skipped.append(backend_notes.no_icon(where, icon))
         return None
     frame = f"activity/button-frame/{position}"
     if frame not in manifest["pictures"]:

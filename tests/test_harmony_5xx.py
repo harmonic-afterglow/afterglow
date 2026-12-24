@@ -1150,7 +1150,7 @@ def test_a_projects_favourites_become_buttons_that_dial_their_channels(tmp_path)
     sent = [step[2] for step in news["macro"] if step[0] == "command"]
     assert sent == ["1", "2"]
     assert by_label["Sport"][2] == "7"
-    assert any("1 favourite(s) shown by name" in note for note in image.skipped)
+    assert any("1 favourite shown by name" in note for note in image.skipped)
 
 
 def test_every_5xx_edits_its_keys_and_screen_and_the_two_with_the_keys_their_layouts():

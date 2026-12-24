@@ -8,15 +8,17 @@ asked about: one typed by hand is kept whatever is picked.
 """
 from __future__ import annotations
 
+from ..i18n import later, tr, translated, trn
 from ..qt.QtWidgets import QMessageBox
 
 from .device_layout_page import apply_pages
 
 # the pages' parts, as the question names them
-PARTS = {"commands": "its commands, keys or power", "inputs": "its inputs or channel numbers",
-         "timing": "its timing", "properties": "its advanced settings",
-         "screen": "its page on the screen", "layouts": "its Sound or Picture page",
-         "identity": "its type, manufacturer or model"}
+PARTS = {"commands": later("its commands, keys or power"),
+         "inputs": later("its inputs or channel numbers"),
+         "timing": later("its timing"), "properties": later("its advanced settings"),
+         "screen": later("its page on the screen"), "layouts": later("its Sound or Picture page"),
+         "identity": later("its type, manufacturer or model")}
 
 
 def state(dialog) -> dict:
@@ -49,28 +51,29 @@ def changed(before: dict, now: dict) -> list[str]:
     codes, said = now["codes"], []
     if codes:
         names = ", ".join(codes[:5]) + (", ..." if len(codes) > 5 else "")
-        said.append(f"{len(codes)} code{'s' if len(codes) != 1 else ''} you brought in "
-                    f"({names})")
+        said.append(trn("{n} code you brought in ({names})", "{n} codes you brought in ({names})",
+                        len(codes), names=names))
         # a code put on a command the model had leaves that row out of the rest
         rows, power = before["commands"]
         before = {**before, "commands": ([row for row in rows if row[0] not in codes], power)}
-    return said + [words for part, words in PARTS.items()
+    return said + [translated(words) for part, words in PARTS.items()
                    if now.get(part) != before.get(part)]
 
 
-def may_replace(dialog, before: dict, doing: str, button: str) -> bool:
+def may_replace(dialog, before: dict, lost_by: str, button: str) -> bool:
     """Whether the pages may be filled anew: at once when the owner changed nothing on
-    them, else as answered. Keeping is the default, and what closing the box means."""
+    them, else as answered. Keeping is the default, and what closing the box means.
+    `lost_by` says that going on loses them, `button` goes on."""
     lost = changed(before, state(dialog))
     if not lost:
         return True
     box = QMessageBox(dialog)
     box.setIcon(QMessageBox.Icon.Question)
-    box.setWindowTitle("Keep your changes?")
-    box.setText("You changed this device yourself:\n\n" + "\n".join(f"- {what}" for what in lost))
-    box.setInformativeText(f"{doing} throws these changes away, and they cannot be "
-                           "brought back.")
-    keep = box.addButton("Keep my changes", QMessageBox.ButtonRole.RejectRole)
+    box.setWindowTitle(tr("Keep your changes?"))
+    box.setText(tr("You changed this device yourself:") + "\n\n"
+                + "\n".join(f"- {what}" for what in lost))
+    box.setInformativeText(lost_by)
+    keep = box.addButton(tr("Keep my changes"), QMessageBox.ButtonRole.RejectRole)
     replace = box.addButton(button, QMessageBox.ButtonRole.DestructiveRole)
     box.setDefaultButton(keep)
     box.setEscapeButton(keep)

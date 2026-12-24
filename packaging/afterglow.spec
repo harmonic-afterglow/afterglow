@@ -66,6 +66,7 @@ datas = [
 # Each backend's translations, found rather than named, so removing a backend removes them.
 datas += [(str(locale), f"afterglow/backends/{locale.parent.name}/locale")
           for locale in sorted((PACKAGE / "backends").glob("*/locale")) if locale.is_dir()]
+datas += [(str(PACKAGE / "locale"), "afterglow/locale")]      # the window's own words
 # A backend family's shared modules (backends/_gspm/shared/) are source its members run
 # in their own packages (`share()`), never imported, so the analysis does not see them:
 # they ship as files. Found rather than named, as the locales are.

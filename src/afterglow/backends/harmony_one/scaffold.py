@@ -14,6 +14,7 @@ import json
 import struct
 from pathlib import Path
 
+from ...i18n import tr
 from . import activity_index, gspm, structures
 from .structures import COMPARE, ENTER_MODE, OBJECT_ATOM, object_body
 
@@ -309,8 +310,8 @@ def platform_table(entries: list[int], tail: bytes) -> bytes:
     """Section 15: a count of pointers, then the platform table section 16 indexes."""
     from ... import limits
     # counted in a byte; an activity adds about two
-    limits.count("switch_tables", "switch tables (about two an activity)", len(entries),
-                 0xFF, "The project", "Remove activities.")
+    limits.count("switch_tables", tr("switch tables (about two an activity)"), len(entries),
+                 0xFF, tr("The project"), tr("Remove activities."))
     return (bytes([len(entries)])
             + b"".join((gspm.BASE + offset).to_bytes(3, "little") for offset in entries)
             + tail)

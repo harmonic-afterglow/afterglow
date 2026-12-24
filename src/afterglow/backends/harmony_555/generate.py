@@ -18,6 +18,7 @@ import re
 import struct
 from pathlib import Path
 
+from ...i18n import tr, trn
 from . import activities as activities_module, artwork, catalogue, \
     devices as devices_module, drawing, gspm, infrared, keys, pixels, records, typeface
 from ... import activity_layouts, limits, project_devices
@@ -417,9 +418,10 @@ class Image:
         except ValueError:
             seconds = None
         if seconds is None or not BACKLIGHT_SECONDS[0] <= seconds <= BACKLIGHT_SECONDS[1]:
-            self.skipped.append(f"backlight timeout {given!r}: not a whole number of seconds "
-                                f"from {BACKLIGHT_SECONDS[0]} to {BACKLIGHT_SECONDS[1]}; "
-                                f"the remote's own time is kept")
+            self.skipped.append(tr("backlight timeout {given}: not a whole number of seconds "
+                                   "from {least} to {most}; the remote's own time is kept",
+                                   given=repr(given), least=BACKLIGHT_SECONDS[0],
+                                   most=BACKLIGHT_SECONDS[1]))
             return
         view = SimpleNamespace(objects=self.objects)
         for index, timer in enumerate(self.timers):
@@ -531,15 +533,16 @@ class Image:
             if any(line.endswith(ELLIPSIS) for line in shown):
                 for name in names:
                     if ELLIPSIS not in name:
-                        self._say_once(said, ("cut", name, shown), title, lambda where: (
-                            f"{name!r} is drawn as {drawn!r} on {where}, as it is too long "
-                            "for the screen. The button still works; a shorter \"On screen "
-                            "as\" label on the device's Commands page reads better"))
+                        self._say_once(said, ("cut", name, shown), title, lambda where: tr(
+                            "{name} is drawn as {drawn} on {screen}, as it is too long for "
+                            "the screen. The button still works; a shorter \"On screen as\" "
+                            "label on the device's Commands page reads better",
+                            name=repr(name), drawn=repr(drawn), screen=where))
             if len(names) > 1:
                 listed = ", ".join(repr(n) for n in names)
-                self._say_once(said, ("alike", shown), title, lambda where: (
-                    f"{listed} look the same on the screen ({drawn!r}) on {where}; give one "
-                    "a shorter on-screen label"))
+                self._say_once(said, ("alike", shown), title, lambda where: tr(
+                    "{names} look the same on the screen ({drawn}) on {screen}; give one a "
+                    "shorter on-screen label", names=listed, drawn=repr(drawn), screen=where))
 
     def _say_once(self, said: dict, key, title: str, words) -> None:
         """One warning for `key`, naming every screen it is on: added the first time,
@@ -550,9 +553,10 @@ class Image:
         at, titles = said[key]
         if title not in titles:
             titles.append(title)
-        where = repr(titles[0]) if len(titles) == 1 else (
-            f"{titles[0]!r} and {len(titles) - 1} other screen"
-            + ("s" if len(titles) > 2 else ""))
+        where = repr(titles[0])
+        if len(titles) > 1:
+            where = trn("{screen} and {n} other screen", "{screen} and {n} other screens",
+                        len(titles) - 1, screen=where)
         self.skipped[at] = words(where)
 
     def corner_keys(self) -> list[int]:
@@ -735,9 +739,9 @@ class Image:
             raise ValueError("the platform's variables do not end with the terminator")
         at = len(self.variables) - 1
         # written as `0x80 | at`: past 127 it would write another variable
-        limits.count("state_variables", "state variables (each device has two: its "
-                     "power and its input)", at + 1, 0x80, "The project",
-                     "Use fewer devices.")
+        limits.count("state_variables",
+                     tr("state variables (each device has two: its power and its input)"),
+                     at + 1, 0x80, tr("The project"), tr("Use fewer devices."))
         self._renumber_variable(at, at + 1)
         self.variables.insert(at, record)
         if name:
@@ -806,10 +810,11 @@ class Image:
             if device.get("online"):
                 # said with what it means and what to do: "is not built for this remote"
                 # left a tester with neither
-                self.skipped.append(f"{device['label']!r}: this remote cannot wait for the "
-                                    "TV's apps after switching it on; if an app input is "
-                                    "not ready when an activity starts, raise the TV's "
-                                    "\"Ready after switching on\" on its Timing page")
+                self.skipped.append(tr(
+                    "{device}: this remote cannot wait for the TV's apps after switching it "
+                    "on; if an app input is not ready when an activity starts, raise the TV's "
+                    "\"Ready after switching on\" on its Timing page",
+                    device=repr(device["label"])))
             del label
 
     def command_object(self, device: int, command_id: int) -> int:
@@ -833,9 +838,9 @@ class Image:
             return command["object"]
         if "sequence_object" not in command:
             ordinal = len(lowered["commands"])
-            limits.count("commands_per_device", "commands (a sequence's copies included)",
-                         ordinal + 1, 0xFF, f'Device "{lowered["label"]}"',
-                         "Remove commands it does not need.")
+            limits.count("commands_per_device", tr("commands (a sequence's copies included)"),
+                         ordinal + 1, 0xFF, limits.device(lowered["label"]),
+                         tr("Remove commands it does not need."))
             copy = {"name": command["name"], "label": command["name"], "keys": [],
                     "hidden": True, "rank": command["rank"],
                     "command_id": device << 8 | ordinal, "sends": command.get("sends", 1),
@@ -1497,11 +1502,11 @@ class Image:
                     sets.append(("other:", command["alternate_phases"]))
                 for prefix, phases in sets:
                     for phase, waveform in phases.items():
-                        limits.count(
-                            "pulse_blocks", "different pulse blocks in its code",
-                            infrared.distinct(waveform), infrared.MOST_SYMBOLS,
-                            f'Command "{command["name"]}" of device "{device["label"]}"',
-                            "Use a database code for it, or record it again.")
+                        limits.count("pulse_blocks", tr("different pulse blocks in its code"),
+                                     infrared.distinct(waveform), infrared.MOST_SYMBOLS,
+                                     tr('Command "{command}" of device "{device}"',
+                                        command=command["name"], device=device["label"]),
+                                     tr("Use a database code for it, or record it again."))
                         try:
                             spelled = dictionary.spell(waveform)
                         except ValueError as error:
@@ -1561,13 +1566,14 @@ class Image:
 
     def lay_out(self) -> bytes:
         # what sections 5, 10 and 15 count in a byte, before anything is written
-        limits.count("devices", "devices", len(self.devices), 0xFF, "The project",
-                     "Remove devices.")
-        limits.count("contexts", "activities and screens that switch (one an activity "
-                     "and its layouts, and the remote's own)", len(self.contexts), 0xFF,
-                     "The project", "Remove activities.")
-        limits.count("switch_tables", "switch tables (about two a device)",
-                     len(self.tables), 0xFF, "The project", "Use fewer devices.")
+        limits.count("devices", tr("devices"), len(self.devices), 0xFF, tr("The project"),
+                     tr("Remove devices."))
+        limits.count("contexts",
+                     tr("activities and screens that switch (one an activity and its layouts, "
+                        "and the remote's own)"), len(self.contexts), 0xFF, tr("The project"),
+                     tr("Remove activities."))
+        limits.count("switch_tables", tr("switch tables (about two a device)"),
+                     len(self.tables), 0xFF, tr("The project"), tr("Use fewer devices."))
         pieces = Pieces(self.header)
         self.pieces = pieces
         self._plan_section9()
@@ -1672,10 +1678,10 @@ class Image:
             # A code past 127 would be written in two bytes, which no Logitech 5xx image
             # does: their fonts hold at most 115 characters (a Russian 550's, codes to
             # 123, 2026-12-12), and whether the firmware reads two-byte codes is unknown.
-            limits.count("characters_per_font", "different characters in its names",
-                         len(characters), MOST_GLYPHS, f"Font {attribute + 1}",
-                         "Use fewer different letters: another alphabet in a few names "
-                         "adds many.")
+            limits.count("characters_per_font", tr("different characters in its names"),
+                         len(characters), MOST_GLYPHS, tr("Font {number}", number=attribute + 1),
+                         tr("Use fewer different letters: another alphabet in a few names adds"
+                            " many."))
             out[attribute] = {c: code for code, c in enumerate(sorted(characters), 1)}
         return out
 

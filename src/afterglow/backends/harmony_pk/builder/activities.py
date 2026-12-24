@@ -6,6 +6,7 @@ actions to run when it starts and stops, and any per-activity button overrides.
 from .actions import (_a_send, _a_setvalue, _action,
                       digit_command)
 from .codes import esc
+from ....i18n import tr
 
 VOLUME_SLOTS = ("VolumeUp", "VolumeDown", "VolumeMute")
 # Modest property set for a TV-watching activity (matches the factory VirtualTelevisionN).
@@ -112,16 +113,21 @@ def _known_activity_types(remote=None):
     return {value for _label, value in vocabulary.activity_types(remote)} | {"PowerOff"}
 
 
+def _did_you_mean(names) -> str:
+    return tr("Did you mean {names}?", names=", ".join(names))
+
+
 def _check_activity_type(value, label, remote=None):
     known = _known_activity_types(remote)
     if not known or value in known:
         return
     close = sorted(n for n in known if value[:10].lower() in n.lower())[:4]
-    model = getattr(vocabulary_profile(remote), "model", "this remote")
+    model = getattr(vocabulary_profile(remote), "model", tr("this remote"))
     raise ValueError(
-        f"Activity {label!r} is of type {value!r}, which {model} does not have."
-        + (f" Did you mean {', '.join(close)}?" if close else
-           " The types it does have are listed in its profile."))
+        tr("Activity {activity} is of type {type}, which {remote} does not have.",
+           activity=repr(label), type=repr(value), remote=model) + " "
+        + (_did_you_mean(close) if close else
+           tr("The types it does have are listed in its profile.")))
 
 
 def vocabulary_profile(remote=None):
@@ -158,9 +164,10 @@ def _check_icon(name, label):
     close = sorted(n for n in known if name.lower() in n.lower()
                    or n.lower() in name.lower())[:4]
     raise ValueError(
-        f"Button {label!r} asks for the icon {name!r}, which the remote does not have."
-        + (f" Did you mean {', '.join(close)}?" if close else
-           " See icons/buttons/ for the names it does have."))
+        tr("Button {button} asks for the icon {icon}, which the remote does not have.",
+           button=repr(label), icon=repr(name)) + " "
+        + (_did_you_mean(close) if close else
+           tr("See {folder} for the names it does have.", folder="icons/buttons/")))
 
 
 def _held_command(macro) -> bool:
@@ -469,9 +476,10 @@ def _gen_activity(act, by_id, remote=None, numerics=None):
             if atype == "channel":
                 if ctrl not in by_id:
                     raise ValueError(
-                        f"Favourite {label!r} in {act.get('label', act['id'])!r} dials a "
-                        "channel, but the activity has no control device to dial it on. "
-                        "Choose one on the activity's Devices page.")
+                        tr("Favourite {favourite} in {activity} dials a channel, but the "
+                           "activity has no control device to dial it on. Choose one on the "
+                           "activity's Devices page.", favourite=repr(label),
+                           activity=repr(act.get("label", act["id"]))))
                 if via_numeric:
                     entries.append(head + '</Channel>')          # -> dialed via control's Numeric
                 else:
@@ -479,10 +487,12 @@ def _gen_activity(act, by_id, remote=None, numerics=None):
                     names = [digit_command(by_id[ctrl], d) for d in str(payload)]
                     if any(name is None for name in names):
                         raise ValueError(
-                            f"Favourite {label!r} dials {payload} on "
-                            f"{by_id[ctrl].get('label', ctrl)!r}, which has no number keys. "
-                            "Give that device its digit commands, or set "
-                            "channels_via_numeric to dial through its <Numeric> block.")
+                            tr("Favourite {favourite} dials {channel} on {device}, which "
+                               "has no number keys. Give that device its digit commands, or "
+                               "set {setting} to dial through its {block} block.",
+                               favourite=repr(label), channel=payload,
+                               device=repr(by_id[ctrl].get("label", ctrl)),
+                               setting="channels_via_numeric", block="<Numeric>"))
                     digits = "".join(_a_send(ctrl, name, "Hold") for name in names)
                     # the key after the number: the control device's, or [device,
                     # command] for another one's (#36)

@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from html import escape
 
+from ..remotes import KEY_LABEL
+from ..i18n import later, listed, tr, translated, trn
 from ..qt.QtGui import QCursor, QKeySequence, QShortcut
 from ..qt.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton,
                              QStackedWidget, QStyle, QTabWidget, QVBoxLayout, QWidget,
@@ -40,8 +42,9 @@ from .screen_picture import ScreenPicture
 from .screen_sheet import Column, Quiet, roomy
 from .symbols import icon as symbol
 
-TITLES = {"Transport": "Transport", "Numbers": "Numbers", "Favorites": "Favourites",
-          "GameController": "Game controller", "Discs": "Discs", "Misc": "Buttons"}
+TITLES = {"Transport": later("Transport"), "Numbers": later("Numbers"),
+          "Favorites": later("Favourites"), "GameController": later("Game controller"),
+          "Discs": later("Discs"), "Misc": later("Buttons")}
 
 
 def tab_groups(existing: dict) -> dict:
@@ -64,13 +67,25 @@ def _as_dict(entry) -> dict:
 
 def slot_name(slot: str) -> str:
     """A place as people read it: SideBarLeft2 is Left 2, NumberStar is *."""
-    for side in ("Left", "Right"):
-        if slot.startswith(f"SideBar{side}"):
-            return f"{side} {slot[len('SideBar') + len(side):]}"
-    return {"NumberStar": "*", "NumberInput": "#", "FrameAdvance": "Slow",
-            "SkipBack": "Skip back", "SkipForward": "Skip forward",
-            "FastForward": "Fast forward", "DiscNext": "Next disc"}.get(
-        slot, slot.replace("Number", "") if slot.startswith("Number") else slot)
+    if slot.startswith("SideBarLeft"):
+        return tr("Left {n}", n=slot.removeprefix("SideBarLeft"))
+    if slot.startswith("SideBarRight"):
+        return tr("Right {n}", n=slot.removeprefix("SideBarRight"))
+    named = {"NumberStar": "*", "NumberInput": "#", "FrameAdvance": tr("Slow"),
+             "SkipBack": tr("Skip back"), "SkipForward": tr("Skip forward"),
+             "FastForward": tr("Fast forward"), "DiscNext": tr("Next disc")}
+    return named.get(slot) or translated(
+        slot.replace("Number", "") if slot.startswith("Number") else slot, KEY_LABEL)
+
+
+def _middle(held: str, pages: int) -> str:
+    """What a corner's middle has, and that only its first page is drawn."""
+    if pages > 1:
+        # tr: {what} is "12 buttons" or "3 favourites"
+        return trn("The middle is your {what}, {n} page; page 1 is shown.",
+                   "The middle is your {what}, {n} pages; page 1 is shown.", pages, what=held)
+    return trn("The middle is your {what}, {n} page.", "The middle is your {what}, {n} pages.",
+               pages, what=held)
 
 
 class _Full(QWidget):
@@ -84,8 +99,8 @@ class _Full(QWidget):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         head = QHBoxLayout()
-        self.back = QPushButton(symbol("arrow_back"), "Screen")
-        self.back.setToolTip("Back to the picture of the screen (Escape)")
+        self.back = QPushButton(symbol("arrow_back"), tr("Screen"))
+        self.back.setToolTip(tr("Back to the picture of the screen (Escape)"))
         self.back.clicked.connect(lambda: page.close_middle(corner))
         head.addWidget(self.back)
         self.heading = QLabel()
@@ -127,14 +142,14 @@ class ActivityTabsPage(QWizardPage):
         self._changed = False
         self._participating = None
         self._defaults: dict = {}
-        self.setTitle("Screen buttons")
+        self.setTitle(tr("Screen buttons"))
         self.setSubTitle(
-            f"The {remote.model} shows an activity as up to four screens, picked with the "
-            "icons in the corners of its display.")
+            tr("The {model} shows an activity as up to four screens, picked with the icons in the "
+               "corners of its display.", model=remote.model))
         layout = QVBoxLayout(self)
 
         opens = QHBoxLayout()
-        opens.addWidget(QLabel("Opens on:"))
+        opens.addWidget(QLabel(tr("Opens on:")))
         self.start = QComboBox()
         self.start.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         opens.addWidget(self.start)
@@ -177,7 +192,8 @@ class ActivityTabsPage(QWizardPage):
         self.start.currentIndexChanged.connect(self._start_changed)
 
     def _corner_name(self, corner) -> str:
-        return (self.model.get("corners") or {}).get(str(corner)) or f"Corner {corner}"
+        named = (self.model.get("corners") or {}).get(str(corner))
+        return translated(named) if named else tr("Corner {number}", number=corner)
 
     def opening_size(self) -> QSize:
         """The room this section asks the editor to open with (SectionDialog): the
@@ -192,7 +208,7 @@ class ActivityTabsPage(QWizardPage):
         tabs = self._corners[corner]
         shown = next((tab for tab in tabs if self._on[tab["group"]]), None)
         return self.screen_title(shown) if shown else \
-            f"{self._corner_name(corner)}: Nothing"
+            tr("{corner}: Nothing", corner=self._corner_name(corner))
 
     def _index_of(self, corner) -> int:
         return list(self._corners).index(corner)
@@ -200,8 +216,8 @@ class ActivityTabsPage(QWizardPage):
     def screen_title(self, tab: dict) -> str:
         """A screen by its corner, as an owner finds it: "Top left: Transport"."""
         corner = (self.model.get("corners") or {}).get(str(tab.get("corner")))
-        name = TITLES.get(tab["group"], tab["group"])
-        return f"{corner}: {name}" if corner else name
+        name = translated(TITLES.get(tab["group"], tab["group"]))
+        return f"{translated(corner)}: {name}" if corner else name
 
     # - The middles that are lists of their own -----------------------------------
     def _make_misc(self):
@@ -232,16 +248,17 @@ class ActivityTabsPage(QWizardPage):
         above = QWidget()
         row = QHBoxLayout(above)
         row.setContentsMargins(0, 0, 0, 0)
-        row.addWidget(QLabel("Shows:"))
+        row.addWidget(QLabel(tr("Shows:")))
         shows = QComboBox()
         required = any(tab.get("required") for tab in tabs)
         if not required:
-            shows.addItem("Nothing", None)
+            shows.addItem(tr("Nothing"), None)
         for tab in tabs:
-            shows.addItem(TITLES.get(tab["group"], tab["group"]), tab["group"])
+            shows.addItem(translated(TITLES.get(tab["group"], tab["group"])), tab["group"])
         if required:
             shows.setEnabled(False)
-            shows.setToolTip(next(tab.get("required_note") or "The remote needs this screen."
+            shows.setToolTip(next(translated(tab.get("required_note")
+                                             or later("The remote needs this screen."))
                                   for tab in tabs if tab.get("required")))
         current = next((tab["group"] for tab in tabs if self._on[tab["group"]]), None)
         shows.setCurrentIndex(max(0, shows.findData(current)))
@@ -335,17 +352,17 @@ class ActivityTabsPage(QWizardPage):
         picture.setVisible(tab is not None)
         edit.hide()
         said = ""
-        drag = "Drag a side-bar place onto another to swap them."
-        side = (f"Click a side-bar place to change it. {drag} "
+        drag = tr("Drag a side-bar place onto another to swap them.")
+        side = (tr("Click a side-bar place to change it.") + f" {drag} "
                 if tab is not None and tab.get("side_bars", True) else "")
         if tab is None:
-            said = "This corner shows nothing."
+            said = tr("This corner shows nothing.")
             hint.setText("")
             if corner in self._moved and self.start.currentData() != self._moved[corner]:
-                was = TITLES.get(self._moved[corner], self._moved[corner])
-                hint.setText(f"The activity opened on {was}, which this corner no longer "
-                             f"shows: it now opens on "
-                             f"{self.start.currentText() or 'no screen'}.")
+                was = translated(TITLES.get(self._moved[corner], self._moved[corner]))
+                hint.setText(tr("The activity opened on {was}, which this corner no longer shows: "
+                                "it now opens on {now}.", was=was,
+                                now=self.start.currentText() or tr("no screen")))
         elif group == "Misc" and self._misc is not None:
             entries = self._misc.get_buttons()
             picture.show_page(entries, self._misc.sheet.grid, self._misc.sheet.describe,
@@ -353,13 +370,15 @@ class ActivityTabsPage(QWizardPage):
             count = sum(entry is not None for entry in entries)
             gaps = len(entries) - count
             pages = self._misc.sheet.pages()
-            what = (f"your {count} button{'s' * (count != 1)}"
-                    + (f" and {gaps} empty place{'s' * (gaps != 1)}" if gaps else "")
-                    + f", {pages} page{'s' * (pages != 1)}") if entries else \
-                "empty: no buttons yet"
-            hint.setText(f"{side}The middle is "
-                         f"{what}" + ("; page 1 is shown." if pages > 1 else "."))
-            edit.setText("Edit the buttons...")
+            if not entries:
+                what = tr("The middle is empty: no buttons yet.")
+            else:
+                held = trn("{n} button", "{n} buttons", count)
+                if gaps:
+                    held = listed([held, trn("{n} empty place", "{n} empty places", gaps)])
+                what = _middle(held, pages)
+            hint.setText(side + what)
+            edit.setText(tr("Edit the buttons..."))
             edit.show()
         elif tab.get("channels") and self.favourites is not None:
             entries = self.favourites.get_buttons()
@@ -367,23 +386,23 @@ class ActivityTabsPage(QWizardPage):
             picture.show_page(entries, self.favourites.sheet.grid,
                               self.favourites.describe, pages)
             count = len(entries)
-            hint.setText(f"{side}The middle is "
-                         + (f"your {count} favourite{'s' * (count != 1)}, {pages} "
-                            f"page{'s' * (pages != 1)}"
-                            + ("; page 1 is shown." if pages > 1 else ".") if count else
-                            "your favourites: none yet."))
-            edit.setText("Edit the favourites...")
+            hint.setText(side + (
+                _middle(trn("{n} favourite", "{n} favourites", count), pages) if count else
+                tr("The middle is your favourites: none yet.")))
+            edit.setText(tr("Edit the favourites..."))
             edit.show()
         else:
             rows, said = self._layout(tab)
             if rows:
                 picture.show_places(rows)
             else:
-                picture.show_note("The remote shows nothing here.")
+                picture.show_note(tr("The remote shows nothing here."))
             draws = tab.get("draws", ("label", "icon"))
-            hint.setText("Click a place to change what it sends; the remote draws these "
-                         "buttons itself" + (", with your label" if "label" in draws
-                                             else "") + f". {drag}")
+            hint.setText((
+                tr("Click a place to change what it sends; the remote draws these buttons itself, "
+                   "with your label.") if "label" in draws else
+                tr("Click a place to change what it sends; the remote draws these buttons itself."))
+                + f" {drag}")
         note.setText(said)
         note.setVisible(bool(said))
         picture.refresh()
@@ -424,8 +443,9 @@ class ActivityTabsPage(QWizardPage):
             full.set_heading("")          # its own line under this one counts them
         else:
             count, pages = len(self.favourites.get_buttons()), self.favourites.pages()
-            full.set_heading(f"{count} on {pages} page{'s' * (pages != 1)}" if count
-                             else "none yet")
+            # tr: how many favourites, and on how many pages: "12 on 2 pages"
+            full.set_heading(trn("{count} on {n} page", "{count} on {n} pages", pages,
+                                 count=count) if count else tr("none yet"))
 
     # - A place's face, words and menu ---------------------------------------------
     def _place_name(self, group, slot: str) -> str:
@@ -463,17 +483,16 @@ class ActivityTabsPage(QWizardPage):
         own = entry is not None and not entry.get("blank")
         said = self.describe(entry) if own else (
             self.describe(default) if entry is None and default is not None else None)
-        how = "set here" if own else "the main device's own"
+        how = tr("set here") if own else tr("the main device's own")
         name = self._place_name(group, slot)
-        return f"{name}: " + (f"{said} - {how}" if said else
-                             f"nothing; {self._unset(group, slot)}")
+        return f"{name}: " + (f"{said} - {how}" if said else self._unset(group, slot))
 
     def _unset(self, group, slot: str) -> str:
         """What the remote does with a place that sends nothing."""
         tab = self._tab_of.get(group) or {}
         if tab.get("unset") == "left out" and not slot.startswith("SideBar"):
-            return "the remote leaves it off the screen"
-        return "the remote dims it"
+            return tr("nothing; the remote leaves it off the screen")
+        return tr("nothing; the remote dims it")
 
     def _place_menu(self, corner, slot: str):
         group = self._group(corner)
@@ -491,12 +510,13 @@ class ActivityTabsPage(QWizardPage):
         title.setEnabled(False)
         menu.addAction(title)
         menu.addSeparator()
-        change = menu.addAction("Set..." if empty else "Send something else...")
-        clear = menu.addAction("Nothing")
+        change = menu.addAction(tr("Set...") if empty else tr("Send something else..."))
+        clear = menu.addAction(tr("Nothing"))
         clear.setEnabled(not empty)
         back = None
         if default is not None and entry is not None:
-            back = menu.addAction(f"Back to default ({self.describe(default)})")
+            back = menu.addAction(tr("Back to default ({does})",
+                                     does=self.describe(default)))
         picture = self._pictures[corner]
         chosen = menu.exec(picture.menu_point(slot, menu.sizeHint().width())
                            if picture.isVisible() else QCursor.pos())
@@ -525,9 +545,9 @@ class ActivityTabsPage(QWizardPage):
             return rows, ""
         if "layouts" not in tab:
             return [], ""
-        return [], (f"The remote shows this screen empty: it draws a pad only for a main "
-                    f"device whose model is an Xbox or a PlayStation, and this "
-                    f"activity's is {model or 'not set'}. The side bars still work.")
+        return [], tr("The remote shows this screen empty: it draws a pad only for a main device "
+                      "whose model is an Xbox or a PlayStation, and this activity's is {model}. "
+                      "The side bars still work.", model=model or tr("not set"))
 
     def set_main_device(self, device_id):
         """The activity's main device, as its Devices page now says: the defaults and
@@ -676,7 +696,7 @@ class ActivityTabsPage(QWizardPage):
         device sends it, which is what every default is."""
         if entry.get("macro"):
             steps = len(entry["macro"])
-            return f"{steps} step{'s' * (steps != 1)}"
+            return trn("{n} step", "{n} steps", steps)
         if brief and entry.get("device") == self._control:
             return str(entry.get("command"))
         name = next((d.get("label", "?") for d in self.devices
@@ -699,8 +719,10 @@ class ActivityTabsPage(QWizardPage):
         hidden = count and not any(self._on[tab["group"]] for tab in self.model["tabs"]
                                    if tab.get("channels"))
         self._favourites_warning.setText(
-            f"This activity has {count} favourite{'s' * (count != 1)}, which the remote "
-            "shows only when this corner shows Favourites. They are kept." if hidden
+            trn("This activity has {n} favourite, which the remote shows only when this corner "
+                "shows Favourites. They are kept.",
+                "This activity has {n} favourites, which the remote shows only when this corner "
+                "shows Favourites. They are kept.", count) if hidden
             else "")
         self._favourites_warning.setVisible(bool(hidden))
 

@@ -18,17 +18,44 @@ from __future__ import annotations
 
 import threading
 
+from ..i18n import later, tr, translated
+
 # How each operation reads in "the remote is busy: ..."
 WORDS = {
-    "write": "writing a configuration",
-    "build": "building the configuration it is about to write",
-    "export": "building a configuration file",
-    "read": "reading the configuration",
-    "identify": "checking the connection",
-    "flash": "writing a configuration file",
-    "learn": "learning a command",
-    "pair": "pairing a blaster",
-    "driver": "changing the USB driver",
+    # tr: after "the remote is busy:", as are the eight that follow
+    "write": later("writing a configuration"),
+    "build": later("building the configuration it is about to write"),
+    "export": later("building a configuration file"),
+    "read": later("reading the configuration"),
+    "identify": later("checking the connection"),
+    "flash": later("writing a configuration file"),
+    "learn": later("learning a command"),
+    "pair": later("pairing a blaster"),
+    "driver": later("changing the USB driver"),
+}
+
+# and as the window says it: when something waits for it, and when a second is asked for
+DOING = {
+    "write": later("Afterglow is writing a configuration."),
+    "build": later("Afterglow is building the configuration it is about to write."),
+    "export": later("Afterglow is building a configuration file."),
+    "read": later("Afterglow is reading the configuration."),
+    "identify": later("Afterglow is checking the connection."),
+    "flash": later("Afterglow is writing a configuration file."),
+    "learn": later("Afterglow is learning a command."),
+    "pair": later("Afterglow is pairing a blaster."),
+    "driver": later("Afterglow is changing the USB driver."),
+}
+ALREADY = {
+    "write": later("Afterglow is already writing a configuration."),
+    "build": later("Afterglow is already building the configuration it is about to write."),
+    "export": later("Afterglow is already building a configuration file."),
+    "read": later("Afterglow is already reading the configuration."),
+    "identify": later("Afterglow is already checking the connection."),
+    "flash": later("Afterglow is already writing a configuration file."),
+    "learn": later("Afterglow is already learning a command."),
+    "pair": later("Afterglow is already pairing a blaster."),
+    "driver": later("Afterglow is already changing the USB driver."),
 }
 
 _lock = threading.Lock()
@@ -45,6 +72,17 @@ class Busy(RuntimeError):
 
 def describe(operation: str | None) -> str:
     return WORDS.get(operation or "", operation or "")
+
+
+def doing(operation: str | None) -> str:
+    """What holds the remote, as a sentence for the window."""
+    return translated(DOING.get(operation or "", ""))
+
+
+def refused(operation: str | None) -> str:
+    """That nothing was started, as a remote operation's own outcome."""
+    return tr("the remote is busy: {what}. Nothing was started.",
+              what=translated(WORDS.get(operation or "", "")))
 
 
 def take(operation: str, owner) -> None:
@@ -80,6 +118,6 @@ def holder():
 def say_busy(parent, exc: Busy) -> None:
     """Tell the person, in a box, why nothing started."""
     from ..qt.QtWidgets import QMessageBox
-    QMessageBox.information(parent, "The remote is busy",
-                            f"Afterglow is already {describe(exc.operation)}. Wait for it "
-                            "to finish; nothing was started.")
+    QMessageBox.information(parent, tr("The remote is busy"),
+                            translated(ALREADY.get(exc.operation, "")) + " "
+                            + tr("Wait for it to finish; nothing was started."))

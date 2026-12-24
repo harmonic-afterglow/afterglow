@@ -10,6 +10,7 @@ import os
 import shutil
 import xml.etree.ElementTree as ET
 
+from ....i18n import tr
 from .... import cancel, project_devices
 from ....preferences import apply as apply_preferences
 from ..rf import apply_rf_setting
@@ -173,11 +174,12 @@ def _check_unique_ids(specs, activities):
         for ident in clashes:
             labels = [item.get("label", "?") for item in items
                       if str(item.get("id")) == ident]
-            named.append(f"{ident} is shared by {', '.join(repr(l) for l in labels)}")
-        plural = "activities" if kind == "activity" else "devices"
-        raise ValueError(
-            f"Two or more {plural} share an id, and the remote would keep only one of "
-            "each:\n  " + "\n  ".join(named))
+            named.append(tr("{id} is shared by {names}", id=ident,
+                            names=", ".join(repr(label) for label in labels)))
+        said = tr("Two or more activities share an id, and the remote would keep only one "
+                  "of each:") if kind == "activity" else \
+            tr("Two or more devices share an id, and the remote would keep only one of each:")
+        raise ValueError(said + "\n  " + "\n  ".join(named))
 
 
 def _repair_scaffold_line_endings(work) -> None:
@@ -331,10 +333,11 @@ def build(specs, work, request: BuildRequest | None = None):
         from .... import limits
         # SsIr.bin counts its tables in a byte: one a device, one more for each 255
         # sequences past its first (two a command, its press and its hold)
-        limits.count("sequence_tables", "tables of recorded sequences (one a device, one "
-                     "more for every 128 commands past its first 127)", len(device_sequences),
-                     0xFF, "The project", "Use fewer devices, or fewer commands on the "
-                     "largest ones.")
+        limits.count("sequence_tables",
+                     tr("tables of recorded sequences (one a device, one more for every 128 "
+                        "commands past its first 127)"), len(device_sequences), 0xFF,
+                     tr("The project"),
+                     tr("Use fewer devices, or fewer commands on the largest ones."))
         raw_entries, block_order, protocol_entries = [], [], ""
     else:
         # Recorded waveforms: carry only the ones the devices actually use, renumbered

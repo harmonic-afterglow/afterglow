@@ -14,6 +14,7 @@ kept as it was; untouched, nothing about it changes.
 """
 from __future__ import annotations
 
+from ..i18n import later, tr, translated
 from ..qt.QtCore import Qt
 from ..qt.QtWidgets import (
     QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QGroupBox,
@@ -23,16 +24,16 @@ from ..qt.QtWidgets import (
 )
 
 NONE, DIRECT, CYCLE = "none", "direct", "cycle"
-NO_COMMAND = "(none)"
+NO_COMMAND = later("(none)")
 # the name an input was loaded with, on its row: a rename or a removal is followed into
 # the activities that switch to it (DevicesTab.edit_device)
 ORIGINAL = Qt.ItemDataRole.UserRole + 1
 # An input reached by a sequence or through another state is kept as it is; it is shown
 # but not offered for editing, because one command cannot say what it does. It says what
 # it does instead ("Screen: HDMI2"), which "(kept as imported)" did not.
-KEPT = "(kept as imported)"
-KEPT_TIP = ("Read from the remote's file as more than one step, and kept as it is: one "
-            "command here cannot say it. What it does: {steps}")
+KEPT = later("(kept as imported)")
+KEPT_TIP = later("Read from the remote's file as more than one step, and kept as it is: one "
+                 "command here cannot say it. What it does: {steps}")
 
 
 def describe_steps(selection) -> str:
@@ -47,8 +48,8 @@ def describe_steps(selection) -> str:
         elif isinstance(step, dict) and isinstance(step.get("command"), str):
             words.append(step["command"].removesuffix(" (press)"))
         elif isinstance(step, dict) and step.get("delay_ms"):
-            words.append(f"wait {step['delay_ms'] / 1000:g} s")
-    return ", ".join(words) or KEPT
+            words.append(tr("wait {seconds} s", seconds=f"{step['delay_ms'] / 1000:g}"))
+    return ", ".join(words) or translated(KEPT)
 
 
 def _row_command(selection) -> str | None:
@@ -69,18 +70,18 @@ class DeviceInputsPage(QWizardPage):
     def __init__(self, existing: dict, commands, parent=None):
         """`commands` returns the device's command names as they are right now."""
         super().__init__(parent)
-        self.setTitle("Inputs")
-        self.setSubTitle("How this device is switched to an input, and how it takes "
-                         "channel numbers.")
+        self.setTitle(tr("Inputs"))
+        self.setSubTitle(tr("How this device is switched to an input, and how it takes channel "
+                            "numbers."))
         self._commands = commands
         self.inputs_touched = self.numeric_touched = False
         layout = QVBoxLayout(self)
 
         self.mode_group = QButtonGroup(self)
         self.modes = {}
-        for mode, text in ((NONE, "It has no inputs to switch"),
-                           (DIRECT, "Each input has its own command"),
-                           (CYCLE, "One command steps through the inputs in order")):
+        for mode, text in ((NONE, tr("It has no inputs to switch")),
+                           (DIRECT, tr("Each input has its own command")),
+                           (CYCLE, tr("One command steps through the inputs in order"))):
             button = QRadioButton(text)
             self.modes[mode] = button
             self.mode_group.addButton(button)
@@ -92,7 +93,7 @@ class DeviceInputsPage(QWizardPage):
         direct = QVBoxLayout(self.direct)
         direct.setContentsMargins(20, 0, 0, 0)
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Input", "Command", "Is an app"])
+        self.table.setHorizontalHeaderLabels([tr("Input"), tr("Command"), tr("Is an app")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         # as wide as the name: an imported input's steps are said there ("Screen: HDMI2")
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -100,18 +101,19 @@ class DeviceInputsPage(QWizardPage):
         # waits the Timing section's "Apps ready after switching on" before the first after
         # power-on. Not an edit of the inputs, so an imported Input state stays as it was.
         self.table.horizontalHeaderItem(2).setToolTip(
-            "One of the TV's own apps, such as Netflix: after the TV comes on, the remote "
-            "waits until its apps are ready before choosing it.")
+            tr("One of the TV's own apps, such as Netflix: after the TV comes on, the remote waits "
+               "until its apps are ready before choosing it."))
         self.table.itemChanged.connect(self._touch_inputs)
         direct.addWidget(self.table)
-        app_note = QLabel("Is an app: an input that is one of the device's own apps, such "
-                          "as Netflix on a TV. The remote waits until the apps are ready "
-                          "after switching the device on (Timing) before choosing it.")
+        app_note = QLabel(tr("Is an app: an input that is one of the device's own apps, such as "
+                             "Netflix on a TV. The remote waits until the apps are ready after "
+                             "switching the device on (Timing) before choosing it."))
         app_note.setWordWrap(True)
         app_note.setStyleSheet("color: gray;")
         direct.addWidget(app_note)
         row = QHBoxLayout()
-        for text, slot in (("Add input", self._add_direct), ("Remove", self._remove_direct)):
+        for text, slot in ((tr("Add input"), self._add_direct),
+                           (tr("Remove"), self._remove_direct)):
             button = QPushButton(text)
             button.clicked.connect(slot)
             row.addWidget(button)
@@ -128,7 +130,8 @@ class DeviceInputsPage(QWizardPage):
         self.values.model().rowsMoved.connect(self._touch_inputs)
         self.values.itemChanged.connect(self._touch_inputs)
         buttons = QHBoxLayout()
-        for text, slot in (("Add", self._add_value), ("Remove", self._remove_value)):
+        for text, slot in ((tr("Add"), self._add_value),
+                           (tr("Remove"), self._remove_value)):
             button = QPushButton(text)
             button.clicked.connect(slot)
             buttons.addWidget(button)
@@ -136,39 +139,39 @@ class DeviceInputsPage(QWizardPage):
         values = QVBoxLayout()
         values.addWidget(self.values)
         values.addLayout(buttons)
-        explain = QLabel("In the order one press moves through them. The remote counts "
-                         "presses to reach an input, so the order has to be the device's.")
+        explain = QLabel(tr("In the order one press moves through them. The remote counts presses "
+                            "to reach an input, so the order has to be the device's."))
         explain.setWordWrap(True)
         explain.setStyleSheet("color: gray;")
         values.addWidget(explain)
-        cycle.addRow("Inputs:", values)
+        cycle.addRow(tr("Inputs:"), values)
         self.next_combo, self.prev_combo = QComboBox(), QComboBox()
         for combo in (self.next_combo, self.prev_combo):
             combo.currentIndexChanged.connect(self._touch_inputs)
-        cycle.addRow("Next input:", self.next_combo)
-        cycle.addRow("Previous input:", self.prev_combo)
+        cycle.addRow(tr("Next input:"), self.next_combo)
+        cycle.addRow(tr("Previous input:"), self.prev_combo)
         self.cycle_delay = QSpinBox()
         self.cycle_delay.setRange(0, 10000)
         self.cycle_delay.setSuffix(" ms")
         self.cycle_delay.valueChanged.connect(self._touch_inputs)
-        cycle.addRow("Wait between presses:", self.cycle_delay)
+        cycle.addRow(tr("Wait between presses:"), self.cycle_delay)
         layout.addWidget(self.cycle)
 
         # channel numbers
-        numbers = QGroupBox("Channel numbers")
+        numbers = QGroupBox(tr("Channel numbers"))
         form = QFormLayout(numbers)
-        self.numeric = QCheckBox("Takes channel numbers on its number keys")
+        self.numeric = QCheckBox(tr("Takes channel numbers on its number keys"))
         self.numeric.toggled.connect(self._touch_numeric)
         form.addRow(self.numeric)
         self.fixed = QSpinBox()
         self.fixed.setRange(0, 6)
-        self.fixed.setSpecialValueText("as typed")
-        self.fixed.setToolTip("Pad to this many digits: with 2, channel 7 is sent as 07")
+        self.fixed.setSpecialValueText(tr("as typed"))
+        self.fixed.setToolTip(tr("Pad to this many digits: with 2, channel 7 is sent as 07"))
         self.fixed.valueChanged.connect(self._touch_numeric)
-        form.addRow("Always send this many digits:", self.fixed)
+        form.addRow(tr("Always send this many digits:"), self.fixed)
         self.finish = QComboBox()
         self.finish.currentIndexChanged.connect(self._touch_numeric)
-        form.addRow("Then press:", self.finish)
+        form.addRow(tr("Then press:"), self.finish)
         self.numeric_note = QLabel()
         self.numeric_note.setWordWrap(True)
         self.numeric_note.setStyleSheet("color: gray;")
@@ -182,20 +185,20 @@ class DeviceInputsPage(QWizardPage):
     def take_power(self, power: QWidget):
         """Show the device's power commands at the top: switching a device on and
         choosing its input are what an activity does with it, so they sit together."""
-        self.setTitle("Power & inputs")
-        self.setSubTitle("How this device is switched on and off, how it is switched "
-                         "to an input, and how it takes channel numbers.")
-        box = QGroupBox("Power")
+        self.setTitle(tr("Power & inputs"))
+        self.setSubTitle(tr("How this device is switched on and off, how it is switched to an "
+                            "input, and how it takes channel numbers."))
+        box = QGroupBox(tr("Power"))
         layout = QVBoxLayout(box)
         layout.addWidget(power)
-        explain = QLabel("Separate on and off commands let an activity switch the "
-                         "device on without switching an already-on one off. A device "
-                         "with one power button has only a toggle.")
+        explain = QLabel(tr("Separate on and off commands let an activity switch the device on "
+                            "without switching an already-on one off. A device with one power "
+                            "button has only a toggle."))
         explain.setWordWrap(True)
         explain.setStyleSheet("color: gray;")
         layout.addWidget(explain)
         self.layout().insertWidget(0, box)
-        heading = QLabel("<b>Inputs</b>")
+        heading = QLabel("<b>" + tr("Inputs") + "</b>")
         self.layout().insertWidget(1, heading)
 
     def load(self, device: dict) -> None:
@@ -237,8 +240,8 @@ class DeviceInputsPage(QWizardPage):
                      else None)
         imported = isinstance(numeric, dict) and "digits" in numeric
         self.numeric_note.setText(
-            "Imported with its own digit actions; those are kept unless you change "
-            "something here." if imported else "")
+            tr("Imported with its own digit actions; those are kept unless you change something "
+               "here.") if imported else "")
         self._loaded_inputs = list(dict.fromkeys(
             [entry[0] for entry in inputs if entry] + list(cycle.get("values") or [])))
         self.inputs_touched = self.numeric_touched = False
@@ -268,7 +271,7 @@ class DeviceInputsPage(QWizardPage):
             current = moved.get(current, current)
             combo.blockSignals(True)
             combo.clear()
-            combo.addItem(NO_COMMAND, None)
+            combo.addItem(translated(NO_COMMAND), None)
             for name in names:
                 combo.addItem(name, name)
             self._select(combo, current)
@@ -280,7 +283,7 @@ class DeviceInputsPage(QWizardPage):
                 current = moved.get(current, current)
                 widget.blockSignals(True)
                 widget.clear()
-                widget.addItem(NO_COMMAND, None)
+                widget.addItem(translated(NO_COMMAND), None)
                 for name in names:
                     widget.addItem(name, name)
                 self._select(widget, current)
@@ -312,14 +315,14 @@ class DeviceInputsPage(QWizardPage):
         if selection is not None and command is None:
             what = describe_steps(selection)
             kept = QTableWidgetItem(what)
-            kept.setToolTip(KEPT_TIP.format(steps=what))
+            kept.setToolTip(translated(KEPT_TIP, steps=what))
             kept.setData(256, selection)
             kept.setFlags(kept.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.table.setItem(row, 1, kept)
             return
         combo = QComboBox()
         # "(none)" first: an input without a command must not take the first one
-        combo.addItem(NO_COMMAND, None)
+        combo.addItem(translated(NO_COMMAND), None)
         for option in dict.fromkeys(self._commands() or []):
             combo.addItem(option, option)
         self._select(combo, command)
@@ -481,7 +484,7 @@ class DeviceInputsPage(QWizardPage):
         problem = self.problem()
         if problem:
             from ..qt.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Inputs", problem)
+            QMessageBox.warning(self, tr("Inputs"), problem)
         return problem is None
 
     def problem(self) -> str | None:
@@ -489,8 +492,8 @@ class DeviceInputsPage(QWizardPage):
         if self._mode() == CYCLE and self.inputs_touched:
             cycle = self.cycle_spec()
             if not cycle.get("next") and not cycle.get("previous"):
-                return "Choose the command that steps to the next input."
+                return tr("Choose the command that steps to the next input.")
             if not cycle["values"]:
-                return ("List the inputs in the order the device steps through them: "
-                        "the remote counts presses to reach one, and cannot without them.")
+                return tr("List the inputs in the order the device steps through them: the remote "
+                          "counts presses to reach one, and cannot without them.")
         return None

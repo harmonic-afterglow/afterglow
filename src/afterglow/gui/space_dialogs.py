@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ..i18n import tr, trc
 from ..qt.QtCore import Qt
 from ..qt.QtGui import QColor, QPalette
 from ..qt.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox,
@@ -48,12 +49,14 @@ class OverSafeDialog(QDialog):
             label.setWordWrap(True)
             label.setFixedWidth(440)
             column.addWidget(label)
-        self.tick = QCheckBox(f"I understand, {action} anyway")
+        self.tick = QCheckBox(tr("I understand, flash anyway") if action == "flash" else
+                              tr("I understand, save anyway"))
         _visible_box(self.tick)
         column.addSpacing(4)
         column.addWidget(self.tick)
         buttons = QDialogButtonBox()
-        self.go = buttons.addButton(action.capitalize(),
+        self.go = buttons.addButton(trc("a button", "Flash") if action == "flash"
+                                    else tr("Save"),
                                     QDialogButtonBox.ButtonRole.AcceptRole)
         cancel = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
         cancel.setDefault(True)

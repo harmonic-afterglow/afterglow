@@ -1,4 +1,5 @@
 """Small reusable Qt presentation helpers."""
+from ..i18n import tr
 from ..qt.QtCore import QEvent, QObject, Qt
 from ..qt.QtWidgets import (QComboBox, QCompleter, QFormLayout, QFrame, QLabel,
                              QProxyStyle, QStyle,
@@ -254,6 +255,18 @@ def bold_label(text: str, size: int | None = None) -> QLabel:
     return label
 
 
+def whole_text(field, most: int = 360) -> None:
+    """Make a small dialog's field wide enough for what it shows - a combo's entries, a
+    line's grey hint - in any language, up to `most`."""
+    line = field.lineEdit() if isinstance(field, QComboBox) else field
+    texts = [line.placeholderText()] if line is not None else []
+    if isinstance(field, QComboBox):
+        texts += [field.itemText(at) for at in range(field.count())]
+    wide = max((field.fontMetrics().horizontalAdvance(text) for text in texts), default=0)
+    beside = 44 if isinstance(field, QComboBox) else 16         # its frame, and the arrow
+    field.setMinimumWidth(min(wide + beside, most))
+
+
 class FilterCombo(QComboBox):
     """A combo box that can be typed into to narrow a long list.
 
@@ -282,7 +295,7 @@ class FilterCombo(QComboBox):
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.setCompleter(completer)
-        self.lineEdit().setPlaceholderText("type to filter...")
+        self.lineEdit().setPlaceholderText(tr("type to filter..."))
 
     def set_items(self, items):
         """`items` is [(text, data)] or [(text, data, icon)]."""

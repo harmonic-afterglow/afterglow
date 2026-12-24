@@ -17,6 +17,9 @@ import shutil
 import tempfile
 import time
 
+from . import i18n
+from .i18n import later, listed, tr, translated
+
 REMOTE_IDS = ("VID_046D&PID_C11F",)       # Harmony 900, 1000 and 1100
 WINUSB = "WINUSB"
 INSTALL, RESTORE = "install", "restore"
@@ -143,15 +146,15 @@ def _run_helper(*arguments: str) -> str:
     import subprocess
     helper = helper_path()
     if helper is None:
-        raise DriverError("This copy of Afterglow has no Windows 7 driver installer in it; "
-                          "the Windows 7 download has.")
+        raise DriverError(tr("This copy of Afterglow has no Windows 7 driver installer in it; "
+                             "the Windows 7 download has."))
     done = subprocess.run([helper, *arguments], capture_output=True, text=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     said = (done.stdout or done.stderr).strip()
     if done.returncode == 2:
-        raise DriverError("Windows was told not to install the driver. To turn direct "
-                          "access on, choose \"Install this driver software anyway\" "
-                          "when Windows asks.")
+        raise DriverError(tr("Windows was told not to install the driver. To turn direct "
+                             "access on, choose \"Install this driver software anyway\" "
+                             "when Windows asks."))
     if done.returncode:
         from .problems import say
         raise DriverError(say("driver.installer_failed"),
@@ -309,10 +312,10 @@ def _failed(step: str, ctypes) -> DriverError:
     code is most likely Afterglow's doing, and the code goes with the report."""
     code = ctypes.get_last_error()
     if code == 5:                                              # ERROR_ACCESS_DENIED
-        return DriverError("Windows refused permission. Try again and accept the "
-                           "administrator prompt.")
+        return DriverError(tr("Windows refused permission. Try again and accept the "
+                              "administrator prompt."))
     from .problems import say
-    return DriverError(say("driver.windows_failed", step=step),
+    return DriverError(say("driver.windows_failed", step=translated(step)),
                        details=f"Windows error {code} trying to {step}")
 
 
@@ -322,7 +325,9 @@ def _each_remote(api):
     handle = api.setupapi.SetupDiGetClassDevsW(None, "USB", None,
                                                DIGCF_PRESENT | DIGCF_ALLCLASSES)
     if not handle or handle == INVALID_HANDLE:
-        raise _failed("list the USB devices", ctypes)
+        # tr: such a step is put into "Windows could not {step}, so the remote's connection
+        # was not changed"
+        raise _failed(later("list the USB devices"), ctypes)
     try:
         index = 0
         while True:
@@ -375,14 +380,22 @@ def needs_switch(found=None) -> bool:
     return any(remote["service"].upper() != WINUSB for remote in found)
 
 
+LOGITECH = later("Logitech's driver")
+
+
 def describe(remote: dict) -> str:
+    """How the remote is connected, in words for the user."""
+    return translated(connection(remote))
+
+
+def connection(remote: dict) -> str:
     """How the remote is connected, in words for the user."""
     service = remote["service"].upper()
     if service == WINUSB:
-        return "direct access"
+        return later("direct access")
     if "USBLAN" in service:
-        return "Logitech's driver"
-    return "another driver" if service else "no driver"
+        return LOGITECH
+    return later("another driver") if service else later("no driver")
 
 
 def _bind(api, handle, dev, ident) -> None:
@@ -391,7 +404,7 @@ def _bind(api, handle, dev, ident) -> None:
     klass = (_USB_DEVICE_CLASS + "\0").encode("utf-16-le")
     if not api.setupapi.SetupDiSetDeviceRegistryPropertyW(
             handle, ctypes.byref(dev), SPDRP_CLASSGUID, klass, len(klass)):
-        raise _failed("prepare the remote", ctypes)
+        raise _failed(later("prepare the remote"), ctypes)
     import uuid
     guid = uuid.UUID(_USB_DEVICE_CLASS)
     dev.ClassGuid = api.GUID.from_buffer_copy(guid.bytes_le)
@@ -399,11 +412,11 @@ def _bind(api, handle, dev, ident) -> None:
     driver = _generic_winusb(api, handle, dev)
     if not api.setupapi.SetupDiSetSelectedDriverW(handle, ctypes.byref(dev),
                                                   ctypes.byref(driver)):
-        raise _failed("switch the remote", ctypes)
+        raise _failed(later("switch the remote"), ctypes)
     reboot = api.wintypes.BOOL()
     if not api.newdev.DiInstallDevice(None, handle, ctypes.byref(dev), ctypes.byref(driver),
                                       0, ctypes.byref(reboot)):
-        raise _failed("switch the remote", ctypes)
+        raise _failed(later("switch the remote"), ctypes)
 
 
 def _hardware_ids(api, handle, dev, driver) -> list[str]:
@@ -435,16 +448,16 @@ def _generic_winusb(api, handle, dev):
     params.cbSize = ctypes.sizeof(params)
     if not api.setupapi.SetupDiGetDeviceInstallParamsW(handle, target,
                                                        ctypes.byref(params)):
-        raise _failed("prepare the remote", ctypes)
+        raise _failed(later("prepare the remote"), ctypes)
     params.Flags |= DI_ENUMSINGLEINF
     params.FlagsEx |= DI_FLAGSEX_ALLOWEXCLUDEDDRVS
     params.DriverPath = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "INF",
                                      "winusb.inf")
     if not api.setupapi.SetupDiSetDeviceInstallParamsW(handle, target,
                                                        ctypes.byref(params)):
-        raise _failed("prepare the remote", ctypes)
+        raise _failed(later("prepare the remote"), ctypes)
     if not api.setupapi.SetupDiBuildDriverInfoList(handle, target, SPDIT_CLASSDRIVER):
-        raise _failed("find its own USB driver", ctypes)
+        raise _failed(later("find its own USB driver"), ctypes)
 
     seen = []
     index = 0
@@ -464,9 +477,9 @@ def _generic_winusb(api, handle, dev):
     import logging
     logging.getLogger(__name__).warning("winusb.inf offered: %s", listed)
     from .problems import REPORT
-    raise DriverError("Windows' own USB driver (WinUSB) could not be found on this PC, so "
-                      "direct access cannot be turned on. Use Logitech's driver instead "
-                      f"(Help > Connecting a Remote). {REPORT}")
+    raise DriverError(tr("Windows' own USB driver (WinUSB) could not be found on this PC, so "
+                         "direct access cannot be turned on. Use Logitech's driver instead "
+                         "(Help > Connecting a Remote).") + f" {translated(REPORT)}")
 
 
 def generic_driver_check() -> int:
@@ -500,7 +513,7 @@ def generic_driver_check() -> int:
 
 def _remove(api, handle, dev, ident) -> None:
     if not api.setupapi.SetupDiCallClassInstaller(DIF_REMOVE, handle, api.ctypes.byref(dev)):
-        raise _failed("switch the remote back", api.ctypes)
+        raise _failed(later("switch the remote back"), api.ctypes)
 
 
 def _rescan(api) -> None:
@@ -525,14 +538,11 @@ def _settle(want_winusb: bool, seconds: float = 15.0) -> list[dict]:
 def switch(action: str) -> str:
     """`install` or `restore` for each remote plugged in. Needs an administrator."""
     if not applicable():
-        raise DriverError("Only Windows has a driver to switch.")
+        raise DriverError(tr("Only Windows has a driver to switch."))
     if needs_own_inf():
         if not _switch_with_own_inf(action):
-            return ("Nothing needed changing." if remotes()
-                    else "No Harmony 900, 1000 or 1100 is plugged in.")
-        found = _settle(want_winusb=action == INSTALL)
-        now = " and ".join(sorted({describe(r) for r in found})) or "not plugged in"
-        return f"The remote now uses {now}."
+            return _nothing_changed()
+        return _changed(action)
     api = _api()
     done = []
     for handle, dev, ident in _each_remote(api):
@@ -546,11 +556,23 @@ def switch(action: str) -> str:
     if action == RESTORE and done:
         _rescan(api)
     if not done:
-        return ("Nothing needed changing." if remotes()
-                else "No Harmony 900, 1000 or 1100 is plugged in.")
+        return _nothing_changed()
+    return _changed(action)
+
+
+def _nothing_changed() -> str:
+    return tr("Nothing needed changing.") if remotes() else \
+        tr("No Harmony 900, 1000 or 1100 is plugged in.")
+
+
+def _changed(action: str) -> str:
+    """What the remotes use once they have restarted."""
     found = _settle(want_winusb=action == INSTALL)
-    now = " and ".join(sorted({describe(remote) for remote in found})) or "not plugged in"
-    return f"The remote now uses {now}."
+    if not found:
+        return tr("The remote is not plugged in, so Afterglow could not see which driver it uses.")
+    # tr: {how} is "direct access", "Logitech's driver" and the like
+    return tr("The remote now uses {how}.", how=listed(
+        sorted({describe(remote) for remote in found})))
 
 
 # --- elevation --------------------------------------------------------------------------
@@ -599,6 +621,9 @@ def run_elevated(action: str) -> tuple[bool, str]:
     os.close(fd)
     executable, parameters = _relaunch_command()
     parameters = f'{parameters} --usb-driver {action} --result "{result_path}"'.strip()
+    language = i18n.source()
+    if language is not None:                     # it answers in the window's language
+        parameters += f' --language "{language}"'
     info = SHELLEXECUTEINFO()
     info.cbSize = ctypes.sizeof(info)
     info.fMask = 0x40 | 0x400                    # NOCLOSEPROCESS | FLAG_NO_UI
@@ -637,10 +662,12 @@ def run_elevated(action: str) -> tuple[bool, str]:
 
 def main(argv=None) -> int:
     """The elevated half: `--usb-driver install|restore|keep-awake|allow-sleep
-    [--result FILE]`."""
+    [--result FILE] [--language CATALOGUE]`."""
     argv = sys.argv[1:] if argv is None else argv
     action = argv[argv.index("--usb-driver") + 1] if "--usb-driver" in argv else ""
     result_path = argv[argv.index("--result") + 1] if "--result" in argv else None
+    if "--language" in argv:
+        i18n.use(i18n.read(argv[argv.index("--language") + 1]))
     from . import windows_awake
     if action in windows_awake.ACTIONS:
         # The other change that needs an administrator, through the same door.

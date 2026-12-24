@@ -14,7 +14,8 @@ Format reference: docs/harmony_688/platform.md
 """
 from __future__ import annotations
 
-from ... import activity_layouts
+from ...i18n import tr, trn
+from ... import activity_layouts, backend_notes as notes
 from . import keys
 
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
@@ -41,7 +42,7 @@ def _device(index_of: dict, did, where: str) -> int:
 
 def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Keypad) -> dict:
     label = activity.get("label") or "Activity"
-    where = f"activity {label!r}"
+    where = notes.in_activity(repr(label))
     display, control = activity.get("display"), activity.get("control")
     volume = activity.get("volume", display)
 
@@ -66,7 +67,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
             target = _device(index_of, step[1], where)
             value = _input_value(devices[target], step[2])
             if value is None:
-                skipped.append(f"{where}: {devices[target]['name']!r} has no input {step[2]!r}")
+                skipped.append(notes.no_input(where, devices[target]["name"], step[2]))
             else:
                 inputs.append((target, value))
         else:
@@ -81,9 +82,10 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
     on_keypad = keypad.key_names
     for name, macro in (activity.get("hard_macros") or {}).items():
         if name not in on_keypad:
-            skipped.append(f"{where}: the {keypad.name} has no key {name!r} to bind")
+            skipped.append(tr("{place}: the {model} has no key {key} to bind", place=where,
+                              model=keypad.name, key=repr(name)))
             continue
-        bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}", skipped,
+        bound[name] = _steps(macro, specs, devices, index_of, notes.key_of(where, name), skipped,
                              activity)
     page = _page(activity.get("soft_buttons"), specs, devices, index_of, where, skipped,
                  activity)
@@ -97,7 +99,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
     # those a layout binds over them, and the layout's own buttons
     layouts = {}
     for kind, layout in activity_layouts.resolve(activity, specs).items():
-        there = f"{where} {kind} layout"
+        there = tr("{place} {kind} layout", place=where, kind=kind)
         layout_keys = dict(bound)
         # a key the stored layout leaves empty does nothing there, though the activity
         # binds it; the resolved layout leaves such keys out
@@ -108,7 +110,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad: keys.Ke
         for name, macro in layout["hard_macros"].items():
             if name not in on_keypad:
                 continue
-            layout_keys[name] = _steps(macro, specs, devices, index_of, f"{there} key {name}",
+            layout_keys[name] = _steps(macro, specs, devices, index_of, notes.key_of(there, name),
                                        skipped, activity)
         layouts[kind] = {
             "device": _device(index_of, layout["device"], there),
@@ -139,13 +141,13 @@ def _page(buttons, specs, devices, index_of, where, skipped, activity) -> list[t
                                                               entry.get("command")]]
         else:
             name, macro = entry[0], [["command", entry[1], entry[2]]]
-        here = f"{where} button {name!r}"
+        here = notes.button_of(where, name)
         steps = _steps(macro or [], specs, devices, index_of, here, skipped, activity)
         # a button with nothing left to send does nothing, so it is not on the page: the
         # remote's page runs a button's steps, and there are none
         if not steps:
-            skipped.append(f"{here}: it is left off the screen, as it has nothing a "
-                           "Harmony 688 can send")
+            skipped.append(tr("{place}: it is left off the screen, as it has nothing a "
+                              "Harmony 688 can send", place=here))
             continue
         page.append((name, steps))
     return page
@@ -159,21 +161,30 @@ def _leave(activity, specs, devices, index_of, where, skipped) -> tuple | None:
     (2026-12-15). A delay, an input or a second command was never seen there, so those
     are left out with a note rather than written on a guess."""
     steps = _steps(activity.get("leave") or [], specs, devices, index_of,
-                   f"{where} on leaving", skipped)
+                   tr("{place} on leaving", place=where), skipped)
     sends = [step for step in steps if step[0] == "send"]
     if not sends:
         if steps:
-            skipped.append(f"{where}: its steps on leaving are left out; a Harmony 688 "
-                           "sends one IR command as an activity is left, and these have "
-                           "none")
+            skipped.append(tr("{place}: its steps on leaving are left out; a Harmony 688 sends "
+                              "one IR command as an activity is left, and these have none",
+                              place=where))
         return None
     rest = len(steps) - 1
     if rest:
-        others = "the other step is" if rest == 1 else f"the other {rest} steps are"
-        skipped.append(f"{where}: a Harmony 688 sends one IR command as an activity is "
-                       f"left, so on leaving it sends only {devices[sends[0][1]]['name']!r} "
-                       f"{sends[0][2]!r}; {others} left out")
+        said = {"place": where, "device": repr(devices[sends[0][1]]["name"]),
+                "command": repr(sends[0][2])}
+        skipped.append(trn(
+            "{place}: a Harmony 688 sends one IR command as an activity is left, so on "
+            "leaving it sends only {device} {command}; the other step is left out",
+            "{place}: a Harmony 688 sends one IR command as an activity is left, so on "
+            "leaving it sends only {device} {command}; the other {n} steps are left out",
+            rest, **said))
     return sends[0]
+
+
+def _cannot_dial(place: str, device: dict, command, number) -> str:
+    return tr("{place}: {device} has no {command} command to dial {number}", place=place,
+              device=repr(device["name"]), command=repr(command), number=number)
 
 
 def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tuple]:
@@ -185,15 +196,14 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
                 for station, number, image in activity.get("channels") or []]
     out = []
     for label, kind, payload, *_image in entries:
-        here = f"{where} favourite {label!r}"
+        here = notes.favourite_of(where, label)
         number = None
         if kind == "channel":
             target = _device(index_of, activity.get("control"), here)
             missing = [c for c in dict.fromkeys(str(payload)) if c in SEPARATORS
                        and c not in devices[target]["commands"]]
             if missing:
-                skipped.append(f"{here}: {devices[target]['name']!r} has no "
-                               f"{missing[0]!r} command to dial {payload}")
+                skipped.append(_cannot_dial(here, devices[target], missing[0], payload))
                 continue
             steps = _dial(activity, specs, devices, index_of, target, str(payload), here,
                           skipped)
@@ -202,16 +212,17 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[tupl
             digits = str(payload) if str(payload).isdigit() else ""
             number = digits.lstrip("0") or digits or None
             if number and len(number) > 6:   # a number entry holds three bytes of BCD
-                skipped.append(f"{here}: its channel {number} has more than the 6 digits "
-                               "the remote can take typed; it stays on the list, but typing "
-                               "it does not pick it")
+                skipped.append(tr("{place}: its channel {number} has more than the 6 digits the "
+                                  "remote can take typed; it stays on the list, but typing it "
+                                  "does not pick it", place=here, number=number))
                 number = None
         elif kind == "command":
             steps = _steps([["command", *payload]], specs, devices, index_of, here, skipped)
         elif kind == "macro":
             steps = _steps(payload, specs, devices, index_of, here, skipped, activity)
         else:
-            skipped.append(f"{here}: a {kind!r} favourite is not one the 688 can send")
+            skipped.append(tr("{place}: a {kind} favourite is not one the 688 can send",
+                              place=here, kind=repr(kind)))
             continue
         if steps:
             out.append((label, steps, number))
@@ -325,8 +336,7 @@ def _steps(steps, specs, devices, index_of, where, skipped, activity=None) -> li
                                                    c if c in SEPARATORS else f"Number{c}") is None]
             if missing:
                 name = missing[0] if missing[0] in SEPARATORS else f"Number{missing[0]}"
-                skipped.append(f"{where}: {devices[target]['name']!r} has no {name!r} "
-                               f"command to dial {number}")
+                skipped.append(_cannot_dial(where, devices[target], name, number))
                 continue
             out += _dial(activity or {}, specs, devices, index_of, target, number, where,
                          skipped)
@@ -336,18 +346,19 @@ def _steps(steps, specs, devices, index_of, where, skipped, activity=None) -> li
         elif kind == "delay":
             target = index_of.get(step[1], out[-1][1] if out else None)
             if target is None:
-                skipped.append(f"{where}: a delay of {step[2]} ms names no device")
+                skipped.append(notes.delay_of_nothing(where, step[2]))
                 continue
             out.append(("wait", target, int(step[2])))
         elif kind == "input":
             target = _device(index_of, step[1], where)
             value = _input_value(devices[target], step[2])
             if value is None:
-                skipped.append(f"{where}: {devices[target]['name']!r} has no input {step[2]!r}")
+                skipped.append(notes.no_input(where, devices[target]["name"], step[2]))
             else:
                 out.append(("input", target, value))
         else:
-            skipped.append(f"{where}: a {kind!r} step is not something the 688 can do")
+            skipped.append(tr("{place}: a {kind} step is not something the 688 can do",
+                              place=where, kind=repr(kind)))
     return out
 
 

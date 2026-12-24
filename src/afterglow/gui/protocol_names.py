@@ -4,6 +4,8 @@ The Device page lists the protocols a device uses and the Commands page names th
 a captured code. Nothing here needs Qt.
 """
 
+from ..i18n import tr
+
 
 def _protocol_name(protocol, device) -> str:
     """A protocol as a person reads it: a protocol carried from Logitech's database by
@@ -18,7 +20,7 @@ def _protocol_name(protocol, device) -> str:
     if not protocol.startswith("logitech-"):
         return protocol
     name = ((definition or {}).get("provenance") or {}).get("source_name")
-    return f"{name} (Logitech database)" if name else "Logitech database"
+    return tr("{name} (Logitech database)", name=name) if name else tr("Logitech database")
 
 
 def _read_from_remote(protocol, definition, device) -> str:
@@ -31,7 +33,7 @@ def _read_from_remote(protocol, definition, device) -> str:
         spec = ir_protocol.Protocol(definition or {})
         carrier = spec.carrier_hz
     except (ValueError, TypeError, KeyError):
-        return "Read from the remote"
+        return tr("Read from the remote")
     names = set()
     catalog = ir_protocol.catalog()
     for signal in ((device or {}).get("signals") or {}).values():
@@ -48,6 +50,6 @@ def _read_from_remote(protocol, definition, device) -> str:
             break
         names.add((catalog.get(known["protocol"]) or {}).get("name") or known["protocol"])
     if names:
-        return " / ".join(sorted(names)) + " (read from the remote)"
-    return f"Read from the remote ({round(carrier / 1000)} kHz)" if carrier else \
-        "Read from the remote"
+        return tr("{protocols} (read from the remote)", protocols=" / ".join(sorted(names)))
+    return tr("Read from the remote ({frequency} kHz)",
+              frequency=round(carrier / 1000)) if carrier else tr("Read from the remote")

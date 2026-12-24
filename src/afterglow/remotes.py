@@ -55,6 +55,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from .i18n import translated
 from . import paths
 
 SCHEMA = "afterglow-remote/1"
@@ -69,6 +70,9 @@ UNTESTED = "untested"  # legacy profile value; loaded as READ_ONLY
 EMULATOR = "emulator"
 NOWHERE = "nowhere"
 STATUSES = frozenset({READ_ONLY, EXPERIMENTAL, VERIFIED})
+# what a key's label is, for its translation (RemoteProfile.key_label)
+KEY_LABEL = "a key of the remote"
+LANGUAGE = "a language the remote can show"
 
 
 class UnknownRemote(LookupError):
@@ -885,10 +889,10 @@ class RemoteProfile:
         name with its words apart."""
         labels = self.vocabulary.get("hard_key_labels") or {}
         if key in labels:
-            return labels[key]
+            return translated(labels[key], KEY_LABEL)
         for cell in self.hard_key_layout:
             if cell["key"] == key and cell["label"]:
-                return cell["label"]
+                return translated(cell["label"], KEY_LABEL)
         return re.sub(r"(?<=[a-z])(?=[A-Z0-9])", " ", key)
 
     def require_writable(self) -> None:
@@ -902,7 +906,8 @@ class RemoteProfile:
             raise NotWritable(say("build.read_only_write", model=self.model))
         if self.write_off:
             from .problems import say
-            raise NotWritable(say("build.write_off", model=self.model, reason=self.write_off))
+            raise NotWritable(say("build.write_off", model=self.model,
+                                  reason=translated(self.write_off)))
 
     def require_buildable(self) -> None:
         if not self.buildable:

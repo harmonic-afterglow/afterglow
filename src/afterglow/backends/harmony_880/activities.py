@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ... import activity_layouts, project_devices
+from ...i18n import tr
+from ... import activity_layouts, backend_notes as notes, project_devices
 from ...problems import Problem, say
 from . import keys
 from .devices import Device
@@ -83,7 +84,7 @@ class Planner:
 
     def _activity(self, activity: dict) -> Activity:
         label = activity.get("label") or "Activity"
-        where = f"activity '{label}'"
+        where = notes.in_activity(f"'{label}'")
         control, display = activity.get("control"), activity.get("display")
         roles = [self._device(did, where) for did in
                  (display, activity.get("volume", display), control,
@@ -121,7 +122,7 @@ class Planner:
         bound = self._keys(activity, where)
         return Activity(
             label, activity.get("type"), needs, on, off, inputs, enter, leave, bound,
-            self._page(activity, f"{where} button"),
+            self._page(activity, where),
             self._favourites(activity, where), self.index_of.get(control),
             self._layouts(activity, where))
 
@@ -134,9 +135,9 @@ class Planner:
                       if name in activity["bound_keys"]}
         for name, macro in (activity.get("hard_macros") or {}).items():
             if name not in self.keypad.command_keys:
-                self.skipped.append(f"{where}: this remote has no key {name!r} to bind")
+                self.skipped.append(notes.no_key(where, name))
                 continue
-            steps = self._steps(macro, f"{where} key {name}")
+            steps = self._steps(macro, notes.key_of(where, name))
             if steps:
                 routed[name] = steps
             else:
@@ -186,18 +187,18 @@ class Planner:
         for kind, layout in activity_layouts.resolve(activity, self.specs).items():
             if layout.get("device") not in self.index_of:
                 continue
-            here = f"{where} {kind} screen"
+            here = tr("{place} {kind} screen", place=where, kind=kind)
             out[kind] = {
                 "device": self.index_of[layout["device"]],
-                "keys": {name: self._steps(macro, f"{here} key {name}")
+                "keys": {name: self._steps(macro, notes.key_of(here, name))
                          for name, macro in (layout.get("hard_macros") or {}).items()
                          if name in self.keypad.command_keys},
-                "buttons": self._page(layout, f"{here} button")}
+                "buttons": self._page(layout, here)}
         return out
 
     def _page(self, owner: dict, where: str) -> list[tuple[str, list[tuple]] | None]:
         """The buttons of an activity or of one of its layouts, with what each sends."""
-        return [entry and (entry[0], self._steps(entry[1], f"{where} {entry[0]!r}"))
+        return [entry and (entry[0], self._steps(entry[1], notes.button_of(where, entry[0])))
                 for entry in _buttons(owner)]
 
     def _favourites(self, activity: dict, where: str) -> list[dict]:
@@ -206,15 +207,14 @@ class Planner:
                     for station, number, image in activity.get("channels") or []]
         out = []
         for label, kind, payload, image in entries:
-            here = f"{where} favourite {label!r}"
+            here = notes.favourite_of(where, label)
             if kind == "channel":
                 steps = self._dial(activity, str(payload), here)
             elif kind in ("command", "macro"):
                 steps = self._steps([["command", *payload]] if kind == "command" else payload,
                                     here)
             else:
-                self.skipped.append(f"{here}: a {kind!r} favourite is not one this remote "
-                                    "can send")
+                self.skipped.append(notes.no_such_favourite(here, kind))
                 continue
             out.append({"label": label, "image": image, "steps": steps})
         return out
@@ -240,15 +240,14 @@ class Planner:
         for name in (key, digit):
             if name in self.specs[target]["signals"]:
                 return name
-        raise ValueError(f"{here} dials {number} on {self.devices[target].label!r}, which "
-                         f"has no {digit} key")
+        raise ValueError(notes.no_digit(here, number, self.devices[target].label, digit))
 
     def _input_value(self, target: int, name, where: str) -> int | None:
         names = [str(value).casefold() for value in
                  (self.devices[target].inputs or {}).get("names") or []]
         if str(name).casefold() in names:
             return names.index(str(name).casefold())
-        self.skipped.append(f"{where}: {self.devices[target].label!r} has no input {name!r}")
+        self.skipped.append(notes.no_input(where, self.devices[target].label, name))
         return None
 
     def _state_step(self, target: int, name, wanted, where: str) -> list[tuple]:
@@ -259,7 +258,8 @@ class Planner:
         device = self.devices[target]
         state = next((state for state in device.states if state["id"] == name), None)
         if state is None or wanted not in state["names"]:
-            self.skipped.append(f"{where}: {device.label!r} has no state {name}={wanted}")
+            self.skipped.append(tr("{place}: {device} has no state {state}", place=where,
+                                   device=repr(device.label), state=f"{name}={wanted}"))
             return []
         return [("state", target, name, state["names"].index(wanted))]
 
@@ -278,7 +278,7 @@ class Planner:
             elif kind == "delay":
                 target = self.index_of.get(step[1], last)
                 if target is None:
-                    self.skipped.append(f"{where}: a delay of {step[2]} ms names no device")
+                    self.skipped.append(notes.delay_of_nothing(where, step[2]))
                     continue
                 waiting = [target]
                 if not start_or_end:
@@ -300,8 +300,7 @@ class Planner:
                 out += [("send", last, self._digit(last, digit, str(step[2]), where))
                         for digit in str(step[2])]
             else:
-                self.skipped.append(f"{where}: a {kind!r} step is not something this remote "
-                                    "can do")
+                self.skipped.append(notes.no_such_step(where, kind))
         return out
 
 

@@ -9,6 +9,7 @@ This shows that set and returns the chosen name, which is exactly the string the
 configuration stores. A user typing a name into a text box would be guessing at a
 vocabulary they cannot see.
 """
+from ..i18n import tr, translated
 from ..qt.QtCore import QSize, Qt
 from ..qt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget,
                              QListWidgetItem, QPushButton, QVBoxLayout)
@@ -29,7 +30,7 @@ class IconPicker(QDialog):
 
     def __init__(self, current: str | None = None, parent=None, only=None):
         super().__init__(parent)
-        self.setWindowTitle("Button icon")
+        self.setWindowTitle(tr("Button icon"))
         self.setModal(True)
         self.chosen = self._current = current
         self._cleared = False
@@ -42,14 +43,14 @@ class IconPicker(QDialog):
             names = [name for name in names if name.lower() in wanted]
         if not names:
             layout.addWidget(QLabel(
-                "No button artwork available.\n\n" + icons.EXTRACT_HINT))
+                tr("No button artwork available.") + "\n\n" + translated(icons.EXTRACT_HINT)))
             box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
             box.rejected.connect(self.reject)
             layout.addWidget(box)
             return
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("filter...")
+        self.search.setPlaceholderText(tr("filter..."))
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
 
@@ -69,7 +70,7 @@ class IconPicker(QDialog):
         self.list.itemDoubleClicked.connect(lambda _i: self.accept())
         layout.addWidget(self.list)
 
-        clear = QPushButton("No icon")
+        clear = QPushButton(tr("No icon"))
         clear.clicked.connect(self._clear)
         layout.addWidget(clear)
 

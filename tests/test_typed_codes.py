@@ -125,5 +125,5 @@ def test_a_flipper_file_brings_its_commands_in(qapp_or_skip, monkeypatch, tmp_pa
     assert [c[0] for c in spec["commands"]] == ["VolumeUp", "Power"]
     assert spec["signals"]["VolumeUp"] == device["signals"]["VolumeUp"]
     assert spec["commands"][0][4] == "VolumeUp"                       # its key kept
-    assert "1 command(s) brought in" in told[0] and "Odd" in told[0]
+    assert "1 command brought in" in told[0] and "Odd" in told[0]
     project_devices.validate(spec)

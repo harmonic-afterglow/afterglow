@@ -83,7 +83,7 @@ def test_a_command_record_the_reader_cannot_read_is_said_by_device(tmp_path):
     source = tmp_path / "built"
     payloads.get("blob").unpack(gspm.seal(bytes(image)), str(source))
     result = backend.import_project(str(source), remotes.get("harmony-555"), {})
-    assert "Amp: 1 of its 2 commands could not be read and are missing" in result.warnings
+    assert "Amp: 1 of its 2 commands could not be read and is missing" in result.warnings
 
 
 def test_a_logitech_5xx_image_is_never_read_through_the_ones_code_tables(monkeypatch):

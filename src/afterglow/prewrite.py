@@ -24,7 +24,8 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .problems import REPORT, Problem
+from .i18n import tr
+from .problems import Problem
 
 LOG = logging.getLogger(__name__)
 
@@ -81,10 +82,6 @@ class Refused(Problem):
     """A check every way of writing refuses on, said for the person (problems.Problem)."""
 
 
-# the end of a refusal that is most likely Afterglow's, not the file's
-REPORT_TAIL = REPORT[0].lower() + REPORT[1:]
-
-
 def read(path: Path) -> Plan:
     """The file's envelope, header and profile, without the remote."""
     from . import ezhex, remotes
@@ -96,8 +93,8 @@ def read(path: Path) -> Plan:
         return plan
     plan.header, plan.payload = header, payload
     if declared is not None and ezhex.checksum(payload) != declared:
-        raise Refused(f"'{plan.path.name}' is damaged - it fails its own checksum. "
-                      "Nothing was written. Copy it again, or use another backup.")
+        raise Refused(tr("'{file}' is damaged - it fails its own checksum. Nothing was written. "
+                         "Copy it again, or use another backup.", file=plan.path.name))
     plan.wanted, plan.stated = remotes.identity_of(header), ezhex.stated(header)
     try:
         plan.profile = remotes.identify(header)
@@ -151,6 +148,10 @@ def gate(plan: Plan, policy: Policy) -> None:
         plan.profile.require_writable()
 
 
+def _not_written(plan: Plan, why) -> str:
+    return tr("'{file}' was not written.", file=plan.path.name) + f" {why}"
+
+
 def validate(plan: Plan) -> None:
     """The backend's validator, where the file's remote has one: raises Refused."""
     from . import backends
@@ -168,11 +169,13 @@ def validate(plan: Plan) -> None:
         LOG.warning("%s refused by the %s's check: %s", plan.path.name,
                     plan.profile.model, exc)
         if isinstance(exc, Problem):            # already said for the person
-            raise Refused(f"'{plan.path.name}' was not written. {exc}",
+            raise Refused(_not_written(plan, exc),
                           details=exc.details) from exc
-        raise Refused(f"'{plan.path.name}' is not a configuration a {plan.profile.model} "
-                      "can take, so nothing was written. If it is a backup of this "
-                      "remote, " + REPORT_TAIL, details=str(exc)) from exc
+        raise Refused(tr(
+            "'{file}' is not a configuration a {model} can take, so nothing was written. If it is "
+            "a backup of this remote, please send us a problem report: Help > Save a Problem "
+            "Report, then send that file on Discord or GitHub.", file=plan.path.name,
+            model=plan.profile.model), details=str(exc)) from exc
     fits(plan)
 
 
@@ -187,12 +190,13 @@ def fits(plan: Plan) -> None:
     except (LookupError, ValueError, KeyError) as exc:
         LOG.warning("%s could not be measured against the %s's limits: %s",
                     plan.path.name, plan.profile.model, exc)
-        raise Refused(f"'{plan.path.name}' was not written: Afterglow could not check it "
-                      f"against the {plan.profile.model}'s limits. " + REPORT_TAIL,
+        raise Refused(tr(
+            "'{file}' was not written: Afterglow could not check it against the {model}'s limits. "
+            "Please send us a problem report: Help > Save a Problem Report, then send that file "
+            "on Discord or GitHub.", file=plan.path.name, model=plan.profile.model),
                       details=str(exc)) from exc
     if report is not None and report.zone == space.OVER_TRUE:
-        raise Refused(f"'{plan.path.name}' was not written. "
-                      f"{space.refusal_line(report, plan.profile.model)}")
+        raise Refused(_not_written(plan, space.refusal_line(report, plan.profile.model)))
 
 
 def file_checks(path) -> Plan:

@@ -20,6 +20,7 @@ from pathlib import Path
 import functools
 import json
 
+from ...i18n import tr
 from ... import activity_layouts, bdf, ir_protocol, paths, project_devices
 from ...bold import glyph as emboldened
 from ...limits import Limit
@@ -436,8 +437,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
         return catalogue.ENGLISH(key)
     plan = [_device_plan(device, library, keypad) for device in devices]
     if skipped is not None:
-        skipped += [f"{device.get('label')!r}: its input {name!r} is reached in steps, "
-                    "which a Harmony 688 input cannot send; it is left out"
+        skipped += [tr("{device}: its input {input} is reached in steps, which a Harmony 688 "
+                       "input cannot send; it is left out", device=repr(device.get("label")),
+                       input=repr(name))
                     for device, entry in zip(devices, plan) for name in entry["stepped"]]
     planned = activity_plans.plan({"devices": list(devices), "activities": list(activities)},
                                   plan, keypad)
@@ -580,8 +582,9 @@ def platform(built: datetime, devices: list[dict] = (), library=None,
     for a, favorites in listing.items():
         if room < 2:
             if skipped is not None:
-                skipped.append(f"activity {acts[a]['name']!r}: no room left in the remote's "
-                               "memory for its favorites list to remember the one picked")
+                skipped.append(tr("activity {name}: no room left in the remote's memory for "
+                                  "its favorites list to remember the one picked",
+                                  name=repr(acts[a]["name"])))
             continue
         room -= 2
         count = len(favorites)
@@ -1239,50 +1242,58 @@ def counts(devices: list[dict], activities: list[dict] = (),
     return _counts(devices, plan, acts, keypad, welcome)
 
 
+def _clock_advice(powered: int, selecting: int, welcome: bool) -> str:
+    return (tr("The clock takes {clock}, each device switched on and off one ({switched}), each "
+               "with inputs one more ({inputs}), the welcome 1. Mark some devices as always on, "
+               "or leave the inputs off some.",
+               clock=len(CLOCK) + 1, switched=powered, inputs=selecting) if welcome else
+            tr("The clock takes {clock}, each device switched on and off one ({switched}), each "
+               "with inputs one more ({inputs}). Mark some devices as always on, or leave the "
+               "inputs off some.", clock=len(CLOCK) + 1, switched=powered, inputs=selecting))
+
+
 def _counts(devices, plan, acts, keypad, welcome) -> list[Limit]:
-    project = "the project"
-    out = [Limit("devices", "devices", len(plan), MOST_DEVICES, project, "Remove devices."),
-           Limit("activities", "activities", len(acts), MOST_ACTIVITIES, project,
-                 "Remove activities.")]
+    project = tr("the project")
+    out = [Limit("devices", tr("devices"), len(plan), MOST_DEVICES, project,
+                 tr("Remove devices.")),
+           Limit("activities", tr("activities"), len(acts), MOST_ACTIVITIES, project,
+                 tr("Remove activities."))]
     powered = [d["name"] for d in plan if d["powered"]]
     selecting = [d["name"] for d in plan if d["inputs"]]
     used = len(CLOCK) + 1 + len(powered) + len(selecting) + (1 if welcome else 0)
-    out.append(Limit(
-        "memory_for_power_and_inputs", "bytes of memory for power and inputs", used,
-        limits.VARIABLE_BYTES, project,
-        f"The clock takes {len(CLOCK) + 1}, each device switched on and off one "
-        f"({len(powered)}), each with inputs one more ({len(selecting)})"
-        f"{', the welcome 1' if welcome else ''}. Mark some devices as always on, or "
-        "leave the inputs off some."))
+    out.append(Limit("memory_for_power_and_inputs", tr("bytes of memory for power and inputs"),
+                     used, limits.VARIABLE_BYTES, project,
+                     _clock_advice(len(powered), len(selecting), welcome)))
     for device, entry in zip(devices, plan):
-        here = f'device "{entry["name"]}"'
-        out.append(Limit("commands_per_device", "commands with IR", len(entry["commands"]),
-                         MOST_SIGNALS, here, "Remove commands, or split the device in two."))
-        out.append(Limit("commands_per_device_page", "commands on its page",
+        here = tr('device "{name}"', name=entry["name"])
+        out.append(Limit("commands_per_device", tr("commands with IR"), len(entry["commands"]),
+                         MOST_SIGNALS, here, tr("Remove commands, or split the device in two.")))
+        out.append(Limit("commands_per_device_page", tr("commands on its page"),
                          len(entry["page"]), MOST_ROWS - 1, here,
-                         "Put more of them on keys, or leave some off its Screen page."))
+                         tr("Put more of them on keys, or leave some off its Screen page.")))
         for mode, items in entry["modes"].items():
-            out.append(Limit("commands_per_device_page", "commands on its page",
-                             len(items), MOST_ROWS - 2, f"{here} {mode} page",
-                             "Remove some."))
-        out.append(Limit("wait_between_keys_ms", "milliseconds of wait between keys",
+            out.append(Limit("commands_per_device_page", tr("commands on its page"), len(items),
+                             MOST_ROWS - 2,
+                             tr("{place} {page} page", place=here, page=mode), tr("Remove some.")))
+        out.append(Limit("wait_between_keys_ms", tr("milliseconds of wait between keys"),
                          int(device.get("press_interkey") or 0), MOST_GAP, here,
-                         "Shorten it."))
+                         tr("Shorten it.")))
     for act in acts:
-        here = f'activity "{act["name"]}"'
+        here = tr('activity "{name}"', name=act["name"])
         listed = keypad.media is not None
         buttons = act["favorites"] if listed else len(act["page"])
         out.append(Limit("screen_buttons_per_activity",
-                         "screen buttons" if listed else "screen buttons and favorites",
-                         buttons, MOST_ROWS - 1, here, "Remove some."))
+                         tr("screen buttons") if listed else
+                         tr("screen buttons and favorites"), buttons,
+                         MOST_ROWS - 1, here, tr("Remove some.")))
         if listed:
-            out.append(Limit("favorites_per_activity", "favorites",
+            out.append(Limit("favorites_per_activity", tr("favorites"),
                              len(act["page"]) - act["favorites"], MOST_ROWS - 1, here,
-                             "Remove some."))
+                             tr("Remove some.")))
         for kind, layout in act["layouts"].items():
-            out.append(Limit("screen_buttons_per_activity", "screen buttons",
-                             sum(1 for _n, steps in layout["page"] if steps),
-                             MOST_ROWS - 2, f"{here} {kind} page", "Remove some."))
+            out.append(Limit("screen_buttons_per_activity", tr("screen buttons"),
+                             sum(1 for _n, steps in layout["page"] if steps), MOST_ROWS - 2,
+                             tr("{place} {page} page", place=here, page=kind), tr("Remove some.")))
     return out
 
 

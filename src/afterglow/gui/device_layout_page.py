@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from typing import Callable
 
+from ..i18n import tr, translated
 from ..qt.QtWidgets import QCheckBox, QPushButton
 
 from .. import activity_layouts
-from .device_screen import DeviceScreenPage
+from .device_screen import NOTE_WIDTH, DeviceScreenPage, wrap_if_needed
 from .screen_sheet import roomy
 
 
@@ -28,25 +29,28 @@ class DeviceLayoutPage(DeviceScreenPage):
     def __init__(self, kind: str, existing: dict, rows: Callable[[], list],
                  type_of: Callable[[], str | None], parent=None, remote=None):
         self.kind = kind
-        self.name = activity_layouts.TITLES[kind]
+        self.name = translated(activity_layouts.TITLES[kind])
         self._type_of = type_of
         self._need_text = remote is not None and remote.layout_rows_need_text
         super().__init__(existing, rows, parent, remote=remote)
-        self.setTitle(f"{self.name} page")
+        self.setTitle(tr("{name} page", name=self.name))
         self.setSubTitle(
-            f"The buttons {self.name} opens from this device's own page. The remote's keys "
-            "do there what they do on that page.")
+            tr("The buttons {name} opens from this device's own page. The remote's keys do there "
+               "what they do on that page.", name=self.name))
         # everything a device needs is on its Screen page; this one is for a few settings
         self.rest_action.setVisible(False)
         roomy(self.note)
-        self.opens_box = QCheckBox(f"{self.name} opens a page of this device's own")
+        self.opens_box = QCheckBox(tr("{name} opens a page of this device's own", name=self.name))
         self.opens_box.clicked.connect(self._opens_chosen)
         self.top.addWidget(self.opens_box, 1)
-        self.default_btn = QPushButton("Default")
+        self.default_btn = QPushButton(tr("Default"))
         self.default_btn.setToolTip(
-            f"The {self.name} page as it is when nothing is chosen: whether the device has "
-            f"one goes by its type, and its buttons are the device's own {kind} settings, "
-            "picked by their names")
+            tr("The Sound page as it is when nothing is chosen: whether the device has one goes by "
+               "its type, and its buttons are the device's own sound settings, picked by their "
+               "names") if kind == "sound" else
+            tr("The Picture page as it is when nothing is chosen: whether the device has one goes "
+               "by its type, and its buttons are the device's own picture settings, picked by "
+               "their names"))
         self.default_btn.clicked.connect(self._default)
         self.top.addWidget(self.default_btn)
         self._state()
@@ -78,7 +82,7 @@ class DeviceLayoutPage(DeviceScreenPage):
 
     def _fold(self):
         """The command list stays: a page of a few settings never has every command."""
-        self.fold_btn.setText("Hide the commands")
+        self.fold_btn.setText(tr("Hide the commands"))
         self.fold_btn.hide()
         self._state()
 
@@ -86,23 +90,28 @@ class DeviceLayoutPage(DeviceScreenPage):
         """The row over the page, and in a line what the page is when nobody arranged it."""
         if not hasattr(self, "default_btn"):         # the page is still being built
             return
-        opens, setting = self.opens, f"{self.kind} setting"
+        opens, sound = self.opens, self.kind == "sound"
         self.opens_box.setChecked(opens)
         self.default_btn.setEnabled(self._explicit or opens != self._by_type())
         for widget in (self.side, self.sheet, self.under, self.more_btn, self.summary):
             widget.setEnabled(opens)
         if not opens:
-            text = f"{self.name} does nothing on this device's page."
+            text = tr("{name} does nothing on this device's page.", name=self.name)
         elif not self.commands.count():
-            text = "This device has no commands yet."
+            text = tr("This device has no commands yet.")
         elif self._explicit:
-            text = "" if self._entries else (
-                f"Left empty: {self.name} opens a page with no buttons.")
+            text = "" if self._entries else tr("Left empty: {name} opens a page with no buttons.",
+                                               name=self.name)
         elif self._entries:
-            text = f"Default - the device's own {setting}s, picked by their names."
+            text = (tr("Default - the device's own sound settings, picked by their names.")
+                    if sound else
+                    tr("Default - the device's own picture settings, picked by their names."))
         else:
-            text = f"Default - no buttons: no command is named like a {setting}."
+            text = (tr("Default - no buttons: no command is named like a sound setting.")
+                    if sound else
+                    tr("Default - no buttons: no command is named like a picture setting."))
         self.note.setText(text)
+        wrap_if_needed(self.note, NOTE_WIDTH)
         self.note.setToolTip(text)
         self.note.setVisible(bool(text))
 

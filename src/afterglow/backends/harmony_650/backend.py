@@ -19,7 +19,7 @@ import shutil
 import struct
 import tempfile
 
-from ... import ezhex, payloads
+from ... import backend_notes, ezhex, payloads
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import command_index, font_index, gspm, importing, inventory, labels
@@ -134,12 +134,8 @@ def import_project(source, profile, context) -> ImportResult:
         + [activity["label"] for activity in activities])
         if any(line and line in label for line in image.text.unread)]
     if unread:
-        notes.append("these names have characters that could not be read (shown as "
-                     f"{labels.UNKNOWN!r}): " + ", ".join(repr(name) for name in unread)
-                     + ". They build and can be renamed; please open an Issue in the "
-                     "Afterglow repository with this configuration so its letters can be "
-                     "learned")
-    notes += [f"could not read the image's {item}" for item in image.unreadable]
+        notes.append(backend_notes.unread_names(unread, labels.UNKNOWN))
+    notes += map(backend_notes.unread_part, image.unreadable)
     settings = {"remote": profile.id, **importing.remote_settings(image)}
     if not activities:
         settings.pop("remote_assistant", None)      # its note follows a start: nothing to say
@@ -258,8 +254,8 @@ def build_project(project, profile, context) -> BuildResult:
     directory = _directory(project, profile, context.find_scaffold, context.find_theme,
                            context.root)
     from ... import remotes            # the model the project names: a 600, not "600 / 650 / 665"
-    context.log(f"Building for {remotes.model_name(profile, settings.get('skin'))}"
-                + (f" with the theme {theme!r}" if theme else ""))
+    context.log(backend_notes.building(remotes.model_name(profile, settings.get("skin")),
+                                       theme))
     # One remote sold under several skins builds for the one the project names
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
@@ -287,8 +283,8 @@ def build_project(project, profile, context) -> BuildResult:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for note in built["skipped"]:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

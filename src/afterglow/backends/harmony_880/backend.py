@@ -20,7 +20,8 @@ import shutil
 import struct
 import tempfile
 
-from ... import ezhex, limits as counts, paths, payloads, remotes, themes
+from ...i18n import trn
+from ... import backend_notes, ezhex, limits as counts, paths, payloads, remotes, themes
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import (
@@ -90,8 +91,10 @@ def import_project(source, profile, context) -> ImportResult:
     reader = arch10_reading if arch10.is_one(payload) else importing
     project, notes = reader.read_project(payload, keypad, paths.logos_dir() / "Imported" / name)
     if validation["unread_bytes"]:
-        notes.append(f"{validation['unread_bytes']} byte(s) of the configuration are not "
-                     "understood; they are kept with it")
+        notes.append(trn("{n} byte of the configuration is not understood; it is kept with it",
+                         "{n} bytes of the configuration are not understood; they are kept with "
+                         "it",
+                         validation["unread_bytes"]))
     settings = {"remote": profile.id, **project["settings"]}
     as_drawn = in_arch8(payload)
     theme = theming.recognised(as_drawn, container.read(as_drawn), profile.id)
@@ -222,10 +225,10 @@ def build_project(project, profile, context) -> BuildResult:
     folder = context.find_scaffold(profile.id, context.root)
     if folder is None:
         raise ValueError(f"there is no scaffold for the {profile.model}")
-    context.log(f"Building for {profile.model}")
+    context.log(backend_notes.building(profile.model))
     theme = themes.build_folder(settings, profile.id, context)
     if theme is not None:
-        context.log(f"With the theme {settings['theme_folder']!r}")
+        context.log(backend_notes.with_theme(settings["theme_folder"]))
     built = generate.build(project, folder, profile.skin, theme=theme)
     payload = built["image"]
     validation = _said(read_layout(payload))         # generate.build held it to the rules
@@ -242,8 +245,8 @@ def build_project(project, profile, context) -> BuildResult:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for note in built["skipped"]:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

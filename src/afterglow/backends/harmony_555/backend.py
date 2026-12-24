@@ -18,7 +18,8 @@ import shutil
 import struct
 import tempfile
 
-from ... import activity_layouts, ezhex, payloads, themes
+from ...i18n import trn
+from ... import activity_layouts, backend_notes, ezhex, payloads, themes
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import command_index, font_index, gspm, importing, inventory, keys, labels
@@ -141,9 +142,12 @@ def import_project(source, profile, context) -> ImportResult:
     for item in ownership["devices"]:
         index = item["device_index"]
         if item.get("unreadable") and index < len(devices):
-            notes.append(f"{devices[index]['label']}: {item['unreadable']} of its "
-                         f"{item['declared_commands']} commands could not be read and are "
-                         "missing")
+            notes.append(trn("{device}: {n} of its {all} commands could not be read and is "
+                             "missing",
+                             "{device}: {n} of its {all} commands could not be read and are "
+                             "missing",
+                             item["unreadable"], device=devices[index]["label"],
+                             all=item["declared_commands"]))
     # the devices as the Devices list shows them - activities name them by id, so this
     # comes after them
     rank = {index: at for at, index in enumerate(importing.device_list_order(image)[0])}
@@ -157,12 +161,8 @@ def import_project(source, profile, context) -> ImportResult:
         + [activity["label"] for activity in activities])
         if any(line and line in label for line in image.text.unread)]
     if unread:
-        notes.append("these names have characters that could not be read (shown as "
-                     f"{labels.UNKNOWN!r}): " + ", ".join(repr(name) for name in unread)
-                     + ". They build and can be renamed; please open an Issue in the "
-                     "Afterglow repository with this configuration so its letters can be "
-                     "learned")
-    notes += [f"could not read the image's {item}" for item in image.unreadable]
+        notes.append(backend_notes.unread_names(unread, labels.UNKNOWN))
+    notes += map(backend_notes.unread_part, image.unreadable)
     settings = {"remote": profile.id, **importing.remote_settings(image)}
     # a remote sold under another of the profile's numbers keeps its own (a 510's 68)
     from .generate import SKIN_AT
@@ -261,8 +261,7 @@ def build_project(project, profile, context) -> BuildResult:
     settings = dict(project.get("settings") or {}, remote=profile.id)
     folder = themes.build_folder(settings, profile.id, context)
     theme = settings.get("theme_folder") if folder else None
-    context.log(f"Building for {profile.model}"
-                + (f" with the theme {theme!r}" if theme else ""))
+    context.log(backend_notes.building(profile.model, theme))
     image, payload = generate.build_fitting(dict(project, settings=settings), Path(directory),
                                             generate.build_stamp(), None, folder)
     validation = validate_payload(payload, profile)
@@ -282,8 +281,8 @@ def build_project(project, profile, context) -> BuildResult:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for note in image.skipped:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from ..i18n import tr
 from ..qt.QtWidgets import (
     QCheckBox, QComboBox, QLabel, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWizardPage, QAbstractItemView, QHeaderView,
@@ -33,10 +34,12 @@ class ActivityPowerPage(QWizardPage):
         super().__init__(parent)
         # Some remotes keep only the first device of the list first (`start_order`).
         first_only = getattr(remote, "start_order", "list") == "first"
-        self.setTitle("Power")
-        self.setSubTitle("Which devices this activity switches on"
-                         + (", " if first_only else " - in the order they start - ")
-                         + "which it switches off, and which it leaves as they are.")
+        self.setTitle(tr("Power"))
+        self.setSubTitle(
+            tr("Which devices this activity switches on, which it switches off, and which it "
+               "leaves as they are.") if first_only else
+            tr("Which devices this activity switches on - in the order they start - which it "
+               "switches off, and which it leaves as they are."))
         self.devices = {str(d["id"]): d for d in devices}
         self._participating: list[str] = []
         # The devices the activity used when it was opened, and those since added to
@@ -54,8 +57,8 @@ class ActivityPowerPage(QWizardPage):
         self._leave = {str(d) for d in existing.get("power_leave_devices") or []}
         layout = QVBoxLayout(self)
 
-        self.follow = QCheckBox("Follow the roles: switch on the devices this activity "
-                                "uses, switch the rest off")
+        self.follow = QCheckBox(tr("Follow the roles: switch on the devices this activity uses, "
+                                   "switch the rest off"))
         manual = bool(existing.get("power_on_devices") or existing.get("power_off_devices")
                       or existing.get("power_leave_devices"))
         self.follow.setChecked(not manual)
@@ -63,7 +66,7 @@ class ActivityPowerPage(QWizardPage):
         layout.addWidget(self.follow)
 
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Device", "When the activity starts"])
+        self.table.setHorizontalHeaderLabels([tr("Device"), tr("When the activity starts")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.ResizeMode.ResizeToContents)
@@ -73,14 +76,14 @@ class ActivityPowerPage(QWizardPage):
         # Only the devices switched on have an order: they are dragged by their grip.
         self.dragger = RowDragger(self.table, self._dragged, movable=self._orderable)
 
-        order = ("The device at the top starts first; drag one there by its grip. The "
-                 "others follow in the power-off order (chosen on the Devices tab): those "
-                 "after it in that order, then those before it." if first_only else
-                 "Devices switched on start from the top down; drag one by its grip to "
-                 "start it earlier or later.")
+        order = (tr("The device at the top starts first; drag one there by its grip. The others "
+                    "follow in the power-off order (chosen on the Devices tab): those after it in "
+                    "that order, then those before it.") if first_only else
+                 tr("Devices switched on start from the top down; drag one by its grip to start it "
+                    "earlier or later."))
         note = self.note = QLabel(
-            f"{order} A device marked Always on (in its Timing) is never switched by the "
-            "remote, whatever is chosen here.")
+            order + " " + tr("A device marked Always on (in its Timing) is never switched by the "
+                             "remote, whatever is chosen here."))
         note.setWordWrap(True)
         note.setStyleSheet("color: gray;")
         layout.addWidget(note)
@@ -142,15 +145,15 @@ class ActivityPowerPage(QWizardPage):
             self.table.insertRow(row)
             label = device.get("label") or device_id
             if device.get("always_on"):
-                label += "  (always on)"
+                label += "  " + tr("(always on)")
             item = QTableWidgetItem(label)
             item.setData(256, device_id)
             self.table.setItem(row, 0, item)
             choice = QComboBox()
-            choice.addItem("Switch on", ON)
-            choice.addItem("Switch off", OFF)
+            choice.addItem(tr("Switch on"), ON)
+            choice.addItem(tr("Switch off"), OFF)
             # neither: a device the activity does not touch, as it was before
-            choice.addItem("Leave as it is", LEAVE)
+            choice.addItem(tr("Leave as it is"), LEAVE)
             choice.setCurrentIndex(0 if device_id in on
                                    else 2 if device_id in self._leave else 1)
             choice.currentIndexChanged.connect(self._regroup)

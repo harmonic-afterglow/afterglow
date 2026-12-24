@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import NamedTuple
 
+from .i18n import tr
+
 
 class Limit(NamedTuple):
     key: str            # stable id of what is counted, e.g. "commands_per_device"
@@ -44,15 +46,23 @@ def message(rows) -> str:
     """Each row over its maximum, said plainly: what, where, how many, and what to do."""
     lines = []
     for row in over(rows):
-        line = (f"{_sentence_start(row.where)} has {row.used:,} {row.label}; this remote "
-                f"holds at most {row.maximum:,}.")
+        # tr: 'Device "TV" has 300 commands; this remote holds at most 255.' - {things} is
+        # one of the counts said elsewhere, such as "commands"; word it so that all fit
+        line = tr("{place} has {used} {things}; this remote holds at most {maximum}.",
+                  place=_sentence_start(row.where), used=f"{row.used:,}", things=row.label,
+                  maximum=f"{row.maximum:,}")
         lines.append(f"{line} {row.advice}".rstrip())
     if not lines:
         return ""
     if len(lines) == 1:
         return lines[0]
-    return "This project is more than the remote can hold:\n" + "\n".join(
+    return tr("This project is more than the remote can hold:") + "\n" + "\n".join(
         f"  - {line}" for line in lines)
+
+
+def device(name) -> str:
+    """The place a device is, as most backends say it."""
+    return tr('Device "{name}"', name=name)
 
 
 def _sentence_start(where: str) -> str:
