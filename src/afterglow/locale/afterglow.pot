@@ -1689,7 +1689,6 @@ msgid "Did you mean {names}?"
 msgstr ""
 
 #: backends/harmony_pk/builder/activities.py
-#: problems.py
 msgid "this remote"
 msgstr ""
 
@@ -8094,7 +8093,7 @@ msgstr ""
 
 #: prewrite.py
 #, python-brace-format
-msgid "'{file}' was not written: Afterglow could not check it against the {model}'s limits. please send us a problem report: Help > Save a Problem Report, then send that file on Discord or GitHub."
+msgid "'{file}' was not written: Afterglow could not check it against the {model}'s limits. Please send us a problem report: Help > Save a Problem Report, then send that file on Discord or GitHub."
 msgstr ""
 
 #: problems.py
@@ -8206,6 +8205,10 @@ msgstr ""
 #: problems.py
 #, python-brace-format
 msgid "Afterglow does not support the {model} yet, so it cannot open what was read. The file you just saved is what adding it starts from - please share it with us (Discord or GitHub) if you are happy to."
+msgstr ""
+
+#: problems.py
+msgid "Afterglow does not support this remote yet, so it cannot open what was read. The file you just saved is what adding it starts from - please share it with us (Discord or GitHub) if you are happy to."
 msgstr ""
 
 #: problems.py
@@ -9514,14 +9517,14 @@ msgstr ""
 msgid "No Harmony 900, 1000 or 1100 is plugged in."
 msgstr ""
 
-#. {how} is "direct access", "Logitech's driver" and the like, or "not plugged in"
+#: windows_driver.py
+msgid "The remote is not plugged in, so Afterglow could not see which driver it uses."
+msgstr ""
+
+#. {how} is "direct access", "Logitech's driver" and the like
 #: windows_driver.py
 #, python-brace-format
 msgid "The remote now uses {how}."
-msgstr ""
-
-#: windows_driver.py
-msgid "not plugged in"
 msgstr ""
 
 #. a choice of one of the remote's own settings

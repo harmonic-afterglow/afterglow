@@ -192,7 +192,7 @@ def fits(plan: Plan) -> None:
                     plan.path.name, plan.profile.model, exc)
         raise Refused(tr(
             "'{file}' was not written: Afterglow could not check it against the {model}'s limits. "
-            "please send us a problem report: Help > Save a Problem Report, then send that file "
+            "Please send us a problem report: Help > Save a Problem Report, then send that file "
             "on Discord or GitHub.", file=plan.path.name, model=plan.profile.model),
                       details=str(exc)) from exc
     if report is not None and report.zone == space.OVER_TRUE:

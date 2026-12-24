@@ -568,9 +568,11 @@ def _nothing_changed() -> str:
 def _changed(action: str) -> str:
     """What the remotes use once they have restarted."""
     found = _settle(want_winusb=action == INSTALL)
-    # tr: {how} is "direct access", "Logitech's driver" and the like, or "not plugged in"
+    if not found:
+        return tr("The remote is not plugged in, so Afterglow could not see which driver it uses.")
+    # tr: {how} is "direct access", "Logitech's driver" and the like
     return tr("The remote now uses {how}.", how=listed(
-        sorted({describe(remote) for remote in found}) or [tr("not plugged in")]))
+        sorted({describe(remote) for remote in found})))
 
 
 # --- elevation --------------------------------------------------------------------------

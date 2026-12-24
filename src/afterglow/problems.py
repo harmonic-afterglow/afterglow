@@ -81,6 +81,10 @@ TEXT = {
         "Afterglow does not support the {model} yet, so it cannot open what was read. The "
         "file you just saved is what adding it starts from - please share it with us "
         "(Discord or GitHub) if you are happy to."),
+    "unsupported.read_unknown": later(
+        "Afterglow does not support this remote yet, so it cannot open what was read. The "
+        "file you just saved is what adding it starts from - please share it with us "
+        "(Discord or GitHub) if you are happy to."),
     "unsupported.no_model": later(
         "{file} does not say which remote it came from, so Afterglow cannot open it. Read "
         "the remote with Read from Remote (Flash tab) and import that file instead."),
@@ -543,7 +547,8 @@ def unsupported(exc, doing: str, file=None) -> str:
         return say("unsupported.write", file=_name(file), model=model or tr(
             "remote with Logitech model number {number}", number=identity["skin"]))
     if doing == "read":
-        return say("unsupported.read", model=model or tr("this remote"))
+        return say("unsupported.read", model=model) if model else \
+            say("unsupported.read_unknown")
     if model:
         return say("unsupported.import", model=model)
     return say("unsupported.import_unknown", skin=identity["skin"])
