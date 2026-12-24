@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
+from .i18n import tr
 from . import paths
 
 # One build at a time: the space bar builds in the background (gui/space_meter.py), and
@@ -94,7 +95,7 @@ class ConfigBuildService:
         from copy import deepcopy
         project = deepcopy(project)
         for line in project_devices.inputs_from_commands(project):
-            self.log(f"NOTE: {line}")
+            self.log(tr("NOTE: {note}", note=line))
         project, left_out = migrate.without_unsendable(project, profile)
         for line in left_out:
             self.log(line)                        # a whole sentence, "was left out"
@@ -117,9 +118,10 @@ class ConfigBuildService:
             fits(result.artifact, profile, project)
         # Packing is the last step a backend reports; without this the log stops at
         # "Packing -> ..." and a finished build reads as one that hung.
-        ready = "It can be exported; writing to this remote is off" if profile.write_off \
-            else "It is ready to write"
-        self.log(f"Built {Path(result.artifact).name}. {ready}.")
+        name = Path(result.artifact).name
+        self.log(tr("Built {file}. It can be exported; writing to this remote is off.", file=name)
+                 if profile.write_off else
+                 tr("Built {file}. It is ready to write.", file=name))
         if self.record:
             log_build(result.artifact, profile, project)
         return result

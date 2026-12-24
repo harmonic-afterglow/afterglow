@@ -31,6 +31,7 @@ import json
 import re
 from pathlib import Path
 
+from .i18n import tr, trn
 from . import device_json, ir_signal, paths, project_devices
 
 LIBRARY = paths.user_library()
@@ -259,15 +260,21 @@ def duplicate_ids(library: Path | str = LIBRARY) -> dict:
 
 def summarise(report: dict) -> str:
     lines = []
-    for key, title in (("protocols", "new protocol"), ("devices", "new device"),
-                       ("captures", "new capture")):
-        if report[key]:
-            lines.append(f"{len(report[key])} {title}(s): " + ", ".join(report[key][:6])
-                         + (" ..." if len(report[key]) > 6 else ""))
-    if report["known_devices"]:
-        lines.append(f"{len(report['known_devices'])} device(s) already known: "
-                     + ", ".join(report["known_devices"][:4]))
+
+    def names(key, most):
+        return ", ".join(report[key][:most]) + (" ..." if len(report[key]) > most else "")
+
+    if found := len(report["protocols"]):
+        lines.append(trn("{n} new protocol(s): {names}", found, names=names("protocols", 6)))
+    if found := len(report["devices"]):
+        lines.append(trn("{n} new device(s): {names}", found, names=names("devices", 6)))
+    if found := len(report["captures"]):
+        lines.append(trn("{n} new capture(s): {names}", found, names=names("captures", 6)))
+    if found := len(report["known_devices"]):
+        lines.append(trn("{n} device(s) already known: {names}", found,
+                         names=", ".join(report["known_devices"][:4])))
     if report["unresolved_protocols"]:
-        lines.append("pointer fields assumed (seen in only one config) for: "
-                     + ", ".join(report["unresolved_protocols"]))
-    return "\n".join(lines) or "nothing new - everything in this config is already known."
+        lines.append(tr("pointer fields assumed (seen in only one config) for: {names}",
+                        names=", ".join(report["unresolved_protocols"])))
+    return "\n".join(lines) or \
+        tr("nothing new - everything in this config is already known.")

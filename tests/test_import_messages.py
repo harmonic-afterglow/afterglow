@@ -8,6 +8,7 @@ import pytest
 
 import projects
 from afterglow import importer, problems
+from afterglow.i18n import translated
 
 
 @pytest.fixture
@@ -54,7 +55,7 @@ def test_a_whole_file_afterglow_cannot_read_is_a_fault_and_asks_for_the_file(
 def test_an_800_mark_refusal_is_said_for_the_person_not_as_a_fault():
     from afterglow.backends.harmony_800 import mark
     assert issubclass(mark.NotAfterglow, problems.Problem)
-    said = problems.explain(mark.NotAfterglow(mark.DAMAGED, details="crc"), "import")
+    said = problems.explain(mark.NotAfterglow(translated(mark.DAMAGED), details="crc"), "import")
     assert not said.fault and said.details == "crc"
     assert "it may be a fault" not in said.full
 

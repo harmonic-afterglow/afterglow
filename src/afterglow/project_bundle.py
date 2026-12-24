@@ -23,6 +23,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from .i18n import tr
 from . import ir_protocol, paths, project_devices, recording_repair
 from .problems import Problem
 
@@ -56,7 +57,8 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
     settings = out.setdefault("settings", {})
     for key in MACHINE_SETTINGS:
         if settings.pop(key, None) is not None:
-            notes.append(f"left out the {key} path, which only exists on this computer")
+            notes.append(tr("left out the {setting} path, which only exists on this computer",
+                            setting=key))
     if settings.get("out_file"):
         settings["out_file"] = PurePosixPath(Path(settings["out_file"]).name).as_posix()
 
@@ -67,17 +69,18 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
         for protocol_id in sorted(_protocols_used(device) - set(carried)):
             if protocol_id in installed:
                 carried[protocol_id] = installed[protocol_id]
-                notes.append(f"included protocol {protocol_id} for {device.get('label')}")
+                notes.append(tr("included protocol {protocol} for {device}",
+                                protocol=protocol_id, device=device.get("label")))
             else:
                 missing.append(f"{device.get('label')}: {protocol_id}")
         if not carried:
             device.pop("portable_protocol_definitions")
     if missing:
         raise BundleError(
-            "The shareable file was not made: these devices use a kind of IR code this "
-            "computer does not have, so the project could not be built anywhere else - "
-            + "; ".join(missing) + ". Add those devices again with Find model, or remove "
-            "them, then export again.")
+            tr("The shareable file was not made: these devices use a kind of IR code this "
+               "computer does not have, so the project could not be built anywhere else - "
+               "{devices}. Add those devices again with Find model, or remove them, then export "
+               "again.", devices="; ".join(missing)))
 
     pictures = {}
     for asset in out.get("assets") or []:
@@ -86,8 +89,8 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
         source = source if source.is_absolute() else base / source
         if not name or not source.is_file():
             raise BundleError(
-                f"The shareable file was not made: the picture '{asset.get('name')}' is "
-                "missing. Choose it again, or remove it, then export again.",
+                tr("The shareable file was not made: the picture '{picture}' is missing. Choose "
+                   "it again, or remove it, then export again.", picture=asset.get("name")),
                 details=f"not found: {source}")
         pictures[name] = source.read_bytes()
         asset["name"], asset["source"] = name, f"assets/{name}"
@@ -102,42 +105,44 @@ def export(project: dict, target, *, base_dir=None) -> list[str]:
     return notes
 
 
+def _not_one(source) -> str:
+    return tr("'{file}' is not a shareable project, or it is damaged, so it was not opened.",
+              file=Path(source).name)
+
+
 def open_bundle(source, folder) -> dict:
     """Unpack a bundle into `folder` and return its project, ready to edit and build."""
     folder = Path(folder)
     try:
         archive = zipfile.ZipFile(source)
     except (OSError, zipfile.BadZipFile) as exc:
-        raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
-                          "damaged, so it was not opened.", details=str(exc)) from exc
+        raise BundleError(_not_one(source), details=str(exc)) from exc
     with archive:
         names = set(archive.namelist())
         if "manifest.json" not in names or "project.json" not in names:
-            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
-                              "damaged, so it was not opened.")
+            raise BundleError(_not_one(source))
         try:
             manifest = json.loads(archive.read("manifest.json"))
             project = json.loads(archive.read("project.json"))
         except (ValueError, zipfile.BadZipFile, zlib.error) as exc:
             # damaged inside: said as the bundle, never as a .json project
-            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
-                              "damaged, so it was not opened.",
+            raise BundleError(_not_one(source),
                               details=f"{type(exc).__name__}: {exc}") from exc
         if not isinstance(manifest, dict) or not isinstance(project, dict):
-            raise BundleError(f"'{Path(source).name}' is not a shareable project, or it is "
-                              "damaged, so it was not opened.")
+            raise BundleError(_not_one(source))
         if manifest.get("schema") != SCHEMA:
             raise BundleError(
-                f"'{Path(source).name}' was made by a newer Afterglow. Update Afterglow to "
-                "open it.", details=f"{manifest.get('schema')!r}; this one reads {SCHEMA!r}")
+                tr("'{file}' was made by a newer Afterglow. Update Afterglow to open it.",
+                   file=Path(source).name),
+                details=f"{manifest.get('schema')!r}; this one reads {SCHEMA!r}")
         folder.mkdir(parents=True, exist_ok=True)
         for asset in project.get("assets") or []:
             name = paths.plain_file_name(asset.get("name") or "")
             entry = f"assets/{name}"
             if not name or entry not in names:
                 raise BundleError(
-                    f"'{Path(source).name}' is missing the picture '{asset.get('name')}', "
-                    "so it was not opened. Ask for the file again.")
+                    tr("'{file}' is missing the picture '{picture}', so it was not opened. Ask "
+                       "for the file again.", file=Path(source).name, picture=asset.get("name")))
             (folder / "assets").mkdir(exist_ok=True)
             (folder / "assets" / name).write_bytes(archive.read(entry))
             asset["name"], asset["source"] = name, str(folder / "assets" / name)

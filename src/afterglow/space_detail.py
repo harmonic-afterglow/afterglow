@@ -27,6 +27,8 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import tr
+
 DEVICE, ACTIVITY, PART, FIXED, SHARED, OTHER, FREE = (
     "device", "activity", "part", "fixed", "shared", "other", "free")
 OWNED = (DEVICE, ACTIVITY)
@@ -139,8 +141,8 @@ def breakdown(project: dict, root: Path, built: Path | None = None) -> list[Brea
             _check(part)
         parts = sorted(parts, key=_order)
         if reading.used < reading.safe:
-            parts.append(Part("Free, up to the safe size", reading.safe - reading.used,
-                              FREE, note="What can still be added before the bar is full."))
+            parts.append(Part(tr("Free, up to the safe size"), reading.safe - reading.used,
+                              FREE, note=tr("What can still be added before the bar is full.")))
         out.append(Breakdown(reading.kind, reading.used, reading.safe, reading.true, parts,
                              counted=reading.counted, unit=reading.unit))
     return out
@@ -161,8 +163,7 @@ def _check(part: Part) -> None:
             _check(child)
 
 
-def shared_rows(shared: dict, names: dict, what: str = "Shared by several (counted once)"
-                ) -> Part | None:
+def shared_rows(shared: dict, names: dict, what: str | None = None) -> Part | None:
     """The Shared row from {(item name, frozenset(owner keys)): size}: one child per item,
     its users named; each user's row is told what it also uses (`also_shared`, filled by
     `tell_users`)."""
@@ -172,10 +173,11 @@ def shared_rows(shared: dict, names: dict, what: str = "Shared by several (count
     for (item, users), n in shared.items():
         named = tuple(sorted(names.get(u, str(u)) for u in users))
         children.append(Part(item, n, PART, users=named,
-                             note="Used by " + ", ".join(named) + "."))
-    return Part(what, sum(c.size for c in children), SHARED, children=children,
-                note="Used by several devices or activities and counted once: removing "
-                     "one of them does not free it, removing all of them does.")
+                             note=tr("Used by {names}.", names=", ".join(named))))
+    return Part(what or tr("Shared by several (counted once)"), sum(c.size for c in children),
+                SHARED, children=children,
+                note=tr("Used by several devices or activities and counted once: removing "
+                        "one of them does not free it, removing all of them does."))
 
 
 def tell_users(parts: list, shared: dict, names: dict) -> None:
@@ -193,4 +195,5 @@ def tell_users(parts: list, shared: dict, names: dict) -> None:
 
 
 def owner_name(kind: str, label: str) -> str:
-    return f'{"Device" if kind == DEVICE else "Activity"} "{label}"'
+    return tr('Device "{name}"', name=label) if kind == DEVICE else \
+        tr('Activity "{name}"', name=label)

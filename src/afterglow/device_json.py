@@ -31,6 +31,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .i18n import tr
+
 SCHEMA = "harmony-ir-device/1"
 PORTABLE_SCHEMA = "afterglow-device/2"
 SCHEMAS = (SCHEMA, PORTABLE_SCHEMA)
@@ -169,7 +171,8 @@ def hex_cell(text, label: str = "value") -> int:
     try:
         return int(cleaned, 16)
     except ValueError:
-        raise ValueError(f"{label} {cleaned!r} is not a hexadecimal number") from None
+        raise ValueError(tr("{what} {value} is not a hexadecimal number", what=label,
+                            value=repr(cleaned))) from None
 
 
 def integer_parameters(device: dict) -> int:
@@ -200,13 +203,13 @@ def update_signal_fields(signals: dict, commands: list) -> dict:
             parameters.get("code", parameters.get("payload", parameters.get("Code0"))),
         )
         if address and _hex_field(address) != _hex_field(old_address):
-            value = hex_cell(address, f"{name}'s address")
+            value = hex_cell(address, tr("{command}'s address", command=name))
             if "address" in parameters:
                 parameters["address"] = value
             elif "address_low" in parameters:
                 parameters["address_low"] = value
         if command and _hex_field(command) != _hex_field(old_command):
-            value = hex_cell(command, f"{name}'s command")
+            value = hex_cell(command, tr("{command}'s command", command=name))
             if "command" in parameters:
                 parameters["command"] = value
             elif "code" in parameters:

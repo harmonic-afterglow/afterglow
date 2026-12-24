@@ -28,6 +28,7 @@ import json
 import shutil
 from pathlib import Path
 
+from .i18n import tr, trn
 from . import paths
 
 EXAMPLE = "Example"
@@ -176,10 +177,14 @@ def seed_examples() -> list[str]:
                     shutil.copy2(held(folders, name), target / name)
             stamp.write_text(wanted + "\n", "utf-8")
         except OSError as exc:
-            notes.append(f"could not copy the example theme to {target}: {exc}")
+            notes.append(tr("could not copy the example theme to {folder}: {reason}",
+                            folder=target, reason=exc))
             continue
-        notes.append(f"{'updated' if present else 'copied'} the example theme in {target}"
-                     + (f"; your changes to it are kept in {kept}" if kept else ""))
+        note = tr("updated the example theme in {folder}", folder=target) if present else \
+            tr("copied the example theme in {folder}", folder=target)
+        if kept:
+            note += "; " + tr("your changes to it are kept in {folder}", folder=kept)
+        notes.append(note)
     return notes
 
 
@@ -205,9 +210,10 @@ def manifest_of(folder: Path) -> dict:
     try:
         found = json.loads((folder / MANIFEST).read_text("utf-8"))
     except (OSError, ValueError) as exc:
-        refuse(folder, [f"{MANIFEST} cannot be read: {exc}"])
+        refuse(folder, [tr("{file} cannot be read: {reason}", file=MANIFEST, reason=exc)])
     if not isinstance(found, dict):
-        refuse(folder, [f"{MANIFEST} is a list or a word where it should be {{...}}"])
+        refuse(folder, [tr("{file} is a list or a word where it should be {braces}",
+                           file=MANIFEST, braces="{...}")])
     return found
 
 
@@ -216,10 +222,12 @@ def refuse(folder: Path, problems: list[str]) -> None:
     Nothing happens where there is none."""
     if not problems:
         return
-    more = f"; and {len(problems) - MOST_SAID} more" if len(problems) > MOST_SAID else ""
+    said = problems[:MOST_SAID]
+    if len(problems) > MOST_SAID:
+        said.append(trn("and {n} more", len(problems) - MOST_SAID))
     from .problems import Problem, say
     raise Problem(say("build.theme_unusable", theme=folder.name,
-                      problems="; ".join(problems[:MOST_SAID]) + more))
+                      problems="; ".join(said)))
 
 
 def picture_problem(path: Path, folder: Path, size, *, solid: bool = False) -> list[str]:
@@ -236,12 +244,14 @@ def picture_problem(path: Path, folder: Path, size, *, solid: bool = False) -> l
         data = path.read_bytes()
         found = struct.unpack(">II", data[16:24]) if data[:8] == imaging.SIGNATURE else None
         if found not in (None, (width, height)):
-            return [f"{name} is {found[0]}x{found[1]} pixels, and has to be {width}x{height}"]
+            return [tr("{file} is {size} pixels, and has to be {wanted}", file=name,
+                       size=f"{found[0]}x{found[1]}", wanted=f"{width}x{height}")]
         rows = imaging.decode(data)["rows"]
     except (OSError, ValueError, IndexError, struct.error, zlib.error) as exc:
-        return [f"{name} cannot be read as a PNG picture: {exc}"]
+        return [tr("{file} cannot be read as a PNG picture: {reason}", file=name, reason=exc)]
     if solid and any(pixel[3] < 128 for row in rows for pixel in row):
-        return [f"{name} has transparent pixels, and there is nothing behind it to show"]
+        return [tr("{file} has transparent pixels, and there is nothing behind it to show",
+                   file=name)]
     return []
 
 

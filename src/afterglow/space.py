@@ -32,6 +32,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .i18n import later, tr, translated
+
 SAFE_SHARE = 0.97
 KINDS = ("image", "memory", "zip", "unpacked")
 NEAR = 0.9                      # the bar turns amber from here, as a cue only
@@ -40,30 +42,38 @@ UNDER, OVER_SAFE, OVER_TRUE = "under", "over safe", "over true"
 BASES = ("", "emulator")       # where a safe limit was found, if not on a real remote
 
 LABELS = {
-    "image": "Space on the remote",
-    "memory": "Memory the remote needs to load it",
-    "zip": "Size of the file sent to the remote",
-    "unpacked": "Space its files take on the remote",
+    "image": later("Space on the remote"),
+    "memory": later("Memory the remote needs to load it"),
+    "zip": later("Size of the file sent to the remote"),
+    "unpacked": later("Space its files take on the remote"),
+}
+
+# the same inside a sentence
+NAMED = {
+    "image": later("space on the remote"),
+    "memory": later("memory the remote needs to load it"),
+    "zip": later("size of the file sent to the remote"),
+    "unpacked": later("space its files take on the remote"),
 }
 
 # What makes each measure smaller - one sentence, said after the amount to remove.
 HINTS = {
-    "image": "Pictures, such as favourite logos and icons, usually take the most space, "
-             "then commands.",
-    "memory": "Every device, activity, favourite and screen button adds to it: remove "
-              "the ones you do not use.",
-    "zip": "Pictures take this space: remove logos or backgrounds you do not use.",
-    "unpacked": "Pictures take this space: remove logos or backgrounds you do not use.",
+    "image": later("Pictures, such as favourite logos and icons, usually take the most space, "
+                   "then commands."),
+    "memory": later("Every device, activity, favourite and screen button adds to it: remove the "
+                    "ones you do not use."),
+    "zip": later("Pictures take this space: remove logos or backgrounds you do not use."),
+    "unpacked": later("Pictures take this space: remove logos or backgrounds you do not use."),
 }
 
 # Why a configuration past the true limit cannot be written.
 REASONS = {
-    "image": "Writing it would overwrite other parts of the remote's memory.",
-    "memory": "The remote would run out of memory while loading it and stay on a white "
-              "screen.",
-    "zip": "The remote holds the whole file in its working memory while it is written, "
-           "and it would run out.",
-    "unpacked": "Its files would not fit in the remote's storage.",
+    "image": later("Writing it would overwrite other parts of the remote's memory."),
+    "memory": later("The remote would run out of memory while loading it and stay on a white "
+                    "screen."),
+    "zip": later("The remote holds the whole file in its working memory while it is written, and "
+                 "it would run out."),
+    "unpacked": later("Its files would not fit in the remote's storage."),
 }
 
 
@@ -246,16 +256,27 @@ def removal(reading: Reading, n: int) -> str:
     if not reading.counted:
         return size(n)
     # rounded up, so "at least" stays true without an "about" beside it
-    share = f"{min(100, max(1, math.ceil(100 * n / reading.used)))}% of it"
-    return f"{n:,} {reading.unit} ({share})" if reading.unit else share
+    share = min(100, max(1, math.ceil(100 * n / reading.used)))
+    if not reading.unit:
+        return tr("{percent}% of it", percent=share)
+    # tr: how much to remove: "934,483 entries in its configuration file (96% of it)"
+    return tr("{count} {things} ({percent}% of it)", count=f"{n:,}",
+              things=translated(reading.unit), percent=share)
+
+
+def estimated(limit: str) -> str:
+    """A limit that is worked out, not met: "12.0 MB (estimated)"."""
+    return tr("{limit} (estimated)", limit=limit)
 
 
 def bar_text(reading: Reading) -> str:
     """The text inside the bar: nothing about the true limit."""
     if reading.used > reading.safe:
-        return f"Over by {amount(reading, reading.used - reading.safe)}"
+        # tr: inside the space bar, which is short: past the safe size by {amount}
+        return tr("Over by {amount}", amount=amount(reading, reading.used - reading.safe))
     if reading.counted:
-        return f"Memory {share_shown(reading)}%"
+        # tr: inside the space bar, which is short
+        return tr("Memory {percent}%", percent=share_shown(reading))
     return of_safe(reading)
 
 
@@ -266,74 +287,96 @@ def of_safe(reading: Reading) -> str:
     ("1.20 of 1.72 MB", the unit said once when both are)."""
     safe_kb = reading.safe < 1_000_000                 # the 5xx: everything in KB
     if safe_kb:
-        return f"{math.ceil(reading.used / 1000)} of {math.ceil(reading.safe / 1000)} KB"
+        return tr("{used} of {safe}", used=math.ceil(reading.used / 1000),
+                  safe=f"{math.ceil(reading.safe / 1000)} KB")
     used, safe = size(reading.used, like=reading.safe), size(reading.safe)
     if used.endswith(" MB"):
         used = used[:-3]                     # "1.20 of 1.72 MB": the unit said once
-    return f"{used} of {safe}"
+    # tr: inside the space bar, which is short: "1.20 of 1.72 MB"
+    return tr("{used} of {safe}", used=used, safe=safe)
+
+
+def _counts(r: Reading) -> str:
+    """A count's own numbers, after its percentage, where the profile says what it counts."""
+    return tr("({used} of {safe} {things})", used=f"{r.used:,}", safe=f"{r.safe:,}",
+              things=translated(r.unit)) if r.unit else ""
 
 
 def bar_tooltip(report: Report, model: str) -> str:
-    lines = []
+    lines = [tr("How much of the {model} this configuration takes, measured on the "
+                "configuration as it would be built now.", model=model)]
     for r in sorted(report.readings, key=lambda r: -r.share):
+        label = translated(LABELS[r.kind])
         if r.counted:
-            lines.append(f"{LABELS[r.kind]}: {share_shown(r)}% of what is known to be safe"
-                         + (f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""))
+            lines.append(" ".join(filter(None, (
+                tr("{measure}: {percent}% of what is known to be safe", measure=label,
+                   percent=share_shown(r)), _counts(r)))))
         else:
-            lines.append(f"{LABELS[r.kind]}: {of_safe(r)} known to be safe")
-    return (f"How much of the {model} this configuration takes, measured on the "
-            "configuration as it would be built now.\n" + "\n".join(lines)
-            + "\nClick for details.")
+            # tr: {size} is "1.20 of 1.72 MB"
+            lines.append(tr("{measure}: {size} known to be safe", measure=label,
+                            size=of_safe(r)))
+    return "\n".join([*lines, tr("Click for details.")])
 
 
 def _numbers(r: Reading, model: str) -> str:
     if r.counted:
-        counted = f" ({r.used:,} of {r.safe:,} {r.unit})" if r.unit else ""
-        return (f"Safe for a {model}: up to 100%. This configuration: {share_shown(r)}%"
-                f"{counted}.")
-    return (f"Safe size for a {model}: {size(r.safe)}. This configuration: "
-            f"{size(r.used)}.")
+        percent = share_shown(r)
+        if r.unit:
+            return tr("Safe for a {model}: up to 100%. This configuration: {percent}% {counts}.",
+                      model=model, percent=percent, counts=_counts(r))
+        return tr("Safe for a {model}: up to 100%. This configuration: {percent}%.",
+                  model=model, percent=percent)
+    return tr("Safe size for a {model}: {safe}. This configuration: {used}.", model=model,
+              safe=size(r.safe), used=size(r.used))
 
 
 def past_edge(r: Reading) -> bool:
     return r.edge is not None and r.used > r.edge
 
 
-# Past the measured edge of a remote's memory in use: what happened there.
-EDGE_SAYS = {
-    "memory": "starts, but its buttons stop working and no activity can be started",
-}
+def _past_edge_said(r: Reading, model: str) -> str:
+    """Past the measured edge of a remote's memory in use: what happened there."""
+    memory, emulator = r.kind == "memory", r.basis == "emulator"
+    past = tr("That happens from about {percent}% of the safe size, and this configuration is "
+              "past it.", percent=percent(r, r.edge))
+    if emulator:                        # the emulator said once, with what it is not
+        said = tr("In an emulator running the remote's own software, a {model} this full "
+                  "starts, but its buttons stop working and no activity can be started.",
+                  model=model) if memory else \
+            tr("In an emulator running the remote's own software, a {model} this full does "
+               "not work.", model=model)
+        return f"{said} {past} " + tr(
+            "It has not been tried on a real {model} yet, so Afterglow warns but does not stop "
+            "you.", model=model)
+    said = tr("When it was tried, a {model} this full starts, but its buttons stop working and "
+              "no activity can be started.", model=model) if memory else \
+        tr("When it was tried, a {model} this full does not work.", model=model)
+    return f"{said} {past} " + tr("Afterglow warns but does not stop you.")
 
 
 def _still_fits(r: Reading, model: str) -> str:
     if past_edge(r):
-        said = EDGE_SAYS.get(r.kind, "does not work")
-        past = (f"That happens from about {percent(r, r.edge)}% of the safe size, and "
-                "this configuration is past it.")
-        if r.basis == "emulator":       # the emulator said once, with what it is not
-            return (f"In an emulator running the remote's own software, a {model} this "
-                    f"full {said}. {past} It has not been tried on a real {model} yet, so "
-                    "Afterglow warns but does not stop you.")
-        return (f"When it was tried, a {model} this full {said}. {past} Afterglow warns "
-                "but does not stop you.")
+        return _past_edge_said(r, model)
     if r.true is None:
-        found = ("was found in an emulator running the remote's own software, not yet on "
-                 f"a real {model}" if r.basis == "emulator"
-                 else "is the most known to work")
-        return (f"It may still load. The safe size {found}, and no hard limit is known, "
-                "so Afterglow warns but does not stop you.")
+        if r.basis == "emulator":
+            return tr("It may still load. The safe size was found in an emulator running the "
+                      "remote's own software, not yet on a real {model}, and no hard limit is "
+                      "known, so Afterglow warns but does not stop you.", model=model)
+        return tr("It may still load. The safe size is the most known to work, and no hard "
+                  "limit is known, so Afterglow warns but does not stop you.")
     if r.kind == "memory":
         if r.estimated and r.basis == "emulator":
-            return (f"It may still load: in an emulator running the remote's own software a "
-                    f"{model} worked up to about {percent(r, r.true)}% of the safe size. "
-                    "Nobody has tested one this full on a real remote.")
+            return tr("It may still load: in an emulator running the remote's own software a "
+                      "{model} worked up to about {percent}% of the safe size. Nobody has "
+                      "tested one this full on a real remote.", model=model,
+                      percent=percent(r, r.true))
         if r.estimated:
-            return (f"It may still load, but the {model}'s limit is estimated: nobody has "
-                    "tested it on a real remote.")
-        return (f"It may still load - the {model} runs out at about "
-                f"{percent(r, r.true)}% - but nobody has tested one this close to it.")
-    return (f"It still fits - the remote's limit is {size(r.true)} - but nobody has "
-            "tested a configuration this close to it on a real remote.")
+            return tr("It may still load, but the {model}'s limit is estimated: nobody has "
+                      "tested it on a real remote.", model=model)
+        return tr("It may still load - the {model} runs out at about {percent}% - but nobody "
+                  "has tested one this close to it.", model=model, percent=percent(r, r.true))
+    return tr("It still fits - the remote's limit is {limit} - but nobody has tested a "
+              "configuration this close to it on a real remote.", limit=size(r.true))
 
 
 def warning(report: Report, model: str) -> tuple[str, str, str]:
@@ -341,57 +384,74 @@ def warning(report: Report, model: str) -> tuple[str, str, str]:
     over = sorted(report.over(OVER_SAFE), key=lambda r: -r.share)
     first = over[0]
     excess = amount(first, first.used - first.safe)
-    what = ("of the remote's memory than is known to be safe" if first.counted
-            else "over the size known to be safe for this remote")
-    heading = (f"This configuration needs {excess} more {what}." if first.counted
-               else f"This configuration is {excess} {what}.")
     if past_edge(first):
-        heading = (f"This configuration is past where the {model} stopped working in "
-                   + ("an emulator." if first.basis == "emulator" else "use."))
+        heading = (tr("This configuration is past where the {model} stopped working in an "
+                      "emulator.", model=model) if first.basis == "emulator" else
+                   tr("This configuration is past where the {model} stopped working in use.",
+                      model=model))
+    elif first.counted:
+        heading = tr("This configuration needs {percent} more of the remote's memory than is "
+                     "known to be safe.", percent=excess)
+    else:
+        heading = tr("This configuration is {size} over the size known to be safe for this "
+                     "remote.", size=excess)
     parts = [f"{_numbers(first, model)} {_still_fits(first, model)}"]
-    parts.append(("What could happen: the remote starts, but you cannot use it. "
+    parts.append((tr("What could happen: the remote starts, but you cannot use it.")
                   if past_edge(first) else
-                  "What could happen: the remote may not start the configuration "
-                  "properly. ")
-                 + "If so, write back the copy of its previous configuration "
-                 "(Read from Remote saves one; Afterglow saves one before writing to an "
-                 "experimental remote).")
+                  tr("What could happen: the remote may not start the configuration properly."))
+                 + " " + tr(
+                     "If so, write back the copy of its previous configuration (Read from Remote "
+                     "saves one; Afterglow saves one before writing to an experimental remote)."))
     for r in over:
-        parts.append(f"To get under the safe size, remove at least "
-                     f"{removal(r, r.used - r.safe)}"
-                     + (f" ({LABELS[r.kind].lower()})" if len(over) > 1 else "")
-                     + f". {HINTS[r.kind]}")
-    parts[-1] += " Click the space bar at the bottom of the window to see each measure."
-    return "Over the safe size", heading, "\n\n".join(parts)
+        remove = removal(r, r.used - r.safe)
+        parts.append((tr("To get under the safe size, remove at least {amount} ({measure}).",
+                         amount=remove, measure=translated(NAMED[r.kind])) if len(over) > 1 else
+                      tr("To get under the safe size, remove at least {amount}.", amount=remove))
+                     + " " + translated(HINTS[r.kind]))
+    parts[-1] += " " + tr("Click the space bar at the bottom of the window to see each measure.")
+    return tr("Over the safe size"), heading, "\n\n".join(parts)
+
+
+def _why(r: Reading) -> str:
+    """Why a configuration past this measure's true limit cannot be written."""
+    return translated(r.reason or REASONS[r.kind])
 
 
 def refusal(report: Report, model: str, action: str) -> tuple[str, str, str]:
     """Past the true limit: (title, heading, body). `action` is "flashed" or "saved"."""
     over = sorted(report.over(OVER_TRUE), key=lambda r: -r.used / r.true)
-    heading = f"This configuration does not fit on the remote, so it was not {action}."
+    heading = (tr("This configuration does not fit on the remote, so it was not flashed.")
+               if action == "flashed" else
+               tr("This configuration does not fit on the remote, so it was not saved."))
     parts = []
     for r in over:
-        estimate = " (estimated)" if r.estimated else ""
+        limit = f"{percent(r, r.true)}%" if r.counted else size(r.true)
+        if r.estimated:
+            limit = estimated(limit)
         if r.counted:
-            parts.append(f"It needs {needed(r)}% of the memory known to be safe, as the "
-                         f"space bar shows, and the {model} runs out at about "
-                         f"{percent(r, r.true)}%{estimate}. {r.reason or REASONS[r.kind]}")
+            said = tr("It needs {percent}% of the memory known to be safe, as the space bar "
+                      "shows, and the {model} runs out at about {limit}.", percent=needed(r),
+                      model=model, limit=limit)
         else:
-            parts.append(f"{LABELS[r.kind]}: {size(r.used)}, over the safe size of "
-                         f"{size(r.safe)} as the space bar shows, and over the remote's "
-                         f"limit of {size(r.true)}{estimate}. {r.reason or REASONS[r.kind]}")
-        parts.append(f"Remove at least {removal(r, r.used - r.true)} to make it fit, or "
-                     f"{removal(r, r.used - r.safe)} to get back under the safe size. "
-                     f"{HINTS[r.kind]}")
-    return "Too big for the remote", heading, "\n\n".join(parts)
+            said = tr("{measure}: {used}, over the safe size of {safe} as the space bar shows, "
+                      "and over the remote's limit of {limit}.",
+                      measure=translated(LABELS[r.kind]), used=size(r.used), safe=size(r.safe),
+                      limit=limit)
+        parts.append(f"{said} {_why(r)}")
+        parts.append(tr("Remove at least {fits} to make it fit, or {safe} to get back under the "
+                        "safe size.", fits=removal(r, r.used - r.true),
+                        safe=removal(r, r.used - r.safe)) + " " + translated(HINTS[r.kind]))
+    return tr("Too big for the remote"), heading, "\n\n".join(parts)
 
 
 def count_refusal(said: str, model: str, action: str) -> tuple[str, str, str]:
     """Over a count limit (limits.TooMuch, whose message `said` lists what and where):
     (title, heading, body), as `refusal` says a size. `action` is "flashed" or "saved"."""
-    return ("Too much for the remote",
-            f"This configuration has more than the {model} can hold, so it was not "
-            f"{action}.", said)
+    return (tr("Too much for the remote"),
+            tr("This configuration has more than the {model} can hold, so it was not flashed.",
+               model=model) if action == "flashed" else
+            tr("This configuration has more than the {model} can hold, so it was not saved.",
+               model=model), said)
 
 
 def refusal_line(report: Report, model: str) -> str:
@@ -399,8 +459,15 @@ def refusal_line(report: Report, model: str) -> str:
     over = report.over(OVER_TRUE)
     if not over:
         return ""
-    parts = [f"{LABELS[r.kind].lower()} is {amount(r, r.used - r.true)} past the "
-             f"{model}'s limit{' (estimated)' if r.estimated else ''}" for r in over]
-    return ("This configuration does not fit on the remote: " + "; ".join(parts)
-            + ". Remove at least " + "; ".join(removal(r, r.used - r.true) for r in over)
-            + f" and build it again. {HINTS[over[0].kind]}")
+    parts = []
+    for r in over:
+        # tr: one of a list, after "This configuration does not fit on the remote:"
+        said = tr("{measure} is {amount} past the {model}'s limit",
+                  measure=translated(NAMED[r.kind]), amount=amount(r, r.used - r.true),
+                  model=model)
+        parts.append(estimated(said) if r.estimated else said)
+    return (tr("This configuration does not fit on the remote: {reasons}.",
+               reasons="; ".join(parts)) + " "
+            + tr("Remove at least {amounts} and build it again.",
+                 amounts="; ".join(removal(r, r.used - r.true) for r in over))
+            + " " + translated(HINTS[over[0].kind]))

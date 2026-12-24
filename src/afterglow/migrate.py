@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from copy import deepcopy
 
+from .i18n import in_english, later, tr, translated, trn
 from . import ir_protocol, ir_signal, project_devices, remotes
 from .problems import say, sentence_start
 
@@ -32,6 +33,13 @@ def _row(report, subject, change, detail, sentence=None):
     build's log), rather than glued from subject and detail."""
     report.append({"subject": subject, "change": change, "detail": detail,
                    "sentence": sentence or f"{subject}: {detail}"})
+
+
+def _named_subject(scope: str, item: dict) -> str:
+    """The device or activity a row is about."""
+    name = repr(item.get("label"))
+    return tr("Device {name}", name=name) if scope == "device" else \
+        tr("Activity {name}", name=name)
 
 
 def migrate(project: dict, target, skin=None) -> tuple[dict, list[dict]]:
@@ -91,16 +99,17 @@ def _off_list(project, report):
     gone = len(chosen) - len(kept)
     if gone:
         project["power_off_all"] = kept
-        _row(report, "Off", "removed",
-             f"{gone} device(s) the project no longer has, which Off still listed")
+        _row(report, tr("Off"), "removed",
+             trn("{n} device(s) the project no longer has, which Off still listed", gone))
 
 
 def _keys(project, target, report, source=None):
     label = source.key_label if source is not None else (lambda key: key)
     renamed = project_devices.rename_hard_keys(project, target.hard_key_aliases)
     if renamed:
-        _row(report, "Physical keys", "renamed",
-             f"{renamed} binding(s) moved to the name {target.model} uses for that key")
+        _row(report, tr("Physical keys"), "renamed",
+             trn("{n} binding(s) moved to the name {model} uses for that key", renamed,
+                 model=target.model))
     keys = set(target.hard_keys)
     if not keys:
         return
@@ -120,20 +129,20 @@ def _keys(project, target, report, source=None):
                           (kept[0] if kept else None))
             lost += missing
         for conflict in project_devices.key_conflicts(device, target):
-            _row(report, "Physical keys", "todo", conflict, sentence=conflict)
+            _row(report, tr("Physical keys"), "todo", conflict, sentence=conflict)
         if lost:
-            _row(report, f"Device {device.get('label')!r}", "removed",
-                 f"keys {target.model} does not have: "
-                 f"{', '.join(label(key) for key in dict.fromkeys(lost))}")
+            _row(report, _named_subject("device", device), "removed",
+                 tr("keys {model} does not have: {keys}", model=target.model,
+                    keys=", ".join(label(key) for key in dict.fromkeys(lost))))
     for activity in project.get("activities") or []:
         macros = activity.get("hard_macros") or {}
         lost = [slot for slot in macros if slot not in keys]
         for slot in lost:
             del macros[slot]
         if lost:
-            _row(report, f"Activity {activity.get('label')!r}", "removed",
-                 f"what these keys did, which {target.model} does not have: "
-                 f"{', '.join(label(key) for key in lost)}")
+            _row(report, _named_subject("activity", activity), "removed",
+                 tr("what these keys did, which {model} does not have: {keys}",
+                    model=target.model, keys=", ".join(label(key) for key in lost)))
         if activity.get("bound_keys") is not None:
             activity["bound_keys"] = [key for key in activity["bound_keys"] if key in keys]
 
@@ -147,9 +156,9 @@ def _types(project, target, report):
         untyped = [str(device.get("label") or device.get("id"))
                    for device in project.get("devices") or [] if not device.get("type")]
         if untyped:
-            _row(report, "Devices", "todo",
-                 f"{', '.join(untyped)}: no device type. Pick one in each device's editor "
-                 "before building.")
+            _row(report, tr("Devices"), "todo",
+                 tr("{devices}: no device type. Pick one in each device's editor before "
+                    "building.", devices=", ".join(untyped)))
     if device_types:
         for device in project.get("devices") or []:
             kind = device.get("type")
@@ -157,8 +166,9 @@ def _types(project, target, report):
                 new = (FALLBACK_DEVICE_TYPE if FALLBACK_DEVICE_TYPE in device_types
                        else next(iter(device_types)))
                 device["type"] = new
-                _row(report, f"Device {device.get('label')!r}", "substituted",
-                     f"type {kind} is not on {target.model}; it is now {new}")
+                _row(report, _named_subject("device", device), "substituted",
+                     tr("type {type} is not on {model}; it is now {new}", type=kind,
+                        model=target.model, new=new))
     activity_types = {identifier for _label, identifier in target.activity_types}
     if activity_types:
         for activity in project.get("activities") or []:
@@ -167,8 +177,9 @@ def _types(project, target, report):
                 new = (FALLBACK_ACTIVITY_TYPE if FALLBACK_ACTIVITY_TYPE in activity_types
                        else sorted(activity_types)[0])
                 activity["type"] = new
-                _row(report, f"Activity {activity.get('label')!r}", "substituted",
-                     f"type {kind} is not on {target.model}; it is now {new}")
+                _row(report, _named_subject("activity", activity), "substituted",
+                     tr("type {type} is not on {model}; it is now {new}", type=kind,
+                        model=target.model, new=new))
 
 
 def _model(project, target, report, chosen=None):
@@ -189,13 +200,16 @@ def _model(project, target, report, chosen=None):
                               or not target.same_board(board, target.board)):
         settings.pop("board")
     if settings.get("theme_folder") and "theme" not in target.settings_fields:
-        _row(report, "Theme", "removed",
-             f"{target.model} has no themes; {settings.pop('theme_folder')!r} is not used")
-    for key, field, said in (("background_picture", "background", "a background picture"),
-                             ("slideshow_pictures", "slideshow", "a slideshow")):
+        _row(report, tr("Theme"), "removed",
+             tr("{model} has no themes; {theme} is not used", model=target.model,
+                theme=repr(settings.pop("theme_folder"))))
+    for key, field, said in (
+            ("background_picture", "background",
+             later("{model} does not have a background picture")),
+            ("slideshow_pictures", "slideshow", later("{model} does not have a slideshow"))):
         if settings.get(key) and field not in target.settings_fields:
             del settings[key]
-            _row(report, "Your own pictures", "removed", f"{target.model} does not have {said}")
+            _row(report, tr("Your own pictures"), "removed", translated(said, model=target.model))
     if "slideshow" not in target.settings_fields:
         settings.pop("slideshow_seconds", None)
 
@@ -212,7 +226,7 @@ def _screen(project, target, report):
         page = device.get("screen_buttons")
         if not page or "screen" not in target.device_pages:
             continue
-        where = f"Device {device.get('label')!r}"
+        where = _named_subject("device", device)
         if not target.screen_icons:
             icons = sum(1 for entry in page if entry and len(entry) > 2 and entry[2])
             shown = _shown_names(project)
@@ -224,17 +238,15 @@ def _screen(project, target, report):
             device["screen_buttons"] = page = [entry[:2] if entry else None
                                                for entry in page]
             if icons:
-                _row(report, where, "removed",
-                     f"{icons} screen button icons: {target.model} draws labels alone"
-                     + _named_said(named, 0))
+                _row(report, where, "removed", _icons_said(icons, target, named, 0))
         if None in page and not backends.screen_gaps(target):
             device["screen_buttons"] = [entry for entry in page if entry is not None]
             _row(report, where, "substituted",
-                 f"gaps between screen buttons closed up: {target.model} leaves "
-                 "no place on its screen empty")
+                 tr("gaps between screen buttons closed up: {model} leaves no place on "
+                    "its screen empty", model=target.model))
     pages = set(target.activity_pages)
     for activity in project.get("activities") or []:
-        where = f"Activity {activity.get('label')!r}"
+        where = _named_subject("activity", activity)
         if activity.get("screen_groups") and not target.screen_groups:
             if "screen_buttons" in pages:
                 _one_list(project, activity, target, where, report)
@@ -242,32 +254,33 @@ def _screen(project, target, report):
                 count = sum(entry is not None for _name, group
                             in activity.pop("screen_groups") for entry in group)
                 _row(report, where, "removed",
-                     f"{count} screen buttons: {target.model} has no page of them")
+                     trn("{n} screen buttons: {model} has no page of them", count,
+                         model=target.model))
         buttons = activity.get("soft_buttons")
         if buttons and "screen_buttons" not in pages:
             count = sum(entry is not None for entry in activity.pop("soft_buttons"))
             _row(report, where, "removed",
-                 f"{count} screen buttons: {target.model} has no page of them")
+                 trn("{n} screen buttons: {model} has no page of them", count,
+                         model=target.model))
         if (buttons or activity.get("screen_groups")) and not target.screen_icons \
                 and "screen_buttons" in pages:
             icons, named, nameless = _labels_alone(project, activity)
             if icons:
-                _row(report, where, "removed",
-                     f"{icons} screen button icons: {target.model} draws labels alone"
-                     + _named_said(named, nameless))
+                _row(report, where, "removed", _icons_said(icons, target, named, nameless))
         if buttons and "screen_buttons" in pages:
             if None in buttons and not backends.screen_gaps(target):
                 activity["soft_buttons"] = [entry for entry in buttons if entry is not None]
                 _row(report, where, "substituted",
-                     f"gaps between screen buttons closed up: {target.model} leaves "
-                     "no place on its screen empty")
+                     tr("gaps between screen buttons closed up: {model} leaves no place on "
+                        "its screen empty", model=target.model))
         favourites = [key for key in ("image_buttons", "channels") if activity.get(key)]
         if favourites and not target.has_favourites:
             for key in favourites:
                 count = len(activity.pop(key))
                 _row(report, where, "removed",
-                     f"{count} {'favourites' if key == 'image_buttons' else 'channels'}: "
-                     f"{target.model} has no favourites")
+                     trn("{n} favourites: {model} has no favourites", count, model=target.model)
+                     if key == "image_buttons" else
+                     trn("{n} channels: {model} has no favourites", count, model=target.model))
         elif favourites and not target.favourite_logos:
             logos = 0
             for entry in activity.get("image_buttons") or []:
@@ -278,7 +291,8 @@ def _screen(project, target, report):
                     entry[2], logos = "", logos + 1
             if logos:
                 _row(report, where, "removed",
-                     f"{logos} favourite logos: {target.model}'s favourites are names alone")
+                     trn("{n} favourite logos: {model}'s favourites are names alone", logos,
+                         model=target.model))
 
 
 def _one_list(project, activity, target, where, report):
@@ -312,14 +326,15 @@ def _one_list(project, activity, target, where, report):
                         entry["label"], named = name, named + 1
             listed.append(entry)
     activity["soft_buttons"] = listed
-    said = (f"{len(groups)} groups of screen buttons made one list of "
-            f"{sum(entry is not None for entry in listed)}: {target.model} shows no groups")
+    said = [trn("{n} groups of screen buttons made one list of {count}: {model} shows no groups",
+                len(groups), count=sum(entry is not None for entry in listed),
+                model=target.model)]
     if repeats:
-        said += f"; {repeats} repeated in more than one group are listed once"
+        said.append(trn("{n} repeated in more than one group are listed once", repeats))
     if named:
-        said += (f"; {named} that the remote drew by their place (digits, Play) now show "
-                 "their command's name")
-    _row(report, where, "substituted", said)
+        said.append(trn("{n} that the remote drew by their place (digits, Play) now show their "
+                        "command's name", named))
+    _row(report, where, "substituted", "; ".join(said))
 
 
 def _shown_names(project) -> dict:
@@ -372,14 +387,16 @@ def _labels_alone(project, activity) -> tuple[int, int, int]:
     return icons, named, nameless
 
 
-def _named_said(named: int, nameless: int) -> str:
-    said = ""
+def _icons_said(icons: int, target, named: int, nameless: int) -> str:
+    said = [trn("{n} screen button icons: {model} draws labels alone", icons,
+                model=target.model)]
+    # tr: these follow "12 screen button icons: ... draws labels alone; "
     if named:
-        said += f"; {named} that had no label now show their command's name"
+        said.append(trn("{n} that had no label now show their command's name", named))
     if nameless:
-        said += (f"; {nameless} that had no label have no command to name them by - "
-                 "give each a label in the activity's Screen buttons")
-    return said
+        said.append(trn("{n} that had no label have no command to name them by - give each a "
+                        "label in the activity's Screen buttons", nameless))
+    return "; ".join(said)
 
 
 def _layouts(project, target, report):
@@ -392,8 +409,9 @@ def _layouts(project, target, report):
     named += [str(activity.get("label") or activity.get("id"))
               for activity in project.get("activities") or [] if activity.get("layouts")]
     if named:
-        _row(report, "Sound and Picture pages", "hidden",
-             f"not shown on {target.model}: {', '.join(named)}. Their commands stay.")
+        _row(report, tr("Sound and Picture pages"), "hidden",
+             tr("not shown on {model}: {names}. Their commands stay.", model=target.model,
+                names=", ".join(named)))
 
 
 def _waits_between(project, target, report):
@@ -407,9 +425,9 @@ def _waits_between(project, target, report):
     named = [str(device.get("label") or device.get("id"))
              for device in project.get("devices") or [] if device.get("inter_device_delay")]
     if named:
-        _row(report, "Waits between devices", "hidden",
-             f"not used on {target.model}, which has no wait between devices: "
-             f"{', '.join(named)}. Kept in the project.")
+        _row(report, tr("Waits between devices"), "hidden",
+             tr("not used on {model}, which has no wait between devices: {names}. Kept in the "
+                "project.", model=target.model, names=", ".join(named)))
 
 
 def _favourites_form(project, source, target, report):
@@ -425,17 +443,19 @@ def _favourites_form(project, source, target, report):
     count = sum(1 for activity in project.get("activities") or []
                 if activity.get("image_buttons") or activity.get("channels"))
     if count:
-        _row(report, "Favourites", "substituted",
-             f"{count} activities' favourites become {now} ({source.model}'s are {was}).")
+        _row(report, tr("Favourites"), "substituted",
+             # tr: {now} and {was} are what a remote's favourites are: "a list of names"
+             trn("{n} activities' favourites become {now} ({model}'s are {was}).", count,
+                 now=translated(now), model=source.model, was=translated(was)))
 
 
 def _rf(project, report):
     rf = project.get("settings", {}).get("rf")
     if isinstance(rf, dict) and (rf.get("receivers") or rf.get("assign")):
         project["settings"]["rf"] = "front"
-        _row(report, "RF blasters", "removed",
-             f"{len(rf.get('receivers') or [])} paired blaster(s): the remote has no RF; "
-             "every device now uses its own infrared")
+        _row(report, tr("RF blasters"), "removed",
+             trn("{n} paired blaster(s): the remote has no RF; every device now uses its own "
+                 "infrared", len(rf.get("receivers") or [])))
 
 
 def _preferences(project, source, target, report):
@@ -459,12 +479,12 @@ def _preferences(project, source, target, report):
             dropped.append(key)
     if dropped:
         # as the Remote Settings tab names them - "Time format", not "time_format"
-        names = [(preferences.definitions(source).get(key) or {}).get("label")
+        names = [translated((preferences.definitions(source).get(key) or {}).get("label") or "")
                  or key.replace("_", " ").capitalize() for key in dropped]
-        _row(report, "Remote's own settings", "removed",
-             f"{', '.join(names)}: {target.model} does not have "
-             f"{'this setting' if len(dropped) == 1 else 'these settings'}, or not with "
-             f"{'its' if len(dropped) == 1 else 'their'} value")
+        _row(report, tr("Remote's own settings"), "removed",
+             trn("{settings}: {model} does not have this setting, or not with its value",
+                 "{settings}: {model} does not have these settings, or not with their value",
+                 len(dropped), settings=", ".join(names), model=target.model))
 
 
 def _properties(project, source, target, report):
@@ -484,8 +504,9 @@ def _properties(project, source, target, report):
             values = item.get("properties") or {}
             for name in [name for name in values if name in had and name not in known]:
                 del values[name]
-                _row(report, f"{scope.title()} {item.get('label')!r}", "removed",
-                     f"property {name}: {target.model} does not have it")
+                _row(report, _named_subject(scope, item), "removed",
+                     tr("property {name}: {model} does not have it", name=name,
+                        model=target.model))
 
 
 def _tabs(project, target):
@@ -531,29 +552,30 @@ def unsendable(project, target) -> list[tuple[dict, list[tuple[str, str]]]]:
 # A backend's reason a command cannot be sent is written for whoever reads its code
 # ("an opaque command from another remote has no meaning to lower"). What the person
 # reads is one of these; the backend's reason goes to the log.
+# tr: each is put in brackets after "the ... cannot send it"
 _PLAIN_REASONS = (
-    (("extender",), "it goes through the wireless extender, which Afterglow cannot use yet"),
-    (("opaque",), "its code is in another remote's own format"),
+    (("extender",), later("it goes through the wireless extender, which Afterglow cannot use yet")),
+    (("opaque",), later("its code is in another remote's own format")),
     (("unmodulated", "without a carrier"),
-     "it is sent without a carrier, which this remote cannot do"),
-    (("carrier",), "its carrier frequency is outside what this remote can send"),
+     later("it is sent without a carrier, which this remote cannot do")),
+    (("carrier",), later("its carrier frequency is outside what this remote can send")),
     (("toggle", "sender state", "each press"),
-     "it changes with every press in a way this remote cannot copy"),
-    (("hold",), "what it does while a key is held is more than this remote can copy"),
+     later("it changes with every press in a way this remote cannot copy")),
+    (("hold",), later("what it does while a key is held is more than this remote can copy")),
     (("exceeds", "too long", "longer", "too many", "does not fit", "past"),
-     "its signal is longer than this remote can hold"),
+     later("its signal is longer than this remote can hold")),
     (("no signal", "nothing to play", "renders to nothing", "empty"),
-     "no code was saved for it"),
+     later("no code was saved for it")),
 )
 
 
 def plain_reason(reason: str) -> str:
     """Why a command cannot be sent, in words for the person."""
-    folded = str(reason or "").casefold()
+    folded = in_english(str(reason or "")).casefold()    # the words above are English
     for words, plain in _PLAIN_REASONS:
         if any(word in folded for word in words):
-            return plain
-    return "this remote cannot send this kind of code"
+            return translated(plain)
+    return tr("this remote cannot send this kind of code")
 
 
 def _vital(device: dict, names: set[str]) -> list[str]:
@@ -586,10 +608,11 @@ def without_unsendable(project: dict, target) -> tuple[dict, list[str]]:
             from .problems import Problem
             reason = dict(commands)[vital[0]]
             raise Problem(
-                f"The {_named(target, project)} cannot send {', '.join(vital)} for "
-                f"'{device.get('label')}' ({plain_reason(reason)}), and the device cannot "
-                "work without it. Delete the device and add it again with Find model, or "
-                "learn the command from the original remote.",
+                tr("The {model} cannot send {commands} for '{device}' ({reason}), and the device "
+                   "cannot work without it. Delete the device and add it again with Find model, "
+                   "or learn the command from the original remote.",
+                   model=_named(target, project), commands=", ".join(vital),
+                   device=device.get("label"), reason=plain_reason(reason)),
                 details=f"{device.get('label')!r} / {vital[0]}: {reason}")
     out, report = deepcopy(project), []
     _signals(out, target, report)
@@ -618,8 +641,9 @@ def _named(target, project) -> str:
 def _signals(project, target, report):
     """Commands the target's backend cannot reproduce are taken out, each one listed."""
     if _capability(target) is None:
-        _row(report, "Infrared", "substituted",
-             f"not checked: {target.model}'s backend cannot say what it reproduces",
+        _row(report, tr("Infrared"), "substituted",
+             tr("not checked: {model}'s backend cannot say what it reproduces",
+                model=target.model),
              say("left_out.not_checked", model=target.model))
         return
     removed: set[tuple[str, str]] = set()
@@ -633,9 +657,9 @@ def _signals(project, target, report):
             LOG.info("%s / %s left out for the %s: %s", device.get("label"), name,
                      target.model, reason)
             _row(report, f"'{device.get('label')}'", "removed",
-                 f"{name} - the {_named(target, project)} cannot send this command "
-                 f"({plain_reason(reason)}). Learn it again, or add the device again with "
-                 "Find model.",
+                 tr("{command} - the {model} cannot send this command ({reason}). Learn it "
+                    "again, or add the device again with Find model.", command=name,
+                    model=_named(target, project), reason=plain_reason(reason)),
                  say("left_out.command", command=name, device=f"'{device.get('label')}'",
                      model=_named(target, project), reason=plain_reason(reason)))
     if removed:
@@ -659,26 +683,29 @@ def _references(project, removed, report):
     for holder in holders:
         mine = [ref for ref in gone if ref.holder is holder]
         is_activity = any(holder is a for a in project.get("activities") or [])
-        kind = "activity" if is_activity else "device"
-        holder_name = f"{kind} '{holder.get('label')}'"
+        # as project_references says it, whose places are told apart from it below
+        holder_name = (tr("activity {name}", name=f"'{holder.get('label')}'") if is_activity else
+                       tr("device {name}", name=f"'{holder.get('label')}'"))
         subject = sentence_start(holder_name)
         keys = holder.get("hard_macros") or {} if is_activity else {}
         for slot in dict.fromkeys(ref.part for ref in mine if ref.container == "hard_macros"):
-            what = f"what {slot} did" if slot not in keys else f"some steps on {slot}"
             _row(report, subject, "removed",
-                 f"{what}: it sent a command this remote cannot send",
+                 tr("what {key} did: it sent a command this remote cannot send", key=slot)
+                 if slot not in keys else
+                 tr("some steps on {key}: it sent a command this remote cannot send", key=slot),
                  say("left_out.key" if slot not in keys else "left_out.key_steps",
                      slot=slot, holder=holder_name))
         buttons = {ref.where for ref in mine if ref.container == "soft_buttons"}
         if buttons:
             _row(report, subject, "removed",
-                 f"{len(buttons)} touchscreen button(s) that sent a command this remote "
-                 "cannot send",
+                 trn("{n} touchscreen button(s) that sent a command this remote cannot send",
+                     len(buttons)),
                  say("left_out.button", holder=holder_name) if len(buttons) == 1 else
                  say("left_out.buttons", count=len(buttons), holder=holder_name))
         prefix = f"{holder_name}, "
         for where in dict.fromkeys(ref.where for ref in mine
                                    if ref.container not in ("hard_macros", "soft_buttons")):
             _row(report, subject, "removed",
-                 f"{where.removeprefix(prefix)}: it sent a command this remote cannot send",
+                 tr("{place}: it sent a command this remote cannot send",
+                    place=where.removeprefix(prefix)),
                  say("left_out.step", where=where))

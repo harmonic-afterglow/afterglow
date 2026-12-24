@@ -20,11 +20,23 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .i18n import later, tr, translated, trn
 from .problems import quoted
 
 DEVICE, COMMAND, INPUT = "device", "command", "input"
 POWER_FIELDS = ("power_cmd", "power_on_cmd", "power_off_cmd")
 SEQUENCE_KEYS = ("next", "previous", "start", "finish")
+
+# Where a name is used is said as a path - "activity 'Watch TV', Play key" - whose parts
+# are the texts below and the ones in `_Walk`.
+# tr: what a device does in an activity
+ROLES = {"display": later("display"), "volume": later("volume"), "control": later("control")}
+LAYOUTS = {"sound": later("sound layout"), "picture": later("picture layout")}
+ACTIVITY_LAYOUTS = {"sound": later("Sound layout"), "picture": later("Picture layout")}
+
+
+def _in(where: str, place: str) -> str:
+    return f"{where}, {place}"
 
 
 def canonical(value) -> str | None:
@@ -184,15 +196,15 @@ class _Walk:
             if button is None:
                 continue
             label = button.get("label") if isinstance(button, dict) else button[0]
-            self.step(buttons, i, f"{where}, button {quoted(label)}", holder, container,
-                      button=True)
+            self.step(buttons, i, _in(where, tr("button {name}", name=quoted(label))), holder,
+                      container, button=True)
 
     def device(self, device: dict):
         did = device.get("id")
-        where = f"device {_label(device, 'device')}"
+        where = tr("device {name}", name=_label(device, tr("device")))
 
         def field_ref(key, container):
-            self.add(COMMAND, did, device[key], f"{where}, {container}", device, container,
+            self.add(COMMAND, did, device[key], _in(where, tr("power")), device, container,
                      lambda new: device.__setitem__(key, new), lambda: device.pop(key, None),
                      part=key)
 
@@ -200,7 +212,8 @@ class _Walk:
             if device.get(key):
                 field_ref(key, "power")
         if device.get("power_off_steps"):
-            self.sequence(did, device, device["power_off_steps"], f"{where}, power",
+            self.sequence(did, device, device["power_off_steps"],
+                          _in(where, tr("power")),
                           "power", lambda new: device.__setitem__("power_off_steps", new),
                           part="off steps")
         inputs = _listed(device, "inputs") or []
@@ -211,27 +224,31 @@ class _Walk:
                 continue
             if isinstance(entry[1], tuple):
                 entry[1] = list(entry[1])
-            self.sequence(did, device, entry[1], f"{where}, input {quoted(entry[0])}", "inputs",
+            self.sequence(did, device, entry[1],
+                          _in(where, tr("input {name}", name=quoted(entry[0]))), "inputs",
                           lambda new, entry=entry: entry.__setitem__(1, new), part="input")
         for name in list(device.get("online_inputs") or []):
             online = device["online_inputs"]
-            self.add(INPUT, did, name, f"{where}, inputs", device, "inputs",
+            self.add(INPUT, did, name, _in(where, tr("inputs")), device, "inputs",
                      lambda new, name=name: online.__setitem__(online.index(name), new),
                      lambda name=name: _remove(online, name))
         cycle = device.get("input_cycle")
         if isinstance(cycle, dict):
             for key in SEQUENCE_KEYS:
                 if cycle.get(key):
-                    self.sequence(did, device, cycle[key], f"{where}, input cycle", "inputs",
+                    self.sequence(did, device, cycle[key], _in(where, tr("input cycle")),
+                                  "inputs",
                                   lambda new, key=key: cycle.__setitem__(key, new),
                                   part="cycle")
             values = cycle.get("values")
             for name in list(values or []):
-                self.add(INPUT, did, name, f"{where}, input cycle", device, "inputs",
+                self.add(INPUT, did, name, _in(where, tr("input cycle")), device,
+                         "inputs",
                          lambda new, name=name: values.__setitem__(values.index(name), new),
                          lambda name=name: _remove(values, name))
         for state in device.get("control_states") or []:
-            there = f"{where}, state {quoted(state.get('label') or state.get('id'))}"
+            there = _in(where, tr("state {name}",
+                                  name=quoted(state.get("label") or state.get("id"))))
             for route in (state.get("select") or {}).values():
                 if isinstance(route, dict) and isinstance(route.get("steps"), list):
                     self.sequence(did, device, route["steps"], there, "states",
@@ -242,7 +259,7 @@ class _Walk:
                                   lambda new, state=state, key=key: state.__setitem__(key, new))
         numeric = device.get("numeric")
         if isinstance(numeric, dict):
-            there = f"{where}, number keys"
+            there = _in(where, tr("number keys"))
             finish = numeric.get("finish")
             if isinstance(finish, str) and finish:
                 self.add(COMMAND, did, finish, there, device, "numeric",
@@ -266,7 +283,7 @@ class _Walk:
         icons = device.get("icons")
         if isinstance(icons, dict):
             for command in list(icons):
-                self.add(COMMAND, did, command, f"{where}, icons", device, "icons",
+                self.add(COMMAND, did, command, _in(where, tr("icons")), device, "icons",
                          lambda new, command=command: icons.__setitem__(new, icons.pop(command)),
                          lambda command=command: icons.pop(command, None))
         page = device.get("screen_buttons")
@@ -275,8 +292,8 @@ class _Walk:
                 if entry:
                     def put(new, i=i):
                         page[i] = _with(page[i], 0, new)
-                    self.add(COMMAND, did, entry[0], f"{where}, screen", device, "screen",
-                             put, lambda i=i: page.__setitem__(i, None))
+                    self.add(COMMAND, did, entry[0], _in(where, tr("screen")), device,
+                             "screen", put, lambda i=i: page.__setitem__(i, None))
         for kind, rows in (device.get("layout_buttons") or {}).items():
             if not isinstance(rows, list):
                 continue
@@ -284,15 +301,16 @@ class _Walk:
                 if entry:
                     def put_row(new, rows=rows, i=i):
                         rows[i] = _with(rows[i], 1, new)
-                    self.add(COMMAND, did, entry[1], f"{where}, {kind} layout", device,
-                             "layout_buttons", put_row,
+                    self.add(COMMAND, did, entry[1],
+                             _in(where, translated(LAYOUTS.get(kind, "{kind} layout"), kind=kind)),
+                             device, "layout_buttons", put_row,
                              lambda rows=rows, i=i: rows.__setitem__(i, None))
         # A device read from a 900 or 1100 carries its states whole; their SendCommand
         # names a device and a command.
         for state in device.get("states") or []:
             for action in state.get("actions") or []:
                 for step in action.get("actions") or []:
-                    self.send(step, did, f"{where}, states", device, "states",
+                    self.send(step, did, _in(where, tr("states")), device, "states",
                               lambda action=action, step=step: _remove(action["actions"],
                                                                        step), part="state")
 
@@ -318,16 +336,17 @@ class _Walk:
                      lambda new: param("DeviceId", new), drop, part=part)
 
     def activity(self, activity: dict):
-        where = f"activity {_label(activity, 'activity')}"
-        for role in ("display", "volume", "control"):
+        where = tr("activity {name}", name=_label(activity, tr("activity")))
+        for role, said in ROLES.items():
             if activity.get(role) not in (None, ""):
-                self.add(DEVICE, activity[role], None, f"{where}, {role}", activity, "roles",
-                         lambda new, role=role: activity.__setitem__(role, new),
+                self.add(DEVICE, activity[role], None, _in(where, translated(said)), activity,
+                         "roles", lambda new, role=role: activity.__setitem__(role, new),
                          lambda role=role: activity.__setitem__(role, None), part=role)
         roles = activity.get("roles")
         if isinstance(roles, dict):
             for name, did in list(roles.items()):
-                self.add(DEVICE, did, None, f"{where}, {name} role", activity, "extra roles",
+                self.add(DEVICE, did, None, _in(where, tr("{name} role", name=name)), activity,
+                         "extra roles",
                          lambda new, name=name: roles.__setitem__(name, new),
                          lambda name=name: roles.pop(name, None), part=name)
         pair = activity.get("input")
@@ -335,22 +354,22 @@ class _Walk:
             def put_input(at, new):
                 activity["input"] = _with(activity["input"], at, new)
             no_input = lambda: activity.pop("input", None)      # noqa: E731
-            self.add(DEVICE, pair[0], None, f"{where}, input", activity, "input",
+            self.add(DEVICE, pair[0], None, _in(where, tr("input")), activity, "input",
                      lambda new, put=put_input: put(0, new), no_input)
-            self.add(INPUT, pair[0], pair[1], f"{where}, input", activity, "input",
+            self.add(INPUT, pair[0], pair[1], _in(where, tr("input")), activity, "input",
                      lambda new, put=put_input: put(1, new), no_input)
         for key in ("power_on_devices", "power_off_devices", "power_leave_devices"):
             listed = activity.get(key)
             for did in list(listed or []):
-                self.add(DEVICE, did, None, f"{where}, power", activity, "power",
+                self.add(DEVICE, did, None, _in(where, tr("power")), activity, "power",
                          lambda new, listed=listed, did=did:
                              listed.__setitem__(listed.index(did), new),
                          lambda listed=listed, did=did: _remove(listed, did))
-        for key, words in (("enter", "starting steps"), ("leave", "ending steps")):
-            self.steps(_listed(activity, key), f"{where}, {words}", activity, key)
+        for key, words in (("enter", tr("starting steps")), ("leave", tr("ending steps"))):
+            self.steps(_listed(activity, key), _in(where, words), activity, key)
         macros = activity.get("hard_macros") or {}
         for slot in list(macros):
-            self.steps(_listed(macros, slot), f"{where}, {slot} key", activity,
+            self.steps(_listed(macros, slot), _in(where, tr("{key} key", key=slot)), activity,
                        "hard_macros", part=slot)
         self.buttons(_listed(activity, "soft_buttons"), where, activity, "soft_buttons")
         for group in activity.get("screen_groups") or []:
@@ -358,14 +377,16 @@ class _Walk:
             for i, member in enumerate(members):
                 if not isinstance(member, dict) or member.get("blank"):
                     continue
-                self.step(members, i, f"{where}, {group[0]} button "
-                          f"{quoted(member.get('label') or member.get('slot') or i)}", activity,
-                          "screen_groups")
+                self.step(members, i, _in(where, tr(
+                    # tr: a button on one of the groups an activity's screen has
+                    "{group} button {name}", group=group[0],
+                    name=quoted(member.get("label") or member.get("slot") or i))), activity,
+                    "screen_groups")
         favourites = _listed(activity, "image_buttons")
         for i, favourite in enumerate(list(favourites or [])):
             if not isinstance(favourite, (list, tuple)) or len(favourite) < 3:
                 continue
-            there = f"{where}, favourite {quoted(favourite[0])}"
+            there = _in(where, tr("favourite {name}", name=quoted(favourite[0])))
             if favourite[1] == "command" and isinstance(favourite[2], (list, tuple)):
                 def put_favourite(at, new, i=i):
                     favourites[i] = _with(favourites[i], 2, _with(favourites[i][2], at, new))
@@ -381,7 +402,7 @@ class _Walk:
                     favourite[2] = list(favourite[2])
                 self.steps(favourite[2], there, activity, "image_buttons")
         confirm = activity.get("channel_confirm")
-        there = f"{where}, key after a favourite's number"
+        there = _in(where, tr("key after a favourite's number"))
         if isinstance(confirm, str) and confirm and activity.get("control"):
             self.add(COMMAND, activity["control"], confirm, there, activity,
                      "channel_confirm", lambda new: activity.__setitem__("channel_confirm", new),
@@ -398,13 +419,14 @@ class _Walk:
         for kind, layout in list((layouts or {}).items()):
             if not isinstance(layout, dict):
                 continue
-            there = f"{where}, {kind.capitalize()} layout"
+            there = _in(where, translated(ACTIVITY_LAYOUTS.get(kind, "{kind} layout"),
+                                          kind=kind.capitalize()))
             if layout.get("device") not in (None, ""):
                 self.add(DEVICE, layout["device"], None, there, activity, "layouts",
                          lambda new, layout=layout: layout.__setitem__("device", new),
                          lambda kind=kind: layouts.pop(kind, None), part=kind)
             for slot, macro in (layout.get("hard_macros") or {}).items():
-                self.steps(macro, f"{there}, {slot} key", activity, "layout steps")
+                self.steps(macro, _in(there, tr("{key} key", key=slot)), activity, "layout steps")
             self.buttons(layout.get("soft_buttons"), there, activity, "layout steps")
 
     def project_level(self):
@@ -412,7 +434,7 @@ class _Walk:
         for key in ("power_off_all", "power_off_order"):
             listed = project.get(key)
             for did in list(listed or []):
-                self.add(DEVICE, did, None, "the Off button", None, key,
+                self.add(DEVICE, did, None, tr("the Off button"), None, key,
                          lambda new, listed=listed, did=did:
                              listed.__setitem__(listed.index(did), new),
                          lambda listed=listed, did=did: _remove(listed, did))
@@ -420,7 +442,7 @@ class _Walk:
         assign = rf.get("assign") if isinstance(rf, dict) else None
         if isinstance(assign, dict):
             for did in list(assign):
-                self.add(DEVICE, did, None, "the RF blasters", None, "rf",
+                self.add(DEVICE, did, None, tr("the RF blasters"), None, "rf",
                          lambda new, did=did: assign.__setitem__(str(new), assign.pop(did)),
                          lambda did=did: assign.pop(did, None))
 
@@ -500,28 +522,37 @@ def dangling_said(project: dict, limit: int = 12) -> str | None:
     gone = sum(ref.device not in labels for ref in found)
     commands = sum(ref.kind == COMMAND and ref.device in labels for ref in found)
     inputs = sum(ref.kind == INPUT and ref.device in labels for ref in found)
-    parts = [f"{count} {what}" for count, what in (
-        (commands, "place(s) use a command its device no longer has"),
-        (inputs, "place(s) use an input its device no longer has"),
-        (gone, "place(s) use a device the project no longer has")) if count]
+    parts = []
+    if commands:
+        parts.append(trn("{n} place(s) use a command its device no longer has", commands))
+    if inputs:
+        parts.append(trn("{n} place(s) use an input its device no longer has", inputs))
+    if gone:
+        parts.append(trn("{n} place(s) use a device the project no longer has", gone))
     lines = []
     for ref in found:
         if ref.device not in labels:
-            what = f"a device that is gone (id {ref.device})"
+            what = tr("a device that is gone (id {id})", id=ref.device)
             if ref.name:
-                what += f", its {ref.kind} {ref.name!r}"
+                what += ", " + (tr("its input {name}", name=repr(ref.name))
+                                if ref.kind == INPUT else
+                                tr("its command {name}", name=repr(ref.name)))
         else:
-            what = f"{labels[ref.device]}: {ref.kind} {ref.name!r}"
+            what = f"{labels[ref.device]}: " + (
+                tr("input {name}", name=repr(ref.name)) if ref.kind == INPUT else
+                tr("command {name}", name=repr(ref.name)))
         line = f"{what} - {ref.where}"
         if line not in lines:
             lines.append(line)
     shown = lines[:limit]
     if len(lines) > limit:
-        shown.append(f"and {len(lines) - limit} more")
-    return ("This project names things it does not have: " + ", ".join(parts) + ".\n\n"
-            + "\n".join(shown) + "\n\nNothing was changed. Edit or remove these, or "
-            "give the device the command or input again; a build leaves out what is "
-            "still missing, or stops and says so where a device cannot do without it.")
+        shown.append(trn("and {n} more", len(lines) - limit))
+    return "\n\n".join((
+        tr("This project names things it does not have: {things}.", things=", ".join(parts)),
+        "\n".join(shown),
+        tr("Nothing was changed. Edit or remove these, or "
+           "give the device the command or input again; a build leaves out what is "
+           "still missing, or stops and says so where a device cannot do without it.")))
 
 
 def users(project: dict, kind: str, device, names=None) -> dict[str, list[str]]:

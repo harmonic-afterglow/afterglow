@@ -19,6 +19,7 @@ import re
 import subprocess
 from urllib.parse import urlsplit, urlunsplit
 
+from .i18n import tr
 from . import paths
 from .problems import Problem, say
 
@@ -45,9 +46,10 @@ class ExternalRepository:
     def validate(self) -> None:
         parts = urlsplit(self.normalized_url)
         if parts.scheme != "https" or not parts.netloc or not parts.path.strip("/"):
-            raise ValueError("Enter an HTTPS Git repository URL.")
+            raise ValueError(tr("Enter an HTTPS Git repository URL."))
         if parts.username or parts.password or parts.query or parts.fragment:
-            raise ValueError("Repository URLs cannot contain credentials, queries, or fragments.")
+            raise ValueError(
+                tr("Repository URLs cannot contain credentials, queries, or fragments."))
 
 
 def cache_path(repository: ExternalRepository, cache_root: Path | None = None) -> Path:

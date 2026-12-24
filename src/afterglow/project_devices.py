@@ -49,8 +49,8 @@ def validate(device: dict, *, allow_opaque: bool = True) -> None:
     if len(names) != len(set(names)):
         from .problems import Problem
         twice = next(name for name, count in Counter(names).items() if count > 1)
-        raise Problem(f"Two commands are both called '{twice}'. Rename one, then save "
-                      "again.", details="project command names must be unique")
+        raise Problem(tr("Two commands are both called '{command}'. Rename one, then save again.",
+                         command=twice), details="project command names must be unique")
     missing = set(names) - set(signals)
     extra = set(signals) - set(names)
     if missing or extra:
@@ -106,14 +106,14 @@ MILLISECOND_FIELDS = ("power_delay", "press_presilence", "press_interkey", "hold
 
 # each by its name in the device editor: the Timing page (gui/device_timing.py) takes its
 # labels from here
-FIELD_NAMES = {"power_delay": "Ready after switching on",
-               "press_presilence": "Pause before a command",
-               "press_interkey": "Pause between commands",
-               "hold_presilence": "Pause before a held key",
-               "hold_interkey": "Repeat gap while held",
-               "input_delay": "Ready after changing input",
-               "app_power_delay": "Apps ready after switching on",
-               "inter_device_delay": "Pause before the next device"}
+FIELD_NAMES = {"power_delay": later("Ready after switching on"),
+               "press_presilence": later("Pause before a command"),
+               "press_interkey": later("Pause between commands"),
+               "hold_presilence": later("Pause before a held key"),
+               "hold_interkey": later("Repeat gap while held"),
+               "input_delay": later("Ready after changing input"),
+               "app_power_delay": later("Apps ready after switching on"),
+               "inter_device_delay": later("Pause before the next device")}
 
 
 def _milliseconds(device: dict) -> None:
@@ -129,7 +129,7 @@ def _milliseconds(device: dict) -> None:
             from .problems import Problem, say
             raise Problem(say("build.not_milliseconds",
                               device=device.get("label") or device.get("id"),
-                              field=FIELD_NAMES.get(field, field), value=value))
+                              field=translated(FIELD_NAMES.get(field, field)), value=value))
         device[field] = int(number)
 
 
@@ -200,8 +200,8 @@ def inputs_from_commands(project: dict, *, changes: Counter[str] | None = None) 
         if input_names(device) or name not in commands | set(device.get("signals") or {}):
             return name
         device["inputs"] = [*inputs, [name, name]]
-        added.append(f"{device.get('label', device_id)!r}: {name} is now one of its "
-                     f"inputs")
+        added.append(tr("{device}: {input} is now one of its inputs",
+                        device=repr(device.get("label", device_id)), input=name))
         return name
 
     def walk(node):
@@ -548,7 +548,8 @@ ROLE_LOST = {
                      "Devices page)"),
     "volume": later("the device volume goes to (choose another on its Devices page)")}
 # An activity's roles as its row names them.
-ROLE_NAMES = {"display": "Watch on", "volume": "Volume", "control": "Play and menus"}
+ROLE_NAMES = {"display": later("Watch on"), "volume": later("Volume"),
+              "control": later("Play and menus")}
 
 
 def in_off_order(project: dict, items: list, key=lambda item: item) -> list:

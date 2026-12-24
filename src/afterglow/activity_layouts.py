@@ -48,10 +48,11 @@ import json
 import re
 from functools import lru_cache
 
+from .i18n import later
 from . import paths
 
 KINDS = ("sound", "picture")
-TITLES = {"sound": "Sound", "picture": "Picture"}
+TITLES = {"sound": later("Sound"), "picture": later("Picture")}
 
 VOLUME_KEYS = ("VolumeUp", "VolumeDown", "VolumeMute")
 MENU_KEYS = ("DirectionUp", "DirectionDown", "DirectionLeft", "DirectionRight", "Select",

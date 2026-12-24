@@ -27,6 +27,8 @@ import socket
 import sys
 import time
 
+from .i18n import tr, translated
+
 REMOTE_IP = "169.254.1.2"        # what linux/harmony_net.sh leases the remote
 HAO_PORT = 1100                  # the Flash interface's HAOSocketSender
 SETTINGS_PORT = 1600             # its DSSocketSender
@@ -46,7 +48,7 @@ def _link_advice() -> str:
     """
     from . import concord
 
-    return concord.NOT_CONNECTED_ADVICE + linux_link_note()
+    return translated(concord.NOT_CONNECTED_ADVICE) + linux_link_note()
 
 
 def linux_link_note() -> str:
@@ -63,9 +65,9 @@ def linux_link_note() -> str:
     """
     if not sys.platform.startswith("linux"):
         return ""
-    return ("\n\nOn Linux the USB network link also has to come back up before the "
-            "remote can be reached over the network. If it does not, use "
-            "Settings > Remote connection.")
+    return "\n\n" + tr("On Linux the USB network link also has to come back up before the "
+                       "remote can be reached over the network. If it does not, use "
+                       "Settings > Remote connection.")
 
 
 class NotReachable(RuntimeError):
@@ -104,8 +106,8 @@ class Channel:
             self.sock.connect((host, port))
         except OSError as exc:
             raise NotReachable(
-                "The remote did not answer over its USB network link. Nothing was "
-                f"changed.\n\n{_link_advice()}") from exc
+                tr("The remote did not answer over its USB network link. Nothing was changed.")
+                + f"\n\n{_link_advice()}") from exc
         self.buffer = b""
 
     def __enter__(self):
