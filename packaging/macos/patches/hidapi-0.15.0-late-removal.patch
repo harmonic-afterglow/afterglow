@@ -1,0 +1,85 @@
+--- a/mac/hid.c
++++ b/mac/hid.c
+@@ -143,6 +143,7 @@
+ 	int shutdown_thread;
+ 	wchar_t *last_error_str;
+ 	wchar_t *last_read_error_str;
++	hid_device *next_open;
+ };
+ 
+ static hid_device *new_hid_device(void)
+@@ -852,6 +853,35 @@
+ 	return handle;
+ }
+ 
++/* The devices that are open. macOS can deliver a device's removal on the main
++   thread while hid_close() on another one ends the read thread and frees the
++   device, even though hid_close() has taken the callback back: the callback
++   may already be on its way. It then stopped a run loop that was gone. A device
++   leaves this list first, and the callback only touches one that is in it. */
++static pthread_mutex_t open_devices_mutex = PTHREAD_MUTEX_INITIALIZER;
++static hid_device *open_devices = NULL;
++
++static void open_devices_add(hid_device *dev)
++{
++	pthread_mutex_lock(&open_devices_mutex);
++	dev->next_open = open_devices;
++	open_devices = dev;
++	pthread_mutex_unlock(&open_devices_mutex);
++}
++
++static void open_devices_remove(hid_device *dev)
++{
++	hid_device **at;
++	pthread_mutex_lock(&open_devices_mutex);
++	for (at = &open_devices; *at; at = &(*at)->next_open) {
++		if (*at == dev) {
++			*at = dev->next_open;
++			break;
++		}
++	}
++	pthread_mutex_unlock(&open_devices_mutex);
++}
++
+ static void hid_device_removal_callback(void *context, IOReturn result,
+                                         void *sender)
+ {
+@@ -859,10 +889,17 @@
+ 	(void) sender;
+ 
+ 	/* Stop the Run Loop for this device. */
+-	hid_device *d = (hid_device*) context;
++	hid_device *d;
+ 
+-	d->disconnected = 1;
+-	CFRunLoopStop(d->run_loop);
++	pthread_mutex_lock(&open_devices_mutex);
++	for (d = open_devices; d; d = d->next_open) {
++		if (d == (hid_device*) context) {
++			d->disconnected = 1;
++			CFRunLoopStop(d->run_loop);
++			break;
++		}
++	}
++	pthread_mutex_unlock(&open_devices_mutex);
+ }
+ 
+ /* The Run Loop calls this function for each input report received.
+@@ -1072,6 +1109,8 @@
+ 	dev->run_loop_mode =
+ 		CFStringCreateWithCString(NULL, str, kCFStringEncodingASCII);
+ 
++	open_devices_add(dev);
++
+ 	/* Attach the device to a Run Loop */
+ 	IOHIDDeviceRegisterInputReportCallback(
+ 		dev->device_handle, dev->input_report_buf, dev->max_input_report_len,
+@@ -1380,6 +1419,8 @@
+ 	if (!dev)
+ 		return;
+ 
++	open_devices_remove(dev);
++
+ 	/* Disconnect the report callback before close.
+ 	   See comment below.
+ 	*/

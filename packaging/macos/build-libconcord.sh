@@ -24,6 +24,7 @@ CONCORDANCE_REF="${CONCORDANCE_REF:-usbnet-link}"
 WORK="${WORK:-/tmp/libconcord-macos-$TARGET}"
 PREFIX="$WORK/prefix"
 JOBS="$(sysctl -n hw.ncpu)"
+PATCHES="$(cd "$(dirname "$0")" && pwd)/patches"
 
 # name|version|url|sha256 - the same releases as the legacy Windows build.
 SOURCES=(
@@ -71,6 +72,9 @@ src="$(fetch libusb)"
 
 echo "== hidapi"
 src="$(fetch hidapi)"
+# A remote that restarts after a write is reported unplugged while its handle is being
+# closed; hidapi then used the handle after freeing it, and the program died.
+patch -d "$src" -p1 --fuzz=0 < "$PATCHES/hidapi-0.15.0-late-removal.patch"
 "${CMAKE[@]}" -S "$src" -B "$src/build" -DHIDAPI_BUILD_HIDTEST=OFF > /dev/null
 cmake --build "$src/build" -j"$JOBS" > /dev/null
 cmake --install "$src/build" > /dev/null

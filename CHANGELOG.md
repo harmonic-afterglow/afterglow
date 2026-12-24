@@ -143,6 +143,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **macOS: Afterglow could close by itself just after writing to a remote.** It happened
+  when the remote restarted while its USB connection was being closed. Remotes that connect
+  as a 900, 1000 or 1100 does were not affected. Found from a crash report; the fix has not
+  been tried on a Mac with a remote yet.
 - **Harmony 688, 676, 670, 659 and 620: bold letters keep their gaps.** An N was drawn
   so full that "No Menu" read "Mo Menu"; M, W, K, m and w were filled in too. They are now
   a little wider, as in Logitech's own configurations. Configurations built before still
