@@ -12,11 +12,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from ..i18n import tr, trn
 from ..qt.QtCore import QSize, Qt, pyqtSignal
 from ..qt.QtWidgets import (QSizePolicy, QStatusBar, QStyle, QStyleOptionToolButton,
                              QStylePainter, QToolButton, QWidget)
 
-from .remote_bar import STATUS_COLOURS, status_meaning
+from .remote_bar import STATUS_COLOURS, status_meaning, status_name
 from .space_bar import LimitsMarker, SpaceBar
 from .ui_helpers import keep_sheet_live
 
@@ -131,14 +132,14 @@ class ProjectStatusBar(QStatusBar):
         # longest the app says fits whole at 900 pixels, and a narrower window shortens
         # it with "..." and the whole of it in the tooltip, never pushing the bar out.
         self._message, self._timeout, self._since = "", 0, 0.0
-        self.contents = _field("Devices and activities in this project")
-        self.file = _field("Open the folder this project is saved in")
-        self._remote_tip = ("The remote this project is for. Click to move the "
-                            "project to another remote - you see every change first.")
+        self.contents = _field(tr("Devices and activities in this project"))
+        self.file = _field(tr("Open the folder this project is saved in"))
+        self._remote_tip = tr("The remote this project is for. Click to move the project to "
+                              "another remote - you see every change first.")
         self.remote = _field(self._remote_tip)
         # Saved stays whole: it keeps its place beside a message, and squeezed while the
         # other fields showed it took back its room under the message and cut it
-        self.saved = _field("Click to save", gives_way=False)
+        self.saved = _field(tr("Click to save"), gives_way=False)
         self.space = SpaceBar()
         self.limits = LimitsMarker()
         # the informational fields stay at the right, next to the bar, while no message
@@ -181,6 +182,16 @@ class ProjectStatusBar(QStatusBar):
         super().showMessage(_shortened(self.fontMetrics(), text, self._room()) if text
                             else text, timeout)
 
+    def showEvent(self, event) -> None:
+        """A message set before the window was shown (what the start did): Qt hides the
+        fields under a message only when they are on screen by then, and drew the two
+        over each other where the texts are long."""
+        super().showEvent(event)
+        if self._message and self.currentMessage():
+            text, timeout = self._message, self._timeout
+            self.clearMessage()
+            self.showMessage(text, timeout)
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self._message and self.currentMessage():
@@ -208,8 +219,9 @@ class ProjectStatusBar(QStatusBar):
     def show_project(self, project: dict, path, profile, dirty: bool) -> None:
         devices = len(project.get("devices") or [])
         activities = len(project.get("activities") or [])
-        self.contents.setText(f"{devices} device{'s' * (devices != 1)} - "
-                              f"{activities} activit{'ies' if activities != 1 else 'y'}")
+        self.contents.setText(" - ".join((
+            trn("{n} device", "{n} devices", devices),
+            trn("{n} activity", "{n} activities", activities))))
 
         if path:
             name = (Path(path).name if Path(path).name != "project.json"
@@ -217,34 +229,34 @@ class ProjectStatusBar(QStatusBar):
             # a long name is shortened in its middle, so its start and its end still
             # tell it apart; the whole path is in the tooltip
             self.file.setText(_middle(self.fontMetrics(), name, FILE_WIDTH))
-            self.file.setToolTip(f"{path}\nClick to open its folder")
+            self.file.setToolTip(f"{path}\n" + tr("Click to open its folder"))
             self.file.setEnabled(True)
         else:
-            self.file.setText("Not saved yet")
-            self.file.setToolTip("This project has no file yet")
+            self.file.setText(tr("Not saved yet"))
+            self.file.setToolTip(tr("This project has no file yet"))
             self.file.setEnabled(False)
 
         if profile is None:
-            self.remote.setText("No remote chosen")
+            self.remote.setText(tr("No remote chosen"))
             self.remote.setStyleSheet("")
         else:
             from .. import remotes
             name = remotes.model_name(profile, (project.get("settings") or {}).get("skin"))
-            self.remote.setText(f"{name} - {profile.status}")
+            self.remote.setText(f"{name} - {status_name(profile)}")
             colour = STATUS_COLOURS.get(profile.status)
             self.remote.setStyleSheet(f"color: {colour};" if colour and
                                       not profile.verified else "")
             self.remote.setToolTip(f"{status_meaning(profile)}\n{self._remote_tip}".strip())
 
         if dirty:
-            self.saved.setText("Unsaved changes")
+            self.saved.setText(tr("Unsaved changes"))
             self.saved.setStyleSheet(f"color: {UNSAVED_COLOUR}; font-weight: bold;")
-            self.saved.setToolTip("Click to save (Ctrl+S)")
+            self.saved.setToolTip(tr("Click to save (Ctrl+S)"))
         elif not path:
-            self.saved.setText("New project")     # nothing in it yet worth nagging about
+            self.saved.setText(tr("New project"))     # nothing in it yet worth nagging about
             self.saved.setStyleSheet("")
-            self.saved.setToolTip("Click to save (Ctrl+S)")
+            self.saved.setToolTip(tr("Click to save (Ctrl+S)"))
         else:
-            self.saved.setText("Saved")
+            self.saved.setText(tr("Saved"))
             self.saved.setStyleSheet("")
-            self.saved.setToolTip("Everything is saved")
+            self.saved.setToolTip(tr("Everything is saved"))

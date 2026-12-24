@@ -86,3 +86,21 @@ def test_the_strip_fits_a_narrow_window(qapp_or_skip):
         field.setText("A long enough text to need a good part of the strip " * 2)
     bar.saved.setText("Unsaved changes")
     assert bar.minimumSizeHint().width() < 600
+
+
+def test_a_message_set_before_the_window_shows_hides_the_fields_under_it(qapp_or_skip):
+    """What the start did is said before the window is on screen; Qt then left the counts
+    drawn over it, which long texts showed."""
+    from afterglow.gui.status_bar import ProjectStatusBar
+    bar = ProjectStatusBar()
+    bar.resize(900, 30)
+    bar.showMessage("Example themes copied", 15000)
+    bar.show()
+    try:
+        qapp_or_skip.processEvents()
+        assert bar.currentMessage() == "Example themes copied"
+        assert not any(field.isVisible() for field in (bar.contents, bar.file, bar.remote))
+        bar.clearMessage()
+        assert all(field.isVisible() for field in (bar.contents, bar.file, bar.remote))
+    finally:
+        bar.close()
