@@ -15,7 +15,8 @@ import pytest
 import projects
 from afterglow import paths, project_backups, remotes, work_folder
 
-WRITABLE = [profile.id for profile in remotes.load_all() if profile.buildable]
+WRITABLE = [profile.id for profile in remotes.load_all()
+            if profile.buildable and not profile.write_off]
 
 
 @pytest.fixture
