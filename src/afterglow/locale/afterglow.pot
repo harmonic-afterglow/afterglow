@@ -149,8 +149,8 @@ msgstr ""
 
 #: backend_notes.py
 #, python-brace-format
-msgid "{device}: {n} power or input step(s) send a command that could not be read, and were left out"
-msgid_plural "{device}: {n} power or input step(s) send a command that could not be read, and were left out"
+msgid "{device}: {n} power or input step sends a command that could not be read, and was left out"
+msgid_plural "{device}: {n} power or input steps send a command that could not be read, and were left out"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -177,8 +177,8 @@ msgstr ""
 
 #: backend_notes.py
 #, python-brace-format
-msgid "{n} favourite(s) were imported without their logos"
-msgid_plural "{n} favourite(s) were imported without their logos"
+msgid "{n} favourite was imported without its logo"
+msgid_plural "{n} favourites were imported without their logos"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -304,7 +304,7 @@ msgstr[1] ""
 
 #: backends/harmony_1000/activities.py
 #, python-brace-format
-msgid "{place}: its {n} favourites are on a screen it does not show"
+msgid "{place}: its {n} favourite is on a screen it does not show"
 msgid_plural "{place}: its {n} favourites are on a screen it does not show"
 msgstr[0] ""
 msgstr[1] ""
@@ -321,7 +321,7 @@ msgstr ""
 
 #: backends/harmony_1000/backend.py
 #, python-brace-format
-msgid "the file is {n:,} bytes short of the configuration its header declares"
+msgid "the file is {n:,} byte short of the configuration its header declares"
 msgid_plural "the file is {n:,} bytes short of the configuration its header declares"
 msgstr[0] ""
 msgstr[1] ""
@@ -441,7 +441,7 @@ msgstr ""
 
 #: backends/harmony_1000/capacity.py
 #, python-brace-format
-msgid "The pictures come to {used} million pixels when drawn, {over} million more than the {safe} million known to work on a Harmony 1000; past that is untested. If the remote does not start, remove pictures: about {n} full-screen (320 x 240) ones, or more smaller ones."
+msgid "The pictures come to {used} million pixels when drawn, {over} million more than the {safe} million known to work on a Harmony 1000; past that is untested. If the remote does not start, remove pictures: about {n} full-screen (320 x 240) one, or more smaller ones."
 msgid_plural "The pictures come to {used} million pixels when drawn, {over} million more than the {safe} million known to work on a Harmony 1000; past that is untested. If the remote does not start, remove pictures: about {n} full-screen (320 x 240) ones, or more smaller ones."
 msgstr[0] ""
 msgstr[1] ""
@@ -538,8 +538,8 @@ msgstr ""
 
 #: backends/harmony_1000/importing.py
 #, python-brace-format
-msgid "{place}: {n} favourite(s) were imported without their logos"
-msgid_plural "{place}: {n} favourite(s) were imported without their logos"
+msgid "{place}: {n} favourite was imported without its logo"
+msgid_plural "{place}: {n} favourites were imported without their logos"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -560,14 +560,14 @@ msgstr ""
 
 #: backends/harmony_555/activities.py
 #, python-brace-format
-msgid "{place}: {n} favourite(s) shown by name - this remote draws no channel logos"
-msgid_plural "{place}: {n} favourite(s) shown by name - this remote draws no channel logos"
+msgid "{place}: {n} favourite shown by name - this remote draws no channel logos"
+msgid_plural "{place}: {n} favourites shown by name - this remote draws no channel logos"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/harmony_555/backend.py
 #, python-brace-format
-msgid "{device}: {n} of its {all} commands could not be read and are missing"
+msgid "{device}: {n} of its {all} commands could not be read and is missing"
 msgid_plural "{device}: {n} of its {all} commands could not be read and are missing"
 msgstr[0] ""
 msgstr[1] ""
@@ -1296,15 +1296,15 @@ msgstr ""
 
 #: backends/harmony_880/arch10_reading.py
 #, python-brace-format
-msgid "{n} more command(s) the extender has for them were left out: no key, page or activity of this file uses them, so it does not say what they are"
-msgid_plural "{n} more command(s) the extender has for them were left out: no key, page or activity of this file uses them, so it does not say what they are"
+msgid "{n} more command the extender has for them was left out: no key, page or activity of this file uses it, so it does not say what it is"
+msgid_plural "{n} more commands the extender has for them were left out: no key, page or activity of this file uses them, so it does not say what they are"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/harmony_880/arch10_reading.py
 #, python-brace-format
-msgid "{n} step(s) that change a power or an input the extender keeps were left out: this file does not say what they send"
-msgid_plural "{n} step(s) that change a power or an input the extender keeps were left out: this file does not say what they send"
+msgid "{n} step that changes a power or an input the extender keeps was left out: this file does not say what it sends"
+msgid_plural "{n} steps that change a power or an input the extender keeps were left out: this file does not say what they send"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1335,8 +1335,8 @@ msgstr ""
 
 #: backends/harmony_880/backend.py
 #, python-brace-format
-msgid "{n} byte(s) of the configuration are not understood; they are kept with it"
-msgid_plural "{n} byte(s) of the configuration are not understood; they are kept with it"
+msgid "{n} byte of the configuration is not understood; it is kept with it"
+msgid_plural "{n} bytes of the configuration are not understood; they are kept with it"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1368,7 +1368,7 @@ msgstr ""
 
 #: backends/harmony_880/generate.py
 #, python-brace-format
-msgid "the slide show takes {most} pictures; the last {n} were left out"
+msgid "the slide show takes {most} pictures; the last {n} was left out"
 msgid_plural "the slide show takes {most} pictures; the last {n} were left out"
 msgstr[0] ""
 msgstr[1] ""
@@ -1414,22 +1414,22 @@ msgstr ""
 
 #: backends/harmony_880/importing.py
 #, python-brace-format
-msgid "{n} letter(s) could not be read and are shown as '?'"
-msgid_plural "{n} letter(s) could not be read and are shown as '?'"
+msgid "{n} letter could not be read and is shown as '?'"
+msgid_plural "{n} letters could not be read and are shown as '?'"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/harmony_880/importing.py
 #, python-brace-format
-msgid "{n} part(s) of the configuration could not be read: {parts}"
-msgid_plural "{n} part(s) of the configuration could not be read: {parts}"
+msgid "{n} part of the configuration could not be read: {parts}"
+msgid_plural "{n} parts of the configuration could not be read: {parts}"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/harmony_880/importing.py
 #, python-brace-format
-msgid "{n} picture(s) of the background and the slide show could not be saved"
-msgid_plural "{n} picture(s) of the background and the slide show could not be saved"
+msgid "{n} picture of the background and the slide show could not be saved"
+msgid_plural "{n} pictures of the background and the slide show could not be saved"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1445,8 +1445,8 @@ msgstr ""
 
 #: backends/harmony_880/importing.py
 #, python-brace-format
-msgid "{n} command(s) that send nothing were left out"
-msgid_plural "{n} command(s) that send nothing were left out"
+msgid "{n} command that sends nothing was left out"
+msgid_plural "{n} commands that send nothing were left out"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1528,7 +1528,7 @@ msgstr ""
 
 #: backends/harmony_one/backend.py
 #, python-brace-format
-msgid "this configuration's own look is the theme {theme} ({n} pictures), chosen in Remote Settings"
+msgid "this configuration's own look is the theme {theme} ({n} picture), chosen in Remote Settings"
 msgid_plural "this configuration's own look is the theme {theme} ({n} pictures), chosen in Remote Settings"
 msgstr[0] ""
 msgstr[1] ""
@@ -1798,21 +1798,24 @@ msgstr ""
 
 #: backends/harmony_pk/importer.py
 #, python-brace-format
-msgid "{n} protocol block(s)"
-msgid_plural "{n} protocol block(s)"
+msgid "{n} protocol block"
+msgid_plural "{n} protocol blocks"
+msgstr[0] ""
+msgstr[1] ""
+
+#. in a device's row: how many commands it has
+#: backends/harmony_pk/importer.py
+#: gui/device_wizard.py
+#: gui/tabs.py
+#, python-brace-format
+msgid "{n} command"
+msgid_plural "{n} commands"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/harmony_pk/importer.py
 #, python-brace-format
-msgid "{n} command(s)"
-msgid_plural "{n} command(s)"
-msgstr[0] ""
-msgstr[1] ""
-
-#: backends/harmony_pk/importer.py
-#, python-brace-format
-msgid "protocol block {number} ({name}) is malformed - none of its {n} commands execute in the carrier VM, because the block asks for more data bits than its Codes carry. They are imported and rebuilt unchanged, so nothing is lost and nothing is made worse, but this device is unlikely to have ever worked on the remote."
+msgid "protocol block {number} ({name}) is malformed - its {n} command does not execute in the carrier VM, because the block asks for more data bits than its Code carries. It is imported and rebuilt unchanged, so nothing is lost and nothing is made worse, but this device is unlikely to have ever worked on the remote."
 msgid_plural "protocol block {number} ({name}) is malformed - none of its {n} commands execute in the carrier VM, because the block asks for more data bits than its Codes carry. They are imported and rebuilt unchanged, so nothing is lost and nothing is made worse, but this device is unlikely to have ever worked on the remote."
 msgstr[0] ""
 msgstr[1] ""
@@ -1946,17 +1949,19 @@ msgstr ""
 
 #: backends/v1.py
 #: gui/app.py
+#: gui/status_bar.py
 #, python-brace-format
-msgid "{n} device(s)"
-msgid_plural "{n} device(s)"
+msgid "{n} device"
+msgid_plural "{n} devices"
 msgstr[0] ""
 msgstr[1] ""
 
 #: backends/v1.py
 #: gui/app.py
+#: gui/status_bar.py
 #, python-brace-format
-msgid "{n} activity/ies"
-msgid_plural "{n} activity/ies"
+msgid "{n} activity"
+msgid_plural "{n} activities"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2490,9 +2495,11 @@ msgid "(held {time} ms)"
 msgstr ""
 
 #: gui/activity_buttons.py
+#: gui/activity_screens.py
+#: gui/activity_sheet.py
 #: gui/activity_wizard.py
 #, python-brace-format
-msgid "{n} steps"
+msgid "{n} step"
 msgid_plural "{n} steps"
 msgstr[0] ""
 msgstr[1] ""
@@ -2820,6 +2827,7 @@ msgstr ""
 
 #: gui/activity_screens.py
 #: gui/favourites_sheet.py
+#: project_devices.py
 #, python-brace-format
 msgid "{n} favourite"
 msgid_plural "{n} favourites"
@@ -2895,14 +2903,6 @@ msgstr ""
 #: gui/activity_screens.py
 msgid "not set"
 msgstr ""
-
-#: gui/activity_screens.py
-#: gui/activity_sheet.py
-#, python-brace-format
-msgid "{n} step"
-msgid_plural "{n} steps"
-msgstr[0] ""
-msgstr[1] ""
 
 #: gui/activity_screens.py
 #, python-brace-format
@@ -3555,29 +3555,29 @@ msgstr ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Converted {n} command(s)"
-msgid_plural "Converted {n} command(s)"
+msgid "Converted {n} command"
+msgid_plural "Converted {n} commands"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Repaired {n} command(s)"
-msgid_plural "Repaired {n} command(s)"
+msgid "Repaired {n} command"
+msgid_plural "Repaired {n} commands"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Read {n} command(s)"
-msgid_plural "Read {n} command(s)"
+msgid "Read {n} command"
+msgid_plural "Read {n} commands"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Updated {n} command(s)"
-msgid_plural "Updated {n} command(s)"
+msgid "Updated {n} command"
+msgid_plural "Updated {n} commands"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3698,8 +3698,8 @@ msgstr ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "{n} command(s) recorded from an older Afterglow build were repaired; they are protocols again."
-msgid_plural "{n} command(s) recorded from an older Afterglow build were repaired; they are protocols again."
+msgid "{n} command recorded from an older Afterglow build was repaired; it is a protocol again."
+msgid_plural "{n} commands recorded from an older Afterglow build were repaired; they are protocols again."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3719,8 +3719,8 @@ msgstr ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "{n} thing(s) were added or left out to make that so."
-msgid_plural "{n} thing(s) were added or left out to make that so."
+msgid "{n} thing was added or left out to make that so."
+msgid_plural "{n} things were added or left out to make that so."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3747,8 +3747,8 @@ msgstr ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Found {n} RF blaster base station(s) - each device's 'IR output' picker now lists them."
-msgid_plural "Found {n} RF blaster base station(s) - each device's 'IR output' picker now lists them."
+msgid "Found {n} RF blaster base station - each device's 'IR output' picker now lists it."
+msgid_plural "Found {n} RF blaster base stations - each device's 'IR output' picker now lists them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3758,8 +3758,8 @@ msgstr ""
 
 #: gui/app.py
 #, python-brace-format
-msgid "Repaired {n} command(s) an older Afterglow build had recorded into this remote; they are protocols again."
-msgid_plural "Repaired {n} command(s) an older Afterglow build had recorded into this remote; they are protocols again."
+msgid "Repaired {n} command an older Afterglow build had recorded into this remote; it is a protocol again."
+msgid_plural "Repaired {n} commands an older Afterglow build had recorded into this remote; they are protocols again."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -3971,15 +3971,15 @@ msgstr[1] ""
 
 #: gui/blaster_scan.py
 #, python-brace-format
-msgid "Finished - {n} blaster(s) to add. Tick the ones you want."
-msgid_plural "Finished - {n} blaster(s) to add. Tick the ones you want."
+msgid "Finished - {n} blaster to add. Tick it if you want it."
+msgid_plural "Finished - {n} blasters to add. Tick the ones you want."
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/blaster_scan.py
 #, python-brace-format
-msgid "Finished - nothing to add. {n} blaster(s) the remote knows are not responding; check they are powered and in range."
-msgid_plural "Finished - nothing to add. {n} blaster(s) the remote knows are not responding; check they are powered and in range."
+msgid "Finished - nothing to add. {n} blaster the remote knows is not responding; check it is powered and in range."
+msgid_plural "Finished - nothing to add. {n} blasters the remote knows are not responding; check they are powered and in range."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4461,7 +4461,7 @@ msgstr ""
 
 #: gui/device_commands.py
 #, python-brace-format
-msgid "This device already has {n} of its commands ({names}). Take the file's codes for those too? Their keys and the activities that use them stay as they are.\n\nNo keeps the device's own codes for them."
+msgid "This device already has {n} of its commands ({names}). Take the file's code for it too? Its keys and the activities that use it stay as they are.\n\nNo keeps the device's own code for it."
 msgid_plural "This device already has {n} of its commands ({names}). Take the file's codes for those too? Their keys and the activities that use them stay as they are.\n\nNo keeps the device's own codes for them."
 msgstr[0] ""
 msgstr[1] ""
@@ -4472,8 +4472,8 @@ msgstr ""
 
 #: gui/device_commands.py
 #, python-brace-format
-msgid "{n} command(s) brought in."
-msgid_plural "{n} command(s) brought in."
+msgid "{n} command brought in."
+msgid_plural "{n} commands brought in."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4496,7 +4496,7 @@ msgstr[1] ""
 
 #: gui/device_commands.py
 #, python-brace-format
-msgid "Left out, as they cannot be sent ({n}):"
+msgid "Left out, as it cannot be sent ({n}):"
 msgid_plural "Left out, as they cannot be sent ({n}):"
 msgstr[0] ""
 msgstr[1] ""
@@ -4630,22 +4630,22 @@ msgstr ""
 
 #: gui/device_identity.py
 #, python-brace-format
-msgid "{n} recorded waveform(s)"
-msgid_plural "{n} recorded waveform(s)"
+msgid "{n} recorded waveform"
+msgid_plural "{n} recorded waveforms"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/device_identity.py
 #, python-brace-format
-msgid "{n} command(s) in a Harmony 900 or 1100's own code"
-msgid_plural "{n} command(s) in a Harmony 900 or 1100's own code"
+msgid "{n} command in a Harmony 900 or 1100's own code"
+msgid_plural "{n} commands in a Harmony 900 or 1100's own code"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/device_identity.py
 #, python-brace-format
-msgid "{n} command(s) through the wireless extender, which Afterglow cannot send yet"
-msgid_plural "{n} command(s) through the wireless extender, which Afterglow cannot send yet"
+msgid "{n} command through the wireless extender, which Afterglow cannot send yet"
+msgid_plural "{n} commands through the wireless extender, which Afterglow cannot send yet"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4885,15 +4885,15 @@ msgstr ""
 
 #: gui/device_lookup.py
 #, python-brace-format
-msgid "{n} models"
+msgid "{n} model"
 msgid_plural "{n} models"
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/device_lookup.py
 #, python-brace-format
-msgid "{n} imported device(s) do not say what make or model they are: {names}.\n\nLook them up in the IR database by the codes they send? Afterglow reads the database over the internet, a few seconds a device. A device whose codes and name point at one model is set; where several models fit, you pick.\n\nYou can also do this later, one device at a time, with Find model... in a device's menu."
-msgid_plural "{n} imported device(s) do not say what make or model they are: {names}.\n\nLook them up in the IR database by the codes they send? Afterglow reads the database over the internet, a few seconds a device. A device whose codes and name point at one model is set; where several models fit, you pick.\n\nYou can also do this later, one device at a time, with Find model... in a device's menu."
+msgid "{n} imported device does not say what make or model it is: {names}.\n\nLook it up in the IR database by the codes it sends? Afterglow reads the database over the internet, a few seconds a device. A device whose codes and name point at one model is set; where several models fit, you pick.\n\nYou can also do this later, one device at a time, with Find model... in a device's menu."
+msgid_plural "{n} imported devices do not say what make or model they are: {names}.\n\nLook them up in the IR database by the codes they send? Afterglow reads the database over the internet, a few seconds a device. A device whose codes and name point at one model is set; where several models fit, you pick.\n\nYou can also do this later, one device at a time, with Find model... in a device's menu."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4931,15 +4931,15 @@ msgstr ""
 
 #: gui/device_lookup.py
 #, python-brace-format
-msgid "{n} command(s) the remote could not name are now called what their model calls them."
-msgid_plural "{n} command(s) the remote could not name are now called what their model calls them."
+msgid "{n} command the remote could not name is now called what its model calls it."
+msgid_plural "{n} commands the remote could not name are now called what their model calls them."
 msgstr[0] ""
 msgstr[1] ""
 
 #: gui/device_lookup.py
 #, python-brace-format
-msgid "{n} input(s) are now called what their model calls them; activities still switch to the same ones."
-msgid_plural "{n} input(s) are now called what their model calls them; activities still switch to the same ones."
+msgid "{n} input is now called what its model calls it; activities still switch to the same one."
+msgid_plural "{n} inputs are now called what their model calls them; activities still switch to the same ones."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5249,7 +5249,7 @@ msgstr ""
 
 #: gui/device_search.py
 #, python-brace-format
-msgid "SUCCESS: {device} ({n} commands) - click Next to continue"
+msgid "SUCCESS: {device} ({n} command) - click Next to continue"
 msgid_plural "SUCCESS: {device} ({n} commands) - click Next to continue"
 msgstr[0] ""
 msgstr[1] ""
@@ -5329,15 +5329,6 @@ msgstr ""
 msgid "Start a new device"
 msgstr ""
 
-#. in a device's row: how many commands it has
-#: gui/device_wizard.py
-#: gui/tabs.py
-#, python-brace-format
-msgid "{n} commands"
-msgid_plural "{n} commands"
-msgstr[0] ""
-msgstr[1] ""
-
 #: gui/device_wizard.py
 msgid "power on and off"
 msgstr ""
@@ -5348,7 +5339,7 @@ msgstr ""
 
 #: gui/device_wizard.py
 #, python-brace-format
-msgid "{n} inputs"
+msgid "{n} input"
 msgid_plural "{n} inputs"
 msgstr[0] ""
 msgstr[1] ""
@@ -6160,8 +6151,8 @@ msgstr ""
 
 #: gui/remote_bar.py
 #, python-brace-format
-msgid "{n} change(s)"
-msgid_plural "{n} change(s)"
+msgid "{n} change"
+msgid_plural "{n} changes"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -6328,7 +6319,7 @@ msgstr ""
 
 #: gui/remote_ops.py
 #, python-brace-format
-msgid "Learned {n} mark/space pairs, carrier {carrier} Hz"
+msgid "Learned {n} mark/space pair, carrier {carrier} Hz"
 msgid_plural "Learned {n} mark/space pairs, carrier {carrier} Hz"
 msgstr[0] ""
 msgstr[1] ""
@@ -6479,8 +6470,8 @@ msgstr ""
 
 #: gui/rf_routing.py
 #, python-brace-format
-msgid "{n} device(s) were routed through a blaster that is no longer paired, so they are back on the remote's front emitter.\n\nSet their IR output again on each device's Edit page."
-msgid_plural "{n} device(s) were routed through a blaster that is no longer paired, so they are back on the remote's front emitter.\n\nSet their IR output again on each device's Edit page."
+msgid "{n} device was routed through a blaster that is no longer paired, so it is back on the remote's front emitter.\n\nSet its IR output again on the device's Edit page."
+msgid_plural "{n} devices were routed through a blaster that is no longer paired, so they are back on the remote's front emitter.\n\nSet their IR output again on each device's Edit page."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -6490,8 +6481,8 @@ msgstr ""
 
 #: gui/rf_routing.py
 #, python-brace-format
-msgid "{n} device routing(s) were carried over, matched by blaster address rather than by number - so they still point at the same physical base even if it came back as a different one."
-msgid_plural "{n} device routing(s) were carried over, matched by blaster address rather than by number - so they still point at the same physical base even if it came back as a different one."
+msgid "{n} device routing was carried over, matched by blaster address rather than by number - so it still points at the same physical base even if it came back as a different one."
+msgid_plural "{n} device routings were carried over, matched by blaster address rather than by number - so they still point at the same physical base even if it came back as a different one."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -6649,7 +6640,7 @@ msgstr ""
 
 #: gui/source_settings.py
 #, python-brace-format
-msgid "The online source contains {n:,} manufacturers."
+msgid "The online source contains {n:,} manufacturer."
 msgid_plural "The online source contains {n:,} manufacturers."
 msgstr[0] ""
 msgstr[1] ""
@@ -6744,7 +6735,7 @@ msgstr ""
 
 #: gui/source_settings.py
 #, python-brace-format
-msgid "The repository contains {n:,} devices."
+msgid "The repository contains {n:,} device."
 msgid_plural "The repository contains {n:,} devices."
 msgstr[0] ""
 msgstr[1] ""
@@ -6876,7 +6867,7 @@ msgstr ""
 
 #: gui/space_detail.py
 #, python-brace-format
-msgid "{n:,} bytes"
+msgid "{n:,} byte"
 msgid_plural "{n:,} bytes"
 msgstr[0] ""
 msgstr[1] ""
@@ -7068,20 +7059,6 @@ msgstr ""
 #: gui/status_bar.py
 msgid "Click to save"
 msgstr ""
-
-#: gui/status_bar.py
-#, python-brace-format
-msgid "{n} device"
-msgid_plural "{n} devices"
-msgstr[0] ""
-msgstr[1] ""
-
-#: gui/status_bar.py
-#, python-brace-format
-msgid "{n} activity"
-msgid_plural "{n} activities"
-msgstr[0] ""
-msgstr[1] ""
 
 #: gui/status_bar.py
 msgid "Click to open its folder"
@@ -7775,29 +7752,29 @@ msgstr ""
 
 #: library.py
 #, python-brace-format
-msgid "{n} new protocol(s): {names}"
-msgid_plural "{n} new protocol(s): {names}"
+msgid "{n} new protocol: {names}"
+msgid_plural "{n} new protocols: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
 #: library.py
 #, python-brace-format
-msgid "{n} new device(s): {names}"
-msgid_plural "{n} new device(s): {names}"
+msgid "{n} new device: {names}"
+msgid_plural "{n} new devices: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
 #: library.py
 #, python-brace-format
-msgid "{n} new capture(s): {names}"
-msgid_plural "{n} new capture(s): {names}"
+msgid "{n} new capture: {names}"
+msgid_plural "{n} new captures: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
 #: library.py
 #, python-brace-format
-msgid "{n} device(s) already known: {names}"
-msgid_plural "{n} device(s) already known: {names}"
+msgid "{n} device already known: {names}"
+msgid_plural "{n} devices already known: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7844,8 +7821,8 @@ msgstr ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} device(s) the project no longer has, which Off still listed"
-msgid_plural "{n} device(s) the project no longer has, which Off still listed"
+msgid "{n} device the project no longer has, which Off still listed"
+msgid_plural "{n} devices the project no longer has, which Off still listed"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7855,8 +7832,8 @@ msgstr ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} binding(s) moved to the name {model} uses for that key"
-msgid_plural "{n} binding(s) moved to the name {model} uses for that key"
+msgid "{n} binding moved to the name {model} uses for that key"
+msgid_plural "{n} bindings moved to the name {model} uses for that key"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -7912,28 +7889,28 @@ msgstr ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} screen buttons: {model} has no page of them"
+msgid "{n} screen button: {model} has no page of them"
 msgid_plural "{n} screen buttons: {model} has no page of them"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} favourites: {model} has no favourites"
+msgid "{n} favourite: {model} has no favourites"
 msgid_plural "{n} favourites: {model} has no favourites"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} channels: {model} has no favourites"
+msgid "{n} channel: {model} has no favourites"
 msgid_plural "{n} channels: {model} has no favourites"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} favourite logos: {model}'s favourites are names alone"
+msgid "{n} favourite logo: {model}'s favourites are names alone"
 msgid_plural "{n} favourite logos: {model}'s favourites are names alone"
 msgstr[0] ""
 msgstr[1] ""
@@ -7947,35 +7924,35 @@ msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} repeated in more than one group are listed once"
+msgid "{n} repeated in more than one group is listed once"
 msgid_plural "{n} repeated in more than one group are listed once"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} that the remote drew by their place (digits, Play) now show their command's name"
+msgid "{n} that the remote drew by its place (digits, Play) now shows its command's name"
 msgid_plural "{n} that the remote drew by their place (digits, Play) now show their command's name"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} screen button icons: {model} draws labels alone"
+msgid "{n} screen button icon: {model} draws labels alone"
 msgid_plural "{n} screen button icons: {model} draws labels alone"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} that had no label now show their command's name"
+msgid "{n} that had no label now shows its command's name"
 msgid_plural "{n} that had no label now show their command's name"
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} that had no label have no command to name them by - give each a label in the activity's Screen buttons"
+msgid "{n} that had no label has no command to name it by - give it a label in the activity's Screen buttons"
 msgid_plural "{n} that had no label have no command to name them by - give each a label in the activity's Screen buttons"
 msgstr[0] ""
 msgstr[1] ""
@@ -8001,15 +7978,15 @@ msgstr ""
 #. {now} and {was} are what a remote's favourites are: "a list of names"
 #: migrate.py
 #, python-brace-format
-msgid "{n} activities' favourites become {now} ({model}'s are {was})."
+msgid "{n} activity's favourites become {now} ({model}'s are {was})."
 msgid_plural "{n} activities' favourites become {now} ({model}'s are {was})."
 msgstr[0] ""
 msgstr[1] ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} paired blaster(s): the remote has no RF; every device now uses its own infrared"
-msgid_plural "{n} paired blaster(s): the remote has no RF; every device now uses its own infrared"
+msgid "{n} paired blaster: the remote has no RF; every device now uses its own infrared"
+msgid_plural "{n} paired blasters: the remote has no RF; every device now uses its own infrared"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -8090,8 +8067,8 @@ msgstr ""
 
 #: migrate.py
 #, python-brace-format
-msgid "{n} touchscreen button(s) that sent a command this remote cannot send"
-msgid_plural "{n} touchscreen button(s) that sent a command this remote cannot send"
+msgid "{n} touchscreen button that sent a command this remote cannot send"
+msgid_plural "{n} touchscreen buttons that sent a command this remote cannot send"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -8816,29 +8793,22 @@ msgstr ""
 
 #: project_devices.py
 #, python-brace-format
-msgid "{n} starting or ending step(s)"
-msgid_plural "{n} starting or ending step(s)"
+msgid "{n} starting or ending step"
+msgid_plural "{n} starting or ending steps"
 msgstr[0] ""
 msgstr[1] ""
 
 #: project_devices.py
 #, python-brace-format
-msgid "steps on {n} key(s)"
-msgid_plural "steps on {n} key(s)"
+msgid "steps on {n} key"
+msgid_plural "steps on {n} keys"
 msgstr[0] ""
 msgstr[1] ""
 
 #: project_devices.py
 #, python-brace-format
-msgid "{n} screen button(s)"
-msgid_plural "{n} screen button(s)"
-msgstr[0] ""
-msgstr[1] ""
-
-#: project_devices.py
-#, python-brace-format
-msgid "{n} favourite(s)"
-msgid_plural "{n} favourite(s)"
+msgid "{n} screen button"
+msgid_plural "{n} screen buttons"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -8969,22 +8939,22 @@ msgstr ""
 
 #: project_references.py
 #, python-brace-format
-msgid "{n} place(s) use a command its device no longer has"
-msgid_plural "{n} place(s) use a command its device no longer has"
+msgid "{n} place uses a command its device no longer has"
+msgid_plural "{n} places use a command its device no longer has"
 msgstr[0] ""
 msgstr[1] ""
 
 #: project_references.py
 #, python-brace-format
-msgid "{n} place(s) use an input its device no longer has"
-msgid_plural "{n} place(s) use an input its device no longer has"
+msgid "{n} place uses an input its device no longer has"
+msgid_plural "{n} places use an input its device no longer has"
 msgstr[0] ""
 msgstr[1] ""
 
 #: project_references.py
 #, python-brace-format
-msgid "{n} place(s) use a device the project no longer has"
-msgid_plural "{n} place(s) use a device the project no longer has"
+msgid "{n} place uses a device the project no longer has"
+msgid_plural "{n} places use a device the project no longer has"
 msgstr[0] ""
 msgstr[1] ""
 

@@ -57,7 +57,7 @@ def amount(b: sd.Breakdown, n: int) -> str:
             return "99.9%"
         return f"{share:.1f}%"
     if n < 1000:
-        return trn("{n:,} bytes", n)
+        return trn("{n:,} byte", "{n:,} bytes", n)
     if n < 10_000:
         return f"{n / 1000:.1f} KB"
     return space.size(n, limit=b.safe)

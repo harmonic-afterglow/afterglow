@@ -96,8 +96,9 @@ class Backend:
 
         context.log(
             tr("Building {devices}, {activities}...",
-               devices=trn("{n} device(s)", len(portable_devices)),
-               activities=trn("{n} activity/ies", len(project.get("activities", [])))))
+               devices=trn("{n} device", "{n} devices", len(portable_devices)),
+               activities=trn("{n} activity", "{n} activities",
+                              len(project.get("activities", [])))))
         work = tempfile.mkdtemp(prefix="harmony_build_")
         try:
             scaffold = context.find_scaffold(profile.id, context.root)

@@ -168,9 +168,11 @@ def import_project(source, profile, context) -> ImportResult:
             "devices": devices, "activities": activities, "settings": settings, **off})
         if pictures:
             settings["theme"] = theme_reading.write_theme(name, pictures)
-            notes.append(trn("this configuration's own look is the theme {theme} ({n} pictures), "
-                             "chosen in Remote Settings", len(pictures),
-                             theme=repr(settings["theme"])))
+            notes.append(trn("this configuration's own look is the theme {theme} ({n} picture), "
+                             "chosen in Remote Settings",
+                             "this configuration's own look is the theme {theme} ({n} pictures), "
+                             "chosen in Remote Settings",
+                             len(pictures), theme=repr(settings["theme"])))
         else:
             notes.append(tr("this configuration wears a custom theme; Afterglow builds it in the "
                             "default look unless a theme is chosen in Remote Settings"))

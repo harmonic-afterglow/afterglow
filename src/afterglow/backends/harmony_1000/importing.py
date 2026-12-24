@@ -1095,8 +1095,9 @@ class Reader:
             else:
                 out.append([name, "macro", steps, image])
         if lost:
-            self.notes.append(trn("{place}: {n} favourite(s) were imported without their "
-                                  "logos", lost, place=backend_notes.in_activity(repr(label))))
+            self.notes.append(trn("{place}: {n} favourite was imported without its logo",
+                                  "{place}: {n} favourites were imported without their logos",
+                                  lost, place=backend_notes.in_activity(repr(label))))
         return {"image_buttons": out, **({"channel_confirm": confirm} if confirm else {})}
 
     def _channel(self, steps, control):

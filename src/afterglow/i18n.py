@@ -10,7 +10,7 @@ English is written where it is used, and is what the translator sees:
     tr("Add Device")                                  a text
     tr("Remove '{device}'?", device=label)            with something put in
     trn("{n} command", "{n} commands", count)         with a number; {n} is the number
-    trn("{n} key(s)", count)                          where the English is the same
+    trn("and {n} more", count)                        where the English is the same
     trc("a button", "Open")                           the same English, two meanings
     later("Not saved yet")                            a text in a table, made at import;
     translated(TABLE[key])                            translated when it is shown
@@ -126,7 +126,7 @@ def trc(context: str, text: str, /, **values) -> str:
 
 def trn(one: str, many, n: int | None = None, /, **values) -> str:
     """A text about `n` things, by the plural rules of the window's language. With one
-    text, trn(text, n), the English says one and many alike - "{n} key(s)"."""
+    text, trn(text, n), the English says one and many alike - "and {n} more"."""
     if n is None:
         many, n = one, many
     return _filled(one if n == 1 else many, _found(None, one, n), {"n": n, **values},

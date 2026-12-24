@@ -693,10 +693,13 @@ class MainWindow(QMainWindow):
                 LOG.info("opening %s: read %d typed address or command value(s) as the "
                          "hexadecimal the editor shows", path, typed)
             total = converted + repaired + typed
-            updates.insert(0, trn("Converted {n} command(s)", total) if total == converted else
-                           trn("Repaired {n} command(s)", total) if total == repaired else
-                           trn("Read {n} command(s)", total) if total == typed else
-                           trn("Updated {n} command(s)", total))
+            updates.insert(0, (
+                trn("Converted {n} command", "Converted {n} commands", total)
+                if total == converted else
+                trn("Repaired {n} command", "Repaired {n} commands", total)
+                if total == repaired else
+                trn("Read {n} command", "Read {n} commands", total) if total == typed else
+                trn("Updated {n} command", "Updated {n} commands", total)))
         elif changes and rewrite:
             self._mark_dirty()
         if changes:
@@ -876,8 +879,11 @@ class MainWindow(QMainWindow):
             self, tr("Shareable project"),
             tr("Opened {name}. It is saved as its own project in\n{folder}\nso the file you were "
                "sent is left as it was.", name=Path(path).name, folder=folder)
-            + ("\n\n" + trn("{n} command(s) recorded from an older Afterglow build were "
-                            "repaired; they are protocols again.", repaired) if repaired else ""))
+            + ("\n\n" + trn("{n} command recorded from an older Afterglow build was repaired; it "
+                            "is a protocol again.",
+                            "{n} commands recorded from an older Afterglow build were repaired; "
+                            "they are protocols again.",
+                            repaired) if repaired else ""))
 
     def export_bundle(self):
         """One file holding the project and everything it needs to build anywhere."""
@@ -904,7 +910,9 @@ class MainWindow(QMainWindow):
             self, tr("Export Shareable Project"),
             tr("Saved {name}. It holds the project, its pictures and every protocol its devices "
                "use, so it builds on any computer with Afterglow.", name=Path(path).name)
-            + ("\n\n" + trn("{n} thing(s) were added or left out to make that so.", len(notes))
+            + ("\n\n" + trn("{n} thing was added or left out to make that so.",
+                            "{n} things were added or left out to make that so.",
+                            len(notes))
                if notes else ""))
 
     def export_ezhex(self):
@@ -973,19 +981,26 @@ class MainWindow(QMainWindow):
                 learned = problems.say("import.library_not_updated")
             n_rec = len(rf_receivers(self.project))
             parts = [tr("Imported {devices} and {activities} from {file}.",
-                        devices=trn("{n} device(s)", len(self.project["devices"])),
-                        activities=trn("{n} activity/ies", len(self.project["activities"])),
+                        devices=trn("{n} device", "{n} devices", len(self.project["devices"])),
+                        activities=trn("{n} activity", "{n} activities",
+                                       len(self.project["activities"])),
                         file=Path(path).name)]
             # Blasters only mean something on a remote that has them.
             if "rf_blasters" in project_remote(self.project).settings_fields:
                 parts.append(
-                    trn("Found {n} RF blaster base station(s) - each device's 'IR output' "
-                        "picker now lists them.", n_rec) if n_rec else
+                    trn("Found {n} RF blaster base station - each device's 'IR output' picker "
+                        "now lists it.",
+                        "Found {n} RF blaster base stations - each device's 'IR output' picker "
+                        "now lists them.",
+                        n_rec) if n_rec else
                     tr("No RF blaster base was configured; all devices emit from the remote's "
                        "front IR."))
             if repaired:
-                parts.append(trn("Repaired {n} command(s) an older Afterglow build had recorded "
-                                 "into this remote; they are protocols again.", repaired))
+                parts.append(trn("Repaired {n} command an older Afterglow build had recorded "
+                                 "into this remote; it is a protocol again.",
+                                 "Repaired {n} commands an older Afterglow build had recorded "
+                                 "into this remote; they are protocols again.",
+                                 repaired))
             if learned:
                 parts.append(learned)
             # what could not be carried over, as the backend said it

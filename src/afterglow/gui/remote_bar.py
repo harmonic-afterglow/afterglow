@@ -315,7 +315,7 @@ class MigrationDialog(QDialog):
         for row in report:
             groups.setdefault(row["subject"], []).append(row)
         for subject, rows in groups.items():
-            parent_item = QTreeWidgetItem([subject, trn("{n} change(s)", len(rows))])
+            parent_item = QTreeWidgetItem([subject, trn("{n} change", "{n} changes", len(rows))])
             for row in rows:
                 # broken into lines here: a tree's own word wrap left a long list of
                 # settings cut off at the edge, to be read only in a tooltip

@@ -258,7 +258,8 @@ def _screens(act: Activity, spec: dict, devices, index_of, skipped, profile) -> 
         act.buttons.pop()
     act.favourites = _favourites(spec, devices, index_of, where, skipped)
     if act.favourites and "Favorites" not in act.screens:
-        skipped.append(trn("{place}: its {n} favourites are on a screen it does not show",
+        skipped.append(trn("{place}: its {n} favourite is on a screen it does not show",
+                           "{place}: its {n} favourites are on a screen it does not show",
                            len(act.favourites), place=where))
 
 

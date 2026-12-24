@@ -197,12 +197,18 @@ class _View:
                   "look them up or learn them",
                   devices=", ".join(labels) or tr("some devices"))]
         if self.unused:
-            out.append(trn("{n} more command(s) the extender has for them were left out: no key, "
+            out.append(trn("{n} more command the extender has for them was left out: no key, "
+                           "page or activity of this file uses it, so it does not say what it is",
+                           "{n} more commands the extender has for them were left out: no key, "
                            "page or activity of this file uses them, so it does not say what "
-                           "they are", len(self.unused)))
+                           "they are",
+                           len(self.unused)))
         if kept:
-            out.append(trn("{n} step(s) that change a power or an input the extender keeps were "
-                           "left out: this file does not say what they send", kept))
+            out.append(trn("{n} step that changes a power or an input the extender keeps was "
+                           "left out: this file does not say what it sends",
+                           "{n} steps that change a power or an input the extender keeps were "
+                           "left out: this file does not say what they send",
+                           kept))
         return out
 
     def image(self, names: dict[int, str]) -> bytes:

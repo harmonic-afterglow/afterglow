@@ -597,7 +597,7 @@ def remove_device(project: dict, device_id) -> list[str]:
                     and (kind is None or ref.kind == kind)]
         roles = {ref.part for ref in where("roles")}
         # tr: what follows is a list after an activity's name, of what it loses when a
-        # device is deleted: "Watch TV: its input, 2 screen button(s)"
+        # device is deleted: "Watch TV: its input, 2 screen buttons"
         what += [translated(lost) for role, lost in ROLE_LOST.items() if role in roles]
         what += [tr("its {role} role", role=ref.part.lower())
                  for ref in where("extra roles")]
@@ -606,16 +606,16 @@ def remove_device(project: dict, device_id) -> list[str]:
         steps = len({id(ref._drop) for ref in where("enter", refs.DEVICE)}
                     | {id(ref._drop) for ref in where("leave", refs.DEVICE)})
         if steps:
-            what.append(trn("{n} starting or ending step(s)", steps))
+            what.append(trn("{n} starting or ending step", "{n} starting or ending steps", steps))
         keys = len({ref.part for ref in where("hard_macros")})
         if keys:
-            what.append(trn("steps on {n} key(s)", keys))
+            what.append(trn("steps on {n} key", "steps on {n} keys", keys))
         buttons = len({ref.where for ref in where("soft_buttons") + where("screen_groups")})
         if buttons:
-            what.append(trn("{n} screen button(s)", buttons))
+            what.append(trn("{n} screen button", "{n} screen buttons", buttons))
         lost = favourites.get(id(activity), 0) - len(activity.get("image_buttons") or [])
         if lost:
-            what.append(trn("{n} favourite(s)", lost))
+            what.append(trn("{n} favourite", "{n} favourites", lost))
         for ref in where("layouts", refs.DEVICE):
             what.append(tr("its Sound layout (back to the default)")
                         if ref.part == "sound" else

@@ -317,7 +317,7 @@ def test_a_command_that_sends_nothing_is_said(letters, monkeypatch):
     silent = [("PowerToggle", [([-5000], None, None)]), *made.AMPLIFIER[1:]]
     monkeypatch.setattr(made, "DEVICES", [made.TELEVISION, silent])
     _project, notes = read()
-    assert "1 command(s) that send nothing were left out" in notes
+    assert "1 command that sends nothing was left out" in notes
 
 
 # --- the backend and its profiles

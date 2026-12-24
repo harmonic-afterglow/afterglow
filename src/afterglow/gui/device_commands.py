@@ -749,9 +749,13 @@ class CommandsPage(QWizardPage):
         if clashes:
             answer = QMessageBox.question(
                 self, tr("A Flipper .ir file"),
-                trn("This device already has {n} of its commands ({names}). Take the file's codes "
-                    "for those too? Their keys and the activities that use them stay as they "
-                    "are.\n\nNo keeps the device's own codes for them.", len(clashes),
+                trn("This device already has {n} of its commands ({names}). Take the file's code "
+                    "for it too? Its keys and the activities that use it stay as they are.\n\nNo "
+                    "keeps the device's own code for it.",
+                    "This device already has {n} of its commands ({names}). Take the file's "
+                    "codes for those too? Their keys and the activities that use them stay as "
+                    "they are.\n\nNo keeps the device's own codes for them.",
+                    len(clashes),
                     names=", ".join(clashes[:5]) + (", ..." if len(clashes) > 5 else "")),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                 | QMessageBox.StandardButton.Cancel)
@@ -766,7 +770,8 @@ class CommandsPage(QWizardPage):
         self._keys_changed()
         self.learned.emit()
         QMessageBox.information(self, tr("A Flipper .ir file"),
-                                trn("{n} command(s) brought in.", len(usable))
+                                trn("{n} command brought in.", "{n} commands brought in.",
+                                    len(usable))
                                 + _left_out_text(left_out))
 
     def brought_in(self) -> list[str]:
@@ -973,5 +978,7 @@ def _left_out_text(left_out: list[dict]) -> str:
     lines = [f"- {entry['name']}: {entry['reason']}" for entry in left_out[:6]]
     if len(left_out) > 6:
         lines.append("- " + trn("and {n} more", len(left_out) - 6))
-    return "\n\n" + trn("Left out, as they cannot be sent ({n}):", len(left_out)) + "\n" + (
+    return "\n\n" + trn("Left out, as it cannot be sent ({n}):",
+                        "Left out, as they cannot be sent ({n}):",
+                        len(left_out)) + "\n" + (
         "\n".join(lines))

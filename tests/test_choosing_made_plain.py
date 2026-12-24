@@ -148,7 +148,7 @@ def test_a_message_has_the_status_bar_but_bar_limits_and_saved(qapp_or_skip):
                      "/x/Harmony 900.json", None, False)
     bar.resize(900, 30)
     bar.show()
-    long = ("Converted 44 command(s) to portable protocols, so they work on every "
+    long = ("Converted 44 commands to portable protocols, so they work on every "
             "remote. Saved; the previous version is in Backups.")
     bar.showMessage(long, 15000)
     assert bar.contents.isHidden() and bar.file.isHidden() and bar.remote.isHidden()

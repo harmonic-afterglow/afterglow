@@ -217,7 +217,7 @@ def test_a_device_behind_the_extender_opens_with_its_names_and_keys(extended, pl
     assert [entry["label"] for entry in project["activities"]] == [
         entry["label"] for entry in direct["activities"]]
     assert any("Living Room TV" in note and "cannot send to yet" in note for note in notes)
-    assert any(note.startswith("2 more command(s) the extender has") for note in notes)
+    assert any(note.startswith("2 more commands the extender has") for note in notes)
     assert all(note.isascii() for note in notes)
 
 

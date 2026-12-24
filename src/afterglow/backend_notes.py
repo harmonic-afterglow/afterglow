@@ -127,8 +127,11 @@ def unread_names(names, shown_as) -> str:
 
 
 def unread_steps(device: str, count: int) -> str:
-    return trn("{device}: {n} power or input step(s) send a command that could not be read, "
-               "and were left out", count, device=device)
+    return trn("{device}: {n} power or input step sends a command that could not be read, and "
+               "was left out",
+               "{device}: {n} power or input steps send a command that could not be read, and "
+               "were left out",
+               count, device=device)
 
 
 def help_placeholder(name) -> str:
@@ -153,7 +156,9 @@ def step_of_nothing() -> str:
 
 
 def without_logos(count: int) -> str:
-    return trn("{n} favourite(s) were imported without their logos", count)
+    return trn("{n} favourite was imported without its logo",
+               "{n} favourites were imported without their logos",
+               count)
 
 
 # -- what a theme's own file says wrongly: {file} is assets.json or theme.json -----------------

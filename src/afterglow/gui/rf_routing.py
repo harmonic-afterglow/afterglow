@@ -105,15 +105,23 @@ def add_receiver(project, parent=None) -> bool:
     if orphaned:
         QMessageBox.warning(
             parent, tr("Some devices lost their blaster"),
-            trn("{n} device(s) were routed through a blaster that is no longer paired, so "
-                "they are back on the remote's front emitter.\n\n"
-                "Set their IR output again on each device's Edit page.", len(orphaned)))
+            trn("{n} device was routed through a blaster that is no longer paired, so it is back "
+                "on the remote's front emitter.\n\nSet its IR output again on the device's Edit "
+                "page.",
+                "{n} devices were routed through a blaster that is no longer paired, so they are "
+                "back on the remote's front emitter.\n\nSet their IR output again on each "
+                "device's Edit page.",
+                len(orphaned)))
     elif restored:
         QMessageBox.information(
             parent, tr("Routing kept"),
-            trn("{n} device routing(s) were carried over, matched by blaster address "
-                "rather than by number - so they still point at the same physical base "
-                "even if it came back as a different one.", restored))
+            trn("{n} device routing was carried over, matched by blaster address rather than by "
+                "number - so it still points at the same physical base even if it came back as a "
+                "different one.",
+                "{n} device routings were carried over, matched by blaster address rather than "
+                "by number - so they still point at the same physical base even if it came back "
+                "as a different one.",
+                restored))
     return True
 
 

@@ -201,12 +201,16 @@ class BlasterScanDialog(QDialog):
                      if responding(r) and r.get("mac") not in self._known]
         silent = [r for r in receivers if not responding(r)]
         if offerable:
-            self._clock.setText(trn("Finished - {n} blaster(s) to add. Tick the ones you want.",
+            self._clock.setText(trn("Finished - {n} blaster to add. Tick it if you want it.",
+                                    "Finished - {n} blasters to add. Tick the ones you want.",
                                     len(offerable)))
         elif silent:
             self._clock.setText(
-                trn("Finished - nothing to add. {n} blaster(s) the remote knows are not "
-                    "responding; check they are powered and in range.", len(silent)))
+                trn("Finished - nothing to add. {n} blaster the remote knows is not responding; "
+                    "check it is powered and in range.",
+                    "Finished - nothing to add. {n} blasters the remote knows are not "
+                    "responding; check they are powered and in range.",
+                    len(silent)))
         else:
             self._clock.setText(
                 tr("Finished - nothing new. Every blaster the remote can reach is already in this "

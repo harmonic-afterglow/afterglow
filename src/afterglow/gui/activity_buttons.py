@@ -711,7 +711,7 @@ class ScreenButtonsPage(QWizardPage):
             does = (f"{self._device_name(macro[0][1])} - {macro[0][2]}"
                     + ("  " + tr("(held {time} ms)", time=held) if held else ""))
         elif macro:
-            does = trn("{n} steps", len(macro))
+            does = trn("{n} step", "{n} steps", len(macro))
         else:
             does = f"{self._device_name(entry.get('device'))} - {entry.get('command')}"
         self.table.setItem(row, 2, QTableWidgetItem(does))
@@ -792,7 +792,7 @@ def _describe(kind, payload):
             if isinstance(payload, (list, tuple)) else tr("sends")
     if len(payload) == 1 and payload[0][0] == "command" and len(payload[0]) >= 3:
         return tr("sends {command}", command=payload[0][2])
-    return trn("{n} steps", len(payload))
+    return trn("{n} step", "{n} steps", len(payload))
 
 
 # {picture name: file} of the project whose activities are being edited: an imported

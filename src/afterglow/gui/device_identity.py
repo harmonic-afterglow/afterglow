@@ -119,12 +119,17 @@ class IdentityPage(QWizardPage):
                      for signal in signals.values()) - extender
         parts = protocols
         if waveforms:
-            parts.append(trn("{n} recorded waveform(s)", waveforms))
+            parts.append(trn("{n} recorded waveform", "{n} recorded waveforms", waveforms))
         if opaque:
-            parts.append(trn("{n} command(s) in a Harmony 900 or 1100's own code", opaque))
+            parts.append(trn("{n} command in a Harmony 900 or 1100's own code",
+                             "{n} commands in a Harmony 900 or 1100's own code",
+                             opaque))
         if extender:
-            parts.append(trn("{n} command(s) through the wireless extender, which Afterglow "
-                             "cannot send yet", extender))
+            parts.append(trn("{n} command through the wireless extender, which Afterglow cannot "
+                             "send yet",
+                             "{n} commands through the wireless extender, which Afterglow cannot "
+                             "send yet",
+                             extender))
         return ", ".join(parts) if parts else tr("Choose a device or learn a command.")
 
 

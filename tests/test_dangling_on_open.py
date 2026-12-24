@@ -26,7 +26,7 @@ def test_what_is_missing_is_said_by_whose_it_is_and_where():
     said = refs.dangling_said(project)
     assert said is not None and said.isascii()
     # the household's own Guide button, and the favourite added here
-    assert "2 place(s) use a command its device no longer has" in said
+    assert "2 places use a command its device no longer has" in said
     assert f"{tv['label']}: command 'Guide' - activity {watch['label']!r}, button 'Guide'" \
         in said
     assert f"{tv['label']}: command 'Guide' - activity {watch['label']!r}, favourite " \

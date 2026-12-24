@@ -142,8 +142,11 @@ def import_project(source, profile, context) -> ImportResult:
     for item in ownership["devices"]:
         index = item["device_index"]
         if item.get("unreadable") and index < len(devices):
-            notes.append(trn("{device}: {n} of its {all} commands could not be read and are "
-                             "missing", item["unreadable"], device=devices[index]["label"],
+            notes.append(trn("{device}: {n} of its {all} commands could not be read and is "
+                             "missing",
+                             "{device}: {n} of its {all} commands could not be read and are "
+                             "missing",
+                             item["unreadable"], device=devices[index]["label"],
                              all=item["declared_commands"]))
     # the devices as the Devices list shows them - activities name them by id, so this
     # comes after them

@@ -81,10 +81,12 @@ def read_project(payload: bytes, keypad: keys.Keypad,
                         "build writes them in English, but for the clock's weekdays in a "
                         "language it knows them in"))
     if image.text.unknown:
-        notes.append(trn("{n} letter(s) could not be read and are shown as '?'",
+        notes.append(trn("{n} letter could not be read and is shown as '?'",
+                         "{n} letters could not be read and are shown as '?'",
                          image.text.unknown))
     if image.unreadable:
-        notes.append(trn("{n} part(s) of the configuration could not be read: {parts}",
+        notes.append(trn("{n} part of the configuration could not be read: {parts}",
+                         "{n} parts of the configuration could not be read: {parts}",
                          len(image.unreadable), parts="; ".join(image.unreadable[:5])))
     return project, notes
 
@@ -104,7 +106,9 @@ def _own_pictures(image: Image, settings: dict, logos: Path | None) -> list[str]
     if any(saved):
         settings["slideshow_pictures"] = [name for name in saved if name]
     lost += saved.count(None)
-    return [trn("{n} picture(s) of the background and the slide show could not be saved", lost)] \
+    return [trn("{n} picture of the background and the slide show could not be saved",
+                "{n} pictures of the background and the slide show could not be saved",
+                lost)] \
         if lost else []
 
 
@@ -251,7 +255,9 @@ class Devices:
         report = command_index.inspect(image.payload)
         silent = report["counts"]["silent_commands"]
         if silent:
-            self.notes.append(trn("{n} command(s) that send nothing were left out", silent))
+            self.notes.append(trn("{n} command that sends nothing was left out",
+                                  "{n} commands that send nothing were left out",
+                                  silent))
         rejected = report["rejected"]
         if rejected:
             self.notes.append(tr("commands left out: {reasons}", reasons=", ".join(

@@ -91,8 +91,10 @@ def import_project(source, profile, context) -> ImportResult:
     reader = arch10_reading if arch10.is_one(payload) else importing
     project, notes = reader.read_project(payload, keypad, paths.logos_dir() / "Imported" / name)
     if validation["unread_bytes"]:
-        notes.append(trn("{n} byte(s) of the configuration are not understood; they are kept "
-                         "with it", validation["unread_bytes"]))
+        notes.append(trn("{n} byte of the configuration is not understood; it is kept with it",
+                         "{n} bytes of the configuration are not understood; they are kept with "
+                         "it",
+                         validation["unread_bytes"]))
     settings = {"remote": profile.id, **project["settings"]}
     as_drawn = in_arch8(payload)
     theme = theming.recognised(as_drawn, container.read(as_drawn), profile.id)

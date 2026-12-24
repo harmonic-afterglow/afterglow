@@ -220,11 +220,14 @@ def pictures(payload: bytes, profile) -> dict:
                     used += size[0] * size[1]
     message = ""
     if used > safe:
-        message = trn(
-            "The pictures come to {used} million pixels when drawn, {over} million more than "
-            "the {safe} million known to work on a Harmony 1000; past that is untested. If the "
-            "remote does not start, remove pictures: about {n} full-screen (320 x 240) ones, "
-            "or more smaller ones.", math.ceil((used - safe) / FULL_SCREEN),
-            used=f"{used / 1e6:.2f}", over=f"{(used - safe) / 1e6:.2f}",
-            safe=f"{safe / 1e6:.1f}")
+        message = trn("The pictures come to {used} million pixels when drawn, {over} million "
+                      "more than the {safe} million known to work on a Harmony 1000; past that "
+                      "is untested. If the remote does not start, remove pictures: about {n} "
+                      "full-screen (320 x 240) one, or more smaller ones.",
+                      "The pictures come to {used} million pixels when drawn, {over} million "
+                      "more than the {safe} million known to work on a Harmony 1000; past that "
+                      "is untested. If the remote does not start, remove pictures: about {n} "
+                      "full-screen (320 x 240) ones, or more smaller ones.",
+                      math.ceil((used - safe) / FULL_SCREEN), used=f"{used / 1e6:.2f}",
+                      over=f"{(used - safe) / 1e6:.2f}", safe=f"{safe / 1e6:.1f}")
     return {"used": used, "safe": safe, "message": message}

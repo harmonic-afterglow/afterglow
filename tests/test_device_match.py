@@ -212,7 +212,7 @@ def test_an_import_asks_first_and_sets_a_sure_match_without_a_window(qapp_or_ski
                "settings": {"remote": "harmony-one"}}
     # declined: nothing is read, nothing changes
     assert not device_lookup.offer_after_import(None, project)
-    assert "1 imported device(s)" in asked[0] and "IR relay" not in asked[0]
+    assert "1 imported device does not say" in asked[0] and "IR relay" not in asked[0]
     assert not project["devices"][0].get("model")
     answer[0] = QMessageBox.StandardButton.Yes
     assert device_lookup.offer_after_import(None, project)
@@ -439,4 +439,4 @@ def test_find_model_names_the_inputs_from_the_model_s_record(qapp_or_skip, monke
     assert receiver["model"] == "STR-DG910"
     assert [entry[0] for entry in receiver["inputs"]][:4] == ["Video 1", "DVD", "FM", "XM"]
     assert activity["enter"][0] == ["input", "harmony-one-2", "DVD"]
-    assert "5 input(s) are now called what their model calls them" in told[-1]
+    assert "5 inputs are now called what their model calls them" in told[-1]

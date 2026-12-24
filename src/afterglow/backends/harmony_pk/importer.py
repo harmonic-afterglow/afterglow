@@ -191,8 +191,8 @@ def _report_unpromotable(unpromotable: dict[str, tuple[str, int]], notes=None) -
             "{blocks} could not be converted to a portable protocol, affecting {commands}: they "
             "still work on this remote but cannot be moved to another one. This is a fault in "
             "Afterglow - please report it with the file you imported.",
-            blocks=trn("{n} protocol block(s)", len(unpromotable)),
-            commands=trn("{n} command(s)", commands)))
+            blocks=trn("{n} protocol block", "{n} protocol blocks", len(unpromotable)),
+            commands=trn("{n} command", "{n} commands", commands)))
     print()
     print("=" * 72)
     print(f"ERROR: {len(unpromotable)} protocol block(s) in this configuration could not "
@@ -274,12 +274,17 @@ def _warn_unrunnable_blocks(extracted_dir, payload, found, notes=None) -> None:
             except Exception:
                 failures += 1
         if failures == len(codes):
-            _heard(notes, trn(
-                "protocol block {number} ({name}) is malformed - none of its {n} commands "
-                "execute in the carrier VM, because the block asks for more data bits than its "
-                "Codes carry. They are imported and rebuilt unchanged, so nothing is lost and "
-                "nothing is made worse, but this device is unlikely to have ever worked on the "
-                "remote.", failures, number=index, name=block_id))
+            _heard(notes, trn("protocol block {number} ({name}) is malformed - its {n} command "
+                              "does not execute in the carrier VM, because the block asks for "
+                              "more data bits than its Code carries. It is imported and rebuilt "
+                              "unchanged, so nothing is lost and nothing is made worse, but this "
+                              "device is unlikely to have ever worked on the remote.",
+                              "protocol block {number} ({name}) is malformed - none of its {n} "
+                              "commands execute in the carrier VM, because the block asks for "
+                              "more data bits than its Codes carry. They are imported and "
+                              "rebuilt unchanged, so nothing is lost and nothing is made worse, "
+                              "but this device is unlikely to have ever worked on the remote.",
+                              failures, number=index, name=block_id))
 
 
 def protocol_map(extracted_dir):

@@ -94,8 +94,11 @@ def _unwrapped(data: bytes) -> tuple[bytes, list[str]]:
         return data, []
     notes = []
     if contents.outside < 0:
-        raise ValueError(trn("the file is {n:,} bytes short of the configuration its header "
-                             "declares", -contents.outside))
+        raise ValueError(trn("the file is {n:,} byte short of the configuration its header "
+                             "declares",
+                             "the file is {n:,} bytes short of the configuration its header "
+                             "declares",
+                             -contents.outside))
     if contents.declared is not None and ezhex.checksum(contents.payload) != contents.declared:
         notes.append(tr("the file's checksum does not match its configuration"))
     return contents.payload, notes

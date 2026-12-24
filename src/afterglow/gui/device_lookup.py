@@ -165,7 +165,7 @@ class MatchReview(QDialog):
             item.setHidden(hidden)
             shown += not hidden
         self.count.setText(tr("{shown} of {all} models", shown=shown, all=len(options))
-                           if text.strip() else trn("{n} models", len(options)))
+                           if text.strip() else trn("{n} model", "{n} models", len(options)))
 
     def _pick(self, item, _previous=None):
         if item is None:
@@ -188,12 +188,19 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         names = ", ".join(device.get("label") or tr("Device") for device in devices)
         if QMessageBox.question(
                 parent, translated(TITLE),
-                trn("{n} imported device(s) do not say what make or model they are: "
-                   "{names}.\n\nLook them up in the IR database by the codes they send? Afterglow "
-                   "reads the database over the internet, a few seconds a device. A device whose "
-                   "codes and name point at one model is set; where several models fit, you "
-                   "pick.\n\nYou can also do this later, one device at a time, with Find model... "
-                   "in a device's menu.", len(devices), names=names),
+                trn("{n} imported device does not say what make or model it is: {names}.\n\nLook "
+                    "it up in the IR database by the codes it sends? Afterglow reads the "
+                    "database over the internet, a few seconds a device. A device whose codes "
+                    "and name point at one model is set; where several models fit, you pick.\n\n"
+                    "You can also do this later, one device at a time, with Find model... in a "
+                    "device's menu.",
+                    "{n} imported devices do not say what make or model they are: {names}.\n\n"
+                    "Look them up in the IR database by the codes they send? Afterglow reads the "
+                    "database over the internet, a few seconds a device. A device whose codes "
+                    "and name point at one model is set; where several models fit, you pick.\n\n"
+                    "You can also do this later, one device at a time, with Find model... in a "
+                    "device's menu.",
+                    len(devices), names=names),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return False
@@ -278,11 +285,17 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     if lines:
         parts.append(tr("Set what these devices are:") + "\n" + "\n".join(lines))
     if named:
-        parts.append(trn("{n} command(s) the remote could not name are now called what their "
-                         "model calls them.", named))
+        parts.append(trn("{n} command the remote could not name is now called what its model "
+                         "calls it.",
+                         "{n} commands the remote could not name are now called what their model "
+                         "calls them.",
+                         named))
     if inputs:
-        parts.append(trn("{n} input(s) are now called what their model calls them; activities "
-                         "still switch to the same ones.", inputs))
+        parts.append(trn("{n} input is now called what its model calls it; activities still "
+                         "switch to the same one.",
+                         "{n} inputs are now called what their model calls them; activities "
+                         "still switch to the same ones.",
+                         inputs))
     if missing:
         parts.append(tr("No model in the database sends the codes of: {devices}.",
                         devices=", ".join(missing)))

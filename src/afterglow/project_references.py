@@ -524,11 +524,17 @@ def dangling_said(project: dict, limit: int = 12) -> str | None:
     inputs = sum(ref.kind == INPUT and ref.device in labels for ref in found)
     parts = []
     if commands:
-        parts.append(trn("{n} place(s) use a command its device no longer has", commands))
+        parts.append(trn("{n} place uses a command its device no longer has",
+                         "{n} places use a command its device no longer has",
+                         commands))
     if inputs:
-        parts.append(trn("{n} place(s) use an input its device no longer has", inputs))
+        parts.append(trn("{n} place uses an input its device no longer has",
+                         "{n} places use an input its device no longer has",
+                         inputs))
     if gone:
-        parts.append(trn("{n} place(s) use a device the project no longer has", gone))
+        parts.append(trn("{n} place uses a device the project no longer has",
+                         "{n} places use a device the project no longer has",
+                         gone))
     lines = []
     for ref in found:
         if ref.device not in labels:

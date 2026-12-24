@@ -193,7 +193,7 @@ class DeviceWizard(StepWizard):
 def _summary(device: dict) -> str:
     """What a model brings with it, in a line: so adding a device says what it got
     without showing every page it came with."""
-    parts = [trn("{n} commands", len(device.get("commands") or []))]
+    parts = [trn("{n} command", "{n} commands", len(device.get("commands") or []))]
     if device.get("power_on_cmd") and device.get("power_off_cmd"):
         parts.append(tr("power on and off"))
     elif device.get("power_cmd") or device.get("power_on_cmd"):
@@ -201,6 +201,6 @@ def _summary(device: dict) -> str:
     inputs = device.get("inputs") or []
     cycle = (device.get("input_cycle") or {}).get("values") or []
     if inputs or cycle:
-        parts.append(trn("{n} inputs", len(inputs) or len(cycle)))
+        parts.append(trn("{n} input", "{n} inputs", len(inputs) or len(cycle)))
     return tr("Comes with {what}. Any of it can be changed later with Edit.",
               what=", ".join(parts))

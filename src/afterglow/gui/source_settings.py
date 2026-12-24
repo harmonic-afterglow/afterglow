@@ -93,7 +93,9 @@ def _boolean(value) -> bool:
 
 
 def _manufacturers(n: int) -> str:
-    return trn("The online source contains {n:,} manufacturers.", n)
+    return trn("The online source contains {n:,} manufacturer.",
+               "The online source contains {n:,} manufacturers.",
+               n)
 
 
 class SourceSettingsDialog(QDialog):
@@ -259,7 +261,9 @@ class SourceSettingsDialog(QDialog):
 
         self._test_source(
             open_repository, tr("Testing the repository..."),
-            lambda n: trn("The repository contains {n:,} devices.", n))
+            lambda n: trn("The repository contains {n:,} device.",
+                          "The repository contains {n:,} devices.",
+                          n))
 
     def _test_online(self):
         self._test_source(

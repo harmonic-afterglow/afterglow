@@ -346,8 +346,11 @@ class Builder:
         itself."""
         own, names = [], self.settings.get("slideshow_pictures") or []
         if len(names) > MOST_SLIDES:
-            self.skipped.append(trn("the slide show takes {most} pictures; the last {n} were "
-                                    "left out", len(names) - MOST_SLIDES, most=MOST_SLIDES))
+            self.skipped.append(trn("the slide show takes {most} pictures; the last {n} was left "
+                                    "out",
+                                    "the slide show takes {most} pictures; the last {n} were "
+                                    "left out",
+                                    len(names) - MOST_SLIDES, most=MOST_SLIDES))
         for name in names[:MOST_SLIDES]:
             path = artwork.find(name, self.project.get("assets"))
             if path is None:

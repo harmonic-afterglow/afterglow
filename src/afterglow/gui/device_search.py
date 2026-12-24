@@ -769,7 +769,8 @@ class SearchPage(QWizardPage):
         self._about_choice = True
         name = t.get("_template_name") or t.get("label", "?")
         ncmds = len(t.get("commands", []))
-        self._status_lbl.setText(trn("SUCCESS: {device} ({n} commands) - click Next to continue",
+        self._status_lbl.setText(trn("SUCCESS: {device} ({n} command) - click Next to continue",
+                                     "SUCCESS: {device} ({n} commands) - click Next to continue",
                                      ncmds, device=name))
         self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)

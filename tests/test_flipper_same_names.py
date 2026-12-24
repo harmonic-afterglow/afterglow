@@ -51,4 +51,4 @@ def test_a_device_brings_in_all_three_and_says_three(qapp_or_skip, tmp_path, mon
     editor.page_cmds._flipper_file()
     names = [row[0] for row in editor.page_cmds.get_commands()]
     assert sorted(names) == ["Power", "Power (3)", "power (2)"]
-    assert said and said[0].startswith("3 command(s)")
+    assert said and said[0].startswith("3 commands")

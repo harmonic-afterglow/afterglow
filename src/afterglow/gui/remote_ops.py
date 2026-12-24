@@ -441,7 +441,8 @@ class RemoteWorker(QThread):
             # the validator said.
             self.done.emit(False, problems.say("learn.unusable"))
             return
-        self.log.emit(trn("Learned {n} mark/space pairs, carrier {carrier} Hz",
+        self.log.emit(trn("Learned {n} mark/space pair, carrier {carrier} Hz",
+                          "Learned {n} mark/space pairs, carrier {carrier} Hz",
                           len(durations) // 2, carrier=carrier))
         self.result.emit(capture)
         self.done.emit(True, tr("Learned a code at {carrier} Hz.", carrier=carrier))

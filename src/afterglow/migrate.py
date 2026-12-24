@@ -100,7 +100,9 @@ def _off_list(project, report):
     if gone:
         project["power_off_all"] = kept
         _row(report, tr("Off"), "removed",
-             trn("{n} device(s) the project no longer has, which Off still listed", gone))
+             trn("{n} device the project no longer has, which Off still listed",
+                 "{n} devices the project no longer has, which Off still listed",
+                 gone))
 
 
 def _keys(project, target, report, source=None):
@@ -108,8 +110,9 @@ def _keys(project, target, report, source=None):
     renamed = project_devices.rename_hard_keys(project, target.hard_key_aliases)
     if renamed:
         _row(report, tr("Physical keys"), "renamed",
-             trn("{n} binding(s) moved to the name {model} uses for that key", renamed,
-                 model=target.model))
+             trn("{n} binding moved to the name {model} uses for that key",
+                 "{n} bindings moved to the name {model} uses for that key",
+                 renamed, model=target.model))
     keys = set(target.hard_keys)
     if not keys:
         return
@@ -254,14 +257,16 @@ def _screen(project, target, report):
                 count = sum(entry is not None for _name, group
                             in activity.pop("screen_groups") for entry in group)
                 _row(report, where, "removed",
-                     trn("{n} screen buttons: {model} has no page of them", count,
-                         model=target.model))
+                     trn("{n} screen button: {model} has no page of them",
+                         "{n} screen buttons: {model} has no page of them",
+                         count, model=target.model))
         buttons = activity.get("soft_buttons")
         if buttons and "screen_buttons" not in pages:
             count = sum(entry is not None for entry in activity.pop("soft_buttons"))
             _row(report, where, "removed",
-                 trn("{n} screen buttons: {model} has no page of them", count,
-                         model=target.model))
+                 trn("{n} screen button: {model} has no page of them",
+                     "{n} screen buttons: {model} has no page of them",
+                     count, model=target.model))
         if (buttons or activity.get("screen_groups")) and not target.screen_icons \
                 and "screen_buttons" in pages:
             icons, named, nameless = _labels_alone(project, activity)
@@ -278,9 +283,13 @@ def _screen(project, target, report):
             for key in favourites:
                 count = len(activity.pop(key))
                 _row(report, where, "removed",
-                     trn("{n} favourites: {model} has no favourites", count, model=target.model)
+                     trn("{n} favourite: {model} has no favourites",
+                         "{n} favourites: {model} has no favourites",
+                         count, model=target.model)
                      if key == "image_buttons" else
-                     trn("{n} channels: {model} has no favourites", count, model=target.model))
+                     trn("{n} channel: {model} has no favourites",
+                         "{n} channels: {model} has no favourites",
+                         count, model=target.model))
         elif favourites and not target.favourite_logos:
             logos = 0
             for entry in activity.get("image_buttons") or []:
@@ -291,8 +300,9 @@ def _screen(project, target, report):
                     entry[2], logos = "", logos + 1
             if logos:
                 _row(report, where, "removed",
-                     trn("{n} favourite logos: {model}'s favourites are names alone", logos,
-                         model=target.model))
+                     trn("{n} favourite logo: {model}'s favourites are names alone",
+                         "{n} favourite logos: {model}'s favourites are names alone",
+                         logos, model=target.model))
 
 
 def _one_list(project, activity, target, where, report):
@@ -330,10 +340,15 @@ def _one_list(project, activity, target, where, report):
                 len(groups), count=sum(entry is not None for entry in listed),
                 model=target.model)]
     if repeats:
-        said.append(trn("{n} repeated in more than one group are listed once", repeats))
+        said.append(trn("{n} repeated in more than one group is listed once",
+                        "{n} repeated in more than one group are listed once",
+                        repeats))
     if named:
-        said.append(trn("{n} that the remote drew by their place (digits, Play) now show their "
-                        "command's name", named))
+        said.append(trn("{n} that the remote drew by its place (digits, Play) now shows its "
+                        "command's name",
+                        "{n} that the remote drew by their place (digits, Play) now show their "
+                        "command's name",
+                        named))
     _row(report, where, "substituted", "; ".join(said))
 
 
@@ -388,14 +403,20 @@ def _labels_alone(project, activity) -> tuple[int, int, int]:
 
 
 def _icons_said(icons: int, target, named: int, nameless: int) -> str:
-    said = [trn("{n} screen button icons: {model} draws labels alone", icons,
-                model=target.model)]
+    said = [trn("{n} screen button icon: {model} draws labels alone",
+                "{n} screen button icons: {model} draws labels alone",
+                icons, model=target.model)]
     # tr: these follow "12 screen button icons: ... draws labels alone; "
     if named:
-        said.append(trn("{n} that had no label now show their command's name", named))
+        said.append(trn("{n} that had no label now shows its command's name",
+                        "{n} that had no label now show their command's name",
+                        named))
     if nameless:
-        said.append(trn("{n} that had no label have no command to name them by - give each a "
-                        "label in the activity's Screen buttons", nameless))
+        said.append(trn("{n} that had no label has no command to name it by - give it a label in "
+                        "the activity's Screen buttons",
+                        "{n} that had no label have no command to name them by - give each a "
+                        "label in the activity's Screen buttons",
+                        nameless))
     return "; ".join(said)
 
 
@@ -445,8 +466,9 @@ def _favourites_form(project, source, target, report):
     if count:
         _row(report, tr("Favourites"), "substituted",
              # tr: {now} and {was} are what a remote's favourites are: "a list of names"
-             trn("{n} activities' favourites become {now} ({model}'s are {was}).", count,
-                 now=translated(now), model=source.model, was=translated(was)))
+             trn("{n} activity's favourites become {now} ({model}'s are {was}).",
+                 "{n} activities' favourites become {now} ({model}'s are {was}).",
+                 count, now=translated(now), model=source.model, was=translated(was)))
 
 
 def _rf(project, report):
@@ -454,8 +476,11 @@ def _rf(project, report):
     if isinstance(rf, dict) and (rf.get("receivers") or rf.get("assign")):
         project["settings"]["rf"] = "front"
         _row(report, tr("RF blasters"), "removed",
-             trn("{n} paired blaster(s): the remote has no RF; every device now uses its own "
-                 "infrared", len(rf.get("receivers") or [])))
+             trn("{n} paired blaster: the remote has no RF; every device now uses its own "
+                 "infrared",
+                 "{n} paired blasters: the remote has no RF; every device now uses its own "
+                 "infrared",
+                 len(rf.get("receivers") or [])))
 
 
 def _preferences(project, source, target, report):
@@ -698,7 +723,8 @@ def _references(project, removed, report):
         buttons = {ref.where for ref in mine if ref.container == "soft_buttons"}
         if buttons:
             _row(report, subject, "removed",
-                 trn("{n} touchscreen button(s) that sent a command this remote cannot send",
+                 trn("{n} touchscreen button that sent a command this remote cannot send",
+                     "{n} touchscreen buttons that sent a command this remote cannot send",
                      len(buttons)),
                  say("left_out.button", holder=holder_name) if len(buttons) == 1 else
                  say("left_out.buttons", count=len(buttons), holder=holder_name))

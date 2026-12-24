@@ -41,7 +41,7 @@ def _does(macro, devices) -> str:
         step = macro[0]
         held = "  " + tr("(held {time} ms)", time=step[4]) if len(step) > 4 and step[4] else ""
         return f"{names.get(str(step[1]), step[1])} - {step[2]}{held}"
-    return trn("{n} steps", len(macro))
+    return trn("{n} step", "{n} steps", len(macro))
 
 
 def screen_page(devices, existing, profile):

@@ -154,8 +154,11 @@ def _activity(activity: dict, specs, devices, index_of, skipped, keypad) -> dict
         logos += favourite["image"] is not None
         buttons.append((favourite["label"] or f"Favourite {number}", favourite["steps"]))
     if logos:
-        skipped.append(trn("{place}: {n} favourite(s) shown by name - this remote draws no "
-                           "channel logos", logos, place=where))
+        skipped.append(trn("{place}: {n} favourite shown by name - this remote draws no channel "
+                           "logos",
+                           "{place}: {n} favourites shown by name - this remote draws no channel "
+                           "logos",
+                           logos, place=where))
     layouts = {}
     for kind, layout in activity_layouts.resolve(activity, specs).items():
         place = f"{where} {translated(activity_layouts.TITLES[kind])}"

@@ -265,14 +265,17 @@ def summarise(report: dict) -> str:
         return ", ".join(report[key][:most]) + (" ..." if len(report[key]) > most else "")
 
     if found := len(report["protocols"]):
-        lines.append(trn("{n} new protocol(s): {names}", found, names=names("protocols", 6)))
+        lines.append(trn("{n} new protocol: {names}", "{n} new protocols: {names}",
+                         found, names=names("protocols", 6)))
     if found := len(report["devices"]):
-        lines.append(trn("{n} new device(s): {names}", found, names=names("devices", 6)))
+        lines.append(trn("{n} new device: {names}", "{n} new devices: {names}",
+                         found, names=names("devices", 6)))
     if found := len(report["captures"]):
-        lines.append(trn("{n} new capture(s): {names}", found, names=names("captures", 6)))
+        lines.append(trn("{n} new capture: {names}", "{n} new captures: {names}",
+                         found, names=names("captures", 6)))
     if found := len(report["known_devices"]):
-        lines.append(trn("{n} device(s) already known: {names}", found,
-                         names=", ".join(report["known_devices"][:4])))
+        lines.append(trn("{n} device already known: {names}", "{n} devices already known: {names}",
+                         found, names=", ".join(report["known_devices"][:4])))
     if report["unresolved_protocols"]:
         lines.append(tr("pointer fields assumed (seen in only one config) for: {names}",
                         names=", ".join(report["unresolved_protocols"])))

@@ -124,7 +124,7 @@ class DeviceCard(_RowCard):
         commands = len(spec.get("commands", []))
         sub = "  -  ".join(part for part in (
             # tr: in a device's row: how many commands it has
-            make, kind, trn("{n} commands", commands), route) if part)
+            make, kind, trn("{n} command", "{n} commands", commands), route) if part)
         sub_lbl  = QLabel(sub)
         sub_lbl.setStyleSheet("color: gray;")
         info.addWidget(name_lbl)

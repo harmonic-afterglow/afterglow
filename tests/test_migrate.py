@@ -199,7 +199,7 @@ def test_a_650_or_700_keeps_screen_buttons_and_favourites_as_far_as_it_shows_the
     assert watch["image_buttons"] == [["BBC One", "channel", "101", ""]]
     details = " ".join(row["detail"] for row in report)
     assert "touchscreen" not in details
-    assert "icons" in details and "logos" in details and "gaps" in details
+    assert "icon" in details and "logo" in details and "gaps" in details
 
 
 @pytest.mark.parametrize("target", ["harmony-650", "harmony-700", "harmony-555"])
@@ -233,7 +233,7 @@ def test_an_icon_only_button_shows_its_command_s_name_where_icons_are_not_drawn(
     rows = {row["subject"]: row["detail"] for row in report}
     assert "3 screen button icons" in rows["Activity 'Watch'"]
     assert "2 that had no label now show their command's name" in rows["Activity 'Watch'"]
-    assert "no command to name them by" in rows["Activity 'Films'"]
+    assert "no command to name it by" in rows["Activity 'Films'"]
     # a remote that draws icons keeps them as they were
     kept, _report = migrate.migrate(project, "harmony-one")
     assert kept["activities"][0]["soft_buttons"][0] == ["", "d1", "ChannelUp", "arrow_up"]
