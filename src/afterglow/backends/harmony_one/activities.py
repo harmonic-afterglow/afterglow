@@ -16,7 +16,8 @@ Format reference: docs/harmony_one/activities.md
 """
 from __future__ import annotations
 
-from ... import project_devices
+from ...i18n import tr
+from ... import backend_notes as notes, project_devices
 from . import keys, pictures
 from .devices import PRESS_INTERKEY_DEFAULT
 
@@ -62,7 +63,7 @@ def _device(index_of: dict, did, where: str) -> int:
 
 def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
     label = activity.get("label") or "Activity"
-    where = f"activity '{label}'"
+    where = notes.in_activity(f"'{label}'")
 
     def device(did):
         return _device(index_of, did, where)
@@ -115,7 +116,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
         bound = {name: value for name, value in bound.items()
                  if name in activity["bound_keys"]}
     for name, macro in (activity.get("hard_macros") or {}).items():
-        bound[name] = _steps(macro, specs, devices, index_of, f"{where} key {name}",
+        bound[name] = _steps(macro, specs, devices, index_of, notes.key_of(where, name),
                              skipped)
     hard = {}
     for name, value in bound.items():
@@ -124,7 +125,8 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
             # a key routed from a device's own slots simply is not on this remote; one
             # the project bound on purpose is worth saying so about
             if name in (activity.get("hard_macros") or {}):
-                skipped.append(f"{where}: the One has no key {name!r} to bind")
+                skipped.append(tr("{place}: the One has no key {key} to bind",
+                                  place=where, key=repr(name)))
             continue
         hard[code] = value
 
@@ -136,7 +138,7 @@ def _activity(activity: dict, specs, devices, index_of, skipped) -> dict:
             continue
         label_, macro, icon = button
         buttons.append((label_, _steps(macro, specs, devices, index_of,
-                                       f"{where} button {label_!r}", skipped)))
+                                       notes.button_of(where, label_), skipped)))
         icons.append(icon)
     favourites = _favourites(activity, specs, devices, index_of, where, skipped)
     return {"label": label, "type": activity.get("type"), "on": on, "off": off,
@@ -155,7 +157,7 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
     confirm = activity.get("channel_confirm")
     out = []
     for label, kind, payload, image in entries:
-        here = f"{where} favourite {label!r}"
+        here = notes.favourite_of(where, label)
         if kind == "channel":
             target = _device(index_of, control, here)
             interkey = int(PRESS_INTERKEY_DEFAULT if specs[target].get("press_interkey") is None
@@ -164,8 +166,7 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
             for digit in str(payload):
                 name = _digit_command(specs[target], digit)
                 if name is None:
-                    raise ValueError(f"{here} dials {payload} on "
-                                     f"{devices[target]['label']!r}, which has no {digit} key")
+                    raise ValueError(notes.no_digit(here, payload, devices[target]["label"], digit))
                 steps.append(("send", target, _command(devices, target, name, here)))
                 if interkey:
                     steps.append(("wait", target, interkey))
@@ -176,7 +177,8 @@ def _favourites(activity, specs, devices, index_of, where, skipped) -> list[dict
         elif kind == "macro":
             steps = _steps(payload, specs, devices, index_of, here, skipped)
         else:
-            skipped.append(f"{here}: a {kind!r} favourite is not one the One can send")
+            skipped.append(tr("{place}: a {kind} favourite is not one the One can send",
+                              place=here, kind=repr(kind)))
             continue
         out.append({"label": label, "image": image, "steps": steps})
     return out
@@ -189,7 +191,7 @@ def _input_value(device: dict, name, where, skipped) -> int | None:
     folded = [str(value).casefold() for value in values]
     if str(name).casefold() in folded:
         return folded.index(str(name).casefold())
-    skipped.append(f"{where}: {device['label']!r} has no input {name!r}")
+    skipped.append(notes.no_input(where, device["label"], name))
     return None
 
 
@@ -230,7 +232,7 @@ def _steps(steps, specs, devices, index_of, where, skipped, *, hold_later=True,
         elif kind == "delay":
             target = _device(index_of, step[1], where) if step[1] in index_of else last
             if target is None:
-                skipped.append(f"{where}: a delay of {step[2]} ms names no device")
+                skipped.append(notes.delay_of_nothing(where, step[2]))
                 continue
             held = [target]
             if hold_later:
@@ -250,11 +252,11 @@ def _steps(steps, specs, devices, index_of, where, skipped, *, hold_later=True,
             for digit in str(step[2]):
                 name = _digit_command(specs[target], digit)
                 if name is None:
-                    raise ValueError(f"{where} dials {step[2]} on "
-                                     f"{devices[target]['label']!r}, which has no {digit} key")
+                    raise ValueError(notes.no_digit(where, step[2], devices[target]["label"], digit))
                 out.append(("send", target, _command(devices, target, name, where)))
         else:
-            skipped.append(f"{where}: a {kind!r} step is not something the One can do")
+            skipped.append(tr("{place}: a {kind} step is not something the One can do",
+                              place=where, kind=repr(kind)))
         if kind in ("command", "number", "input") and step[1] in index_of:
             last = index_of[step[1]]
     return out

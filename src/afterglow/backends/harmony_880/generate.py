@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import datetime
 
-from ... import limits, project_devices
+from ...i18n import tr, trn
+from ... import backend_notes, limits, project_devices
 from . import (activities, arch10, arch10_building, artwork, catalogue, clock, container,
                devices, gspm, helping, keys, rules, translation_room, wiring)
 from .linking import Image, Node, Number, link
@@ -77,15 +78,16 @@ class Builder:
         self.activities, self.off = planner.activities(), planner.switched_off()
         self.skipped = planner.skipped + unused
         self.skipped += [
-            f"device {device.label!r}: this remote does not wait for a television's apps to "
-            "start; its online inputs are chosen like the others"
+            tr("device {device}: this remote does not wait for a television's apps to start; its "
+               "online inputs are chosen like the others", device=repr(device.label))
             for device in self.devices
             if device.spec.get("online_inputs") and device.spec.get("app_power_delay")]
         if self.words.fell_back:
-            self.skipped.append("the remote's own words are in English: there is no "
-                                "translation for the project's language yet"
-                                + (", but for the clock's weekdays"
-                                   if self.words.fell_back in catalogue.WEEKDAYS_IN else ""))
+            self.skipped.append(tr(
+                "the remote's own words are in English: there is no translation for the "
+                "project's language yet, but for the clock's weekdays")
+                if self.words.fell_back in catalogue.WEEKDAYS_IN
+                else backend_notes.words_in_english())
         self.skipped += translation_room.notes(
             self.words, self.fonts, self.pages.layout,
             () if "Media" in self.keypad.scans else FAVOURITES_CELLS)
@@ -120,8 +122,8 @@ class Builder:
         name = self.settings.get("background_picture")
         path = artwork.find(name, self.project.get("assets")) if name else None
         if name and path is None:
-            self.skipped.append(f"there is no background picture {name!r}; the remote's own "
-                                "is used")
+            self.skipped.append(tr("there is no background picture {name}; the remote's own is "
+                                   "used", name=repr(name)))
         return self.pictures["background"] if path is None else self.pictures.owned(
             path, SCREEN_PIXELS, fill=True)
 
@@ -161,7 +163,7 @@ class Builder:
 
     def bindings(self, rows, wide: bool = False) -> Node:
         made = self.wiring.rows(rows, wide)
-        limits.count("rows_per_screen", "keys on one screen", len(made), MOST_ROWS, "", "")
+        limits.count("rows_per_screen", tr("keys on one screen"), len(made), MOST_ROWS, "", "")
         # a count of nothing says a wide list follows, so an empty one is always wide
         return Node("bindings", {"wide": wide or not made, "rows": made})
 
@@ -247,8 +249,8 @@ class Builder:
         return link(self.image, self.header(), form)
 
     def compose(self) -> None:
-        limits.count("devices", "devices", len(self.devices), MOST_DEVICES, "The project",
-                     "Remove devices. Logitech's software allowed 15.")
+        limits.count("devices", tr("devices"), len(self.devices), MOST_DEVICES,
+                     tr("The project"), tr("Remove devices. Logitech's software allowed 15."))
         self._reserve()
         self._platform()
         self._notices()
@@ -344,12 +346,12 @@ class Builder:
         itself."""
         own, names = [], self.settings.get("slideshow_pictures") or []
         if len(names) > MOST_SLIDES:
-            self.skipped.append(f"the slide show takes {MOST_SLIDES} pictures; the last "
-                                f"{len(names) - MOST_SLIDES} were left out")
+            self.skipped.append(trn("the slide show takes {most} pictures; the last {n} were "
+                                    "left out", len(names) - MOST_SLIDES, most=MOST_SLIDES))
         for name in names[:MOST_SLIDES]:
             path = artwork.find(name, self.project.get("assets"))
             if path is None:
-                self.skipped.append(f"there is no slideshow picture {name!r}")
+                self.skipped.append(tr("there is no slideshow picture {name}", name=repr(name)))
             else:
                 own.append(self.pictures.owned(path, SCREEN_PIXELS, fill=True))
         if len(own) == 1:
@@ -599,8 +601,8 @@ class Builder:
             if path is not None:
                 logo = self.pictures.owned(path, self.pages.layout["cell"]["size"])
             elif entry["image"]:
-                self.skipped.append(f"favourite {entry['label']!r}: no logo "
-                                    f"{entry['image']!r}; its name is drawn instead")
+                self.skipped.append(backend_notes.no_logo(
+                    tr("favourite {name}", name=repr(entry["label"])), entry["image"]))
             text = "" if logo else entry["label"] or self.words(
                 "favourites.unnamed", number=place)
             cells.append(((text, None, logo), self.macro(entry["steps"], key=True)))
@@ -697,16 +699,17 @@ class Builder:
 
     def _count(self) -> None:
         if self.keypad.arch != arch10.ARCH:      # there the number of variables ends first
-            limits.count("state_memory", "bytes of states, the remote's own among them",
-                         len(self.image.tables["variable"].nodes) + 1,    # the last has two
-                         rules.VARIABLE_BYTES, "The project",
-                         "Remove devices, or states of theirs.")
+            limits.count("state_memory", tr("bytes of states, the remote's own among them"),
+                         len(self.image.tables["variable"].nodes) + 1, rules.VARIABLE_BYTES,
+                         tr("The project"), tr("Remove devices, or states of theirs."))
         for name, table in self.image.tables.items():
-            limits.count(f"{name}s", f"{name}s of the image", len(table.nodes), table.most,
-                         "The whole configuration", "Remove activities or devices.")
-        limits.count("characters", "different characters on the screens",
-                     len(self.fonts.codes), MOST_CODES, "The whole configuration",
-                     "Use fewer different letters in names.")
+            # tr: {things} is a kind of record in the file, in English
+            counted = tr("{things} of the image", things=f"{name}s")
+            limits.count(f"{name}s", counted, len(table.nodes), table.most,
+                         tr("The whole configuration"), tr("Remove activities or devices."))
+        limits.count("characters", tr("different characters on the screens"),
+                     len(self.fonts.codes), MOST_CODES, tr("The whole configuration"),
+                     tr("Use fewer different letters in names."))
 
     def events(self) -> Node:
         return Node("event map", {

@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ...i18n import tr
+from ... import backend_notes
 from . import keys
 from .structures import OBJECT_ATOM, object_body as _packed_body
 
@@ -271,10 +273,10 @@ def held_commands(project: dict, devices: list[dict], planned: dict, *, library=
                               if command["command_id"] == command_id)
                 ordinal = len(device["commands"])
                 from ... import limits
-                limits.count("commands_per_device", "commands (one held for a set time "
-                             "counts again)", ordinal + 1, 0x100,
-                             f'Device "{device["label"]}"',
-                             "Remove commands it does not need, or held steps.")
+                limits.count("commands_per_device",
+                             tr("commands (one held for a set time counts again)"), ordinal + 1,
+                             0x100, limits.device(device["label"]),
+                             tr("Remove commands it does not need, or held steps."))
                 signal = project["devices"][index]["signals"][source["name"]]
                 lowered = ir_lowering.lower(signal, library=library, held_ms=held_ms)
                 device["commands"].append({
@@ -338,8 +340,8 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        limits.count("commands_per_device", "commands", len(signals), 0xFF,
-                     f'Device "{label}"', "Remove commands it does not need.")
+        limits.count("commands_per_device", tr("commands"), len(signals), 0xFF,
+                     limits.device(label), tr("Remove commands it does not need."))
         # Help holds a command for this many tenths. The next byte selects
         # the device, so a long imported pause must never spill into it.
         pause = device.get("press_interkey")
@@ -348,8 +350,8 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
                 from ...problems import Problem, say
                 raise Problem(say("build.not_milliseconds", device=label,
                                   field=project_devices.FIELD_NAMES["press_interkey"], value=pause))
-            limits.count("help_hold_ms", "ms for Pause between commands", pause, 25500,
-                         f'Device "{label}"', "Reduce the pause in the device's Timing.")
+            limits.count("help_hold_ms", tr("ms for Pause between commands"), pause, 25500,
+                         limits.device(label), tr("Reduce the pause in the device's Timing."))
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()
@@ -411,8 +413,7 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
         if name is None:
             return None
         if name not in ids:
-            raise ValueError(f"device {device.get('label')!r} names {name!r}, "
-                             "which is not one of its commands")
+            raise ValueError(backend_notes.not_a_command(device.get("label"), name))
         return ids[name]
 
     out = {}
@@ -441,9 +442,8 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
             elif "set" in step:
                 values = numbers.get(step["set"])
                 if values is None or step.get("to") not in values:
-                    raise ValueError(f"device {device.get('label')!r} sets "
-                                     f"{step['set']}={step.get('to')!r} in {where}, which "
-                                     "its states do not have")
+                    raise ValueError(backend_notes.no_state(
+                        device.get("label"), f"{step['set']}={step.get('to')!r}", where))
                 out_steps.append(("set", step["set"], values[step["to"]]))
         return out_steps
 

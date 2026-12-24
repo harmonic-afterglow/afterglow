@@ -22,7 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ... import project_devices
+from ...i18n import tr
+from ... import backend_notes, project_devices
 
 from . import activities as activity_plan
 from . import (
@@ -379,8 +380,8 @@ def build(project: dict, *, directory=None, library=None,
         stamp_fields = build_stamp()
     from ... import limits
     # the Activities menu switches on an activity's number as a case value, a byte
-    limits.count("activities", "activities", len(project.get("activities") or []), 0xFF,
-                 "The project", "Remove activities.")
+    limits.count("activities", tr("activities"), len(project.get("activities") or []), 0xFF,
+                 tr("The project"), tr("Remove activities."))
     words = catalogue.for_project(project)
     manifest = assets.read_manifest(directory)
     # Each font carries only the characters it draws, as Logitech's builder did: a build
@@ -445,16 +446,17 @@ def _configuration(project, directory, manifest, loaded, stamp_fields, buttons, 
         activity["icon"] = row_icon(directory, manifest, pictures, "activities",
                                     activity["type"], frame)
         activity["start_icon"] = start_icon(directory, manifest, pictures, activity["type"])
+        where = backend_notes.in_activity(repr(activity["label"]))
         activity["button_pictures"] = [
             button_picture(directory, manifest, pictures, icon,
                            number % len(BUTTON_POSITIONS), planned["skipped"],
-                           f"activity {activity['label']!r} button") if icon else None
+                           tr("{place} button", place=where)) if icon else None
             for number, icon in enumerate(activity.get("button_icons") or [])]
         for number, favourite in enumerate(activity["favourites"]):
             favourite["picture"] = favourite_picture(
                 directory, manifest, pictures, favourite["image"],
                 number % len(BUTTON_POSITIONS), planned["skipped"],
-                f"activity {activity['label']!r} favourite {favourite['label']!r}",
+                backend_notes.favourite_of(where, favourite["label"]),
                 project.get("assets"))
     # one set of fonts for everything this build draws, so each records all it drew
     fonts = [font_from_scaffold(loaded["fonts"][role]) for role in order]

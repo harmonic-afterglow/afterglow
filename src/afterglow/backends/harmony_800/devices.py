@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ... import limits, project_devices
+from ...i18n import tr
+from ... import backend_notes, limits, project_devices
 from . import keypad, keys
 from .structures import OBJECT_ATOM, object_body
 
@@ -250,10 +251,10 @@ def held_commands(project: dict, devices: list[dict], planned: dict, *, library=
                               if command["command_id"] == command_id)
                 ordinal = len(device["commands"])
                 # a command's number is a byte of its id; a held copy takes one too
-                limits.count("commands_per_device", "commands (one held for a set time "
-                             "counts again)", ordinal + 1, 0x100,
-                             f'Device "{device["label"]}"',
-                             "Remove commands it does not need, or held steps.")
+                limits.count("commands_per_device",
+                             tr("commands (one held for a set time counts again)"), ordinal + 1,
+                             0x100, limits.device(device["label"]),
+                             tr("Remove commands it does not need, or held steps."))
                 signal = project["devices"][index]["signals"][source["name"]]
                 lowered = ir_lowering.lower(signal, library=library, held_ms=held_ms)
                 device["commands"].append({
@@ -298,8 +299,8 @@ def lowered_devices(project: dict, *, library=None) -> list[dict]:
     for index, device in enumerate(project.get("devices") or []):
         label = device.get("label") or f"Device {index}"
         signals = device.get("signals") or {}
-        limits.count("commands_per_device", "commands", len(signals), 0xFF,
-                     f'Device "{label}"', "Remove commands it does not need.")
+        limits.count("commands_per_device", tr("commands"), len(signals), 0xFF,
+                     limits.device(label), tr("Remove commands it does not need."))
         # The keys each command is bound to, from the project's own hard slots, and the
         # commands with no label - ones a device's pages never show.
         slots, unlabelled = {}, set()
@@ -366,8 +367,7 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
         if name is None:
             return None
         if name not in ids:
-            raise ValueError(f"device {device.get('label')!r} names {name!r}, "
-                             "which is not one of its commands")
+            raise ValueError(backend_notes.not_a_command(device.get("label"), name))
         return ids[name]
 
     out = {}
@@ -396,9 +396,8 @@ def device_states(device: dict, ids: dict[str, int]) -> dict:
             elif "set" in step:
                 values = numbers.get(step["set"])
                 if values is None or step.get("to") not in values:
-                    raise ValueError(f"device {device.get('label')!r} sets "
-                                     f"{step['set']}={step.get('to')!r} in {where}, which "
-                                     "its states do not have")
+                    raise ValueError(backend_notes.no_state(
+                        device.get("label"), f"{step['set']}={step.get('to')!r}", where))
                 out_steps.append(("set", step["set"], values[step["to"]]))
         return out_steps
 
@@ -494,9 +493,9 @@ class Variables:
         self.records.append((name, record))
         index = self.first + len(self.records) - 1
         # written as `0x80 | index`: past 127 it would write another variable
-        limits.count("state_variables", "state variables (each device has two: its "
-                     "power and its input)", index + 1, 0x80, "The project",
-                     "Use fewer devices.")
+        limits.count("state_variables",
+                     tr("state variables (each device has two: its power and its input)"),
+                     index + 1, 0x80, tr("The project"), tr("Use fewer devices."))
         return index
 
 

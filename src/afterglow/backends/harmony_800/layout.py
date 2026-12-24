@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import struct
 
+from ...i18n import tr
 from . import drawing, structures
 from .structures import OBJECT_ATOM, object_body
 
@@ -210,9 +211,9 @@ class Layout:
         from ... import limits
         # numbered in a byte where a switch names it (`72 ggvv`), counted in one by
         # section 15: an activity adds about two
-        limits.count("switch_tables", "switch tables (about two an activity)",
-                     self.group_base + len(self.groups), 0xFF, "The project",
-                     "Remove activities.")
+        limits.count("switch_tables", tr("switch tables (about two an activity)"),
+                     self.group_base + len(self.groups), 0xFF, tr("The project"),
+                     tr("Remove activities."))
         return self.group_base + len(self.groups) - 1
 
     def draws(self, role: str) -> int:

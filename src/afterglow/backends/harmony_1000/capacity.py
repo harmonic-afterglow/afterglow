@@ -32,7 +32,8 @@ import math
 import struct
 import zipfile
 
-from ...limits import Limit
+from ...i18n import tr, trn
+from ...limits import Limit, device as device_place
 
 MENU_FOLDER = "data/menu/"
 SETUP = "data/userconfiguration.bin"
@@ -49,10 +50,6 @@ def _numbers(profile) -> dict:
     if not found:
         raise ValueError("the Harmony 1000 profile names no limits")
     return found
-
-
-def _s(n: int, word: str, plural: str | None = None) -> str:
-    return f"{n} {word if n == 1 else plural or word + 's'}"
 
 
 # -- counts, from the project -----------------------------------------------
@@ -98,62 +95,70 @@ def counts(project: dict, profile) -> list[Limit]:
         # the remote counts tenths: what rounds to the maximum is still the maximum
         used = max(0, round(int(ms) / 100)) * 100
         over = used - numbers["delay_ms"]
-        out.append(Limit("delay_ms", "ms of waiting", used, numbers["delay_ms"], where,
-                         f"A Harmony 1000 waits at most {numbers['delay_ms'] / 1000:.1f} s "
-                         f"at a time; shorten it by {max(over, 0) / 1000:.1f} s."))
+        out.append(Limit("delay_ms", tr("ms of waiting"), used, numbers["delay_ms"], where,
+                         tr("A Harmony 1000 waits at most {most} s at a time; shorten it by "
+                            "{over} s.", most=f"{numbers['delay_ms'] / 1000:.1f}",
+                            over=f"{max(over, 0) / 1000:.1f}")))
 
     over = len(devices) - numbers["devices"]
-    out.append(Limit("devices", "devices", len(devices), numbers["devices"], "The project",
-                     f"Remove {_s(max(over, 1), 'device')}."))
+    out.append(Limit("devices", tr("devices"), len(devices), numbers["devices"],
+                     tr("The project"),
+                     trn("Remove {n} device.", "Remove {n} devices.", max(over, 1))))
     over = len(acts) - numbers["activities"]
-    out.append(Limit("activities", "activities", len(acts), numbers["activities"],
-                     "The project",
-                     f"Remove {_s(max(over, 1), 'activity', 'activities')}."))
+    out.append(Limit("activities", tr("activities"), len(acts), numbers["activities"],
+                     tr("The project"),
+                     trn("Remove {n} activity.", "Remove {n} activities.", max(over, 1))))
     own = _own(project, profile)
     for index, spec in enumerate(devices):
         label = spec.get("label") or f"Device {index + 1}"
-        place = f'Device "{label}"'
+        place = device_place(label)
         # one sequence for every signal it carries (devices.lower), and its own
         used = len(spec.get("signals") or {}) + own[index]
         over = used - numbers["commands_per_device"]
-        out.append(Limit("commands_per_device", "commands", used,
+        out.append(Limit("commands_per_device", tr("commands"), used,
                          numbers["commands_per_device"], place,
-                         f"Remove {_s(max(over, 1), 'command')} it does not need. "
-                         "One that a start, an input or a sequence sends counts twice."))
+                         trn("Remove {n} command it does not need. One that a start, an input or a "
+                             "sequence sends counts twice.",
+                             "Remove {n} commands it does not need. One that a start, an input "
+                             "or a sequence sends counts twice.", max(over, 1))))
         if spec.get("power_cmd") or spec.get("power_on_cmd"):
             power = spec.get("power_delay")
             delay(POWER_DELAY_DEFAULT if power is None else power,
-                  f"The power-on delay of device \"{label}\"")
+                  tr('The power-on delay of device "{name}"', name=label))
         if spec.get("press_interkey"):
-            delay(spec["press_interkey"], f"The digit delay of device \"{label}\"")
+            delay(spec["press_interkey"],
+                  tr('The digit delay of device "{name}"', name=label))
         if spec.get("input_delay"):
-            delay(spec["input_delay"], f"The input delay of device \"{label}\"")
+            delay(spec["input_delay"],
+                  tr('The input delay of device "{name}"', name=label))
         cycle = spec.get("input_cycle") or {}
         if cycle.get("delay_ms"):
-            delay(cycle["delay_ms"], f"The input stepping delay of device \"{label}\"")
+            delay(cycle["delay_ms"],
+                  tr('The input stepping delay of device "{name}"', name=label))
         nested = [_steps(spec.get("power_off_steps"))]
         nested += [_steps(entry[1]) for entry in spec.get("inputs") or []
                    if isinstance(entry, (list, tuple)) and len(entry) > 1]
         nested += [_steps(cycle.get(key)) for key in ("next", "previous", "start", "finish")]
         for steps in nested:
             for ms in _delays(steps):
-                delay(ms, f"A step of device \"{label}\"")
+                delay(ms, tr('A step of device "{name}"', name=label))
     for spec in acts:
         label = spec.get("label") or "Activity"
-        place = f'Activity "{label}"'
+        place = tr('activity "{name}"', name=label)
         macros = [(place, spec.get("enter")), (place, spec.get("leave"))]
-        macros += [(f"{place}, key {slot},", macro)
+        macros += [(tr("{place}, key {key},", place=place, key=slot), macro)
                    for slot, macro in (spec.get("hard_macros") or {}).items()]
-        macros += [(f'{place}, button "{entry[0]}",', entry[1])
+        macros += [(tr('{place}, button "{name}",', place=place, name=entry[0]), entry[1])
                    for entry in _buttons(spec) if entry]
-        macros += [(f"{place}, {entry['slot']} on its {group} screen,", entry.get("macro"))
+        macros += [(tr("{place}, {button} on its {screen} screen,", place=place,
+                       button=entry["slot"], screen=group), entry.get("macro"))
                    for group, entries in spec.get("screen_groups") or []
                    for entry in entries if isinstance(entry, dict) and entry.get("slot")]
-        macros += [(f'{place}, favourite "{entry[0]}",', entry[2])
+        macros += [(tr('{place}, favourite "{name}",', place=place, name=entry[0]), entry[2])
                    for entry in spec.get("image_buttons") or [] if entry[1] == "macro"]
         for where, macro in macros:
             for ms in _delays(macro):
-                delay(ms, f"A delay in {where[:1].lower()}{where[1:]}")
+                delay(ms, tr("A delay in {place}", place=where))
     return out
 
 
@@ -215,10 +220,11 @@ def pictures(payload: bytes, profile) -> dict:
                     used += size[0] * size[1]
     message = ""
     if used > safe:
-        message = (
-            f"The pictures come to {used / 1e6:.2f} million pixels when drawn, "
-            f"{(used - safe) / 1e6:.2f} million more than the {safe / 1e6:.1f} million known "
-            f"to work on a Harmony 1000; past that is untested. If the remote does not "
-            f"start, remove pictures: about {math.ceil((used - safe) / FULL_SCREEN)} "
-            f"full-screen (320 x 240) ones, or more smaller ones.")
+        message = trn(
+            "The pictures come to {used} million pixels when drawn, {over} million more than "
+            "the {safe} million known to work on a Harmony 1000; past that is untested. If the "
+            "remote does not start, remove pictures: about {n} full-screen (320 x 240) ones, "
+            "or more smaller ones.", math.ceil((used - safe) / FULL_SCREEN),
+            used=f"{used / 1e6:.2f}", over=f"{(used - safe) / 1e6:.2f}",
+            safe=f"{safe / 1e6:.1f}")
     return {"used": used, "safe": safe, "message": message}

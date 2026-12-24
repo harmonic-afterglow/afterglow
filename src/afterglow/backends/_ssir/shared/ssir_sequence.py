@@ -15,6 +15,8 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 
+from ...i18n import tr
+
 VERSION = 1
 SEGMENT_END = (0x0001, 0x0000)
 _MARK = 0x8000
@@ -310,7 +312,7 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
         # One variant per recording: a toggling command read from a Harmony One has two,
         # which the 1100 plays in turn as it does a protocol's toggle states.
         if not signal.get("carrier_hz"):
-            raise MissingCarrier("the recording has no carrier frequency")
+            raise MissingCarrier(tr("the recording has no carrier frequency"))
         return int(signal["carrier_hz"]), [
             _recorded(recording) for recording in ir_signal.recordings(signal)]
     if signal["kind"] != "protocol":
@@ -329,7 +331,7 @@ def _renders(signal: dict, library) -> tuple[int, list[tuple[list[int], list[int
         if frame:
             carrier = frame.get("carrier_hz")
             if not carrier:
-                raise MissingCarrier("the protocol is unmodulated")
+                raise MissingCarrier(tr("the protocol is unmodulated"))
         pressed = list(press["pulses_us"]) if press else []
         # The hold frames a press must send however short the tap (a protocol's
         # hold_minimum): in the press, as the One sends them and the 900's Code counts

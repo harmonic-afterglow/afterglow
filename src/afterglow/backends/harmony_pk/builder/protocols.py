@@ -9,6 +9,7 @@ per command and mixed-protocol devices must stay mixed.
 A fresh IrProto is assembled from the distinct blocks the commands use, with NEC forced
 to index 0 so NEC codes keep byte0 = 00.
 """
+from ....i18n import tr
 from .codes import SYNTHESIZABLE_PROTOCOLS
 
 NEC_ID = "a7b8a0e6c639"
@@ -18,18 +19,28 @@ SAMSUNG_ID = "e8f716b9ee19"
 LEGACY_PROTOCOLS = {0: NEC_ID, 1: SAMSUNG_ID}
 
 
+def _named(spec) -> str:
+    return repr(spec.get("label", spec.get("id", "?")))
+
+
+def _no_known_block(command, spec) -> str:
+    return tr("Command {command} on device {device} has a native Code but no known protocol "
+              "block. Import it again from the configuration that contains the block.",
+              command=repr(command), device=_named(spec))
+
+
 def _canonical_block(reference, spec):
     if isinstance(reference, int):
         try:
             return LEGACY_PROTOCOLS[reference]
         except KeyError as exc:
             raise ValueError(
-                f"Device {spec.get('label', spec.get('id', '?'))!r} uses unsupported "
-                f"legacy protocol index {reference}.") from exc
+                tr("Device {device} uses unsupported legacy protocol index {number}.",
+                   device=_named(spec), number=reference)) from exc
     if not isinstance(reference, str) or len(reference) != 12:
         raise ValueError(
-            f"Device {spec.get('label', spec.get('id', '?'))!r} has invalid protocol "
-            f"block ID {reference!r}.")
+            tr("Device {device} has invalid protocol block ID {block}.",
+               device=_named(spec), block=repr(reference)))
     return reference
 
 
@@ -48,8 +59,8 @@ def validate(specs):
         unknown = set(explicit) - set(command_names)
         if unknown:
             raise ValueError(
-                f"Device {spec.get('label', spec.get('id', '?'))!r} assigns protocols "
-                f"to unknown commands: {', '.join(sorted(unknown))}")
+                tr("Device {device} assigns protocols to unknown commands: {commands}",
+                   device=_named(spec), commands=", ".join(sorted(unknown))))
 
         resolved = {}
         for name in command_names:
@@ -58,31 +69,24 @@ def validate(specs):
                 resolved[name] = None
                 continue
             if code and name not in explicit and spec.get("protocol") is None:
-                raise ValueError(
-                    f"Command {name!r} on device "
-                    f"{spec.get('label', spec.get('id', '?'))!r} has a native Code but "
-                    "no known protocol block. Import it again from the configuration "
-                    "that contains the block.")
+                raise ValueError(_no_known_block(name, spec))
 
             reference = explicit.get(name, spec.get("protocol", NEC_ID))
             if reference is None:
                 if code:
-                    raise ValueError(
-                        f"Command {name!r} on device "
-                        f"{spec.get('label', spec.get('id', '?'))!r} has a native Code "
-                        "but no known protocol block. Import it again from the "
-                        "configuration that contains the block.")
+                    raise ValueError(_no_known_block(name, spec))
                 raise ValueError(
-                    f"Command {name!r} on device "
-                    f"{spec.get('label', spec.get('id', '?'))!r} has no protocol block")
+                    tr("Command {command} on device {device} has no protocol block",
+                       command=repr(name), device=_named(spec)))
             block_id = _canonical_block(reference, spec)
             # Non-synthesizable blocks need their real per-command native Code. We do
             # not know how to manufacture arbitrary command framing from table cells.
             if SYNTHESIZABLE_PROTOCOLS.get(block_id) is None and not code:
                 raise ValueError(
-                    f"Protocol block {block_id} is donor-only: command {name!r} on "
-                    f"device {spec.get('label', spec.get('id', '?'))!r} must supply its "
-                    "raw Code (its command framing can't be generated).")
+                    tr("Protocol block {block} is donor-only: command {command} on device "
+                       "{device} must supply its raw Code (its command framing can't be "
+                       "generated).", block=block_id, command=repr(name),
+                       device=_named(spec)))
             resolved[name] = block_id
 
         spec["_command_block_ids"] = resolved
@@ -110,8 +114,8 @@ def resolve(specs):
         block_order.insert(0, NEC_ID)
     from .... import limits
     # a command's <Code> names its protocol in a byte
-    limits.count("protocols", "different IR protocols", len(block_order), 0x100,
-                 "The project", "Use fewer devices whose codes are in rare protocols.")
+    limits.count("protocols", tr("different IR protocols"), len(block_order), 0x100,
+                 tr("The project"), tr("Use fewer devices whose codes are in rare protocols."))
     index_of = {block_id: i for i, block_id in enumerate(block_order)}
     for spec in specs:
         spec["_command_proto_idx"] = {

@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from ...i18n import tr, trn
 from ... import ir_signal
 from . import activity_index, arch10, container, gspm, importing, keys, reading, states
 from .linking import CALL, Image, Node, link
@@ -190,17 +191,18 @@ class _View:
             return []
         kept = sum(opcode not in (SENDS, WAITS) for entry in self.entries
                    for _operand, opcode in entry["codes"])
-        out = [f"{', '.join(labels) or 'some devices'}: controlled through the wireless "
-               "extender, which Afterglow cannot send to yet - the codes are in the "
-               "extender, not in this file. The names and the keys are kept. To use such a "
-               "device from Afterglow, give it infrared codes: look them up or learn them"]
+        out = [tr("{devices}: controlled through the wireless extender, which Afterglow cannot "
+                  "send to yet - the codes are in the extender, not in this file. The names and the "
+                  "keys are kept. To use such a device from Afterglow, give it infrared codes: "
+                  "look them up or learn them",
+                  devices=", ".join(labels) or tr("some devices"))]
         if self.unused:
-            out.append(f"{len(self.unused)} more command(s) the extender has for them were left "
-                       "out: no key, page or activity of this file uses them, so it does not "
-                       "say what they are")
+            out.append(trn("{n} more command(s) the extender has for them were left out: no key, "
+                           "page or activity of this file uses them, so it does not say what "
+                           "they are", len(self.unused)))
         if kept:
-            out.append(f"{kept} step(s) that change a power or an input the extender keeps "
-                       "were left out: this file does not say what they send")
+            out.append(trn("{n} step(s) that change a power or an input the extender keeps were "
+                           "left out: this file does not say what they send", kept))
         return out
 
     def image(self, names: dict[int, str]) -> bytes:

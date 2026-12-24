@@ -9,6 +9,7 @@ one frozen SsIr entry would appear to work while transmitting the wrong thing.
 """
 from __future__ import annotations
 
+from ...i18n import tr
 from ... import cancel, ir_protocol, ir_signal
 from . import BACKEND_NAMES
 from . import ssir
@@ -19,9 +20,9 @@ def _next_raw_index(spec: dict) -> int:
     indexes = [int(index) for index in (spec.get("raw_ir") or {})]
     index = max(indexes, default=-1) + 1
     # a device's recordings are numbered in a byte before the file renumbers them all
-    limits.count("recordings_per_device", "recorded commands", index + 1, 0x100,
-                 f'Device "{spec.get("label") or spec.get("id")}"',
-                 "Replace recorded commands with database codes, or remove some.")
+    limits.count("recordings_per_device", tr("recorded commands"), index + 1, 0x100,
+                 limits.device(spec.get("label") or spec.get("id")),
+                 tr("Replace recorded commands with database codes, or remove some."))
     return index
 
 

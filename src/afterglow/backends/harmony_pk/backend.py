@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
+from ...i18n import tr
 from ... import cancel, ir_protocol, ir_signal, press_minimum, project_devices
 from . import BACKEND_NAMES, NAME
 from . import ir_compile, protocol_json, ssir
@@ -790,16 +791,17 @@ def _lower_for_playback(devices: list[dict], library) -> list[dict]:
             except (LookupError, ValueError) as exc:
                 logging.getLogger(__name__).info("cannot play back %s / %s: %s",
                                                  device.get("label"), name, exc)
-                problems.append(f"'{device.get('label') or device.get('id')}': {name} - "
-                                f"{_unplayable(signal, exc)}")
+                problems.append(tr("'{device}': {command} - {reason}", command=name,
+                                   device=device.get("label") or device.get("id"),
+                                   reason=_unplayable(signal, exc)))
         device["_sequences"] = sequences
         lowered.append(device)
     if problems:
         from ...problems import Problem
-        raise Problem("This remote cannot send these commands:\n"
-                      + "\n".join(f"  - {line}" for line in problems)
-                      + "\nRemove them from their device, learn them again from the "
-                        "original remote, or add the device again with Find model.")
+        raise Problem(tr("This remote cannot send these commands:") + "\n"
+                      + "\n".join(f"  - {line}" for line in problems) + "\n"
+                      + tr("Remove them from their device, learn them again from the original "
+                           "remote, or add the device again with Find model."))
     return lowered
 
 
@@ -810,12 +812,12 @@ def _unplayable(signal, exc) -> str:
     if isinstance(exc, MissingCarrier):
         return str(exc)
     if signal is None:
-        return "no code was saved for it"
+        return tr("no code was saved for it")
     if signal.get("kind") == "backend-opaque":
-        return "its code is in another remote's own format"
+        return tr("its code is in another remote's own format")
     if isinstance(exc, LookupError):
-        return "it uses a kind of IR code this copy of Afterglow does not know"
-    return "its code cannot be played back"
+        return tr("it uses a kind of IR code this copy of Afterglow does not know")
+    return tr("its code cannot be played back")
 
 
 def _recognise_recordings(devices: list[dict], library):

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ...i18n import tr
 from ... import ir_protocol, limits
 from . import ir_lowering
 from .linking import Image, Node, Number
@@ -175,9 +176,10 @@ class Sender:
             groups.append([self._waveform(part) for part in
                            (press, None if once else hold, release)])
         number = own.index << 8 | len(own.records)
-        limits.count("commands_per_device", "commands (one sent from a key and in a "
-                     "sequence counts twice)", len(own.records) + 1, MOST_COMMANDS,
-                     f'Device "{own.label}"', "Remove commands it does not need.")
+        limits.count("commands_per_device",
+                     tr("commands (one sent from a key and in a sequence counts twice)"),
+                     len(own.records) + 1, MOST_COMMANDS, limits.device(own.label),
+                     tr("Remove commands it does not need."))
         own.records.append(Node("command", {
             "lead": 0, "period": lowered.carrier_period_ns,
             "half": lowered.carrier_half_period_ns, "groups": groups}))

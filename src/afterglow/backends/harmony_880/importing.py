@@ -17,7 +17,8 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ... import activity_layouts, imaging, paths, project_devices
+from ...i18n import tr, trn
+from ... import activity_layouts, backend_notes, imaging, paths, project_devices
 from ...pauses import one_step_per_pause
 from .. import help_inputs
 from . import (
@@ -76,14 +77,15 @@ def read_project(payload: bytes, keypad: keys.Keypad,
     menus = catalogue.wordings("activities.title", "devices.title")
     if image.screens and project["settings"].get("locale") not in catalogue.translations() \
             and not any(image.title(screen) in menus for screen in range(len(image.screens))):
-        notes.append("the remote's own words are not in English in this configuration; a "
-                     "build writes them in English, but for the clock's weekdays in a "
-                     "language it knows them in")
+        notes.append(tr("the remote's own words are not in English in this configuration; a "
+                        "build writes them in English, but for the clock's weekdays in a "
+                        "language it knows them in"))
     if image.text.unknown:
-        notes.append(f"{image.text.unknown} letter(s) could not be read and are shown as '?'")
+        notes.append(trn("{n} letter(s) could not be read and are shown as '?'",
+                         image.text.unknown))
     if image.unreadable:
-        notes.append(f"{len(image.unreadable)} part(s) of the configuration could not be "
-                     "read: " + "; ".join(image.unreadable[:5]))
+        notes.append(trn("{n} part(s) of the configuration could not be read: {parts}",
+                         len(image.unreadable), parts="; ".join(image.unreadable[:5])))
     return project, notes
 
 
@@ -102,7 +104,7 @@ def _own_pictures(image: Image, settings: dict, logos: Path | None) -> list[str]
     if any(saved):
         settings["slideshow_pictures"] = [name for name in saved if name]
     lost += saved.count(None)
-    return [f"{lost} picture(s) of the background and the slide show could not be saved"] \
+    return [trn("{n} picture(s) of the background and the slide show could not be saved", lost)] \
         if lost else []
 
 
@@ -168,11 +170,11 @@ class Types:
                     if found.others:
                         several.append(item["label"])
         if unknown:
-            self.notes.append("the menu picture of these fits no type, and was not kept: "
-                              + ", ".join(unknown))
+            self.notes.append(tr("the menu picture of these fits no type, and was not kept: "
+                                 "{names}", names=", ".join(unknown)))
         if several:
-            self.notes.append("several types share the menu picture of these, so check their "
-                              "type: " + ", ".join(several))
+            self.notes.append(tr("several types share the menu picture of these, so check "
+                                 "their type: {names}", names=", ".join(several)))
 
 
 # --- devices
@@ -249,12 +251,12 @@ class Devices:
         report = command_index.inspect(image.payload)
         silent = report["counts"]["silent_commands"]
         if silent:
-            self.notes.append(f"{silent} command(s) that send nothing were left out")
+            self.notes.append(trn("{n} command(s) that send nothing were left out", silent))
         rejected = report["rejected"]
         if rejected:
-            self.notes.append("commands left out: " + ", ".join(
+            self.notes.append(tr("commands left out: {reasons}", reasons=", ".join(
                 f"{count} ({reason.replace('_', ' ')})"
-                for reason, count in sorted(rejected.items())))
+                for reason, count in sorted(rejected.items()))))
         native = {device["native"][NATIVE]["device_index"]: device
                   for device in command_index.portable_devices(report)}
         for screen in rows:
@@ -269,7 +271,7 @@ class Devices:
                 continue
             self._read(index, device, None, None, spelled.get(index))
         for name in left.values():
-            self.notes.append(f"{name}: no device could be found for this state")
+            self.notes.append(tr("{state}: no device could be found for this state", state=name))
 
     def off_lists(self) -> dict:
         """Which devices Off switches off, and in which order, where a project would not
@@ -361,8 +363,9 @@ class Devices:
             self.by_screen[screen] = device
             more = self._more_than_a_command(screen)
             if more:
-                self.notes.append(f"{label}: its own screen has " + ", ".join(more)
-                                  + ", left out because a project gives each one command")
+                self.notes.append(tr("{device}: its own screen has {things}, left out because "
+                                     "a project gives each one command", device=label,
+                                     things=", ".join(more)))
         self._add(index, device, names)
 
     def _page(self, index: int, screen: int | None, names: dict[int, str]) -> list:
@@ -386,8 +389,8 @@ class Devices:
                    if lines and self.image.row(entry) and len(self._sends(entry)) != 1]
         named = [(self.image.keypad.name_of(entry["key_code"]), self._sends(entry))
                  for entry in self.image.screens[screen]["header_entries"]]
-        return [f"the button {text}" for text in buttons] + [
-            f"the key {name}, which sends {len(sends)} commands"
+        return [tr("the button {name}", name=text) for text in buttons] + [
+            trn("the key {key}, which sends {n} commands", len(sends), key=name)
             for name, sends in named if name and len(sends) > 1]
 
     def _add(self, index: int | None, device: dict, names: dict[int, str]) -> None:
@@ -595,8 +598,9 @@ class Devices:
             if "input" in power:
                 self.on_input[device["id"]] = power["input"]
             if power["on_steps"] > 1:
-                self.notes.append(f"{device['label']}: turning it on takes "
-                                  f"{power['on_steps']} commands, and only the first was kept")
+                self.notes.append(trn("{device}: turning it on takes {n} commands, and only "
+                                      "the first was kept", power["on_steps"],
+                                      device=device["label"]))
         inputs = state.get("inputs") or {}
         if "direct" in inputs:
             device["inputs"] = []
@@ -646,11 +650,11 @@ class Devices:
         if control:
             device["control_states"] = control
         if missing:
-            self.notes.append(f"{device['label']}: {len(missing)} power or input step(s) send "
-                              "a command that could not be read, and were left out")
+            self.notes.append(backend_notes.unread_steps(device["label"], len(missing)))
         for name in state.get("unread") or ():
-            self.notes.append(f"{device['label']}: how its {name} state changes was not "
-                              "understood, and was left out")
+            self.notes.append(tr("{device}: how its {state} state changes was not "
+                                 "understood, and was left out", device=device["label"],
+                                 state=name))
 
     def _layouts(self, device: dict, index: int, screen: int | None,
                  names: dict[int, str]) -> None:
@@ -735,10 +739,9 @@ class Activities:
         out = self.found = [self.activity(ordinal, rows.get(ordinal))
                             for ordinal in self.starts()]
         if self.lost_logos:
-            self.notes.append(f"{self.lost_logos} favourite(s) were imported without their logos")
+            self.notes.append(backend_notes.without_logos(self.lost_logos))
         if self.left_out:
-            self.notes.append("left out, because Afterglow cannot edit them yet: " + ", ".join(
-                f"{what} ({count})" for what, count in sorted(self.left_out.items())))
+            self.notes.append(backend_notes.cannot_edit(self.left_out))
         return out
 
     def hooks(self, context: dict) -> dict[int, list[tuple]]:
@@ -888,7 +891,7 @@ class Activities:
         state = next((state for state in project.get("control_states") or ()
                       if state["id"] == name), None)
         if state is None or not 0 <= value < len(state["values"]):
-            self.left_out["a change of a state that could not be read"] += 1
+            self.left_out[tr("a change of a state that could not be read")] += 1
             return []
         return [["state", project["id"], name, state["values"][value]]]
 
@@ -899,13 +902,13 @@ class Activities:
         for step in steps:
             if step[0] == SEND:
                 if step[1] not in self.source.command:
-                    self.left_out["a command that could not be read"] += 1
+                    self.left_out[tr("a command that could not be read")] += 1
                     continue
                 device, name = self.source.command[step[1]]
                 out.append(["command", device, name])
             elif step[0] == WAIT:
                 if step[1] not in self.source.ids:
-                    self.left_out["a wait for no device"] += 1
+                    self.left_out[tr("a wait for no device")] += 1
                 elif out and out[-1][:2] == ["delay", self.source.ids[step[1]]]:
                     out[-1][2] += step[2]
                 else:

@@ -17,7 +17,8 @@ import shutil
 import struct
 import tempfile
 
-from ... import ezhex, payloads
+from ...i18n import tr, trn
+from ... import backend_notes, ezhex, payloads
 from .. import cut_label
 from ..contracts import BuildResult, ImportResult
 from . import command_index, font_index, gspm, importing, inventory, labels
@@ -129,8 +130,8 @@ def import_project(source, profile, context) -> ImportResult:
             device["type"] = GENERIC_DEVICE
             unknown.append(device["label"])
     if unknown:
-        notes.append("no type was recognised for " + ", ".join(repr(name) for name in unknown)
-                     + "; they are Home appliances")
+        notes.append(tr("no type was recognised for {names}; they are Home appliances",
+                        names=", ".join(map(repr, unknown))))
     # An activity whose icon is none the One has a type for - the One+'s Netflix and
     # smart-TV icons - is "Custom / Other", as an editor would otherwise offer the first
     # type in its list. On the One a type is only the row's icon.
@@ -141,8 +142,8 @@ def import_project(source, profile, context) -> ImportResult:
             activity["type"] = GENERIC_ACTIVITY
             generic.append(activity["label"])
     if generic:
-        notes.append("no type was recognised for " + ", ".join(repr(name) for name in generic)
-                     + "; they are Custom / Other")
+        notes.append(tr("no type was recognised for {names}; they are Custom / Other",
+                        names=", ".join(map(repr, generic))))
     # a name with a character the text reader does not know is said, to be put right: it
     # reads as "?", which builds, and a name is one when a line it was read from had one
     unread = [label for label in (
@@ -151,15 +152,11 @@ def import_project(source, profile, context) -> ImportResult:
         + [activity["label"] for activity in activities])
         if any(line and line in label for line in image.text.unread)]
     if unread:
-        notes.append("these names have characters that could not be read (shown as "
-                     f"{labels.UNKNOWN!r}): " + ", ".join(repr(name) for name in unread)
-                     + ". They build and can be renamed; please open an Issue in the "
-                     "Afterglow repository with this configuration so its letters can be "
-                     "learned")
+        notes.append(backend_notes.unread_names(unread, labels.UNKNOWN))
     # Logitech's look or a theme: a build wears the default look unless Remote Settings
     # names a theme, so a configuration in a theme of its own says so.
     theme = importing.read_theme(image)
-    notes += [f"could not read the image's {item}" for item in image.unreadable]
+    notes += map(backend_notes.unread_part, image.unreadable)
     # the remote's own settings it was compiled with: how long it stays lit, its clock,
     # the Remote Assistant, its language
     settings = {**importing.read_settings(image), "remote": profile.id}
@@ -171,11 +168,12 @@ def import_project(source, profile, context) -> ImportResult:
             "devices": devices, "activities": activities, "settings": settings, **off})
         if pictures:
             settings["theme"] = theme_reading.write_theme(name, pictures)
-            notes.append(f"this configuration's own look is the theme {settings['theme']!r} "
-                         f"({len(pictures)} pictures), chosen in Remote Settings")
+            notes.append(trn("this configuration's own look is the theme {theme} ({n} pictures), "
+                             "chosen in Remote Settings", len(pictures),
+                             theme=repr(settings["theme"])))
         else:
-            notes.append("this configuration wears a custom theme; Afterglow builds it in "
-                         "the default look unless a theme is chosen in Remote Settings")
+            notes.append(tr("this configuration wears a custom theme; Afterglow builds it in the "
+                            "default look unless a theme is chosen in Remote Settings"))
     if context.get("out_file"):
         settings["out_file"] = str(context["out_file"])
     return ImportResult(
@@ -264,8 +262,8 @@ def build_project(project, profile, context) -> BuildResult:
             from ...problems import Problem, say
             raise Problem(say("build.theme_gone", theme=theme))
     from ... import remotes            # the model the project names: a 600, not "600 / 650 / 665"
-    context.log(f"Building for {remotes.model_name(profile, (project.get('settings') or {}).get('skin'))}"
-                + (f" with the theme {theme!r}" if theme else ""))
+    context.log(backend_notes.building(
+        remotes.model_name(profile, (project.get("settings") or {}).get("skin")), theme))
     # the One sold in Europe (skin 59) builds as one: its header and image say 59
     skin = settings.get("skin")
     if skin is not None and skin not in profile.skins:
@@ -289,8 +287,8 @@ def build_project(project, profile, context) -> BuildResult:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     for note in built["skipped"]:
-        context.log(f"WARNING: {note}")
-    context.log(f"Wrote {output} ({output.stat().st_size:,} bytes)")
+        context.log(backend_notes.warning(note))
+    context.log(backend_notes.wrote(output, output.stat().st_size))
     return BuildResult(
         artifact=output,
         validation=validation,

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ...i18n import tr, trn
+from ... import backend_notes
 from ..contracts import BuildResult
 
 SCAFFOLD = "harmony-1000"
@@ -92,10 +94,10 @@ def _unwrapped(data: bytes) -> tuple[bytes, list[str]]:
         return data, []
     notes = []
     if contents.outside < 0:
-        raise ValueError(f"the file is {-contents.outside:,} bytes short of the configuration "
-                         "its header declares")
+        raise ValueError(trn("the file is {n:,} bytes short of the configuration its header "
+                             "declares", -contents.outside))
     if contents.declared is not None and ezhex.checksum(contents.payload) != contents.declared:
-        notes.append("the file's checksum does not match its configuration")
+        notes.append(tr("the file's checksum does not match its configuration"))
     return contents.payload, notes
 
 
@@ -196,13 +198,13 @@ def build_project(project, profile, context) -> BuildResult:
     skins = getattr(profile, "skins", None)
     if skin is not None and skins and skin not in skins:
         raise ValueError(f"skin {skin} is not a {getattr(profile, 'model', 'Harmony 1000')}'s")
-    context.log(f"Building for {getattr(profile, 'model', 'Harmony 1000')}")
+    context.log(backend_notes.building(getattr(profile, "model", "Harmony 1000")))
     # nothing on the remote checks a configuration before it erases the old one
     counts = capacity.counts(project, profile)
     shared_limits.check(counts)
     theme = themes.build_folder(settings, getattr(profile, "id", None) or SCAFFOLD, context)
     if theme is not None:
-        context.log(f"With the theme {settings['theme_folder']!r}")
+        context.log(backend_notes.with_theme(settings["theme_folder"]))
     payload, skipped = generate.build(project, directory=directory, profile=profile,
                                       theme=theme)
     configuration = config.read(payload)
@@ -217,10 +219,11 @@ def build_project(project, profile, context) -> BuildResult:
     from ... import ezhex
     output.write_bytes(ezhex.wrap(payload, profile, skin=skin))
     for note in skipped:
-        context.log(f"WARNING: {note}")
+        context.log(backend_notes.warning(note))
     if pictures["message"]:
-        context.log(f"WARNING: {pictures['message']}")
-    context.log(f"Wrote {output} ({len(payload):,} bytes of configuration)")
+        context.log(backend_notes.warning(pictures["message"]))
+    context.log(trn("Wrote {file} ({n:,} bytes of configuration)", len(payload),
+                    file=output))
     return BuildResult(
         artifact=output,
         validation={"problems": configuration.problems(),

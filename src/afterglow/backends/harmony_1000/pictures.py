@@ -13,6 +13,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from ...i18n import tr
+
 
 def find(name, assets=None) -> Path | None:
     """A picture's file: a path, one the project carries (its ``assets``), or a name in
@@ -33,7 +35,7 @@ def prepared(name, size: tuple[int, int], assets=None) -> tuple[str, bytes]:
 
     path = find(name, assets)
     if path is None:
-        raise ValueError(f"there is no picture {str(name)!r}")
+        raise ValueError(tr("there is no picture {name}", name=repr(str(name))))
     data = path.read_bytes()
     rows = imaging.decode(data)["rows"]
     if (len(rows[0]), len(rows)) != tuple(size):

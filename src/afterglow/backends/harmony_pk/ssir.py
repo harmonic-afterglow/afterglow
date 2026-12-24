@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import struct
 
+from ...i18n import tr
 from ... import ir_signal
 from . import BACKEND_NAMES, NAME
 
@@ -121,13 +122,13 @@ def collect(specs) -> tuple[list[bytes], dict]:
                 new_index = len(entries)
                 start = 8 + 2 * (new_index + 1) + stored - ENTRY_BIAS   # as build() has it
                 from ... import limits
-                where = (f'The project (from "{name}" on device '
-                         f'"{spec.get("label") or spec["id"]}")')
-                advice = ("Replace recorded commands with database codes, or remove "
-                          "devices that use them.")
-                limits.count("recordings", "different recorded codes", new_index + 1,
+                where = tr('The project (from "{command}" on device "{device}")', command=name,
+                           device=spec.get("label") or spec["id"])
+                advice = tr("Replace recorded commands with database codes, or remove devices "
+                            "that use them.")
+                limits.count("recordings", tr("different recorded codes"), new_index + 1,
                              MAX_ENTRIES, where, advice)
-                limits.count("recording_bytes", "bytes of recorded codes",
+                limits.count("recording_bytes", tr("bytes of recorded codes"),
                              start + ENTRY_BIAS, MAX_OFFSET + ENTRY_BIAS, where, advice)
                 entries.append(blob)
                 stored += len(blob)

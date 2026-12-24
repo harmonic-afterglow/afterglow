@@ -26,6 +26,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from ...i18n import later, tr, translated
 from ... import ezhex
 from ...space_detail import (ACTIVITY, DEVICE, FIXED as FIXED_KIND, OTHER, Part, owner_name,
                              shared_rows, tell_users)
@@ -110,13 +111,11 @@ class _TrackList(list):
             track.cur, track.sub = saved
 
 
-PLACES = [
-    (r'Button ".*" on the favourites of activity "(.*)"$', "Favourites"),
-    (r'Button ".*" on activity "(.*)"$', "Screen buttons"),
-    (r'The start of activity "(.*)"$', "Start sequence"),
-    (r'The end of activity "(.*)"$', "End sequence"),
-    (r'A key of activity "(.*)"$', "Hard keys"),
-]
+# the sub-part that is being made, by compose.Numbers.place's kind
+PLACES = {"states": later("Power and inputs"), "device": later("Commands"),
+          "favourite": later("Favourites"), "button": later("Screen buttons"),
+          "start": later("Start sequence"), "end": later("End sequence"),
+          "key": later("Hard keys")}
 
 
 class _Numbers(compose.Numbers):
@@ -125,7 +124,7 @@ class _Numbers(compose.Numbers):
 
     @property
     def place(self):
-        return self.__dict__.get("_place", "")
+        return self.__dict__.get("_place", ("remote",))
 
     @place.setter
     def place(self, value):
@@ -136,25 +135,17 @@ class _Numbers(compose.Numbers):
 
 
 def _on_place(track, value):
-    if track.image is None:
+    if track.image is None or value[0] not in PLACES:
         return
-    if value.startswith("The power and inputs of device"):
-        track.sub = "Power and inputs"
-        return
-    if value.startswith("device "):
-        track.sub = "Commands"
-        return
-    for pattern, sub in PLACES:
-        found = re.match(pattern, value)
-        if found:
-            label = found.group(1)
-            acts = list(list.__iter__(track.image.acts))
-            if not (track.cur[0] == ACTIVITY and acts[track.cur[1]]["label"] == label):
-                hits = [i for i, act in enumerate(acts) if act["label"] == label]
-                if hits:
-                    track.cur = (ACTIVITY, hits[0])
-            track.sub = sub
-            return
+    kind = value[0]
+    if kind not in ("states", "device"):
+        label = value[1]
+        acts = list(list.__iter__(track.image.acts))
+        if not (track.cur[0] == ACTIVITY and acts[track.cur[1]]["label"] == label):
+            hits = [i for i, act in enumerate(acts) if act["label"] == label]
+            if hits:
+                track.cur = (ACTIVITY, hits[0])
+    track.sub = PLACES[kind]
 
 
 def _wrap(track, obj, name, owner=None, sub=None, active=(), default_sub=None,
@@ -198,27 +189,28 @@ def _follow(track):
         image.acts = _TrackList(track, image.acts, ACTIVITY)
 
         acts = lambda: len(list(list.__iter__(image.acts)))          # noqa: E731
-        _wrap(track, image, "place_corners", FIXED, "Corner marks")
-        _wrap(track, image, "variables", FIXED, "Clock and variables")
-        _wrap(track, image, "place_countdowns", FIXED, "Help delay countdowns")
-        _wrap(track, image, "place_system", FIXED, "Platform screens")
-        _wrap(track, image, "place_wiring", FIXED, "Platform wiring and All Off")
-        _wrap(track, image, "place_devices", FIXED, "Commands", active=(DEVICE,),
-              default_sub={DEVICE: "Commands"},
+        _wrap(track, image, "place_corners", FIXED, later("Corner marks"))
+        _wrap(track, image, "variables", FIXED, later("Clock and variables"))
+        _wrap(track, image, "place_countdowns", FIXED, later("Help delay countdowns"))
+        _wrap(track, image, "place_system", FIXED, later("Platform screens"))
+        _wrap(track, image, "place_wiring", FIXED, later("Platform wiring and All Off"))
+        _wrap(track, image, "place_devices", FIXED, later("Commands"), active=(DEVICE,),
+              default_sub={DEVICE: later("Commands")},
               after=lambda _out: _wrap_fixing(track, image))
-        _wrap(track, image, "place_hub", FIXED, "Activities menu and Devices list")
+        _wrap(track, image, "place_hub", FIXED, later("Activities menu and Devices list"))
         _wrap(track, image, "place_device_screens", active=(DEVICE,),
-              default_sub={DEVICE: "Pages"})
-        _wrap(track, image, "place_delays", FIXED, "Help delay screens",
-              active=(DEVICE,), default_sub={DEVICE: "Help delay screens"})
-        _wrap(track, image, "place_tour", FIXED, "Welcome tour")
+              default_sub={DEVICE: later("Pages")})
+        _wrap(track, image, "place_delays", FIXED, later("Help delay screens"),
+              active=(DEVICE,), default_sub={DEVICE: later("Help delay screens")})
+        _wrap(track, image, "place_tour", FIXED, later("Welcome tour"))
         _wrap(track, image, "place_help", by_args=lambda number, chain: (
-            ((ACTIVITY, number), "Help") if number < acts() else (FIXED, "All Off Help")))
+            ((ACTIVITY, number), later("Help")) if number < acts()
+            else (FIXED, later("All Off Help"))))
         _wrap(track, image, "assistant_screen", by_args=lambda index: (
-            (ACTIVITY, index), "Remote Assistant note"))
+            (ACTIVITY, index), later("Remote Assistant note")))
         _wrap(track, image, "notice_screen", by_args=lambda ordinal, name, title: (
-            ((ACTIVITY, int(name.split(":")[1])), "Starting screen")
-            if name.startswith("starting:") else (FIXED, "All Off notice")))
+            ((ACTIVITY, int(name.split(":")[1])), later("Starting screen"))
+            if name.startswith("starting:") else (FIXED, later("All Off notice"))))
         place_activities = image.place_activities
 
         def activities_tracked():
@@ -226,8 +218,8 @@ def _follow(track):
                                                      ACTIVITY)
             return place_activities()
         image.place_activities = activities_tracked
-        _wrap(track, image, "place_activities", FIXED, "Activities (outside any one)",
-              active=(ACTIVITY,), default_sub={ACTIVITY: "Activity screen"})
+        _wrap(track, image, "place_activities", FIXED, later("Activities (outside any one)"),
+              active=(ACTIVITY,), default_sub={ACTIVITY: later("Activity screen")})
         backdrop = image.backdrop
 
         def backdrop_tracked(kind, count):
@@ -259,16 +251,16 @@ def _wrap_fixing(track, image):
 # --- the ledger -------------------------------------------------------------------------
 
 BLOCK_NAMES = [
-    (r"device:(\d+):\d+$", DEVICE, "Pages"),
-    (r"activity:(\d+):\d+$", ACTIVITY, "Screen buttons"),
-    (r"favourites:(\d+):\d+$", ACTIVITY, "Favourites"),
-    (r"hub:devices:activity(\d+):\d+$", ACTIVITY, "Its Devices list"),
-    (r"notice:starting:(\d+)$", ACTIVITY, "Starting screen"),
-    (r"assistant:(\d+)$", ACTIVITY, "Remote Assistant note"),
-    (r"delays:(\d+):", DEVICE, "Help delay screens"),
-    (r"help:(\d+)(:|$)", ACTIVITY, "Help"),
+    (r"device:(\d+):\d+$", DEVICE, later("Pages")),
+    (r"activity:(\d+):\d+$", ACTIVITY, later("Screen buttons")),
+    (r"favourites:(\d+):\d+$", ACTIVITY, later("Favourites")),
+    (r"hub:devices:activity(\d+):\d+$", ACTIVITY, later("Its Devices list")),
+    (r"notice:starting:(\d+)$", ACTIVITY, later("Starting screen")),
+    (r"assistant:(\d+)$", ACTIVITY, later("Remote Assistant note")),
+    (r"delays:(\d+):", DEVICE, later("Help delay screens")),
+    (r"help:(\d+)(:|$)", ACTIVITY, later("Help")),
 ]
-OWN_LETTERS = "Letters only its names use"
+OWN_LETTERS = later("Letters only its names use")
 
 
 class _Ledger:
@@ -292,7 +284,7 @@ class _Ledger:
             self.add(FIXED, fixed_sub, kind, size)
         elif len(owners) == 1:
             self.add(next(iter(owners)), OWN_LETTERS if kind != "pictures"
-                     else "Pictures only it uses", kind, size)
+                     else later("Pictures only it uses"), kind, size)
         else:
             self.share(owners, item, size)
 
@@ -305,11 +297,11 @@ def _block_tag(image, name):
         if found:
             index = int(found.group(1))
             if kind == ACTIVITY and index >= len(acts):
-                return (FIXED, "All Off Help")
+                return (FIXED, later("All Off Help"))
             if kind == DEVICE:
                 index = devices[index]["index"] if index < len(devices) else index
             return ((kind, index), sub)
-    return image.blocks.owner.get(name, (FIXED, "Platform screens"))
+    return image.blocks.owner.get(name, (FIXED, later("Platform screens")))
 
 
 def _drawn_by_blocks(image):
@@ -338,13 +330,13 @@ def _account(track, payload) -> _Ledger:
     p = image.pieces
     _out, at, sizes = p._lay()
     header = len(p.header(p))
-    ledger.add(FIXED, "Image header and button map", "header", header)
+    ledger.add(FIXED, later("Image header and button map"), "header", header)
     cursor, padding = header, 0
     for name, _produce, _window in p.items:
         padding += at[name] - cursor
         cursor = at[name] + sizes[name]
-    ledger.add(PADDING, "Padding", "padding", padding)
-    ledger.add(FIXED, "Checksum and end mark", "seal", len(payload) - cursor)
+    ledger.add(PADDING, later("Padding"), "padding", padding)
+    ledger.add(FIXED, later("Checksum and end mark"), "seal", len(payload) - cursor)
 
     devices = list(list.__iter__(image.devices))
     command_device = {c["command_id"]: d["index"] for d in devices for c in d["commands"]}
@@ -357,20 +349,20 @@ def _account(track, payload) -> _Ledger:
     record_tag = {}
     for d, slots in zip(devices, image.state_records):
         for record in slots.values():
-            record_tag[id(record)] = ((DEVICE, d["index"]), "Power and inputs")
+            record_tag[id(record)] = ((DEVICE, d["index"]), later("Power and inputs"))
     for d, record in zip(devices, image.inter_device):
-        record_tag[id(record)] = ((DEVICE, d["index"]), "Delays")
+        record_tag[id(record)] = ((DEVICE, d["index"]), later("Delays"))
     for d, record in zip(devices, image.power_on):
-        record_tag[id(record)] = ((DEVICE, d["index"]), "Delays")
+        record_tag[id(record)] = ((DEVICE, d["index"]), later("Delays"))
     records = image.records + [r for _n, r in image.n.narrow] + [r for _n, r in image.n.wide]
-    rtags = [(FIXED, "Clock and platform variables") if i < len(image.records)
-             else record_tag.get(id(r), (FIXED, "Platform variables"))
+    rtags = [(FIXED, later("Clock and platform variables")) if i < len(image.records)
+             else record_tag.get(id(r), (FIXED, later("Platform variables")))
              for i, r in enumerate(records)]
 
     def object_tag(index):
         users = track.fix_users.get(index)
         if users and FIXED in users:
-            return (FIXED, "Help (held copies All Off uses too)"), None
+            return (FIXED, later("Help (held copies All Off uses too)")), None
         if users and len(users) > 1:
             return None, users
         return image.n.objects.owner[index], None
@@ -401,7 +393,7 @@ def _account(track, payload) -> _Ledger:
 
     glyph_owner = {}
     senders = image.number_senders()
-    letters = "Letters used in several names"
+    letters = later("Letters used in several names")
     for name, _produce, _window in p.items:
         size = sizes[name]
         kind, _, rest = name.partition(":")
@@ -413,29 +405,29 @@ def _account(track, payload) -> _Ledger:
             ledger.add(owner, sub, "screen lists", size)
         elif kind in ("wave", "command"):
             cid = int(rest.split(":")[0])
-            ledger.add((DEVICE, command_device[cid]), "Commands",
+            ledger.add((DEVICE, command_device[cid]), later("Commands"),
                        "IR codes" if kind == "wave" else "command records", size)
         elif kind == "object":
             tag, users = object_tag(int(rest))
             if users:
-                ledger.share(users, "Commands Help sends for several activities", size)
+                ledger.share(users, later("Commands Help sends for several activities"), size)
             else:
                 ledger.add(tag[0], tag[1], "sequences", size)
         elif kind == "context":
             owner, sub = image.n.contexts.owner[int(rest)]
-            ledger.add(owner, "Start, end and key table" if owner[0] == ACTIVITY else sub,
+            ledger.add(owner, later("Start, end and key table") if owner[0] == ACTIVITY else sub,
                        "key tables", size)
         elif kind in ("case", "group"):
             owner, sub = image.n.groups.owner[int(rest.split(":")[0])]
             if owner[0] == DEVICE and sub == "Commands":
-                sub = "Delays"
+                sub = later("Delays")
             ledger.add(owner, sub, "switch tables", size)
         elif kind == "timer":
-            ledger.add(FIXED, "Platform wiring and All Off", "timers", size)
+            ledger.add(FIXED, later("Platform wiring and All Off"), "timers", size)
         elif kind in ("sender-table", "sender"):
             dev = object_device.get(senders[int(rest)][0])
             ledger.add((DEVICE, dev) if dev is not None else FIXED,
-                       "Number keys for favourites", "tables", size)
+                       later("Number keys for favourites"), "tables", size)
         elif kind == "record":
             owner, sub = rtags[int(rest)]
             ledger.add(owner, sub, "variables", size)
@@ -444,7 +436,7 @@ def _account(track, payload) -> _Ledger:
             side = glyph_side(a, c)
             glyph_owner[(a, c)] = side
             if side == FIXED:
-                ledger.add(FIXED, "Fonts", "letters", size)
+                ledger.add(FIXED, later("Fonts"), "letters", size)
             elif isinstance(side, frozenset):
                 ledger.share(side, letters, size)
             else:
@@ -452,24 +444,24 @@ def _account(track, payload) -> _Ledger:
         elif kind == "font":
             a = int(rest)
             font = image.fonts.records[a]
-            ledger.add(FIXED, "Fonts", "font tables", 3)
+            ledger.add(FIXED, later("Fonts"), "font tables", 3)
             for code in range(1, max(font["glyphs"]) + 1):
                 side = FIXED if code not in font["glyphs"] else glyph_owner.get(
                     (a, code), glyph_side(a, code))
                 if side == FIXED:
-                    ledger.add(FIXED, "Fonts", "font tables", 3)
+                    ledger.add(FIXED, later("Fonts"), "font tables", 3)
                 elif isinstance(side, frozenset):
                     ledger.share(side, letters, 3)
                 else:
                     ledger.add(side, OWN_LETTERS, "font tables", 3)
-            ledger.add(FIXED, "Fonts", "font tables", size - 3 - 3 * max(font["glyphs"]))
+            ledger.add(FIXED, later("Fonts"), "font tables", size - 3 - 3 * max(font["glyphs"]))
         elif kind == "picture":
             users = picture_users.get(rest, set())
             if rest in track.backdrops:
                 ledger.add(BACKDROPS, picture_name(rest), "pictures", size)
             else:
                 ledger.by_users(users, "pictures", size, picture_name(rest),
-                                "Theme pictures")
+                                later("Theme pictures"))
         elif kind == "section":
             _section(ledger, image, int(rest), size, screen_tag, tags, rtags, object_tag,
                      senders, object_device)
@@ -493,26 +485,26 @@ def _section(ledger, image, number, size, screen_tag, tags, rtags, object_tag, s
                 entries.append((owner, sub, 7 + len(name.encode())))
     elif number == 4:
         for d in devices:
-            entries.append(((DEVICE, d["index"]), "Commands",
+            entries.append(((DEVICE, d["index"]), later("Commands"),
                             len(structures.command_subtable([0] * len(d["commands"])))))
     elif number == 5:
-        entries += [((DEVICE, d["index"]), "Commands", 3) for d in devices]
+        entries += [((DEVICE, d["index"]), later("Commands"), 3) for d in devices]
     elif number == 6:
         entries += [(o, s, 3) for o, s in screen_tag]
     elif number == 9:
-        entries.append((FIXED, "Start-up list", len(compose.object_body(image.lead))))
+        entries.append((FIXED, later("Start-up list"), len(compose.object_body(image.lead))))
         for ordinal, screen in enumerate(image.screens):
             for rows, program in screen["pages"]:
                 owner, sub = tags.get(program, screen_tag[ordinal])
                 entries.append((owner, sub, 6 + len(structures.key_register(list(rows)))))
     elif number == 10:
-        entries += [((o, "Start, end and key table") if o[0] == ACTIVITY else (o, s)) + (3,)
+        entries += [((o, later("Start, end and key table")) if o[0] == ACTIVITY else (o, s)) + (3,)
                     for o, s in image.n.contexts.owner]
     elif number == 11:
         for index in range(len(image.n.objects)):
             tag, users = object_tag(index)
             if users:
-                ledger.share(users, "Commands Help sends for several activities", 3)
+                ledger.share(users, later("Commands Help sends for several activities"), 3)
                 shown += 3
             else:
                 entries.append((tag[0], tag[1], 3))
@@ -524,13 +516,13 @@ def _section(ledger, image, number, size, screen_tag, tags, rtags, object_tag, s
         for objects in senders:
             dev = object_device.get(objects[0])
             entries.append((((DEVICE, dev) if dev is not None else FIXED),
-                            "Number keys for favourites", 3))
+                            later("Number keys for favourites"), 3))
     for owner, sub, n in entries:
         ledger.add(owner, sub, "tables", n)
         shown += n
     if shown > size:
         raise ValueError(f"section {number}: its entries take {shown}, it is {size}")
-    ledger.add(FIXED, "Table heads and platform tables", "tables", size - shown)
+    ledger.add(FIXED, later("Table heads and platform tables"), "tables", size - shown)
 
 
 # --- the tree -------------------------------------------------------------------------
@@ -570,30 +562,30 @@ def _tree(ledger, image, project) -> list:
         for sub, kinds in subs.items():
             inner = [Part(_kind_name(k), v) for k, v in kinds.items()] \
                 if len(kinds) > 1 else []
-            children.append(Part(sub, sum(kinds.values()), children=inner,
+            children.append(Part(translated(sub), sum(kinds.values()), children=inner,
                                  pictures=kinds.get("pictures", 0)))
         total = sum(c.size for c in children)
         pictures = sum(c.pictures for c in children)
         if owner == FIXED:
-            rows.append(Part("Fixed: every configuration carries it", total, FIXED_KIND,
+            rows.append(Part(tr("Fixed: every configuration carries it"), total, FIXED_KIND,
                              children=children,
-                             note="What any configuration for this remote takes, whatever "
-                                  "it holds."))
+                             note=tr("What any configuration for this remote takes, "
+                                     "whatever it holds.")))
         elif owner == PADDING:
-            rows.append(Part("Window alignment padding", total, OTHER,
-                             note="A few bytes before some structures, so none crosses a "
-                                  "64 KiB window. It moves by a few KB whenever anything "
-                                  "changes."))
+            rows.append(Part(tr("Window alignment padding"), total, OTHER,
+                             note=tr("A few bytes before some structures, so none crosses a "
+                                     "64 KiB window. It moves by a few KB whenever "
+                                     "anything changes.")))
         elif owner == BACKDROPS:
-            rows.append(Part("Page backgrounds chosen by how many buttons a page has",
+            rows.append(Part(tr("Page backgrounds chosen by how many buttons a page has"),
                              total, OTHER, children=children, pictures=pictures,
-                             note="Which of these the configuration needs depends on how "
-                                  "many devices and activities share a page: one more or "
-                                  "one fewer can add or free a whole picture."))
+                             note=tr("Which of these the configuration needs depends on how "
+                                     "many devices and activities share a page: one more "
+                                     "or one fewer can add or free a whole picture.")))
         else:
             rows.append(Part(names.get(owner, str(owner)), total, owner[0],
                              key=keys.get(owner), children=children, pictures=pictures))
-    shared = {(item, frozenset(keys.get(u, u) for u in users)): n
+    shared = {(translated(item), frozenset(keys.get(u, u) for u in users)): n
               for (item, users), n in ledger.shared.items()}
     by_key = {keys[k]: names[k] for k in keys}
     common = shared_rows(shared, by_key)
@@ -603,8 +595,17 @@ def _tree(ledger, image, project) -> list:
     return rows
 
 
-PAGES = {"device": "device pages", "activity": "activity pages", "menu": "the menu",
-         "delays": "the delay screens", "select": "selection screens"}
+BACKGROUNDS = {
+    "device": later("Background of device pages"),
+    "device-one": later("Background of device pages with one button"),
+    "activity": later("Background of activity pages"),
+    "activity-one": later("Background of activity pages with one button"),
+    "menu": later("Background of the menu"),
+    "menu-one": later("Background of the menu with one button"),
+    "delays": later("Background of the delay screens"),
+    "delays-one": later("Background of the delay screens with one button"),
+    "select": later("Background of selection screens"),
+    "select-one": later("Background of selection screens with one button")}
 
 
 def picture_name(role: str) -> str:
@@ -612,17 +613,22 @@ def picture_name(role: str) -> str:
     device pages with one button"."""
     if role.startswith("page/"):
         kind = role[5:]
-        one = kind.endswith("-one")
-        kind = kind[:-4] if one else kind
-        return (f"Background of {PAGES.get(kind, kind)}"
-                + (" with one button" if one else ""))
-    return f"Picture {role}"
+        if kind in BACKGROUNDS:
+            return translated(BACKGROUNDS[kind])
+        if kind.endswith("-one"):
+            return tr("Background of {pages} with one button", pages=kind[:-4])
+        return tr("Background of {pages}", pages=kind)
+    return tr("Picture {name}", name=role)
 
 
 def _kind_name(kind: str) -> str:
-    return {"drawing": "Drawing", "screen lists": "Screen lists", "IR codes": "IR codes",
-            "command records": "Command records", "sequences": "Sequences",
-            "key tables": "Key tables", "switch tables": "Switch tables",
-            "tables": "Table entries", "variables": "Variables", "letters": "Letters",
-            "font tables": "Font tables", "pictures": "Pictures", "timers": "Timers",
-            "header": "Header", "seal": "Checksum", "padding": "Padding"}.get(kind, kind)
+    names = {
+        "drawing": tr("Drawing"), "screen lists": tr("Screen lists"),
+        "IR codes": tr("IR codes"), "command records": tr("Command records"),
+        "sequences": tr("Sequences"), "key tables": tr("Key tables"),
+        "switch tables": tr("Switch tables"), "tables": tr("Table entries"),
+        "variables": tr("Variables"), "letters": tr("Letters"),
+        "font tables": tr("Font tables"), "pictures": tr("Pictures"),
+        "timers": tr("Timers"), "header": tr("Header"), "seal": tr("Checksum"),
+        "padding": tr("Padding")}
+    return names.get(kind, kind)

@@ -20,7 +20,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ... import project_devices
+from ...i18n import tr, trn
+from ... import backend_notes as notes, project_devices
 from .devices import KEY_EVENTS, VOLUME_KEYS, Device, input_value, steps_of
 
 
@@ -130,13 +131,14 @@ def plan(project: dict, devices: list[Device], profile
 
 def _device(index_of: dict, did, where: str) -> int:
     if did not in index_of:
-        raise ValueError(f"{where} names device {did!r}, which the project does not have")
+        raise ValueError(tr("{place} names device {device}, which the project does not have",
+                            place=where, device=repr(did)))
     return index_of[did]
 
 
 def _activity(spec: dict, devices, index_of, steady, skipped, profile) -> Activity:
     label = spec.get("label") or "Activity"
-    where = f"activity {label!r}"
+    where = notes.in_activity(repr(label))
 
     def device(did):
         return _device(index_of, did, where)
@@ -173,9 +175,10 @@ def _activity(spec: dict, devices, index_of, steady, skipped, profile) -> Activi
         bound = {slot: value for slot, value in bound.items() if slot in spec["bound_keys"]}
     for slot, macro in (spec.get("hard_macros") or {}).items():
         if slot not in KEY_EVENTS:
-            skipped.append(f"{where}: the 1000 has no key {slot!r} to bind")
+            skipped.append(tr("{place}: the 1000 has no key {key} to bind", place=where,
+                              key=repr(slot)))
             continue
-        bound[slot] = steps(macro, devices, index_of, f"{where} key {slot}", skipped,
+        bound[slot] = steps(macro, devices, index_of, notes.key_of(where, slot), skipped,
                             pressed=True)
     act.keys = {KEY_EVENTS[slot]: value for slot, value in bound.items()}
 
@@ -190,7 +193,7 @@ def _activity(spec: dict, devices, index_of, steady, skipped, profile) -> Activi
 
 def _screens(act: Activity, spec: dict, devices, index_of, skipped, profile) -> None:
     """What is on each of the activity's screens."""
-    where = f"activity {act.label!r}"
+    where = notes.in_activity(repr(act.label))
     act.screens = [tab["group"] for tab in profile.shown_tabs(spec)]
     chosen = (spec.get("properties") or {}).get(
         profile.activity_screens.get("start_property"))
@@ -217,9 +220,10 @@ def _screens(act: Activity, spec: dict, devices, index_of, skipped, profile) -> 
                     steps(macro, devices, index_of, f"{where} {group} {place}", skipped,
                           pressed=True))
     for group, count in unshown.items():
-        skipped.append(f"{where}: {count} button{'s' * (count != 1)} of its {group} screen, "
-                       "which it does not show, "
-                       f"{'is' if count == 1 else 'are'} left out")
+        skipped.append(trn(
+            "{place}: {n} button of its {screen} screen, which it does not show, is left out",
+            "{place}: {n} buttons of its {screen} screen, which it does not show, are left out",
+            count, place=where, screen=group))
     for group, places in profile.place_defaults(spec, by_id).items():
         for place, entry in places.items():
             target = devices[index_of[entry["device"]]]
@@ -235,7 +239,7 @@ def _screens(act: Activity, spec: dict, devices, index_of, skipped, profile) -> 
             continue
         name, macro = entry
         act.buttons.append((name, steps(macro, devices, index_of,
-                                        f"{where} button {name!r}", skipped,
+                                        notes.button_of(where, name), skipped,
                                         pressed=True)))
     control = spec.get("control")
     if control in index_of and not (spec.get("screen_groups") or spec.get("soft_buttons")
@@ -254,8 +258,8 @@ def _screens(act: Activity, spec: dict, devices, index_of, skipped, profile) -> 
         act.buttons.pop()
     act.favourites = _favourites(spec, devices, index_of, where, skipped)
     if act.favourites and "Favorites" not in act.screens:
-        skipped.append(f"{where}: its {len(act.favourites)} favourites are on a screen it "
-                       "does not show")
+        skipped.append(trn("{place}: its {n} favourites are on a screen it does not show",
+                           len(act.favourites), place=where))
 
 
 def _shown_name(by_id: dict, macro) -> str:
@@ -281,7 +285,7 @@ def _favourites(spec: dict, devices, index_of, where, skipped) -> list:
     for entry in entries:
         label, kind, payload = entry[:3]
         picture = entry[3] if len(entry) > 3 else None
-        here = f"{where} favourite {label!r}"
+        here = notes.favourite_of(where, label)
         if kind == "channel":
             target = devices[_device(index_of, control, here)]
             if isinstance(confirm, (list, tuple)) and len(confirm) >= 2:
@@ -295,7 +299,8 @@ def _favourites(spec: dict, devices, index_of, where, skipped) -> list:
         elif kind == "macro":
             run = steps(payload, devices, index_of, here, skipped)
         else:
-            skipped.append(f"{here}: a {kind!r} favourite is not one the 1000 can send")
+            skipped.append(tr("{place}: a {kind} favourite is not one the 1000 can send",
+                              place=here, kind=repr(kind)))
             continue
         out.append((label, picture or None, run))
     return out
@@ -329,7 +334,7 @@ def steps(macro, devices: list[Device], index_of, where, skipped, *, pressed=Fal
             elif out:
                 target = devices[out[-1][1]]
             else:
-                skipped.append(f"{where}: a delay of {step[2]} ms names no device")
+                skipped.append(notes.delay_of_nothing(where, step[2]))
                 continue
             held = [target.index]
             if not alone_waits:
@@ -346,7 +351,8 @@ def steps(macro, devices: list[Device], index_of, where, skipped, *, pressed=Fal
             target = devices[_device(index_of, step[1], where)]
             out += _dialled(target, step[2], where) + [target.wait(100)]
         else:
-            skipped.append(f"{where}: a {kind!r} step is not something the 1000 can do")
+            skipped.append(tr("{place}: a {kind} step is not something the 1000 can do",
+                              place=where, kind=repr(kind)))
     return out
 
 
@@ -366,8 +372,7 @@ def _dialled(device: Device, number, where: str, confirm: list | None = None) ->
     for digit in digits:
         name = device.digit(digit)
         if name is None:
-            raise ValueError(f"{where} dials {number} on {device.label!r}, which has no "
-                             f"{digit} key")
+            raise ValueError(notes.no_digit(where, number, device.label, digit))
         out.append(device.once(name, where))
     finish = numeric.get("finish")
     if confirm is None and isinstance(finish, str) and finish:

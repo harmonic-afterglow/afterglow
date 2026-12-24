@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import re
 
-from ... import ir_signal, project_devices
+from ...i18n import tr, trn
+from ... import backend_notes, ir_signal, project_devices
 from ...pauses import one_step_per_pause
 from . import activity_screens, catalogue, config, generate, jser
 from . import model as M
@@ -361,8 +362,10 @@ class Reader:
             return None
         saved = self._save_logo(name, picture)
         if saved is None:
-            what = "background picture" if name == "Background" else "slideshow's pictures"
-            self.notes.append(f"the {what} could not be saved to the logos folder")
+            self.notes.append(
+                tr("the background picture could not be saved to the logos folder")
+                if name == "Background" else
+                tr("the slideshow's pictures could not be saved to the logos folder"))
         return saved
 
     def _language(self) -> str | None:
@@ -632,7 +635,8 @@ class Reader:
             signal = self._signal(index, seq)
             name = name_of(seq)
             if signal is None:
-                self.notes.append(f"{label} / {name}: its recorded sequence could not be read")
+                self.notes.append(tr("{device} / {command}: its recorded sequence could not "
+                                     "be read", device=label, command=name))
                 continue
             rows.append([name, name, "", "", slot_of_seq.get(seq)])
             signals[name] = signal
@@ -794,8 +798,9 @@ class Reader:
                 return None
             whole = len(press) % 2 == 0 and len(repeat) % 2 == 0 and repeat[:1] > (0,)
             if repeat and not whole:
-                self.notes.append(f"what a held key repeats of sequence {index}-{seq} is "
-                                  "not a frame of its own and was left out")
+                self.notes.append(tr("what a held key repeats of sequence {number} is not a "
+                                     "frame of its own and was left out",
+                                     number=f"{index}-{seq}"))
             if repeat and whole:
                 recordings.append({"pulses_us": list(press + repeat), "sections": {
                     "intro_pulses": len(press), "repeat_pulses": len(repeat)}})
@@ -852,12 +857,13 @@ class Reader:
                     and d["spec"]["id"] not in on and d["spec"]["id"] not in off]
             if left:
                 spec["power_leave_devices"] = left
-        where = f"activity {label!r}"
+        where = backend_notes.in_activity(repr(label))
         if any((M.state_name(act.operands[0]) or "").endswith(("_Power", "_Input"))
                for flush in _in_order(start, ("Infrared.flush",))
                for act in _in_order(flush.operands[2], ("State.setValue",)) if act.operands):
-            self.notes.append(f"{where}: its start waits until some devices are done before it "
-                              "goes on to the others; a build starts them together")
+            self.notes.append(tr("{place}: its start waits until some devices are done before it "
+                                 "goes on to the others; a build starts them together",
+                                 place=where))
         entries = self._steps_of(start, where, alone_waits=True)
         if entries:
             spec["enter"] = entries
@@ -904,8 +910,9 @@ class Reader:
                 if named is None and not self._has_choice(name):
                     continue                 # an input state of one value: nothing to set
                 if named is None:
-                    self.notes.append(f"{where}: {device['label']!r} input {value} has no "
-                                      "name and was left out")
+                    self.notes.append(tr("{place}: {device} input {number} has no name and was "
+                                         "left out", place=where,
+                                         device=repr(device["label"]), number=value))
                     continue
                 out.append(["input", device["spec"]["id"], named])
                 continue
@@ -915,7 +922,8 @@ class Reader:
                 n = self._commands.get((index, n), n)
                 command = device["names"].get(n) if device else None
                 if command is None:
-                    self.notes.append(f"{where}: a press of no device's command was left out")
+                    self.notes.append(tr("{place}: a press of no device's command was left out",
+                                         place=where))
                     after_press = False
                     continue
                 held = getattr(n, "held", None)
@@ -930,8 +938,8 @@ class Reader:
                 continue
             target = device["spec"]["id"] if device else out[-1][1] if out else None
             if target is None:
-                self.notes.append(f"{where}: a pause of {n * 100} ms names no device and "
-                                  "was left out")
+                self.notes.append(tr("{place}: a pause of {ms} ms names no device and was "
+                                     "left out", place=where, ms=n * 100))
                 continue
             out.append(["delay", target, tenths * 100])
         return out if alone_waits else one_step_per_pause(out)
@@ -1087,8 +1095,8 @@ class Reader:
             else:
                 out.append([name, "macro", steps, image])
         if lost:
-            self.notes.append(f"activity {label!r}: {lost} favourite(s) were imported "
-                              "without their logos")
+            self.notes.append(trn("{place}: {n} favourite(s) were imported without their "
+                                  "logos", lost, place=backend_notes.in_activity(repr(label))))
         return {"image_buttons": out, **({"channel_confirm": confirm} if confirm else {})}
 
     def _channel(self, steps, control):

@@ -26,6 +26,7 @@ import dataclasses
 import re
 from collections import Counter
 
+from ...i18n import tr
 from ... import activity_layouts, ir_protocol, ir_recognise, ir_signal
 from ...bold import glyph as emboldened, smeared
 from ...problems import Problem, say
@@ -252,11 +253,12 @@ def drawn_language(config: reading.Config, languages) -> tuple[str | None, str |
     if len(likely) == 1:
         return likely[0], None
     if likely:
-        return None, (f"the remote's own words could be in any of {', '.join(likely)}; a "
-                      "build writes them in English until one is chosen in Remote Settings")
+        return None, tr("the remote's own words could be in any of {languages}; a build writes "
+                        "them in English until one is chosen in Remote Settings",
+                        languages=", ".join(likely))
     if questions and 2 * sum(says(catalogue.ENGLISH, key) for key in ALWAYS) <= len(ALWAYS):
-        return None, ("the remote's own words are in a language Afterglow has no translation "
-                      "for; a build writes them in English")
+        return None, tr("the remote's own words are in a language Afterglow has no translation "
+                        "for; a build writes them in English")
     return None, None
 
 
@@ -375,8 +377,8 @@ class Importer:
                 out.append({"schema": SCHEMA, "id": str(len(out) + 1),
                             "label": f"Device {len(out) + 1}"})
                 pages.append((bank, None))
-                self.notes.append(f"IR bank {bank} has no row in the Devices list; it is "
-                                  f"{out[-1]['label']!r}")
+                self.notes.append(tr("IR bank {number} has no row in the Devices list; it is "
+                                     "{device}", number=bank, device=repr(out[-1]["label"])))
         for (bank, page), device in zip(pages, out):
             self._fill(device, bank, page)
         return out
@@ -501,10 +503,11 @@ class Importer:
             sent = [self._sends(screen.keys[code])[0][2] for code in codes]
             told = ", ".join(f"{said[code]} ({self.signal_name[(bank, signal)]})"
                              for code, signal in zip(codes, sent))
-            self.notes.append(
-                f"{device['label']!r}: these keys sent other commands on its {kind.title()} "
-                f"page than on its main page: {told}. Afterglow builds both pages with the "
-                "main page's keys; the other commands are kept with the device")
+            self.notes.append(tr(
+                "{device}: these keys sent other commands on its {kind} page than on its main "
+                "page: {keys}. Afterglow builds both pages with the main page's keys; the other "
+                "commands are kept with the device", device=repr(device["label"]),
+                kind=kind.title(), keys=told))
         device["commands"] = rows
         definitions: dict = {}
         device["signals"] = {names[i]: portable(signals[i], names[i], self.library,
@@ -570,8 +573,9 @@ class Importer:
                 device["inputs"] = inputs
                 self.input_variable[selector.number] = (device["id"], inputs)
             else:
-                self.notes.append(f"{device['label']!r}: its inputs are switched in steps, "
-                                  "which a project does not hold; they are left out")
+                self.notes.append(tr("{device}: its inputs are switched in steps, which a project "
+                                     "does not hold; they are left out",
+                                     device=repr(device["label"])))
         known = [off_gap] if off_gap else [g for g in gaps if g]
         if not known:
             # a device with neither: the wait after its commands, in a sequence or on a
