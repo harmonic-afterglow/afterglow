@@ -18,6 +18,8 @@ import math
 import re
 import xml.etree.ElementTree as ET
 
+from ..i18n import tr, translated
+from ..remotes import KEY_LABEL
 from ..qt.QtCore import QPointF, QRect, QRectF, QSettings, QSize, Qt, pyqtSignal
 from ..qt.QtGui import (QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
                         QPolygonF, QRegion, QTransform)
@@ -48,7 +50,7 @@ class RemoteKeys(QWidget):
         # Reached with Tab too: the arrow keys walk the keys as they sit on the remote,
         # Enter or Space picks the one lit, as a click does
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("The remote's keys")
+        self.setAccessibleName(tr("The remote's keys"))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._profile = profile
         self._states: dict[str, tuple[str, str]] = {}
@@ -332,7 +334,8 @@ class RemoteKeys(QWidget):
                               self._choosable[fixed], self)
         elif fixed:
             QToolTip.showText(event.globalPosition().toPoint(),
-                              f"{fixed}: the remote's own key, not assignable", self)
+                              tr("{fixed}: the remote's own key, not assignable",
+                                 fixed=fixed), self)
         else:
             QToolTip.hideText()
         self.setCursor(Qt.CursorShape.PointingHandCursor if hover
@@ -877,7 +880,8 @@ def _grid(profile):
             continue
         keys[cell["key"]] = QRectF(cell["column"] * width + 2, cell["row"] * CELL + 2,
                                    cell["columns"] * width - 4, cell["rows"] * CELL - 4)
-        labels[cell["key"]] = cell.get("label") or cell["key"]
+        labels[cell["key"]] = (translated(cell["label"], KEY_LABEL) if cell.get("label")
+                               else cell["key"])
     right = max((box.right() for box in keys.values()), default=width)
     bottom = max((box.bottom() for box in keys.values()), default=CELL)
     return keys, labels, QRectF(0, 0, right + 2, bottom + 2)
@@ -915,9 +919,9 @@ class KeysViewChoice(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         self.picture = QToolButton()
-        self.picture.setText("Picture")
+        self.picture.setText(tr("Picture"))
         self.listed = QToolButton()
-        self.listed.setText("List")
+        self.listed.setText(tr("List"))
         group = QButtonGroup(self)
         for button in (self.picture, self.listed):
             button.setCheckable(True)

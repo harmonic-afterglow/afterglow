@@ -7,6 +7,7 @@ buttons and arrows to turn the page.
 """
 from __future__ import annotations
 
+from ..i18n import tr
 from ..qt.QtCore import QSize, Qt, pyqtSignal
 from ..qt.QtGui import QIcon, QPixmap
 from ..qt.QtWidgets import (QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
@@ -43,8 +44,8 @@ class ScreenPreview(QGroupBox):
         self.buttons: list = []
         self.page = 0
         self.selected = -1
-        self.setToolTip("How the remote lays out this page. Click a button to pick it in "
-                        "the list.")
+        self.setToolTip(tr("How the remote lays out this page. Click a button to pick it in the "
+                           "list."))
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
         layout = QVBoxLayout(self)
@@ -143,7 +144,7 @@ class ScreenPreview(QGroupBox):
                     # a label too long for its button is cut with "..", as the remotes
                     # cut one, rather than losing both ends ("irectionDow")
                     cell.setText(_fit(cell, text or ""))
-            cell.setToolTip("An empty place" if button is None else (text or icon or ""))
+            cell.setToolTip(tr("An empty place") if button is None else (text or icon or ""))
         self.count.setText(f"{self.page + 1}/{self.pages()}")
         self.back.setEnabled(self.pages() > 1)
         self.next.setEnabled(self.pages() > 1)

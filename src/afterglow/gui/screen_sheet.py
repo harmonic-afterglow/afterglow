@@ -36,6 +36,7 @@ import re
 import sys
 from typing import Callable
 
+from ..i18n import tr, trn
 from ..qt.QtCore import QEvent, QLineF, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from ..qt.QtGui import (QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
                         QPainterPath, QPalette, QPen, QPixmap, QRegion)
@@ -956,7 +957,7 @@ class SheetCanvas(QWidget):
             font.setItalic(True)
             painter.setFont(font)
             painter.setPen(colour["caption"])
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr("empty place"))
         else:
             self._face(painter, rect, entry, colour, small)
         if count > 1:
@@ -999,7 +1000,7 @@ class SheetCanvas(QWidget):
             font.setItalic(True)
             painter.setFont(font)
             painter.setPen(colour["picked_text"] if picked else colour["page_text"])
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr("empty place"))
         else:
             painter.setBrush(colour["picked"] if picked else colour["tile"])
             if picked:
@@ -1119,11 +1120,11 @@ class ScreenSheet(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFocusProxy(self.canvas)
         self.setMinimumSize(QSize(2 * (TILE_MIN[0] + PAD) + SPACING + 24, 160))
-        self.setAccessibleName("Screen pages")
+        self.setAccessibleName(tr("Screen pages"))
         self.gaps = True                   # whether a drop may fill an empty place
         self.fixed = 0                     # leading places the remote puts there itself
         self.fixed_end = 0                 # and the same at the end
-        self.noun = "buttons"              # what the hint calls the tiles after a drop
+        self.holds_favourites = False      # what the hint calls the tiles after a drop
         self.in_view = None                # pages tiles are sized to keep in view; all
         # a list the remote scrolls one place at a time: one
         # column of every place, `grid`'s rows in view, no pages
@@ -1149,13 +1150,14 @@ class ScreenSheet(QScrollArea):
     def heading(self, page: int) -> str:
         if self.scrolls:
             rows = self.grid[1]
-            return f"About {rows} in view - the list scrolls one at a time"
-        return f"Page {page + 1}"
+            return tr("About {rows} in view - the list scrolls one at a time", rows=rows)
+        return tr("Page {page}", page=page + 1)
 
     def where(self, index: int) -> str:
         """"page 2, place 3", or a scrolling list's "place 7"."""
         page, place = self.place_of(index)
-        return f"place {place}" if self.scrolls else f"page {page}, place {place}"
+        return tr("place {place}", place=place) if self.scrolls else \
+            tr("page {page}, place {place}", page=page, place=place)
 
     def pages(self) -> int:
         return max(1, -(-len(self.entries) // self.per_page))
@@ -1204,16 +1206,18 @@ class ScreenSheet(QScrollArea):
         where = self.where(index)
         entry = self.entries[index]
         if entry is None:
-            return f"Empty place, {where}"
+            return tr("Empty place, {where}", where=where)
         text, caption, _icon = self.describe(entry)
-        sends = f", sends {caption}" if caption else ""
-        return f"Button {text or caption}{sends}, {where}"
+        if caption:
+            return tr("Button {text}, sends {command}, {where}", text=text or caption,
+                      command=caption, where=where)
+        return tr("Button {text}, {where}", text=text or caption, where=where)
 
     def _announce(self):
-        self.canvas.setAccessibleName(self.describe_place(self.current) or "Screen pages")
+        self.canvas.setAccessibleName(self.describe_place(self.current) or tr("Screen pages"))
         self.canvas.setAccessibleDescription(
-            f"{len(self.entries)} places on {self.pages()} page"
-            f"{'s' if self.pages() != 1 else ''}")
+            trn("{places} places on {n} page", "{places} places on {n} pages", self.pages(),
+                places=len(self.entries)))
 
     def _lay_out(self):
         viewport = self.viewport()
@@ -1367,9 +1371,9 @@ class ScreenSheet(QScrollArea):
 
     def _name(self, entry) -> str:
         if entry is None:
-            return "the empty place"
+            return tr("the empty place")
         text, caption, _icon = self.describe(entry)
-        return text or caption or "the button"
+        return text or caption or tr("the button")
 
     def _hint(self, target) -> str:
         """What a drop here would do, in words (every form is in built/stage-3.md)."""
@@ -1378,32 +1382,43 @@ class ScreenSheet(QScrollArea):
             return ""
         count = drag["count"]
         many = count > 1
-        what = f"the {count} commands" if many else self._name(drag["entry"])
-        goes = "go" if many else "goes"
-        places = f"{count} places" if many else "one place"
+        # tr: {what} in these is a button's own text, or "the button", "the empty place"
+        what = self._name(drag["entry"])
         if target is None:
-            return "Not here: let go to put it back." if drag["source"] is not None \
-                else "Not here: let go to add nothing."
+            return tr("Not here: let go to put it back.") if drag["source"] is not None \
+                else tr("Not here: let go to add nothing.")
         kind, index = target
         if kind == "fill":
             if many:
-                return (f"Over an empty place: the first of the {count} commands fills it "
-                        f"and the other {count - 1} follow it.")
-            return f"Over an empty place: {what} fills it. Nothing else moves."
+                return tr("Over an empty place: the first of the {count} commands fills it and the "
+                          "other {others} follow it.", count=count, others=count - 1)
+            return tr("Over an empty place: {what} fills it. Nothing else moves.", what=what)
         if kind == "swap":
             other = self._name(self.entries[index])
-            return (f"{modifier('alt')} held: {what} and {other} change places. Nothing "
-                    "else moves.")
+            return tr("{alt} held: {what} and {other} change places. Nothing else moves.",
+                      alt=modifier('alt'), what=what, other=other)
         if index >= len(self.entries):
-            return f"Drop here: {what} {goes} at the end."
+            return trn("Drop here: the {n} commands go at the end.", count) if many else \
+                tr("Drop here: {what} goes at the end.", what=what)
         page = self.place_of(index)[0]
         before = self._name(self.entries[index])
-        where = ""
-        if not self.scrolls and (drag["source"] is None
-                                 or self.place_of(drag["source"])[0] != page):
-            where = f"on page {page}, "
-        return (f"Drop here: {what} {goes} {where}before {before}; {before} and the "
-                f"{self.noun} after it move {places} on.")
+        elsewhere = (not self.scrolls and (
+            drag["source"] is None or self.place_of(drag["source"])[0] != page))
+        if many:
+            goes = (trn("Drop here: the {n} commands go on page {page}, before {before}", count,
+                        page=page, before=before) if elsewhere else
+                    trn("Drop here: the {n} commands go before {before}", count, before=before))
+        else:
+            goes = (tr("Drop here: {what} goes on page {page}, before {before}", what=what,
+                       page=page, before=before) if elsewhere else
+                    tr("Drop here: {what} goes before {before}", what=what, before=before))
+        moves = (trn("{before} and the favourites after it move one place on.",
+                     "{before} and the favourites after it move {n} places on.", count,
+                     before=before) if self.holds_favourites else
+                 trn("{before} and the buttons after it move one place on.",
+                     "{before} and the buttons after it move {n} places on.", count,
+                     before=before))
+        return f"{goes}; {moves}"
 
     def _scroll_tick(self):
         """Scroll while a drag is held near the top or bottom edge."""

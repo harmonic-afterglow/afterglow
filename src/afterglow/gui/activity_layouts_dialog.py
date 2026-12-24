@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import re
 
+from ..i18n import later, tr, translated, trn
 from ..qt.QtCore import QObject, pyqtSignal
 from ..qt.QtGui import QStandardItemModel
 from ..qt.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton,
@@ -117,17 +118,18 @@ def summary(activity: dict, devices: list, kind: str) -> tuple[str, bool]:
     changed = kind in (activity.get("layouts") or {})
     if layout is None:
         if changed:
-            return "none", False
-        return ("none - no display in this activity" if kind == "picture"
-                else "none - no volume device in this activity"), False
+            return tr("none"), False
+        return (tr("none - no display in this activity") if kind == "picture"
+                else tr("none - no volume device in this activity")), False
     names = {d.get("id"): d.get("label") or str(d.get("id")) for d in devices}
     keys = len(layout["hard_macros"])
     buttons = len([b for b in layout["soft_buttons"] if b is not None])
-    parts = [f"{names.get(layout['device'], layout['device'])} "
-             + ("(changed)" if changed else "(default)"),
-             f"{keys} key" + ("s" if keys != 1 else "")]
+    device = names.get(layout["device"], layout["device"])
+    parts = [tr("{device} (changed)", device=device) if changed else
+             tr("{device} (default)", device=device),
+             trn("{n} key", "{n} keys", keys)]
     if buttons:
-        parts.append(f"{buttons} button" + ("s" if buttons != 1 else ""))
+        parts.append(trn("{n} button", "{n} buttons", buttons))
     return " - ".join(parts), True
 
 
@@ -140,53 +142,56 @@ def details(activity: dict, devices: list, kind: str) -> str:
     """The row's tooltip: the keys the layout takes over and the buttons it shows, which
     its counts stand for."""
     layout = activity_layouts.resolve(activity, devices, kinds=(kind,)).get(kind)
-    title = activity_layouts.TITLES[kind]
+    title = translated(activity_layouts.TITLES[kind])
     if layout is None:
-        return f"{title} does nothing in this activity."
+        return tr("{layout} does nothing in this activity.", layout=title)
     keys = sorted(layout["hard_macros"], key=lambda k: (k not in activity_layouts.VOLUME_KEYS,
                                                         k))
-    out = [f"After {title} is pressed, it takes over: "
-           + (", ".join(_key_name(k) for k in keys) if keys else "no keys")]
+    out = [tr("After {layout} is pressed, it takes over: {keys}", layout=title,
+              keys=", ".join(_key_name(k) for k in keys)) if keys else
+           tr("After {layout} is pressed, it takes over: no keys", layout=title)]
     buttons = [b for b in layout["soft_buttons"] if b is not None]
     if buttons:
         names = [(b.get("label") if isinstance(b, dict) else b[0]) or "?" for b in buttons]
-        out.append("and shows on the screen: " + ", ".join(names))
+        out.append(tr("and shows on the screen: {buttons}", buttons=", ".join(names)))
     return "\n".join(out)
 
 
-# What each layout takes over by default, as Logitech's software chose.
-DEFAULT_KEYS = {
-    "sound": "Volume up, Volume down and Mute - and the menu keys (the arrows, OK, Menu "
-             "and Exit) too when the same device also shows the picture, as a TV playing "
-             "its own sound does",
-    "picture": "the arrows, OK, Exit, Info and Guide",
+# What each layout is, with the keys it takes over by default, as Logitech's software chose.
+LAYOUT_SAYS = {
+    "sound": later(
+        "Pressing Sound in {activity} turns some keys and the screen over to one device until "
+        "Sound is pressed again. By default it is the activity's volume device. It takes over "
+        "Volume up, Volume down and Mute - and the menu keys (the arrows, OK, Menu and Exit) too "
+        "when the same device also shows the picture, as a TV playing its own sound does, where "
+        "the device has commands for them; every other key does what it does in the activity."),
+    "picture": later(
+        "Pressing Picture in {activity} turns some keys and the screen over to one device until "
+        "Picture is pressed again. By default it is the activity's display; an activity with none "
+        "has no Picture layout. It takes over the arrows, OK, Exit, Info and Guide, where the "
+        "device has commands for them; every other key does what it does in the activity."),
 }
 
 
 class _DevicePage(QWizardPage):
     """Which device the layout is for, or none; Default for Logitech's choice."""
 
-    def __init__(self, title: str, activity_label: str, parent=None):
+    def __init__(self, kind: str, activity_label: str, parent=None):
         super().__init__(parent)
-        self.setTitle("Device")
-        self.setSubTitle(
-            f"Pressing {title} in {activity_label} turns some keys and the screen over "
-            f"to one device until {title} is pressed again. By default it is the "
-            + ("activity's volume device." if title == "Sound" else
-               "activity's display; an activity with none has no Picture layout.")
-            + f" It takes over {DEFAULT_KEYS[title.lower()]}, where the device has "
-              f"commands for them; every other key does what it does in the activity.")
+        self.setTitle(tr("Device"))
+        self.setSubTitle(translated(LAYOUT_SAYS[kind], activity=activity_label))
         form = QFormLayout(self)
         row = QHBoxLayout()
         self.device = QComboBox()
         self.device.setMinimumContentsLength(20)
         row.addWidget(self.device)
-        self.reset = QPushButton("Default")
-        self.reset.setToolTip(f"The {title} layout as Logitech's software gave it: the "
-                              f"activity's own device, its keys and its buttons")
+        self.reset = QPushButton(tr("Default"))
+        self.reset.setToolTip(tr("The {layout} layout as Logitech's software gave it: the "
+                                 "activity's own device, its keys and its buttons",
+                                 layout=translated(activity_layouts.TITLES[kind])))
         row.addWidget(self.reset)
         row.addStretch()
-        form.addRow("Device:", row)
+        form.addRow(tr("Device:"), row)
         self.note = QLabel()
         self.note.setWordWrap(True)
         self.note.setStyleSheet("color: gray;")
@@ -200,8 +205,8 @@ class LayoutDialog(SectionDialog):
     def __init__(self, activity: dict, devices: list, kind: str, remote=None,
                  parent=None):
         self.kind = kind
-        self.title = activity_layouts.TITLES[kind]
-        self.activity_label = activity.get("label") or "Activity"
+        self.title = translated(activity_layouts.TITLES[kind])
+        self.activity_label = activity.get("label") or tr("Activity")
         super().__init__(f"{self.activity_label} - {self.title}", parent)
         from .activity_sheet import ActivityScreenPage
         from .activity_wizard import ActivityHardButtonsPage
@@ -209,7 +214,7 @@ class LayoutDialog(SectionDialog):
         self.ours = taking_part(activity)
         self.layouts = Layouts(self.devices, activity, self)
 
-        self.device_page = _DevicePage(self.title, self.activity_label)
+        self.device_page = _DevicePage(kind, self.activity_label)
         self.device = self.device_page.device
         self.reset = self.device_page.reset
         self.note = self.device_page.note
@@ -220,9 +225,9 @@ class LayoutDialog(SectionDialog):
         self.buttons = ActivityScreenPage(self.devices, activity, remote=remote,
                                           layout=(self.layouts, kind))
         self.buttons.set_participating(self.ours)
-        self.add_section("device", "Device", self.device_page)
-        self.add_section("keys", "Keys", self.keys)
-        self.add_section("buttons", "Screen buttons", self.buttons)
+        self.add_section("device", tr("Device"), self.device_page)
+        self.add_section("keys", tr("Keys"), self.keys)
+        self.add_section("buttons", tr("Screen buttons"), self.buttons)
 
         self.layouts.changed.connect(self.refresh)
         self.refresh()
@@ -235,15 +240,15 @@ class LayoutDialog(SectionDialog):
         names = {d.get("id"): d.get("label") or str(d.get("id")) for d in self.devices}
         self.device.blockSignals(True)
         self.device.clear()
-        self.device.addItem(f"No {self.title} layout", None)
+        self.device.addItem(tr("No {layout} layout", layout=self.title), None)
         for did in self.ours:
             if did in names:
-                self.device.addItem(names[did] + ("  (default)" if did == default else ""),
+                self.device.addItem(names[did] + ("  " + tr("(default)") if did == default else ""),
                                     did)
         others = [did for did in names if did not in self.ours]
         if others:
             self.device.insertSeparator(self.device.count())
-            self.device.addItem("Not in this activity:", "-")
+            self.device.addItem(tr("Not in this activity:"), "-")
             model = self.device.model()
             if isinstance(model, QStandardItemModel):
                 model.item(self.device.count() - 1).setEnabled(False)
@@ -253,12 +258,12 @@ class LayoutDialog(SectionDialog):
         self.device.blockSignals(False)
         self.reset.setEnabled(self.layouts.changed_from_default(self.kind))
         if current is not None and current not in self.ours:
-            self.note.setText(f"{self.activity_label} does not turn "
-                              f"{names.get(current, current)} on; {self.title} only "
-                              f"sends to it.")
+            self.note.setText(tr("{activity} does not turn {device} on; {layout} only sends to "
+                                 "it.", activity=self.activity_label,
+                                 device=names.get(current, current), layout=self.title))
         elif current is None:
-            self.note.setText(f"{self.title} does nothing in this activity. Choose a "
-                              f"device to give it a layout.")
+            self.note.setText(tr("{layout} does nothing in this activity. Choose a device to give "
+                                 "it a layout.", layout=self.title))
         else:
             self.note.setText("")
         self.note.setVisible(bool(self.note.text()))

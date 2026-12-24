@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from ..i18n import tr
 from ..qt.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
 from ..qt.QtGui import QCursor, QFont, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from ..qt.QtWidgets import (QApplication, QSizePolicy, QStyle, QStyleOptionFocusRect,
@@ -61,7 +62,7 @@ class ScreenPicture(QWidget):
         self.setMinimumSize(420, 240)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMouseTracking(True)
-        self.setAccessibleName("Screen picture")
+        self.setAccessibleName(tr("Screen picture"))
 
     # - what is shown -------------------------------------------------------------
     def show_places(self, rows: list):
@@ -224,7 +225,7 @@ class ScreenPicture(QWidget):
                     font.setItalic(True)
                     painter.setFont(font)
                     painter.setPen(colour["page_text"])
-                    painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "empty place")
+                    painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, tr("empty place"))
                 else:
                     painter.setPen(QPen(colour["border"], 1))
                     painter.setBrush(colour["tile"])
@@ -242,7 +243,7 @@ class ScreenPicture(QWidget):
             painter.setPen(colour["page_text"])
             painter.drawText(QRectF(area.left(), area.bottom() - FOOT + 2, area.width(),
                                     FOOT - 2), Qt.AlignmentFlag.AlignCenter,
-                             f"Page 1 of {pages}")
+                             tr("Page 1 of {pages}", pages=pages))
         self._marks(painter, colour)
         painter.end()
 
@@ -434,7 +435,7 @@ class ScreenPicture(QWidget):
             if what and what[0] == "slot":
                 text = self.tip(what[1])
             elif what and what[0] == "tile":
-                text = "Click to edit every page"
+                text = tr("Click to edit every page")
             if text:
                 QToolTip.showText(event.globalPos(), text, self)
             else:
