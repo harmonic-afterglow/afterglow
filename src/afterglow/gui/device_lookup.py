@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 
+from ..i18n import later, tr, translated, trn
 from .. import device_match
 from ..qt.QtCore import Qt
 from ..qt.QtWidgets import (
@@ -21,8 +22,8 @@ from ..qt.QtWidgets import (
     QListWidgetItem, QMessageBox, QVBoxLayout, QWidget,
 )
 
-LEAVE = "Leave as it is"
-TITLE = "Find models"
+LEAVE = later("Leave as it is")
+TITLE = later("Find models")
 
 
 def _archive():
@@ -44,7 +45,8 @@ def _model_text(suggestion: dict, model: dict) -> str:
     kind = model.get("type") or ""
     return " - ".join(part for part in (
         _model_name(model), kind,
-        f"sends {suggestion['matched']} of {suggestion['keyed']} of its commands") if part)
+        tr("sends {matched} of {all} of its commands", matched=suggestion["matched"],
+           all=suggestion["keyed"])) if part)
 
 
 def _matches(query: str, model: dict) -> bool:
@@ -62,7 +64,7 @@ class MatchReview(QDialog):
         """`rows`: ``(device, found, preset)`` each - the device, its suggestions
         (device_match.suggest) and the ``(suggestion, model)`` it starts as, or None."""
         super().__init__(parent)
-        self.setWindowTitle(TITLE)
+        self.setWindowTitle(translated(TITLE))
         self.rows = rows
         self.options = [device_match.candidates(found) for _device, found, _preset in rows]
         self.chosen = [preset for _device, _found, preset in rows]
@@ -70,18 +72,17 @@ class MatchReview(QDialog):
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Many models send the same codes. Pick the model each device is, or leave "
-            "it as it is. A picked model gives the device its maker and model, and names "
-            "the commands the remote could not." if len(rows) > 1 else
-            "The models that send this device's codes, the closest first. A picked model "
-            "gives the device its maker and model, and names the commands the remote "
-            "could not.")
+            tr("Many models send the same codes. Pick the model each device is, or leave it as it "
+               "is. A picked model gives the device its maker and model, and names the commands "
+               "the remote could not.") if len(rows) > 1 else
+            tr("The models that send this device's codes, the closest first. A picked model gives "
+               "the device its maker and model, and names the commands the remote could not."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
         body = QHBoxLayout()
         self.devices = QListWidget()
-        self.devices.setAccessibleName("Devices")
+        self.devices.setAccessibleName(tr("Devices"))
         for index in range(len(rows)):
             self.devices.addItem(QListWidgetItem(self._device_text(index)))
         self.devices.currentRowChanged.connect(self._show_device)
@@ -96,13 +97,13 @@ class MatchReview(QDialog):
         self.question.setWordWrap(True)
         side.addWidget(self.question)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search makers and models")
-        self.search.setAccessibleName("Search makers and models")
+        self.search.setPlaceholderText(tr("Search makers and models"))
+        self.search.setAccessibleName(tr("Search makers and models"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         side.addWidget(self.search)
         self.models = QListWidget()
-        self.models.setAccessibleName("Models")
+        self.models.setAccessibleName(tr("Models"))
         self.models.currentItemChanged.connect(self._pick)
         side.addWidget(self.models)
         self.count = QLabel()
@@ -113,7 +114,7 @@ class MatchReview(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Apply")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Apply"))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -125,8 +126,8 @@ class MatchReview(QDialog):
     def _device_text(self, index: int) -> str:
         device = self.rows[index][0]
         chosen = self.chosen[index]
-        picked = _model_name(chosen[1]) if chosen else LEAVE.casefold()
-        return f"{device.get('label') or 'Device'} - {picked}"
+        picked = _model_name(chosen[1]) if chosen else tr("leave as it is")
+        return f"{device.get('label') or tr('Device')} - {picked}"
 
     def _show_device(self, index: int):
         if not 0 <= index < len(self.rows):
@@ -137,10 +138,11 @@ class MatchReview(QDialog):
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
-        self.question.setText(f"Which model is {device.get('label') or 'this device'}?")
+        self.question.setText(tr("Which model is {device}?",
+                                 device=device.get("label") or tr("this device")))
         self.models.blockSignals(True)
         self.models.clear()
-        leave = QListWidgetItem(LEAVE)
+        leave = QListWidgetItem(translated(LEAVE))
         leave.setData(Qt.ItemDataRole.UserRole, None)
         self.models.addItem(leave)
         current = leave
@@ -162,8 +164,8 @@ class MatchReview(QDialog):
             hidden = not _matches(text, options[item.data(Qt.ItemDataRole.UserRole)][1])
             item.setHidden(hidden)
             shown += not hidden
-        self.count.setText(f"{shown} of {len(options)} models" if text.strip() else
-                           f"{len(options)} models")
+        self.count.setText(tr("{shown} of {all} models", shown=shown, all=len(options))
+                           if text.strip() else trn("{n} models", len(options)))
 
     def _pick(self, item, _previous=None):
         if item is None:
@@ -183,15 +185,15 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     if not devices:
         return False
     if ask:
-        names = ", ".join(device.get("label") or "Device" for device in devices)
+        names = ", ".join(device.get("label") or tr("Device") for device in devices)
         if QMessageBox.question(
-                parent, TITLE,
-                f"{len(devices)} imported device(s) do not say what make or model they "
-                f"are: {names}.\n\nLook them up in the IR database by the codes they "
-                "send? Afterglow reads the database over the internet, a few seconds a "
-                "device. A device whose codes and name point at one model is set; where "
-                "several models fit, you pick.\n\nYou can also do this later, one device "
-                "at a time, with Find model... in a device's menu.",
+                parent, translated(TITLE),
+                trn("{n} imported device(s) do not say what make or model they are: "
+                   "{names}.\n\nLook them up in the IR database by the codes they send? Afterglow "
+                   "reads the database over the internet, a few seconds a device. A device whose "
+                   "codes and name point at one model is set; where several models fit, you "
+                   "pick.\n\nYou can also do this later, one device at a time, with Find model... "
+                   "in a device's menu.", len(devices), names=names),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         ) != QMessageBox.StandardButton.Yes:
             return False
@@ -199,13 +201,13 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     # the database's manifest is fetched afresh on opening it: on a thread, behind the
     # same "please wait" as the look-up, not with the window frozen until it answers (#34)
     try:
-        archive = background.call(parent, "Opening the IR database...", _archive,
-                                  title=TITLE)
+        archive = background.call(parent, tr("Opening the IR database..."), _archive,
+                                  title=translated(TITLE))
     except background.Cancelled:
         return False
     except Exception as exc:                       # offline, or the archive is down
         from .problem_box import report
-        report(parent, TITLE, exc, "lookup")
+        report(parent, translated(TITLE), exc, "lookup")
         return False
 
     def work(device):
@@ -218,17 +220,18 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
     # a cancelled look-up hands back what it found so far
     results = background.each(
         parent, devices, work,
-        lambda index, device: f"Looking up {device.get('label') or 'a device'} "
-                              f"({index + 1} of {len(devices)})...", title=TITLE)
+        lambda index, device: tr("Looking up {device} ({number} of {all})...",
+                                 device=device.get("label") or tr("a device"),
+                                 number=index + 1, all=len(devices)), title=translated(TITLE))
     errors = [result for result in results if isinstance(result, Exception)]
     if errors and len(errors) == len(results):
         from .problem_box import report
-        report(parent, TITLE, errors[0], "lookup")
+        report(parent, translated(TITLE), errors[0], "lookup")
         return False
 
     rows, missing, failed = [], [], []
     for device, found in zip(devices, results):
-        label = device.get("label") or "Device"
+        label = device.get("label") or tr("Device")
         if isinstance(found, Exception):
             logging.getLogger(__name__).warning("looking up %s: %s", label, found)
             failed.append(label)
@@ -236,15 +239,17 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
             missing.append(label)
         else:
             rows.append((device, found, device_match.confident(device, found)))
-    unread = (f"These could not be looked up, most likely because the online IR database "
-              f"did not answer: {', '.join(failed)}. Try Find model on them later."
+    unread = (tr("These could not be looked up, most likely because the online IR database did not "
+                 "answer: {devices}. Try Find model on them later.", devices=", ".join(failed))
               if failed else "")
     if not rows:
         QMessageBox.information(
-            parent, TITLE, "\n\n".join(part for part in (
-                ("No model in the database sends "
-                 + (f"{missing[0]}'s codes." if len(missing) == 1 else
-                    "these devices' codes: " + ", ".join(missing) + ".")) if missing else "",
+            parent, translated(TITLE), "\n\n".join(part for part in (
+                "" if not missing else
+                tr("No model in the database sends {device}'s codes.", device=missing[0])
+                if len(missing) == 1 else
+                tr("No model in the database sends these devices' codes: {devices}.",
+                   devices=", ".join(missing)),
                 unread) if part))
         return False
 
@@ -266,24 +271,24 @@ def look_up(parent, project: dict, indices, *, ask: bool) -> bool:
         named += len(device_match.apply(device, suggestion, model, activities))
         # its inputs and states as the model names them, once its commands are
         inputs += len(device_match.name_inputs(device, record, activities))
-        lines.append(f"- {device.get('label') or 'Device'}: {_model_name(model)}")
+        lines.append(f"- {device.get('label') or tr('Device')}: {_model_name(model)}")
     if not lines and not missing and not failed:
         return False
     parts = []
     if lines:
-        parts.append("Set what these devices are:\n" + "\n".join(lines))
+        parts.append(tr("Set what these devices are:") + "\n" + "\n".join(lines))
     if named:
-        parts.append(f"{named} command(s) the remote could not name are now called what "
-                     "their model calls them.")
+        parts.append(trn("{n} command(s) the remote could not name are now called what their "
+                         "model calls them.", named))
     if inputs:
-        parts.append(f"{inputs} input(s) are now called what their model calls them; "
-                     "activities still switch to the same ones.")
+        parts.append(trn("{n} input(s) are now called what their model calls them; activities "
+                         "still switch to the same ones.", inputs))
     if missing:
-        parts.append("No model in the database sends the codes of: "
-                     + ", ".join(missing) + ".")
+        parts.append(tr("No model in the database sends the codes of: {devices}.",
+                        devices=", ".join(missing)))
     if unread:
         parts.append(unread)
-    QMessageBox.information(parent, TITLE, "\n\n".join(parts))
+    QMessageBox.information(parent, translated(TITLE), "\n\n".join(parts))
     return bool(lines)
 
 
@@ -305,8 +310,9 @@ def _records(parent, archive, models: list[dict]) -> list:
 
     found = background.each(
         parent, models, work,
-        lambda index, model: f"Reading {_model_name(model)}'s inputs "
-                             f"({index + 1} of {len(models)})...", title=TITLE)
+        lambda index, model: tr("Reading {model}'s inputs ({number} of {all})...",
+                                model=_model_name(model), number=index + 1,
+                                all=len(models)), title=translated(TITLE))
     return list(found) + [None] * (len(models) - len(found))
 
 

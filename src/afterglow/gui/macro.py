@@ -1,3 +1,4 @@
+from ..i18n import later, listed, tr, translated
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QDialog, QFormLayout, QComboBox,
@@ -8,7 +9,7 @@ from ..qt.QtCore import Qt, pyqtSignal
 from ..qt.QtGui import QIntValidator, QKeySequence, QShortcut
 
 from .drag_rows import RowDragger, move_table_row
-from .ui_helpers import FilterCombo, order_by_participation
+from .ui_helpers import FilterCombo, order_by_participation, whole_text
 
 class CommandPicker(QDialog):
     """A device and one of its commands. Nothing is chosen for you: the device's first
@@ -24,7 +25,7 @@ class CommandPicker(QDialog):
     def __init__(self, devices, parent=None, participating=None, preset=None,
                  device=None):
         super().__init__(parent)
-        self.setWindowTitle("Add Command" if preset is None else "Change Command")
+        self.setWindowTitle(tr("Add Command") if preset is None else tr("Change Command"))
         self.devices = devices
         self.result_cmd = None
         self.result_held = None
@@ -43,24 +44,25 @@ class CommandPicker(QDialog):
         # Press vs Hold. Real configs use Hold more often than Press - a volume key
         # that only ever sends Press steps one notch and stops.
         self.mod_combo = QComboBox()
-        self.mod_combo.addItem("Press (a single tap)", "Press")
-        self.mod_combo.addItem("Hold (repeat while held)", "Hold")
-        layout.addRow("Device:", self.dev_combo)
-        layout.addRow("Command:", self.cmd_combo)
-        layout.addRow("Send as:", self.mod_combo)
+        self.mod_combo.addItem(tr("Press (a single tap)"), "Press")
+        self.mod_combo.addItem(tr("Hold (repeat while held)"), "Hold")
+        layout.addRow(tr("Device:"), self.dev_combo)
+        layout.addRow(tr("Command:"), self.cmd_combo)
+        whole_text(self.dev_combo)
+        layout.addRow(tr("Send as:"), self.mod_combo)
         self.held = QSpinBox()
         self.held.setRange(0, 30000)
         self.held.setSingleStep(100)
         self.held.setSuffix(" ms")
-        self.held.setSpecialValueText("not held")
+        self.held.setSpecialValueText(tr("not held"))
         # Logitech's own files give a long press as Press with a held time, never Hold
         # with one; every builder writes the time for either (harmony_pk/builder/
         # actions.py `_a_send`), so both stay open
-        self.held.setToolTip("How long the remote keeps sending the code, as if the key "
-                             "were held that long. A long press is Press with a time "
-                             "here, as Logitech's own setups write it: an Apple TV's "
-                             "Home for Control Center needs about 1500 ms.")
-        layout.addRow("Held for:", self.held)
+        self.held.setToolTip(tr("How long the remote keeps sending the code, as if the key were "
+                                "held that long. A long press is Press with a time here, as "
+                                "Logitech's own setups write it: an Apple TV's Home for Control "
+                                "Center needs about 1500 ms."))
+        layout.addRow(tr("Held for:"), self.held)
         
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(self.accept)
@@ -98,7 +100,8 @@ class CommandPicker(QDialog):
             next((name for name in names
                   if before and name.casefold() == str(before).casefold()), None)
         self.cmd_combo.setCurrentIndex(self.cmd_combo.findData(same) if same else -1)
-        self.cmd_combo.lineEdit().setPlaceholderText("choose a command (type to filter)")
+        self.cmd_combo.lineEdit().setPlaceholderText(tr("choose a command (type to filter)"))
+        whole_text(self.cmd_combo)
         self._ready()
 
     def _chosen(self):
@@ -133,7 +136,7 @@ class StatePicker(QDialog):
     """
     def __init__(self, devices, parent=None, participating=None):
         super().__init__(parent)
-        self.setWindowTitle("Set a device state")
+        self.setWindowTitle(tr("Set a device state"))
         self.devices = devices
         self.result_state = None
 
@@ -148,9 +151,10 @@ class StatePicker(QDialog):
         self.state_combo.setEditable(False)
         self.value_combo = FilterCombo()
         self.value_combo.setEditable(True)
-        layout.addRow("Device:", self.dev_combo)
-        layout.addRow("State:", self.state_combo)
-        layout.addRow("Set to:", self.value_combo)
+        layout.addRow(tr("Device:"), self.dev_combo)
+        layout.addRow(tr("State:"), self.state_combo)
+        whole_text(self.dev_combo)
+        layout.addRow(tr("Set to:"), self.value_combo)
 
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                 | QDialogButtonBox.StandardButton.Cancel)
@@ -174,7 +178,7 @@ class StatePicker(QDialog):
             self.state_combo.addItem(state.get("id", "?"), state.get("id"))
         from ..project_devices import input_names
         if not device.get("states") and input_names(device):
-            self.state_combo.addItem("Input", "Input")
+            self.state_combo.addItem(tr("Input"), "Input")
         self._state_changed()
 
     def _state_changed(self):
@@ -204,7 +208,7 @@ class DelayPicker(QDialog):
 
     def __init__(self, devices, default_device=None, parent=None, participating=None):
         super().__init__(parent)
-        self.setWindowTitle("Add a delay")
+        self.setWindowTitle(tr("Add a delay"))
         self.result_delay = None
 
         layout = QFormLayout(self)
@@ -213,7 +217,7 @@ class DelayPicker(QDialog):
         self.ms.setSingleStep(100)
         self.ms.setValue(1000)
         self.ms.setSuffix(" ms")
-        layout.addRow("Wait:", self.ms)
+        layout.addRow(tr("Wait:"), self.ms)
 
         self.device = FilterCombo()
         self.device.setEditable(False)
@@ -223,10 +227,10 @@ class DelayPicker(QDialog):
             self.device.insertSeparator(split)
         if default_device:
             self.device.select_data(default_device)
-        layout.addRow("Before the next command to:", self.device)
+        layout.addRow(tr("Before the next command to:"), self.device)
 
-        note = QLabel("The remote holds up only this device; commands to others "
-                      "carry on meanwhile.")
+        note = QLabel(tr("The remote holds up only this device; commands to others carry on "
+                         "meanwhile."))
         note.setWordWrap(True)
         note.setStyleSheet("color: gray;")
         layout.addRow("", note)
@@ -251,7 +255,7 @@ class InputPicker(QDialog):
     # the house style passed a widget as the participation list.
     def __init__(self, devices, parent=None, participating=None):
         super().__init__(parent)
-        self.setWindowTitle("Input switch")
+        self.setWindowTitle(tr("Input switch"))
         self.devices = devices
         self.result_data = None
         layout = QFormLayout(self)
@@ -262,10 +266,11 @@ class InputPicker(QDialog):
         self.device.set_items([(d.get("label", "?"), d["id"]) for d in ordered])
         if split:
             self.device.insertSeparator(split)
-        layout.addRow("Device:", self.device)
+        layout.addRow(tr("Device:"), self.device)
+        whole_text(self.device)
 
         self.value = FilterCombo()
-        layout.addRow("Switch to:", self.value)
+        layout.addRow(tr("Switch to:"), self.value)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
@@ -287,18 +292,18 @@ class InputPicker(QDialog):
         from ..project_devices import input_names
         names = input_names(device)
         if names:
-            self.value.lineEdit().setPlaceholderText("type to filter...")
+            self.value.lineEdit().setPlaceholderText(tr("type to filter..."))
             self.value.set_items([(n, n) for n in names])
         else:
             self.value.lineEdit().setPlaceholderText(
-                "no inputs yet - the command picked becomes one")
+                tr("no inputs yet - the command picked becomes one"))
             self.value.set_items([(c[0], c[0]) for c in device.get("commands", [])])
 
     def accept(self):
         device_id, value = self.device.currentData(), self.value.currentData()
         if not device_id or not value:
-            QMessageBox.warning(self, "Nothing chosen",
-                                "Pick a device and the input to switch it to.")
+            QMessageBox.warning(self, tr("Nothing chosen"),
+                                tr("Pick a device and the input to switch it to."))
             return
         self.result_data = (device_id, value)
         super().accept()
@@ -329,41 +334,41 @@ class MacroEditorWidget(QWidget):
         # One Add button with a menu of what a step can be: five buttons side by side
         # with Up, Down and Remove were wider than the editor they sat in.
         btn_row = QHBoxLayout()
-        self.add_btn = QPushButton("Add step")
+        self.add_btn = QPushButton(tr("Add step"))
         menu = QMenu(self.add_btn)
-        for text, slot in (("Switch an input", self._add_input),
-                           ("Send a command", self._add_cmd),
-                           ("Set a state", self._add_state),
-                           ("Dial a channel", self._add_channel),
-                           ("Wait", self._add_delay)):
+        for text, slot in ((tr("Switch an input"), self._add_input),
+                           (tr("Send a command"), self._add_cmd),
+                           (tr("Set a state"), self._add_state),
+                           (tr("Dial a channel"), self._add_channel),
+                           (tr("Wait"), self._add_delay)):
             menu.addAction(text, slot)
         self.add_btn.setMenu(menu)
-        self.rem_btn = QPushButton("Remove")
+        self.rem_btn = QPushButton(tr("Remove"))
         # Several buttons' macros began with the same six or eight steps, made again for
         # each: the steps picked are copied, and pasted after the step picked here or in
         # another macro of the project.
-        self.copy_btn = QPushButton("Copy")
-        self.copy_btn.setToolTip("Copy the steps picked (Ctrl+C), to paste here or into "
-                                 "another macro.")
-        self.paste_btn = QPushButton("Paste")
-        self.paste_btn.setToolTip("Paste the steps copied (Ctrl+V), after the step picked "
-                                  "or at the end.")
+        self.copy_btn = QPushButton(tr("Copy"))
+        self.copy_btn.setToolTip(tr("Copy the steps picked (Ctrl+C), to paste here or into another "
+                                    "macro."))
+        self.paste_btn = QPushButton(tr("Paste"))
+        self.paste_btn.setToolTip(tr("Paste the steps copied (Ctrl+V), after the step picked or at "
+                                     "the end."))
         for b in [self.add_btn, self.rem_btn, self.copy_btn, self.paste_btn]:
             btn_row.addWidget(b)
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Step", "Device", "Value"])
+        self.table.setHorizontalHeaderLabels([tr("Step"), tr("Device"), tr("Value")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setToolTip("Double-click a step to change it.")
+        self.table.setToolTip(tr("Double-click a step to change it."))
         self._replacing = None
         self.table.cellDoubleClicked.connect(self._edit)
         layout.addWidget(self.table)
         # Under the table: beside Copy and Paste it made the editor wider than its page.
-        hint = QLabel("Double-click a step to change it; drag its grip to move it.")
+        hint = QLabel(tr("Double-click a step to change it; drag its grip to move it."))
         hint.setWordWrap(True)
         hint.setStyleSheet("color: gray;")
         layout.addWidget(hint)
@@ -383,8 +388,9 @@ class MacroEditorWidget(QWidget):
                 if len(m) >= 3:
                     self._add_row(*m)
 
-    LABELS = {"command": "Command", "state": "Set state", "delay": "Delay",
-              "number": "Channel", "input": "Set input"}
+    LABELS = {"command": later("Command"), "state": later("Set state"),
+              "delay": later("Delay"), "number": later("Channel"), "input": later("Set input")}
+    SENT = {"Hold": later("hold"), "Release": later("release")}
 
     def _add_row(self, mtype, dev, val, extra=None, duration=None):
         """One step. A command may carry how long it is held, in ms, after its modifier -
@@ -392,7 +398,7 @@ class MacroEditorWidget(QWidget):
         codes do; it is shown and kept."""
         r = self.table.rowCount()
         self.table.insertRow(r)
-        self.table.setItem(r, 0, QTableWidgetItem(self.LABELS.get(mtype, mtype)))
+        self.table.setItem(r, 0, QTableWidgetItem(translated(self.LABELS.get(mtype, mtype))))
         dev_label = next((d.get("label", "?") for d in self.devices if d["id"] == dev), dev)
         self.table.setItem(r, 1, QTableWidgetItem(dev_label))
 
@@ -401,9 +407,10 @@ class MacroEditorWidget(QWidget):
         elif mtype == "state":
             v_str = f"{val} = {extra}"                  # state name = value
         elif mtype == "command" and duration:
-            v_str = f"{val}  (held {duration} ms)"
+            # tr: a step of a macro: the command, and how long it is held
+            v_str = tr("{command}  (held {duration} ms)", command=val, duration=duration)
         elif mtype == "command" and extra and extra != "Press":
-            v_str = f"{val}  ({extra.lower()})"
+            v_str = f"{val}  ({translated(self.SENT.get(extra, extra.lower()))})"
         else:
             v_str = str(val)
         self.table.setItem(r, 2, QTableWidgetItem(v_str))
@@ -438,7 +445,7 @@ class MacroEditorWidget(QWidget):
                                   dialog.result_held)
             elif step[0] == "delay":
                 dialog = DelayPicker(self.devices, step[1], self, self._participating)
-                dialog.setWindowTitle("Change the delay")
+                dialog.setWindowTitle(tr("Change the delay"))
                 dialog.ms.setValue(int(step[2]))
                 if dialog.exec() and dialog.result_delay:
                     self._add_row("delay", *dialog.result_delay)
@@ -489,7 +496,7 @@ class MacroEditorWidget(QWidget):
         if not self.devices:
             return
         dlg = QDialog(self)
-        dlg.setWindowTitle("Dial a channel")
+        dlg.setWindowTitle(tr("Dial a channel"))
         form = QFormLayout(dlg)
         dev_combo = FilterCombo()
         dev_combo.setEditable(False)
@@ -497,9 +504,9 @@ class MacroEditorWidget(QWidget):
             dev_combo.addItem(d.get("label", "?"), d["id"])
         number = QLineEdit()
         number.setValidator(QIntValidator(0, 99999, dlg))
-        number.setPlaceholderText("e.g. 101")
-        form.addRow("Device:", dev_combo)
-        form.addRow("Channel:", number)
+        number.setPlaceholderText(tr("e.g. 101"))
+        form.addRow(tr("Device:"), dev_combo)
+        form.addRow(tr("Channel:"), number)
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                 | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(dlg.accept)
@@ -573,9 +580,9 @@ class MacroEditorWidget(QWidget):
         steps = self._pasted()
         if steps is None:
             QMessageBox.information(
-                self, "Paste steps",
-                "The steps copied name a device this project does not have, so they "
-                "were not pasted.")
+                self, tr("Paste steps"),
+                tr("The steps copied name a device this project does not have, so they were not "
+                   "pasted."))
             return
         rows = sorted({item.row() for item in self.table.selectedItems()})
         at = rows[-1] + 1 if rows else self.table.rowCount()
@@ -621,8 +628,9 @@ class MacroEditorWidget(QWidget):
 
 SIMPLE_KIND = "input"
 
-_KIND_NAMES = {"command": "a command", "delay": "a wait", "state": "a state change",
-               "number": "a channel"}
+# tr: put into "Advanced only - this sequence also has a command and a wait."
+_KIND_NAMES = {"command": later("a command"), "delay": later("a wait"),
+               "state": later("a state change"), "number": later("a channel")}
 
 
 def can_be_simple(steps) -> bool:
@@ -636,8 +644,8 @@ def why_not_simple(steps) -> str:
     if not kinds:
         return ""
     names = sorted({_KIND_NAMES.get(k, k) for k in kinds})
-    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    return f"Advanced only - this sequence also has {listed}."
+    return tr("Advanced only - this sequence also has {steps}.",
+              steps=listed([translated(name) for name in names]))
 
 
 class SimpleStartupList(QWidget):
@@ -651,15 +659,15 @@ class SimpleStartupList(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         row = QHBoxLayout()
-        self.add_btn = QPushButton("Add input switch...")
-        self.rem_btn = QPushButton("Remove")
+        self.add_btn = QPushButton(tr("Add input switch..."))
+        self.rem_btn = QPushButton(tr("Remove"))
         row.addWidget(self.add_btn)
         row.addWidget(self.rem_btn)
         row.addStretch()
         layout.addLayout(row)
 
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Device", "Switch to"])
+        self.table.setHorizontalHeaderLabels([tr("Device"), tr("Switch to")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -720,8 +728,8 @@ class StartupEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         row = QHBoxLayout()
-        self.simple_btn = QRadioButton("Simple")
-        self.advanced_btn = QRadioButton("Advanced")
+        self.simple_btn = QRadioButton(tr("Simple"))
+        self.advanced_btn = QRadioButton(tr("Advanced"))
         self.reason = QLabel("")
         self.reason.setStyleSheet("color: gray;")
         row.addWidget(self.simple_btn)

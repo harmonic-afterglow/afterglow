@@ -9,11 +9,12 @@ sent exactly as a database or Flipper code in that protocol would be.
 """
 from __future__ import annotations
 
+from ..i18n import tr
 from ..qt.QtWidgets import (
     QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 )
 
-from .ui_helpers import FilterCombo
+from .ui_helpers import FilterCombo, whole_text
 from . import log_style
 
 
@@ -32,24 +33,26 @@ class CodeEntryDialog(QDialog):
         super().__init__(parent)
         from .. import public_ir_sources
 
-        self.setWindowTitle("Type a code")
+        self.setWindowTitle(tr("Type a code"))
         self.result = None
         self._protocols = {item["name"]: item for item in public_ir_sources.typed_protocols()}
 
         outer = QVBoxLayout(self)
-        intro = QLabel("For a code you have written down, as a protocol and its numbers "
-                       "(D device, S subdevice, F function, as IRDB and most code lists "
-                       "give them). Numbers are decimal, or hex with 0x.")
+        intro = QLabel(tr("For a code you have written down, as a protocol and its numbers (D "
+                          "device, S subdevice, F function, as IRDB and most code lists give "
+                          "them). Numbers are decimal, or hex with 0x."))
         intro.setWordWrap(True)
         outer.addWidget(intro)
         form = QFormLayout()
         self.name = QLineEdit(name)
-        self.name.setPlaceholderText("e.g. PowerOn, VolumeUp")
-        form.addRow("Command name:", self.name)
+        self.name.setPlaceholderText(tr("e.g. PowerOn, VolumeUp"))
+        form.addRow(tr("Command name:"), self.name)
         self.protocol = FilterCombo()
         self.protocol.set_items([(protocol, protocol) for protocol in self._protocols])
-        self.protocol.lineEdit().setPlaceholderText("choose a protocol (type to filter)")
-        form.addRow("Protocol:", self.protocol)
+        self.protocol.lineEdit().setPlaceholderText(tr("choose a protocol (type to filter)"))
+        form.addRow(tr("Protocol:"), self.protocol)
+        whole_text(self.name)
+        whole_text(self.protocol)
         outer.addLayout(form)
         self.fields_box = QWidget()
         self.fields = QFormLayout(self.fields_box)
@@ -75,9 +78,10 @@ class CodeEntryDialog(QDialog):
         protocol = self._protocols.get(self.protocol.currentData())
         for parameter, low, high, has_default in (protocol or {}).get("parameters", []):
             edit = QLineEdit()
-            edit.setPlaceholderText("its default" if has_default else f"{low} to {high}")
-            edit.setToolTip(f"{low} to {high}" + (", or empty for the protocol's default"
-                                                   if has_default else ""))
+            span = tr("{low} to {high}", low=low, high=high)
+            edit.setPlaceholderText(tr("its default") if has_default else span)
+            edit.setToolTip(tr("{low} to {high}, or empty for the protocol's default", low=low,
+                               high=high) if has_default else span)
             self.fields.addRow(f"{parameter} ({low}-{high}):", edit)
             self._edits[parameter] = edit
         self.problem.setText("")
@@ -95,13 +99,13 @@ class CodeEntryDialog(QDialog):
         name = self.name.text().strip()
         protocol = self.protocol.currentData()
         if not name or not protocol:
-            self.problem.setText("Give the command a name and choose its protocol.")
+            self.problem.setText(tr("Give the command a name and choose its protocol."))
             return
         try:
             values = {parameter: _number(edit.text())
                       for parameter, edit in self._edits.items()}
         except ValueError:
-            self.problem.setText("Each value is a number: decimal, or hex with 0x.")
+            self.problem.setText(tr("Each value is a number: decimal, or hex with 0x."))
             return
         try:
             signal = public_ir_sources.typed_signal(

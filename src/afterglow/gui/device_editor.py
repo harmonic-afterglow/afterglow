@@ -7,6 +7,7 @@ be told of.
 import copy
 import json
 
+from ..i18n import later, tr, translated, trn
 from ..qt.QtWidgets import QMessageBox
 
 from .. import remotes
@@ -26,17 +27,17 @@ from .sections import SectionDialog
 # The editor's sections, in the order they are listed, by the names a profile's
 # `interface.device_pages` uses: the ones people come to change, then the ones whose
 # values come from the database or the imported configuration and are right as they are.
-DEVICE_SECTIONS = (("identity", "Device", False), ("commands", "Commands", False),
-                   ("screen", "Screen", False),
-                   ("sound", "Sound", False), ("picture", "Picture", False),
-                   ("inputs", "Power & inputs", False), ("timing", "Timing", True),
-                   ("search", "Change model", True), ("advanced", "Advanced", True))
+DEVICE_SECTIONS = (("identity", later("Device"), False), ("commands", later("Commands"), False),
+                   ("screen", later("Screen"), False),
+                   ("sound", later("Sound"), False), ("picture", later("Picture"), False),
+                   ("inputs", later("Power & inputs"), False), ("timing", later("Timing"), True),
+                   ("search", later("Change model"), True), ("advanced", later("Advanced"), True))
 
 
 class DeviceEditor(SectionDialog):
     def __init__(self, templates, parent=None, existing=None, project=None,
                  source_preferences=None):
-        super().__init__("Edit Device", parent)
+        super().__init__(tr("Edit Device"), parent)
         self._loaded = copy.deepcopy(existing or {})     # as the project file has it
         existing = _portable_if_possible(existing)
         self.project = project
@@ -77,7 +78,7 @@ class DeviceEditor(SectionDialog):
                  **self.layout_pages}
         for name, label, seldom in DEVICE_SECTIONS:
             if name in pages and name in self.profile.device_pages:
-                self.add_section(name, label, pages[name], seldom=seldom)
+                self.add_section(name, translated(label), pages[name], seldom=seldom)
 
         self.page_search.template_selected.connect(self._on_template_selected)
         self.page_search.selection_cleared.connect(self._on_model_given_up)
@@ -108,8 +109,9 @@ class DeviceEditor(SectionDialog):
         self.page_identity.refresh_protocol()
 
     def _on_template_selected(self, t):
-        if not device_own_work.may_replace(self, self._filled, f"Changing to {_named(t)}",
-                                           f"Change to {_named(t)}"):
+        if not device_own_work.may_replace(self, self._filled,
+                tr("Changing to {model} throws these changes away, and they cannot be brought "
+                   "back.", model=_named(t)), tr("Change to {model}", model=_named(t))):
             self.page_search.keep()
             return
         # Picking a model here replaces the device. Remembering which one is the whole
@@ -124,8 +126,9 @@ class DeviceEditor(SectionDialog):
         name and IR output are the owner's, as they are when a model is picked."""
         if self._loaded_tpl is None:
             return
-        if not device_own_work.may_replace(self, self._filled, "Going back to the old model",
-                                           "Go back"):
+        if not device_own_work.may_replace(self, self._filled,
+                tr("Going back to the old model throws these changes away, and they cannot be "
+                   "brought back."), tr("Go back")):
             self.page_search.keep()
             return
         self._loaded_tpl = None
@@ -207,7 +210,7 @@ class DeviceEditor(SectionDialog):
         problem = self.page_inputs.problem()
         if problem:
             self.show_section("inputs")
-            QMessageBox.warning(self, "Inputs", problem)
+            QMessageBox.warning(self, tr("Inputs"), problem)
             return
         try:
             spec = self._collect()
@@ -225,27 +228,30 @@ class DeviceEditor(SectionDialog):
             listed = "\n".join(
                 [f"  {cmd} - {where}"
                  for cmd, places in sorted(lost.items()) for where in places]
-                + [f"  input {name} - {where}"
+                + ["  " + tr("input {name} - {where}", name=name, where=where)
                    for name, places in sorted(inputs.items()) for where in places])
             if self._loaded_tpl:
-                title = "Some commands in use are not in this model"
-                intro = (f"{self._loaded_tpl.get('model') or 'The new model'} has no "
-                         "equivalent of these commands, which the project uses:")
+                title = tr("Some commands in use are not in this model")
+                intro = tr("{model} has no equivalent of these commands, which the project uses:",
+                           model=self._loaded_tpl.get("model") or tr("The new model"))
             else:
-                what = " and ".join(word for word, found in (("commands", lost),
-                                                            ("inputs", inputs)) if found)
-                title = f"Some removed {what} are in use"
-                intro = f"These {what} are removed, and the project still uses them:"
+                title = (tr("Some removed commands and inputs are in use") if lost and inputs
+                         else tr("Some removed commands are in use") if lost
+                         else tr("Some removed inputs are in use"))
+                intro = (tr("These commands and inputs are removed, and the project still uses "
+                            "them:") if lost and inputs else
+                         tr("These commands are removed, and the project still uses them:") if lost
+                         else tr("These inputs are removed, and the project still uses them:"))
             defaulted = self._keys_defaulted()
-            back = (f" {defaulted} key{'s' if defaulted != 1 else ''} "
-                    f"{'go' if defaulted != 1 else 'goes'} back to "
-                    f"{'their defaults' if defaulted != 1 else 'its default'}."
+            back = (" " + trn("{n} key goes back to its default.",
+                              "{n} keys go back to their defaults.", defaulted)
                     if defaulted else "")
             answer = QMessageBox.warning(
                 self, title,
-                f"{intro}\n\n{listed}\n\nSaving takes each of them out of the places "
-                "listed: a step or a favourite goes, a screen button leaves its place "
-                f"empty.{back}\n\nSave anyway?",
+                f"{intro}\n\n{listed}\n\n"
+                + tr("Saving takes each of them out of the places listed: a step or a favourite "
+                     "goes, a screen button leaves its place empty.") + back
+                + "\n\n" + tr("Save anyway?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             if answer != QMessageBox.StandardButton.Yes:

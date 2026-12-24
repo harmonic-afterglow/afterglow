@@ -6,7 +6,7 @@ from __future__ import annotations
 
 def _box():
     from afterglow.gui.widgets import _SuggestBox
-    box = _SuggestBox(none_found='No model number has "{}" in it.')
+    box = _SuggestBox(none_found='No model number has "{text}" in it.')
     box.show()
     return box
 

@@ -1,6 +1,7 @@
 """Why a device was not saved, said the same way by the wizard and the editor."""
 import logging
 
+from ..i18n import tr
 from ..qt.QtWidgets import QMessageBox
 
 from .. import problems
@@ -12,7 +13,7 @@ def _cannot_save(parent, problem) -> None:
     anything else is said by problems.explain, with the report offered for a fault."""
     if isinstance(problem, problems.Problem):
         logging.getLogger(__name__).info("device not saved: %s", problem)
-        QMessageBox.warning(parent, "The device was not saved", str(problem))
+        QMessageBox.warning(parent, tr("The device was not saved"), str(problem))
         return
     from .problem_box import report
-    report(parent, "The device was not saved", problem, "device")
+    report(parent, tr("The device was not saved"), problem, "device")

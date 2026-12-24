@@ -8,6 +8,7 @@ catalogue is opened, and fetched from, only once the page is on screen.
 import logging
 from collections import Counter
 
+from ..i18n import later, tr, trn
 from ..qt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox, QTableWidget,
     QTableWidgetItem, QAbstractItemView, QWizardPage
@@ -33,16 +34,16 @@ class SearchPage(QWizardPage):
         # are opened for the project's remote rather than for whichever is default.
         self._profile = remote if remote is not None else remotes.default()
         if replacing:
-            self.setTitle("Change model")
+            self.setTitle(tr("Change model"))
             self.setSubTitle(
-                "Only for a device that was added as the wrong model. Picking another "
-                "model replaces this device's commands, power, inputs and timing with "
-                "that model's; its name stays, and activities go on using it.")
+                tr("Only for a device that was added as the wrong model. Picking another model "
+                   "replaces this device's commands, power, inputs and timing with that model's; "
+                   "its name stays, and activities go on using it."))
         else:
-            self.setTitle("Find your device")
+            self.setTitle(tr("Find your device"))
             self.setSubTitle(
-                "Type the manufacturer, then pick the model. Its commands, power, "
-                "inputs and timing come with it.")
+                tr("Type the manufacturer, then pick the model. Its commands, power, inputs and "
+                   "timing come with it."))
         self._local_repo_index = build_repo_index(templates)
         self._repo_index = self._local_repo_index
         self._external_repo_indexes = {}
@@ -82,31 +83,31 @@ class SearchPage(QWizardPage):
 
         # Search-by selector
         row = QHBoxLayout()
-        row.addWidget(QLabel("Search by:"))
+        row.addWidget(QLabel(tr("Search by:")))
         self.search_type = QComboBox()
         # "All" first, and selected by default: someone adding a device knows the make
         # and model, not which catalogue happens to hold it. The individual sources stay
         # for narrowing a search that returns too much.
-        self.search_type.addItem("All sources", "all")
+        self.search_type.addItem(tr("All sources"), "all")
         if self._sources.local_devices:
-            self.search_type.addItem("Local devices - Device Model", "device")
+            self.search_type.addItem(tr("Local devices - Device Model"), "device")
         if self._sources.logitech_online:
             self.search_type.addItem(
-                "Logitech Harmony database - Online", "logitech_online")
+                tr("Logitech Harmony database - Online"), "logitech_online")
         if self._sources.flipper_irdb_online:
-            self.search_type.addItem("Flipper-IRDB - Online", "flipper_irdb_online")
+            self.search_type.addItem(tr("Flipper-IRDB - Online"), "flipper_irdb_online")
         if self._sources.irdb_online:
-            self.search_type.addItem("IRDB - Online", "irdb_online")
+            self.search_type.addItem(tr("IRDB - Online"), "irdb_online")
         for number, repository in enumerate(self._sources.external_repositories):
             if repository.enabled:
                 self.search_type.addItem(
-                    f"Afterglow database - {repository.name}",
+                    tr("Afterglow database - {name}", name=repository.name),
                     f"afterglow_external:{number}")
         # The third answer to "how do I find this device?" is that you cannot - it is
         # not in the library. Learning belongs here, next to the other two ways of
         # identifying a device, rather than as a separate button somewhere else.
         if self._profile.can("ir_learning"):
-            self.search_type.addItem("Not listed - learn from its own remote", "learn")
+            self.search_type.addItem(tr("Not listed - learn from its own remote"), "learn")
         self.search_type.setFixedWidth(390)
         self.search_type.currentIndexChanged.connect(self._on_search_type_changed)
         row.addWidget(self.search_type)
@@ -119,7 +120,7 @@ class SearchPage(QWizardPage):
         chips_layout.setContentsMargins(0, 0, 0, 0)
         chips_layout.setSpacing(6)
         chips_layout.addWidget(
-            QLabel("Searching:")
+            QLabel(tr("Searching:"))
         )
         for i in range(1, self.search_type.count()):
             data = self.search_type.itemData(i)
@@ -137,11 +138,11 @@ class SearchPage(QWizardPage):
         layout.addWidget(self._sources_chips_widget)
 
         # Manufacturer
-        self._mfr_label = bold("Manufacturer")
+        self._mfr_label = bold(tr("Manufacturer"))
         layout.addWidget(self._mfr_label)
         self._mfr_box = _SuggestBox(
-            "e.g. Samsung, Yamaha, Eurolan...",
-            none_found="No manufacturer called \"{}\" in this source.")
+            tr("e.g. Samsung, Yamaha, Eurolan..."),
+            none_found=later("No manufacturer called \"{text}\" in this source."))
         self._mfr_box.set_choices(sorted(self._repo_index.keys()))
         self._mfr_box.item_chosen.connect(self._on_mfr_chosen)
         self._mfr_box.edit.textChanged.connect(self._on_mfr_typed)
@@ -152,14 +153,14 @@ class SearchPage(QWizardPage):
         ml = QVBoxLayout(self._model_section)
         ml.setContentsMargins(0, 0, 0, 0)
         ml.setSpacing(4)
-        ml.addWidget(bold("Model"))
+        ml.addWidget(bold(tr("Model")))
         # The catalogues list a model by its number: "Bravia" finds none of Sony's
         # 20,006, "XR80" finds the Bravia 8 II.
         self._model_box = _SuggestBox(
-            "The model number, e.g. QE55S90D, HTR-5630...",
-            none_found="No model number has \"{}\" in it. Models are listed by their "
-                       "number, not a series name: it is on a label on the back of "
-                       "the device, or on its box.")
+            tr("The model number, e.g. QE55S90D, HTR-5630..."),
+            none_found=later("No model number has \"{text}\" in it. Models are listed by their "
+                             "number, not a series name: it is on a label on the back of the "
+                             "device, or on its box."))
         self._model_box.item_chosen.connect(self._on_model_chosen)
         self._model_box.edit.textChanged.connect(self._on_model_typed)
         ml.addWidget(self._model_box)
@@ -177,14 +178,14 @@ class SearchPage(QWizardPage):
         # A catalogue model listed without any codes is still a make, model and type:
         # this takes it to learning instead of leaving the user with a refusal.
         self._learn_instead = None
-        self._learn_instead_btn = QPushButton("Learn its commands")
+        self._learn_instead_btn = QPushButton(tr("Learn its commands"))
         self._learn_instead_btn.clicked.connect(self._learn_listed_model)
         self._learn_instead_btn.setVisible(False)
         layout.addWidget(self._learn_instead_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
         self._capabilities = QTableWidget(0, 3)
         self._capabilities.setHorizontalHeaderLabels(
-            ["Command", "Source conversion", self._profile.model])
+            [tr("Command"), tr("Source conversion"), self._profile.model])
         self._capabilities.horizontalHeader().setStretchLastSection(True)
         self._capabilities.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._capabilities.setSelectionBehavior(
@@ -195,12 +196,10 @@ class SearchPage(QWizardPage):
 
         # Shown instead of the search boxes when the device is not in the library.
         self._learn_note = QLabel(
-            "This device will be built from codes captured off its own remote.\n\n"
-            "Click Next, name it, then use "
-            "'Learn from remote...' on the Commands page: hold the "
-            "original remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and "
-            "press each key you want."
-            "\n\nThe remote must be plugged in and connected.")
+            tr("This device will be built from codes captured off its own remote.\n\nClick Next, "
+               "name it, then use 'Learn from remote...' on the Commands page: hold the original "
+               "remote 5 to 10 cm (2 to 4 inches) from the front of the Harmony and press each key "
+               "you want.\n\nThe remote must be plugged in and connected."))
         self._learn_note.setWordWrap(True)
         self._learn_note.setVisible(False)
         layout.addWidget(self._learn_note)
@@ -272,13 +271,13 @@ class SearchPage(QWizardPage):
     def _go_back_to_held(self):
         if self._replacing:
             self._about_choice = True
-            self._say("The device was left as it is.", "done")
+            self._say(tr("The device was left as it is."), "done")
             self._say_still_changed()
             return
         if self.search_type.currentIndex() != self._held_source:
             self.search_type.setCurrentIndex(self._held_source)
         self._about_choice = True
-        self._say("Your changes are kept - click Next to go on with them.", "done")
+        self._say(tr("Your changes are kept - click Next to go on with them."), "done")
         self._set_chosen(True)
 
     def _say(self, text, kind):
@@ -291,7 +290,8 @@ class SearchPage(QWizardPage):
         """In the editor, where Save is always there: which model it would save."""
         if self._replacing and self._held is not None:
             self._about_choice = True
-            self._say(f"This device is still being changed to {_named(self._held)}.", "warning")
+            self._say(tr("This device is still being changed to {model}.",
+                         model=_named(self._held)), "warning")
 
     def _brings_nothing(self):
         """The model picked has no codes, or they could not be fetched. Adding, Next is
@@ -302,9 +302,10 @@ class SearchPage(QWizardPage):
         why = self._status_lbl.text()
         if self._offer(None):
             self._held, self._held_learning = None, False
-            self._say(f"{why} The device keeps the model it had.", "error")
+            self._say(why + " " + tr("The device keeps the model it had."), "error")
         else:
-            self._say(f"{why} This device is still being changed to {_named(self._held)}.",
+            self._say(why + " " + tr("This device is still being changed to {model}.",
+                                     model=_named(self._held)),
                       "error")
 
     def isComplete(self):
@@ -355,7 +356,7 @@ class SearchPage(QWizardPage):
                 repository = self._sources.external_repositories[number]
                 try:
                     templates = background.call(
-                        self, "Fetching the device library...",
+                        self, tr("Fetching the device library..."),
                         lambda: load_repo_templates(sync_repository(repository)))
                     self._external_repo_indexes[mode] = build_repo_index(templates)
                 except Exception as exc:          # anything at all is said, not swallowed
@@ -411,7 +412,7 @@ class SearchPage(QWizardPage):
                     return catalog
                 try:
                     self._online_catalogs[mode_key] = background.call(
-                        self, "Opening the online device catalogues...", open_and_list)
+                        self, tr("Opening the online device catalogues..."), open_and_list)
                 except Exception as exc:
                     self._source_errors[mode_key] = _said(exc)
 
@@ -475,7 +476,8 @@ class SearchPage(QWizardPage):
                 for model in unique_models:
                     display = base = model.name
                     if repeated[model.name] > 1:
-                        display = base = f"{model.name} - catalogue {model.global_device_id}"
+                        display = base = tr("{model} - catalogue {number}", model=model.name,
+                                            number=model.global_device_id)
                     number = 2
                     while display in names or display in all_choices:
                         display, number = f"{base} ({number})", number + 1
@@ -506,7 +508,8 @@ class SearchPage(QWizardPage):
         for model in models:
             display = base = model.name
             if repeated[model.name] > 1:
-                display = base = f"{model.name} - catalogue {model.global_device_id}"
+                display = base = tr("{model} - catalogue {number}", model=model.name,
+                                    number=model.global_device_id)
             number = 2
             while display in names:
                 display, number = f"{base} ({number})", number + 1
@@ -527,7 +530,7 @@ class SearchPage(QWizardPage):
                 except LookupError:
                     continue
                 try:
-                    background.call(self, f"Fetching {m_obj.name}'s devices...",
+                    background.call(self, tr("Fetching {maker}'s devices...", maker=m_obj.name),
                                     lambda cat=cat, name=m_obj.name:
                                     cat.models(name, limit=1))
                 except Exception as exc:
@@ -562,7 +565,7 @@ class SearchPage(QWizardPage):
                 return
             try:
                 matched = self._archive.manufacturer(mfr).name
-                background.call(self, f"Fetching {matched}'s devices...",
+                background.call(self, tr("Fetching {maker}'s devices...", maker=matched),
                                 lambda: self._archive.models(matched, limit=1))
                 if asked != self._asked:
                     return
@@ -651,7 +654,7 @@ class SearchPage(QWizardPage):
                 catalog = openers[mode]()
                 return catalog, catalog.manufacturers(limit=100_000)
             archive, manufacturers = background.call(
-                self, "Opening the online device catalogue...", open_and_list)
+                self, tr("Opening the online device catalogue..."), open_and_list)
         except Exception as exc:
             logging.getLogger(__name__).warning("opening the IR database: %s", exc)
             if asked != self._source_asked:
@@ -683,7 +686,7 @@ class SearchPage(QWizardPage):
             return
         asked = self._asked
         try:
-            result = background.call(self, f"Fetching {model.name}'s commands...",
+            result = background.call(self, tr("Fetching {model}'s commands...", model=model.name),
                                      lambda: cat.materialize(model))
             from .. import device_json
             template = device_json.to_project_device(result["template"], device_id="")
@@ -709,8 +712,10 @@ class SearchPage(QWizardPage):
         self._show_capabilities(result)
         counts = result["counts"]
         self._status_lbl.setText(
-            f"SUCCESS: {project_devices.make_and_model(model.manufacturer, model.name)}: {counts['supported']} of "
-            f"{counts['source']} commands are faithful on {self._profile.model} - click Next")
+            tr("SUCCESS: {device}: {supported} of {all} commands are faithful on {remote} - click "
+               "Next",
+               device=project_devices.make_and_model(model.manufacturer, model.name),
+               supported=counts["supported"], all=counts["source"], remote=self._profile.model))
         self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._set_chosen(True)
@@ -722,10 +727,10 @@ class SearchPage(QWizardPage):
         name = project_devices.make_and_model(model.manufacturer, model.name)
         learnable = self.search_type.findData("learn") >= 0
         self._status_lbl.setText(
-            f"{name} is in this database without any codes. "
-            + ("Click 'Learn its commands' to add it and learn them from its own "
-               "remote, or choose another model." if learnable
-               else "Choose another model."))
+            tr("{model} is in this database without any codes.", model=name) + " "
+            + (tr("Click 'Learn its commands' to add it and learn them from its own remote, or "
+                  "choose another model.") if learnable
+               else tr("Choose another model.")))
         self._status_lbl.setStyleSheet(log_style.text_colour("error", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
@@ -754,7 +759,7 @@ class SearchPage(QWizardPage):
             for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 if column == 2 and not command["supported"]:
-                    item.setToolTip("Excluded from the materialized device")
+                    item.setToolTip(tr("Excluded from the materialized device"))
                 self._capabilities.setItem(row, column, item)
         self._capabilities.resizeColumnsToContents()
         self._capabilities.horizontalHeader().setStretchLastSection(True)
@@ -764,7 +769,8 @@ class SearchPage(QWizardPage):
         self._about_choice = True
         name = t.get("_template_name") or t.get("label", "?")
         ncmds = len(t.get("commands", []))
-        self._status_lbl.setText(f"SUCCESS: {name} ({ncmds} commands) - click Next to continue")
+        self._status_lbl.setText(trn("SUCCESS: {device} ({n} commands) - click Next to continue",
+                                     ncmds, device=name))
         self._status_lbl.setStyleSheet(log_style.text_colour("done", self._status_lbl))
         self._status_lbl.setVisible(True)
         self._capabilities.setVisible(False)
@@ -774,7 +780,7 @@ class SearchPage(QWizardPage):
 
 def _named(template: dict) -> str:
     return (project_devices.make_and_model(template.get("mfr"), template.get("model"))
-            or template.get("label") or "another model")
+            or template.get("label") or tr("another model"))
 
 
 def _said(exc, doing: str = "lookup") -> str:

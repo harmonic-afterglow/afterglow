@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 
+from ..i18n import tr, trn
 from ..qt.QtCore import QSettings, Qt
 from ..qt.QtWidgets import (
     QAbstractItemView,
@@ -91,74 +92,76 @@ def _boolean(value) -> bool:
     return bool(value)
 
 
+def _manufacturers(n: int) -> str:
+    return trn("The online source contains {n:,} manufacturers.", n)
+
+
 class SourceSettingsDialog(QDialog):
     """Enable the private library and remote device catalogues."""
 
     def __init__(self, preferences: SourcePreferences, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Device Sources")
+        self.setWindowTitle(tr("Device Sources"))
         self.resize(680, 650)
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Choose where Add Device may search. Selected devices are copied into "
-            "the project.")
+            tr("Choose where Add Device may search. Selected devices are copied into the project."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self.local = QGroupBox("Local devices")
+        self.local = QGroupBox(tr("Local devices"))
         self.local.setCheckable(True)
         self.local.setChecked(preferences.local_devices)
         local_layout = QVBoxLayout(self.local)
-        local_layout.addWidget(QLabel("Devices dumped, learned, or saved by you."))
+        local_layout.addWidget(QLabel(tr("Devices dumped, learned, or saved by you.")))
         layout.addWidget(self.local)
 
-        self.online = QGroupBox("Logitech Harmony IR database (online)")
+        self.online = QGroupBox(tr("Logitech Harmony IR database (online)"))
         self.online.setCheckable(True)
         self.online.setChecked(preferences.logitech_online)
         online_layout = QVBoxLayout(self.online)
         online_layout.addWidget(QLabel(
-            "Device definitions dumped from Logitech's former Harmony servers."))
-        test_online = QPushButton("Test online source")
+            tr("Device definitions dumped from Logitech's former Harmony servers.")))
+        test_online = QPushButton(tr("Test online source"))
         test_online.clicked.connect(self._test_online)
         online_layout.addWidget(test_online, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.online)
 
-        self.flipper_irdb = QGroupBox("Flipper-IRDB (online)")
+        self.flipper_irdb = QGroupBox(tr("Flipper-IRDB (online)"))
         self.flipper_irdb.setCheckable(True)
         self.flipper_irdb.setChecked(preferences.flipper_irdb_online)
         flipper_layout = QVBoxLayout(self.flipper_irdb)
         flipper_layout.addWidget(QLabel(
-            "Community-maintained Flipper Zero infrared remote files."))
-        test_flipper = QPushButton("Test online source")
+            tr("Community-maintained Flipper Zero infrared remote files.")))
+        test_flipper = QPushButton(tr("Test online source"))
         test_flipper.clicked.connect(self._test_flipper)
         flipper_layout.addWidget(test_flipper, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.flipper_irdb)
 
-        self.irdb = QGroupBox("IRDB (online)")
+        self.irdb = QGroupBox(tr("IRDB (online)"))
         self.irdb.setCheckable(True)
         self.irdb.setChecked(preferences.irdb_online)
         irdb_layout = QVBoxLayout(self.irdb)
         irdb_layout.addWidget(QLabel(
-            "Crowd-sourced protocol, device, and function infrared codes."))
+            tr("Crowd-sourced protocol, device, and function infrared codes.")))
         # The notice IRDB's licence asks every product that reads it to carry.
         notice = QLabel(
-            "Contains/accesses irdb by Simon Peter and contributors, used under "
-            "permission. For licensing details and for information on how to contribute "
-            'to the database, see <a href="https://github.com/probonopd/irdb">'
-            "https://github.com/probonopd/irdb</a>")
+            tr("Contains/accesses irdb by Simon Peter and contributors, used under permission. For "
+               "licensing details and for information on how to contribute to the database, see <a "
+               "href=\"https://github.com/probonopd/irdb\">https://github.com/probonopd/irdb</a>"))
         notice.setWordWrap(True)
         notice.setOpenExternalLinks(True)
         irdb_layout.addWidget(notice)
-        test_irdb = QPushButton("Test online source")
+        test_irdb = QPushButton(tr("Test online source"))
         test_irdb.clicked.connect(self._test_irdb)
         irdb_layout.addWidget(test_irdb, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.irdb)
 
-        external = QGroupBox("External Afterglow databases")
+        external = QGroupBox(tr("External Afterglow databases"))
         external_layout = QVBoxLayout(external)
         external_layout.addWidget(QLabel(
-            "Afterglow device databases hosted as Git repositories."))
+            tr("Afterglow device databases hosted as Git repositories.")))
         self.repositories = QListWidget()
         self.repositories.setSelectionMode(
             QAbstractItemView.SelectionMode.SingleSelection)
@@ -166,11 +169,11 @@ class SourceSettingsDialog(QDialog):
             self._append_repository(repository)
         external_layout.addWidget(self.repositories)
         repository_buttons = QHBoxLayout()
-        add_repository = QPushButton("Add repository...")
+        add_repository = QPushButton(tr("Add repository..."))
         add_repository.clicked.connect(self._add_repository)
-        remove_repository = QPushButton("Remove")
+        remove_repository = QPushButton(tr("Remove"))
         remove_repository.clicked.connect(self._remove_repository)
-        test_repository = QPushButton("Test selected")
+        test_repository = QPushButton(tr("Test selected"))
         test_repository.clicked.connect(self._test_repository)
         repository_buttons.addWidget(add_repository)
         repository_buttons.addWidget(remove_repository)
@@ -215,14 +218,14 @@ class SourceSettingsDialog(QDialog):
 
     def _add_repository(self):
         selected, accepted = QInputDialog.getText(
-            self, "Add Afterglow Database", "HTTPS Git repository URL:")
+            self, tr("Add Afterglow Database"), tr("HTTPS Git repository URL:"))
         if not accepted or not selected.strip():
             return
         repository = ExternalRepository(selected)
         try:
             repository.validate()
         except ValueError as exc:
-            QMessageBox.warning(self, "Invalid Repository", str(exc))
+            QMessageBox.warning(self, tr("Invalid Repository"), str(exc))
             return
         existing = {self._repository_at(row).normalized_url
                     for row in range(self.repositories.count())}
@@ -239,14 +242,14 @@ class SourceSettingsDialog(QDialog):
             for repository in self.preferences().external_repositories:
                 repository.validate()
         except ValueError as exc:
-            QMessageBox.warning(self, "Invalid Repository", str(exc))
+            QMessageBox.warning(self, tr("Invalid Repository"), str(exc))
             return
         self.accept()
 
     def _test_repository(self):
         row = self.repositories.currentRow()
         if row < 0:
-            QMessageBox.information(self, "Select Repository", "Select a repository first.")
+            QMessageBox.information(self, tr("Select Repository"), tr("Select a repository first."))
             return
         repository = self._repository_at(row)
 
@@ -254,36 +257,37 @@ class SourceSettingsDialog(QDialog):
             from .widgets import load_repo_templates
             return load_repo_templates(sync_repository(repository))
 
-        self._test_source(open_repository, "repository", count_label="devices")
+        self._test_source(
+            open_repository, tr("Testing the repository..."),
+            lambda n: trn("The repository contains {n:,} devices.", n))
 
     def _test_online(self):
         self._test_source(
             lambda: online_logitech_catalog().manufacturers(limit=100_000),
-            "online source", count_label="manufacturers")
+            tr("Testing the online source..."), _manufacturers)
 
     def _test_flipper(self):
         from ..public_ir_sources import FlipperIrdbCatalog
         self._test_source(
             lambda: FlipperIrdbCatalog().manufacturers(limit=100_000),
-            "online source", count_label="manufacturers")
+            tr("Testing the online source..."), _manufacturers)
 
     def _test_irdb(self):
         from ..public_ir_sources import IrdbCatalog
         self._test_source(
             lambda: IrdbCatalog().manufacturers(limit=100_000),
-            "online source", count_label="manufacturers")
+            tr("Testing the online source..."), _manufacturers)
 
-    def _test_source(self, opener, label: str, *, count_label: str):
+    def _test_source(self, opener, doing: str, found):
         from . import background
 
         try:
-            records = background.call(self, f"Testing the {label}...", opener)
+            records = background.call(self, doing, opener)
         except background.Cancelled:
             return
         except (OSError, ValueError) as exc:
             from . import problem_box
-            problem_box.report(self, "Source Unavailable", exc, "lookup")
+            problem_box.report(self, tr("Source Unavailable"), exc, "lookup")
         else:
             QMessageBox.information(
-                self, "Source Ready",
-                f"The {label} contains {len(records):,} {count_label}.")
+                self, tr("Source Ready"), found(len(records)))

@@ -1,4 +1,5 @@
 """Add a device: find it, name it, and learn its commands when no database has it."""
+from ..i18n import tr, trn
 from .. import remotes
 from . import device_own_work
 from .device_commands import CommandsPage
@@ -25,7 +26,7 @@ class DeviceWizard(StepWizard):
 
     def __init__(self, templates, parent=None, existing=None, project=None,
                  taken_ids=None, source_preferences=None):
-        super().__init__("Add Device" if not existing else "Edit Device", parent)
+        super().__init__(tr("Add Device") if not existing else tr("Edit Device"), parent)
         existing = _portable_if_possible(existing)
         self.project = project
         self._taken_ids = list(
@@ -54,8 +55,8 @@ class DeviceWizard(StepWizard):
         # commands for a learned device. The others are still built and filled from the
         # model, so collecting from them hands back exactly what the model said.
         self._page_ids = {}
-        for name, label in (("search", "Find it"), ("identity", "Name it"),
-                            ("commands", "Learn its commands")):
+        for name, label in (("search", tr("Find it")), ("identity", tr("Name it")),
+                            ("commands", tr("Learn its commands"))):
             if name in self.profile.device_pages:
                 self._page_ids[name] = self.add_step(label, self._pages()[name])
         # On the naming page the model's details are already settled; what it brings is
@@ -98,7 +99,9 @@ class DeviceWizard(StepWizard):
         return [row[0] for row in self.page_cmds.get_commands() if row and row[0]]
 
     def _on_template_selected(self, t):
-        if not self._may_replace(f"Going on with {_named(t)}", f"Use {_named(t)}"):
+        if not self._may_replace(
+                tr("Going on with {model} throws these changes away, and they cannot be brought "
+                   "back.", model=_named(t)), tr("Use {model}", model=_named(t))):
             return
         t = _portable_if_possible(t)
         self._loaded_tpl = t
@@ -125,7 +128,9 @@ class DeviceWizard(StepWizard):
     def _on_selection_cleared(self):
         """A device no source has, to be learned: the pages a model filled go back to how
         they opened, so nothing of it reaches the device added in the end."""
-        if not self._may_replace("Starting a device that is not listed", "Start a new device"):
+        if not self._may_replace(
+                tr("Starting a device that is not listed throws these changes away, and they "
+                   "cannot be brought back."), tr("Start a new device")):
             return
         blank = self._existing
         self._loaded_tpl = None
@@ -188,14 +193,14 @@ class DeviceWizard(StepWizard):
 def _summary(device: dict) -> str:
     """What a model brings with it, in a line: so adding a device says what it got
     without showing every page it came with."""
-    parts = [f"{len(device.get('commands') or [])} commands"]
+    parts = [trn("{n} commands", len(device.get("commands") or []))]
     if device.get("power_on_cmd") and device.get("power_off_cmd"):
-        parts.append("power on and off")
+        parts.append(tr("power on and off"))
     elif device.get("power_cmd") or device.get("power_on_cmd"):
-        parts.append("a power toggle")
+        parts.append(tr("a power toggle"))
     inputs = device.get("inputs") or []
     cycle = (device.get("input_cycle") or {}).get("values") or []
     if inputs or cycle:
-        parts.append(f"{len(inputs) or len(cycle)} inputs")
-    return ("Comes with " + ", ".join(parts) + ". Any of it can be changed later "
-            "with Edit.")
+        parts.append(trn("{n} inputs", len(inputs) or len(cycle)))
+    return tr("Comes with {what}. Any of it can be changed later with Edit.",
+              what=", ".join(parts))
