@@ -14,6 +14,7 @@ English is written where it is used, and is what the translator sees:
     trc("a button", "Open")                           the same English, two meanings
     later("Not saved yet")                            a text in a table, made at import;
     translated(TABLE[key])                            translated when it is shown
+    listed(names), either(names)                      "A, B and C", "A, B or C"
     # tr: about 12 letters fit                        a note for the translator, on the
                                                       line above
 
@@ -22,8 +23,9 @@ and in endings. Only a literal can be marked, since `tools/window_pot.py` reads 
 for the list a translator works from (`locale/afterglow.pot`); see `locale/README.md`.
 
 Text that is stored, compared or looked up is not marked: a project file, a command's name
-and the log are the same in every language. Without a translation, and for whatever one
-lacks, the English stands.
+and the log are the same in every language. A line that is both shown and logged is marked,
+and the log puts it back in English (`in_english`). Without a translation, and for whatever
+one lacks, the English stands.
 
 Nothing here needs Qt: a build and the command line say problems too. `gui/language.py`
 chooses the language and hands its catalogue to `use`.
@@ -47,6 +49,9 @@ _CODE = re.compile(r"[a-z]{2,3}(_[A-Za-z0-9]{2,8})*")
 LOG = logging.getLogger("afterglow")
 
 _catalogue: po.Catalogue | None = None
+_source: Path | None = None                # the file it was read from
+_english: dict[str, str] = {}              # {what was shown: the same in English}
+REMEMBERED = 5000
 
 
 @lru_cache(maxsize=None)
@@ -59,13 +64,49 @@ def fields(text: str) -> frozenset | None:
         return None
 
 
-def _filled(english: str, found: str | None, values: dict) -> str:
+def _filled(english: str, found: str | None, values: dict, same=None) -> str:
     """The translation with `values` put in, or the English: for a text not translated,
-    and for one whose placeholders are not the English's, which would show braces or stop
-    the window."""
-    if found and (not values or fields(found) == fields(english)):
-        return found.format(**values) if values else found
-    return english.format(**values) if values else english
+    and for one that cannot be filled in as the English is - other placeholders, or a
+    format its value does not take - which would show braces or stop the window."""
+    plain = english.format(**values) if values else english
+    said = plain
+    if found and not values:
+        said = found
+    elif found and fields(found) in (same or (fields(english),)):
+        try:
+            said = found.format(**values)
+        except Exception as exc:                 # whatever a wrong format can raise
+            LOG.warning("a translation cannot be filled in: %r: %s", found, exc)
+    if _catalogue is not None:
+        _remember(said, english, values)
+    return said
+
+
+def _remember(said: str, english: str, values: dict) -> None:
+    """Keep what `said` is in English, for the log. Not a single word: one in a log line
+    may as well be a name the person gave something."""
+    if values:
+        english = english.format(**{name: in_english(value) if isinstance(value, str)
+                                    else value for name, value in values.items()})
+    if said == english or " " not in english.strip():
+        return
+    _english.pop(said, None)
+    _english[said] = english
+    if len(_english) > REMEMBERED:
+        del _english[next(iter(_english))]
+
+
+def in_english(text: str) -> str:
+    """`text` with every text shown lately in the window's language as the English has it.
+    The log and a problem report are read by whoever helps, so they are always English
+    (`applog`); nothing that writes a line there has to think of it."""
+    if not _english or not text:
+        return text
+    if text in _english:
+        return _english[text]
+    for said in sorted((said for said in list(_english) if said in text), key=len, reverse=True):
+        text = text.replace(said, _english[said])
+    return text
 
 
 def _found(context: str | None, text: str, n: int | None = None) -> str | None:
@@ -88,11 +129,8 @@ def trn(one: str, many, n: int | None = None, /, **values) -> str:
     text, trn(text, n), the English says one and many alike - "{n} key(s)"."""
     if n is None:
         many, n = one, many
-    english = one if n == 1 else many
-    found = _found(None, one, n)
-    if found and fields(found) not in (fields(one), fields(many)):
-        found = None
-    return (found or english).format(n=n, **values)
+    return _filled(one if n == 1 else many, _found(None, one, n), {"n": n, **values},
+                   (fields(one), fields(many)))
 
 
 def later(text: str, /) -> str:
@@ -104,7 +142,21 @@ def later(text: str, /) -> str:
 def translated(text: str, context: str | None = None, /, **values) -> str:
     """A text marked with `later`, or one the profiles hold (`context` says what it is),
     translated now."""
+    if not text:
+        return text                  # an empty one is a catalogue's own header
     return _filled(text, _found(context, text), values)
+
+
+def listed(names) -> str:
+    """Names one after another: "A", "A and B", "A, B and C"."""
+    *others, last = names
+    return tr("{others} and {last}", others=", ".join(others), last=last) if others else last
+
+
+def either(names) -> str:
+    """A choice of names: "A", "A or B", "A, B or C"."""
+    *others, last = names
+    return tr("{others} or {last}", others=", ".join(others), last=last) if others else last
 
 
 # which languages there are
@@ -141,13 +193,25 @@ def load(code: str) -> po.Catalogue | None:
     """The catalogue of `code`, or None: English, no such language, or a file that cannot
     be read, which is logged and must not keep the window from opening."""
     path = translations().get(code)
-    if path is None:
-        return None
+    return read(path) if path is not None else None
+
+
+def read(path) -> po.Catalogue | None:
+    """The catalogue in the file `path`; None, logged, where it cannot be read."""
+    global _source
     try:
-        return po.parse(path.read_text("utf-8"))
+        found = po.parse(Path(path).read_text("utf-8"))
+        _source = Path(path)
+        return found
     except (OSError, ValueError) as exc:
         LOG.warning("the window stays in English: %s: %s", path, exc)
         return None
+
+
+def source() -> Path | None:
+    """The file the language shown was read from; None in English. For the part of
+    Afterglow that runs on its own, as administrator, and says what it did."""
+    return _source if _catalogue is not None else None
 
 
 def use(catalogue: po.Catalogue | None) -> None:
@@ -155,3 +219,4 @@ def use(catalogue: po.Catalogue | None) -> None:
     once at start: a window already drawn keeps its words."""
     global _catalogue
     _catalogue = catalogue
+    _english.clear()

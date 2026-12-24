@@ -15,12 +15,19 @@ import sys
 import threading
 from pathlib import Path
 
-from . import paths
+from . import i18n, paths
 
 LOG = logging.getLogger("afterglow")
 NAME = "afterglow.log"
 CRASH_NAME = "afterglow-crash.txt"
 _crash_file = None
+
+
+class InEnglish(logging.Formatter):
+    """A line as the log has it: in English, whatever language the window shows it in,
+    its traceback's message included."""
+    def format(self, record):
+        return i18n.in_english(super().format(record))
 
 
 def path() -> Path:
@@ -33,7 +40,7 @@ def setup() -> Path | None:
     if LOG.handlers:
         return path()
     LOG.setLevel(logging.INFO)
-    form = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    form = InEnglish("%(asctime)s %(levelname)s %(message)s")
     console = logging.StreamHandler()
     console.setFormatter(form)
     LOG.addHandler(console)

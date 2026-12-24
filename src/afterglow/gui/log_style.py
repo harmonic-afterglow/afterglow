@@ -21,6 +21,7 @@ inserted as plain text, never read as markup.
 """
 from __future__ import annotations
 
+from ..i18n import translated
 from .. import concord
 from ..qt.QtCore import QEvent, QObject
 from ..qt.QtGui import QColor, QFont, QPalette, QTextCharFormat, QTextCursor
@@ -69,11 +70,15 @@ def colour(kind: str, palette: QPalette) -> QColor:
 def kind_of(line: str) -> str | None:
     """The kind of one of concord's own lines (the asks while it waits for a remote, and
     the word that it is still trying), or None."""
-    if line in (concord.REPLUG_ASK, concord.REPLUG_BACK, concord.PLUG_IN_ASK) or any(
-            line.startswith(reminder.split(":")[0] + ":") for reminder in (
-                concord.REPLUG_REMIND_PLUG, concord.PLUG_IN_REMIND)):
+    if line in map(translated, (concord.REPLUG_ASK, concord.REPLUG_BACK, concord.PLUG_IN_ASK)):
         return ASK
-    if line == concord.REPLUG_HINT:
+    # a reminder is told by its words around the time left
+    if any(line.startswith(start) and line.endswith(end) for start, end in (
+            translated(reminder, left="\0").split("\0") for reminder in (
+                concord.REPLUG_REMIND_UNPLUG, concord.REPLUG_REMIND_PLUG,
+                concord.PLUG_IN_REMIND))):
+        return ASK
+    if line == translated(concord.REPLUG_HINT):
         return WARNING
     return None
 

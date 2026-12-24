@@ -18,6 +18,7 @@ from ..qt.QtWidgets import (
 
 LANGUAGE_KEY = "ui/window_language"        # a gettext code; none: the system's
 _qts_words = None                          # the translator installed for Qt's own words
+_shown = i18n.ENGLISH                      # the language applied
 
 
 def name_of(code: str) -> str:
@@ -35,6 +36,11 @@ def name_of(code: str) -> str:
 def chosen() -> str:
     """The code chosen, or "" for the system's language."""
     return str(QSettings("Afterglow", "Afterglow").value(LANGUAGE_KEY, "") or "")
+
+
+def month_name(number: int) -> str:
+    """A month as a date in the window's language has it: "24 December 2026"."""
+    return QLocale(_shown).monthName(number)
 
 
 def choose(code: str) -> None:
@@ -61,8 +67,9 @@ def apply(app, code: str | None = None) -> str:
     one chosen. Before any window is made. A language Qt has no words for keeps Qt's
     English; one written right to left turns the window round by itself."""
     code = current() if code is None else code
-    global _qts_words
+    global _qts_words, _shown
     i18n.use(i18n.load(code))
+    _shown = code
     if _qts_words is not None:
         app.removeTranslator(_qts_words)
         _qts_words = None
