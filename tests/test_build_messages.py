@@ -28,7 +28,7 @@ def test_the_shared_lowering_code_names_no_one_remote():
     from pathlib import Path
     source = Path(migrate.__file__).parent / "backends" / "_gspm" / "shared"
     for name in ("ir_lowering.py", "structures.py"):
-        code = (source / name).read_text()
+        code = (source / name).read_text(encoding="utf-8")
         raised = [line for line in code.splitlines()
                   if "Harmony One" in line and '"""' not in line
                   and ("raise" in line or line.strip().startswith(('"', 'f"')))]

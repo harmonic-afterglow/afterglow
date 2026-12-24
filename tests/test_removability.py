@@ -149,7 +149,7 @@ def _registry_literals(path: Path):
     hardcoded name, so look for the call, not the word.
     """
     registries = {"payloads", "backends"}
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
         if node.func.attr != "get":
@@ -182,7 +182,7 @@ def test_shared_code_never_resolves_a_component_by_a_hardcoded_name(path):
                          ids=lambda path: str(path.relative_to(PACKAGE)))
 def test_shared_code_never_imports_a_concrete_component(path):
     imported = set()
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):

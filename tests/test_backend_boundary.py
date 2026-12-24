@@ -25,7 +25,7 @@ MINIMAL_INTERFACE = {"tabs": ["devices", "flash"], "device_pages": ["identity", 
                      "languages": [["English", "enu"]]}
 
 def imported_modules(path: Path):
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:

@@ -15,7 +15,7 @@ PATHLIKE = {"path", "folder", "target", "exc", "e", "error", "source", "director
 
 def _messages():
     for file in sorted(GUI.glob("*.py")):
-        tree = ast.parse(file.read_text())
+        tree = ast.parse(file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                     and node.func.attr == "showMessage" and node.args):
