@@ -15,7 +15,9 @@ import pytest
 import projects
 from afterglow import paths, project_backups, remotes, work_folder
 
-WRITABLE = [profile.id for profile in remotes.load_all() if profile.buildable]
+WRITABLE = [profile.id for profile in remotes.load_all() 
+            if profile.buildable and not profile.write_off]
+WRITING_OFF = [profile.id for profile in remotes.load_all() if profile.write_off]
 
 
 @pytest.fixture
@@ -108,6 +110,15 @@ def test_every_remote_has_its_project_on_disk_before_anything_is_built_or_writte
     win.project.pop("saved_by", None)
     assert whole == json.loads(json.dumps(win.project))
     assert kept.parent == project_backups.folder_for(None)
+
+
+@pytest.mark.parametrize("remote", WRITING_OFF)
+def test_a_remote_afterglow_does_not_write_to_is_neither_built_for_nor_kept(
+        make, monkeypatch, remote):
+    win = make(household(remote))
+    monkeypatch.setattr(win.update_tab, "_ready_to_build", lambda: True)
+    win.update_tab.flash()
+    assert win.built == [] and copies(win) == []
 
 
 def test_a_saved_project_with_no_changes_needs_no_copy_and_is_not_offered(make, home):
